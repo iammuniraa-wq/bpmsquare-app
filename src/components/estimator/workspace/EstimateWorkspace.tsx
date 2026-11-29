@@ -22,6 +22,8 @@ import CustomerDetails from "./CustomerDetails";
 import CustomerPreview from "./CustomerPreview";
 import EmailIntake from "./EmailIntake";
 import PriceCard from "./PriceCard";
+import PriceBar from "./PriceBar";
+import { priceBarState } from "./priceBarState";
 import QuoteActions from "./QuoteActions";
 import SenderCard from "./SenderCard";
 import VisualStack from "./VisualStack";
@@ -166,6 +168,9 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
         : "Some items have no cost in the catalogue yet, so this cannot be quoted.")
       : view.problems[0] ?? null;
   const issue = live.issues[0]?.message ?? act.issues[0]?.message;
+  const liveStatus = showStored ? "ready" : live.status;
+  // The typed inputs do not compute: the preview is then the last one that did, which is not their price.
+  const stale = !showStored && live.issues.length > 0;
   const tabs = p.tabs?.(t);
   const mainHidden = !!tabs && !tabs.main;
 
@@ -221,12 +226,6 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
                   <Button size="sm" variant="secondary" loading={act.busy === "recalc"} onClick={act.recalculate}>Recalculate with the current template</Button>
                 </div>
               )}
-              {saved && editable && dirty && (
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-                  <Button variant="primary" size="sm" loading={act.busy === "save"} disabled={act.busy !== null || !!live.issues.length} onClick={act.saveChanges}>Save changes</Button>
-                  <Button variant="secondary" size="sm" disabled={act.busy !== null} onClick={draft.reset}>Discard changes</Button>
-                </div>
-              )}
             </AboutCard>
             </div>
           )}
@@ -237,7 +236,7 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
             <div id="price-card" style={{ scrollMarginTop: 80, minWidth: 0 }}>
             <PriceCard view={view} options={options} money={money} unpriced={strip?.unpriced}
               onPickOption={editable && altKey ? (k) => draft.setValue(altKey, k) : undefined}
-              state={{ status: showStored ? "ready" : live.status, catalogue: live.catalogue, unsaved: !!saved && dirty, issue, notes: showStored ? [] : live.notes }}>
+              state={{ status: liveStatus, catalogue: live.catalogue, unsaved: !!saved && dirty, issue, stale, notes: showStored ? [] : live.notes }}>
               {act.needAccount && !saved?.quote && (
                 <div style={{ marginBottom: 12 }}>
                   <AccountPrompt accounts={accounts} contacts={contacts} accountId={draft.accountId} contactId={draft.contactId} customer={draft.customer}
@@ -251,6 +250,13 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
             </div>
           </div>
         </div>
+
+        {/* The price stays in view while the inputs change, and a saved estimate's one Save is here (not under the inputs). */}
+        {t && editable && !blank && (
+          <PriceBar money={money}
+            state={priceBarState({ view, status: liveStatus, issue: stale ? issue : undefined, notes: showStored ? [] : live.notes, blocked, savedTotal: saved && dirty ? saved.view.total : null })}
+            save={saved && dirty ? { saving: act.busy === "save", busy: act.busy !== null, blocked: live.issues.length > 0, onSave: () => void act.saveChanges(), onDiscard: draft.reset } : undefined} />
+        )}
 
         {saved?.quote && view && view.sections.length > 0 && (
           <CustomerPreview view={saved.view} options={options} money={money} customer={draft.customer || ""} quote={saved.quote} strip={t?.customer_visible ? customerStrip(strip) : null} />

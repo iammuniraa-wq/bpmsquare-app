@@ -8,6 +8,7 @@ import type { TemplateIssue } from "@/lib/estimator/template";
 import { toParams } from "@/components/estimator/InputsForm";
 import type { InputValues } from "@/components/estimator/InputsForm";
 import type { WorkspaceTemplate } from "./types";
+import { costsToApply } from "./priceBarState";
 
 /** Rate-priced templates recompute in the browser after a short pause for typing. */
 export const LOCAL_DELAY_MS = 120;
@@ -81,7 +82,7 @@ export function useLivePreview(a: {
     return () => { clearTimeout(t); ctrl.abort(); };
   }, [catalogue, enabled, templateId, settled.key, settled.params, settled.margin]);
 
-  const unitCosts = fixedUnitCosts ?? costs?.unit_costs;
+  const unitCosts = useMemo(() => costsToApply(fixedUnitCosts, costs, settled.key, !!failed), [fixedUnitCosts, costs, settled.key, failed]);
   const result = useMemo(() => {
     if (!template || !enabled || !Number.isFinite(settled.margin)) return null;
     return previewEstimate({

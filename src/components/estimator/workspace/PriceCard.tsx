@@ -7,6 +7,7 @@ import type { StripPill } from "@/lib/estimator/visualStrip";
 import { ESTIMATE_TIPS } from "@/lib/estimator/tips";
 import type { PriceOption, PriceView } from "@/lib/estimator/preview";
 import type { LiveStatus } from "./useLivePreview";
+import { isPriced } from "./priceBarState";
 
 export type PriceCardState = {
   status: LiveStatus;
@@ -16,6 +17,8 @@ export type PriceCardState = {
   unsaved: boolean;
   /** Why the current inputs do not compute. */
   issue?: string;
+  /** The inputs on screen do not compute, so the view is the last one that did: not the price of what is typed, and not shown as one. */
+  stale?: boolean;
   notes: string[];
 };
 
@@ -40,7 +43,7 @@ export default function PriceCard({
   /** The action area: Create quote and its note. */
   children?: React.ReactNode;
 }) {
-  const priced = !!view && view.problems.length === 0 && view.sections.length > 0;
+  const priced = isPriced(view) && !state.stale;
   const sections = priced ? view!.sections : [];
   const sum = sections.reduce((a, s) => a + Math.max(0, s.amount), 0);
   const pct = wholeShares(sections.map((s) => Math.max(0, s.amount)));
