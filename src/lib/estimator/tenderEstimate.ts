@@ -14,3 +14,7 @@ export const isTenderEstimate = (e: unknown): boolean => {
 export const marginFor = (e: unknown, asked: number): number => (isTenderEstimate(e) ? 0 : asked);
 
 export const TENDER_MARGIN_TEXT = "Markup is added on the BOQ line.";
+
+// Owner decision 2026-11-29: the large figure of a tender estimate is its cost, the figure the BOQ is priced from, never a total with VAT.
+export const COST_FOR_BOQ_LABEL = "Cost for BOQ, excl. VAT";
+export const COST_FOR_BOQ_TIP = "All cost lines of this estimate, overhead included, before VAT. BOQ lines are priced from it; markup is added on the BOQ line.";

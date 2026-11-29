@@ -9,6 +9,7 @@ import { Select } from "@/components/ui/Input";
 import InfoTip from "@/components/ui/InfoTip";
 import StatTile, { StatStrip } from "@/components/ui/StatTile";
 import { ESTIMATE_TIPS } from "@/lib/tender/estimates/tips";
+import { COST_FOR_BOQ_LABEL } from "@/lib/estimator/tenderEstimate";
 import MissingRfqButton from "./MissingRfqButton";
 import type { EstimateListItem } from "@/lib/tender/estimates/server";
 
@@ -103,7 +104,7 @@ export default function EstimatesTab({ opportunityId, canEdit, onError, initialD
                 <span style={{ fontSize: 12, color: c.muted }}>{[e.template_name, STATUS[e.status] ?? e.status].filter(Boolean).join(" · ")}</span>
               </div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", alignItems: "center", fontSize: 12.5, color: c.ink }}>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>Cost <b style={{ fontVariantNumeric: "tabular-nums" }}>{money(e.cost_total)}</b> · Price <b style={{ fontVariantNumeric: "tabular-nums" }}>{money(e.price)}</b> <InfoTip label="Cost and price">{ESTIMATE_TIPS.rowCost}</InfoTip></span>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>{COST_FOR_BOQ_LABEL} <b data-guide="tender.estimate.row_cost" style={{ fontVariantNumeric: "tabular-nums" }}>{money(e.cost_total)}</b> <InfoTip label={COST_FOR_BOQ_LABEL}>{ESTIMATE_TIPS.rowCost}</InfoTip></span>
                 <span style={{ color: c.hint }}>Changed {fmtDate(e.updated_at)}</span>
                 {e.linked_boq_lines > 0 && <span style={{ color: c.muted }}>{e.linked_boq_lines} BOQ line{e.linked_boq_lines === 1 ? "" : "s"} priced from it</span>}
                 {e.stale_links > 0 && <span data-guide="tender.estimate.stale" style={{ color: "var(--amberink)", fontWeight: 700 }}>Estimate changed, re-price</span>}

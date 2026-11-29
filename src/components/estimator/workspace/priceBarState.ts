@@ -28,14 +28,21 @@ export function priceBarState(a: {
   blocked: string | null;
   /** The saved price including VAT, when the page shows unsaved changes of a saved estimate. */
   savedTotal: number | null;
+  /**
+   * A tender estimate: the figure is its cost before VAT (what the BOQ is priced from), now and as saved, instead of the customer total.
+   * The same checks decide whether there is a current figure at all.
+   */
+  cost?: { now: number | null; saved: number | null };
 }): PriceBarState {
   if (a.issue) return { kind: "none", reason: a.issue, updating: false, warn: true };
   const updating = a.status === "pricing";
   // The catalogue did not answer. Costs found for other inputs were dropped (costsToApply), so a view that is still priced needs none.
   if (a.status === "unavailable" && !isPriced(a.view)) return { kind: "none", reason: a.notes[0] ?? NO_CATALOGUE, updating: false, warn: true };
   if (!isPriced(a.view)) return { kind: "none", reason: a.blocked ?? a.view?.problems[0] ?? "Fill in the details to see a price.", updating, warn: false };
-  const total = a.view!.total;
-  const delta = updating || a.savedTotal == null ? null : Math.round((total - a.savedTotal) * 100) / 100;
+  if (a.cost && a.cost.now == null) return { kind: "none", reason: a.blocked ?? "Fill in the details to see a price.", updating, warn: false };
+  const total = a.cost ? (a.cost.now as number) : a.view!.total;
+  const savedTotal = a.cost ? a.cost.saved : a.savedTotal;
+  const delta = updating || savedTotal == null ? null : Math.round((total - savedTotal) * 100) / 100;
   return { kind: "price", total, updating, delta };
 }
 

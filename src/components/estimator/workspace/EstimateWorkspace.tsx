@@ -24,6 +24,7 @@ import EmailIntake from "./EmailIntake";
 import PriceCard from "./PriceCard";
 import PriceBar from "./PriceBar";
 import { priceBarState } from "./priceBarState";
+import { COST_FOR_BOQ_LABEL } from "@/lib/estimator/tenderEstimate";
 import QuantitiesPanel from "./QuantitiesPanel";
 import { quantityGroups } from "./quantities";
 import QuoteActions from "./QuoteActions";
@@ -178,7 +179,10 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
   // The model is the stage of a wide screen (VisualStack draws one): inputs and the full price card in a column beside it that scrolls
   // by itself, the price and the one Save in a slim bar above it. Without a model the page keeps its two columns and the bottom bar.
   const stage = !!t && !!picture.model && (picture.kind === "fence" ? !!fenceView : picture.kind === "pieces" || picture.kind === "generic");
-  const barState = priceBarState({ view, status: liveStatus, issue: stale ? issue : undefined, notes: showStored ? [] : live.notes, blocked, savedTotal: saved && dirty ? saved.view.total : null });
+  // A tender estimate shows its COST (all cost lines, overhead included, before VAT): the figure the BOQ is priced from, not a customer price.
+  const boqCost = p.fromTender ? { now: shown.totals?.cost_total ?? null, saved: saved && dirty ? saved.shown.totals?.cost_total ?? null : null } : undefined;
+  const figureLabel = p.fromTender ? COST_FOR_BOQ_LABEL : undefined;
+  const barState = priceBarState({ view, status: liveStatus, issue: stale ? issue : undefined, notes: showStored ? [] : live.notes, blocked, savedTotal: saved && dirty ? saved.view.total : null, cost: boqCost });
   const barSave = saved && editable && dirty ? { saving: act.busy === "save", busy: act.busy !== null, blocked: live.issues.length > 0, onSave: () => void act.saveChanges(), onDiscard: draft.reset } : undefined;
   const quantities = useMemo(() => (blank ? [] : quantityGroups(shown.lines, shown.totals?.by_group ?? [], saved && dirty ? saved.shown.totals?.by_group ?? null : null)), [blank, shown.lines, shown.totals, saved, dirty]);
   const tabs = p.tabs?.(t);
@@ -241,7 +245,7 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
             </div>
           )}
             <div id="price-card" className="est-price" style={{ scrollMarginTop: 80, minWidth: 0, gridColumn: t ? undefined : "1 / -1" }}>
-            <PriceCard view={view} options={options} money={money} unpriced={strip?.unpriced}
+            <PriceCard view={view} options={options} money={money} unpriced={strip?.unpriced} boqCost={p.fromTender ? shown.totals?.cost_total ?? null : undefined}
               onPickOption={editable && altKey ? (k) => draft.setValue(altKey, k) : undefined}
               state={{ status: liveStatus, catalogue: live.catalogue, unsaved: !!saved && dirty, issue, stale, notes: showStored ? [] : live.notes }}>
               {act.needAccount && !saved?.quote && (
@@ -258,9 +262,9 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
           </div>
           {stage && (
             <div className="est-stage">
-              {!blank && <PriceBar variant="head" money={money} state={barState} save={barSave} />}
+              {!blank && <PriceBar variant="head" money={money} state={barState} save={barSave} label={figureLabel} />}
               <div className="est-stage-model">
-                <QuantitiesPanel groups={quantities} state={barState} money={money} />
+                <QuantitiesPanel groups={quantities} state={barState} money={money} totalLabel={figureLabel} />
                 <VisualStack picture={picture} fenceView={fenceView} rates={t?.rates ?? []} money={money} highlightMarks={marks} visuals={visuals}
                   note={highlightCode && marks && marks.length > 0 ? `Lighting up the ${marks.length} pieces of the line "${highlightCode}".` : undefined}
                   onUsePattern={editable && t ? (n) => { const o = t.inputs.find((i) => i.key === "pattern")?.options?.find((x) => x.value === n); if (o) draft.setValue("pattern", o.key); } : undefined} />
@@ -271,7 +275,7 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
 
         {/* Single column and phone: the price stays in view in the sticky bar, with a saved estimate's one Save. On the wide model
             layout the bar above the model carries both, and this one steps aside (CSS), so there is never a second Save on show. */}
-        {t && editable && !blank && <PriceBar money={money} state={barState} save={barSave} stage={stage} />}
+        {t && editable && !blank && <PriceBar money={money} state={barState} save={barSave} stage={stage} label={figureLabel} />}
 
         {saved?.quote && view && view.sections.length > 0 && (
           <CustomerPreview view={saved.view} options={options} money={money} customer={draft.customer || ""} quote={saved.quote} strip={t?.customer_visible ? customerStrip(strip) : null} />

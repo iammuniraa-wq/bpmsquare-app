@@ -5,6 +5,7 @@ import { groupTone } from "@/components/estimator/EstimateVisualStrip";
 import { wholeShares } from "@/lib/estimator/visualStrip";
 import type { StripPill } from "@/lib/estimator/visualStrip";
 import { ESTIMATE_TIPS } from "@/lib/estimator/tips";
+import { COST_FOR_BOQ_LABEL, COST_FOR_BOQ_TIP } from "@/lib/estimator/tenderEstimate";
 import type { PriceOption, PriceView } from "@/lib/estimator/preview";
 import type { LiveStatus } from "./useLivePreview";
 import { isPriced } from "./priceBarState";
@@ -30,7 +31,7 @@ const fmtDelta = (n: number, money: (n: number) => string) => (n === 0 ? "base p
  * when the template offers them, then the one action. Costs are not shown here: they are under "How the price is built".
  */
 export default function PriceCard({
-  view, options, onPickOption, money, state, unpriced = [], children,
+  view, options, onPickOption, money, state, unpriced = [], boqCost, children,
 }: {
   view: PriceView | null;
   options: { label: string; items: PriceOption[] } | null;
@@ -40,6 +41,11 @@ export default function PriceCard({
   state: PriceCardState;
   /** Lines still without a price: they stop the quote, so they stay visible. */
   unpriced?: readonly StripPill[];
+  /**
+   * A tender estimate (any value but undefined): the large figure is the cost the BOQ is priced from, before VAT, and no VAT rows are
+   * shown. Null = no cost yet.
+   */
+  boqCost?: number | null;
   /** The action area: Create quote and its note. */
   children?: React.ReactNode;
 }) {
@@ -47,21 +53,22 @@ export default function PriceCard({
   const sections = priced ? view!.sections : [];
   const sum = sections.reduce((a, s) => a + Math.max(0, s.amount), 0);
   const pct = wholeShares(sections.map((s) => Math.max(0, s.amount)));
+  const forBoq = boqCost !== undefined;
   return (
-    <Card title="3. Price" info={ESTIMATE_TIPS.price} padding={16}>
+    <Card title={forBoq ? "3. Cost" : "3. Price"} info={forBoq ? COST_FOR_BOQ_TIP : ESTIMATE_TIPS.price} padding={16}>
       {state.issue && <div role="alert" className="est-warn" style={{ marginBottom: 10 }}>{state.issue}</div>}
       {state.status === "pricing" && <div role="status" className="est-note" style={{ marginBottom: 10 }}>Pricing from the catalogue…</div>}
       {state.status === "unavailable" && <div role="alert" className="est-warn" style={{ marginBottom: 10 }}>{state.notes[0] ?? "Could not price from the catalogue."}</div>}
       {state.unsaved && priced && <div className="est-note" style={{ marginBottom: 10 }}>This is a preview of your changes. Save them to keep it.</div>}
 
       <div className="est-total">
-        <span className="bpm-t-help">Total including VAT</span>
-        <b aria-live="polite">{priced ? money(view!.total) : "—"}</b>
+        <span className="bpm-t-help">{forBoq ? COST_FOR_BOQ_LABEL : "Total including VAT"}</span>
+        <b aria-live="polite" data-guide={forBoq ? "estimate.cost_for_boq" : undefined}>{forBoq ? (priced && boqCost != null ? money(boqCost) : "—") : priced ? money(view!.total) : "—"}</b>
       </div>
 
       {priced ? (
         <div data-guide="estimate.strip">
-          <ul className="est-strip-rows" aria-label="Price by section" style={{ marginBottom: 10 }}>
+          <ul className="est-strip-rows" aria-label={forBoq ? "Cost by section" : "Price by section"} style={{ marginBottom: 10 }}>
             {sections.map((s, i) => {
               const frac = sum > 0 ? Math.max(0, s.amount) / sum : 0;
               const share = pct[i] === 0 && frac > 0 ? "<1%" : `${pct[i]}%`;
@@ -72,7 +79,7 @@ export default function PriceCard({
                     <span className="est-strip-figs">{money(s.amount)}{sections.length > 1 ? ` · ${share}` : ""}</span>
                   </div>
                   {sections.length > 1 && (
-                    <div className="est-strip-track" role="img" aria-label={`${s.name}: ${share} of the price`}>
+                    <div className="est-strip-track" role="img" aria-label={`${s.name}: ${share} of the ${forBoq ? "cost" : "price"}`}>
                       <div className="est-strip-fill" style={{ width: `${Math.max(frac * 100, 0.8)}%`, background: groupTone(i) }} />
                     </div>
                   )}
@@ -80,8 +87,8 @@ export default function PriceCard({
               );
             })}
           </ul>
-          <div className="est-row"><span className="bpm-t-help">Total before VAT</span><span>{money(view!.price)}</span></div>
-          <div className="est-row"><span className="bpm-t-help">VAT {view!.vat_pct}%</span><span>{money(view!.vat)}</span></div>
+          {!forBoq && <div className="est-row"><span className="bpm-t-help">Total before VAT</span><span>{money(view!.price)}</span></div>}
+          {!forBoq && <div className="est-row"><span className="bpm-t-help">VAT {view!.vat_pct}%</span><span>{money(view!.vat)}</span></div>}
         </div>
       ) : !view ? (
         !state.issue && <div className="bpm-t-help" role="status">Fill in the details to see a price.</div>

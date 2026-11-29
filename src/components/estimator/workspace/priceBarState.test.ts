@@ -160,7 +160,7 @@ describe("the wiring on the estimate page", () => {
   });
 
   it("the bar is drawn only for someone who may edit an unlocked estimate, from the same view and status as the Price card", () => {
-    expect(page).toContain("{t && editable && !blank && <PriceBar money={money} state={barState} save={barSave} stage={stage} />}");
+    expect(page).toContain("{t && editable && !blank && <PriceBar money={money} state={barState} save={barSave} stage={stage} label={figureLabel} />}");
     expect(page).toContain("const barState = priceBarState({ view, status: liveStatus,");
     expect(page).toContain("state={{ status: liveStatus,");
     expect(page).toContain("savedTotal: saved && dirty ? saved.view.total : null");
@@ -236,7 +236,7 @@ describe("the wide model layout (after the Fence Design Studio)", () => {
     expect(head).toContain(money(view.total));
     expect(head).toContain("Save changes");
     expect(page.match(/<PriceBar /g)!.length).toBe(2);
-    expect(page).toContain('<PriceBar variant="head" money={money} state={barState} save={barSave} />');
+    expect(page).toContain('<PriceBar variant="head" money={money} state={barState} save={barSave} label={figureLabel} />');
     expect(wide).toContain('.est-pricebar[data-stage="true"] { display: none; }');
     expect(css).toContain(".est-pricehead, .est-qty { display: none; }");
   });
@@ -262,5 +262,51 @@ describe("the wide model layout (after the Fence Design Studio)", () => {
     expect(css).toContain(".bpm-form-footer.est-pricebar { background-color: var(--panel);");
     expect(css).toMatch(/\.est-price-fig > b \{ font-size: 24px; font-weight: 700;[^}]*color: var\(--ink\); font-variant-numeric: tabular-nums;/);
     expect(css).toMatch(/\.est-price-delta \{[^}]*color: var\(--ink\); background: var\(--panel2\);/);
+  });
+});
+
+describe("a tender estimate shows the cost the BOQ is priced from, not a total with VAT (owner decision 2026-11-29)", () => {
+  const LABEL = "Cost for BOQ, excl. VAT";
+  const view = run(SAVED).view;
+  const tender = { view, status: "ready" as const, notes: [], blocked: null, savedTotal: null };
+
+  it("the bar, the quantities panel and the card all show the cost, named so, and never the total including VAT", () => {
+    const state = priceBarState({ ...tender, cost: { now: 192084.07, saved: null } });
+    expect(state).toEqual({ kind: "price", total: 192084.07, updating: false, delta: null });
+    const bar = clean(renderToString(createElement(PriceBar, { state, money, label: LABEL })));
+    expect(bar).toContain(LABEL);
+    expect(bar).toContain(money(192084.07));
+    expect(bar).not.toContain("Total including VAT");
+    expect(bar).not.toContain(money(view.total));
+    const groups = quantityGroups([{ code: "a", group_key: "g", description: "Dig", uom: "h", qty: 320 }], [{ key: "g", name: "Excavation", cost: 46400 }]);
+    const panel = clean(renderToString(createElement(QuantitiesPanel, { groups, state, money, initialOpen: true, totalLabel: LABEL })));
+    expect(panel).toMatch(new RegExp(`${LABEL}</span><b[^>]*>${money(192084.07)}</b>`));
+    expect(panel).not.toContain("Total including VAT");
+    const card = clean(renderToString(createElement(PriceCard, { view, options: null, money, boqCost: 192084.07, state: { status: "ready", catalogue: false, unsaved: false, notes: [] } })));
+    expect(card).toContain(LABEL);
+    expect(card).toContain(money(192084.07));
+    expect(card).not.toContain("Total including VAT");
+    expect(card).not.toContain("Total before VAT");
+    expect(card).not.toMatch(/VAT \d+%/);
+  });
+
+  it("the move against the saved estimate is the move of the cost", () => {
+    const state = priceBarState({ ...tender, savedTotal: 999999, cost: { now: 200000, saved: 192084.07 } });
+    expect(state).toMatchObject({ kind: "price", total: 200000, delta: 7915.93 });
+    expect(clean(renderToString(createElement(PriceBar, { state, money, label: LABEL })))).toMatch(/against the saved cost/);
+  });
+
+  it("no cost yet, or inputs that do not compute, show no figure, exactly as for a price", () => {
+    expect(priceBarState({ ...tender, cost: { now: null, saved: null } })).toMatchObject({ kind: "none", warn: false });
+    expect(priceBarState({ ...tender, issue: "Depth must be more than 0", cost: { now: 5, saved: null } })).toMatchObject({ kind: "none", warn: true });
+  });
+
+  it("a standard estimate is untouched: the same words and the customer total", () => {
+    const state = priceBarState(tender);
+    expect(state).toMatchObject({ kind: "price", total: view.total });
+    const card = clean(renderToString(createElement(PriceCard, { view, options: null, money, state: { status: "ready", catalogue: false, unsaved: false, notes: [] } })));
+    expect(card).toContain("Total including VAT");
+    expect(card).toContain("Total before VAT");
+    expect(card).toContain("3. Price");
   });
 });

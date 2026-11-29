@@ -89,8 +89,11 @@ export default async function EstimatesPage({
     { id: "template", label: "Template", cellStyle: { color: c.muted, fontSize: 13 }, render: (e) => e.template_name ?? "—" },
     { id: "status", label: "Status", sortKey: "status", render: (e) => <EstimateStatusPill status={e.status} /> },
     {
-      id: "price", label: "Price incl. VAT", cellStyle: { whiteSpace: "nowrap", fontWeight: 600 },
-      render: (e) => (e.totals ? money(customerFigures(e.totals.price, e.totals.vat_pct).total) : "—"),
+      id: "price", label: tenderOf.size > 0 ? "Price incl. VAT / cost" : "Price incl. VAT", cellStyle: { whiteSpace: "nowrap", fontWeight: 600 },
+      // An estimate made for a tender is cost only (markup is added on the BOQ line): its figure is that cost, said as one.
+      render: (e) => (!e.totals ? "—" : tenderOf.get(e.id)
+        ? <span data-guide="estimates.row.cost_for_boq">{money(e.totals.cost_total)} <small style={{ fontWeight: 500, color: c.muted }}>cost, excl. VAT</small></span>
+        : money(customerFigures(e.totals.price, e.totals.vat_pct).total)),
     },
     { id: "created_at", label: "Created", sortKey: "created_at", cellStyle: { color: c.muted, fontSize: 13, whiteSpace: "nowrap" }, render: (e) => fmtDate(e.created_at) },
   ];

@@ -53,13 +53,15 @@ const guideButtons = (html: string, prefix: string) => [...html.matchAll(/<(?:bu
 describe("the Estimates tab", () => {
   const html = (p: Partial<Parameters<typeof EstimatesTab>[0]> = {}) => clean(renderToString(createElement(EstimatesTab, { opportunityId: OPP, canEdit: true, onError: noop, initialData: tab(), ...p })));
 
-  it("lists the deal's estimates with template, status, cost, price and last change, and what needs a person", () => {
+  it("lists the deal's estimates with template, status, cost and last change, and what needs a person", () => {
     const out = html();
     expect(out).toContain('data-guide="tender.estimates"');
     expect(out).toContain("EST-0001 · Pipe run, route 4");
     expect(out).toContain("Pipe run · Draft");
     expect(out).toContain("5,006.00");
-    expect(out).toContain("5,506.60");
+    // A tender estimate is cost only: the row says "Cost for BOQ, excl. VAT" and shows no price (markup is added on the BOQ line).
+    expect(out).toContain("Cost for BOQ, excl. VAT");
+    expect(out).not.toContain("5,506.60");
     expect(out).toContain("Changed 24 Oct 2026");
     expect(out).toContain("3 BOQ lines priced from it");
     expect(out).toContain("Estimate changed, re-price");
@@ -330,7 +332,7 @@ describe("the strip on an estimate made for a tender", () => {
 
   it("shows no cost figure for a line until the estimate is applied to it (live: the whole estimate over one line's quantity read as that line's rate)", () => {
     const pending = html(ctx({ cost: 3429814.85, links: [{ ...waitingLink(null), item_no: "A1005", item: "A1005 Soil replacement", qty: 14200, uom: "M3", several_parts: true, unit_cost: 241.5362 }] }));
-    expect(pending).not.toContain("Cost used for the BOQ");
+    expect(pending).not.toContain("Cost for BOQ, excl. VAT");
     expect(pending).not.toMatch(/3,429,814\.85|34,29,814\.85/);
     expect(pending).not.toContain("241.54");
     expect(pending).not.toContain("per M3");
@@ -339,7 +341,7 @@ describe("the strip on an estimate made for a tender", () => {
     expect(pending.match(/A1005/g)!.length).toBe(1);
     // Applied, the same figures are the line's own and are shown.
     const applied = html(ctx({ cost: 3429814.85, links: [{ ...waitingLink(null), item_no: "A1005", item: "A1005 Soil replacement", qty: 14200, uom: "M3", waiting: false, unit_cost: 241.5362 }] }));
-    expect(applied).toContain("Cost used for the BOQ");
+    expect(applied).toContain("Cost for BOQ, excl. VAT");
     expect(applied).toContain("241.54");
   });
 
@@ -353,13 +355,13 @@ describe("the strip on an estimate made for a tender", () => {
   it("states the cost the BOQ uses: the saved total, per BOQ unit, no VAT (live bug: the Price panel said 411,482, the BOQ took 741,650.55)", () => {
     const link = { ...waitingLink(null), item: "2.1 Supply and lay HDPE pipe 600 mm dia", qty: 420, uom: "m", waiting: false, unit_cost: 1765.8346 };
     const out = html(ctx({ cost: 741650.55, links: [link] }));
-    expect(out).toContain("Cost used for the BOQ");
+    expect(out).toContain("Cost for BOQ, excl. VAT");
     expect(out).toContain('data-guide="tender.estimate.cost_value"');
     expect(out).toMatch(/7,41,650\.55|741,650\.55/);
     expect(out).toContain("1,765.83");
     expect(out).toContain("per m (420 m)");
     expect(out).not.toContain("411,482");
-    expect(html(ctx({ links: [] }))).not.toContain("Cost used for the BOQ");
+    expect(html(ctx({ links: [] }))).not.toContain("Cost for BOQ, excl. VAT");
   });
 
   it("says nothing when the quantity is known to match, or when nothing is known about a link", () => {

@@ -13,12 +13,14 @@ const OPEN_BY_DEFAULT = "(min-width: 1500px)";
  * pinned so quantities and price are read together while the rows scroll. Internal: the estimator's page only. The total is the price bar's own state (the same figure as the Price card), so it is
  * dimmed while it updates and gives the reason when there is no current price. Open by default where it fits; the choice is remembered.
  */
-export default function QuantitiesPanel({ groups, state, money, initialOpen = false }: {
+export default function QuantitiesPanel({ groups, state, money, initialOpen = false, totalLabel }: {
   groups: readonly QuantityGroup[];
   state: PriceBarState;
   money: (n: number) => string;
   /** Lets a server render (and its test) show the panel open. The screen never passes it. */
   initialOpen?: boolean;
+  /** A tender estimate: the total is its cost for the BOQ, and is named so. Absent = the customer total. */
+  totalLabel?: string;
 }) {
   const id = useId();
   const [open, setOpen] = useState(initialOpen);
@@ -63,7 +65,7 @@ export default function QuantitiesPanel({ groups, state, money, initialOpen = fa
             ))}
           </div>
           <div className="est-qty-total" data-guide="estimate.quantities.total">
-            <span>Total including VAT</span>
+            <span>{totalLabel ?? "Total including VAT"}</span>
             <b aria-live="polite" data-updating={state.updating || undefined}>{state.kind === "price" ? money(state.total) : "—"}</b>
             {state.updating && <small role="status">Updating…</small>}
             {state.kind === "none" && !state.updating && <small role={state.warn ? "alert" : "status"} data-warn={state.warn || undefined}>{state.reason}</small>}
