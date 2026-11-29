@@ -361,7 +361,7 @@ describe("(d) create an estimate from a named template", () => {
     expect(out.status).toBe(200);
     expect(out.body).toMatchObject({ ok: true, message: "Created estimate EST-0001 on OPP-0038 Pipe run job", record: { label: "EST-0001" } });
     const est = rows("estimates")[0];
-    expect(est).toMatchObject({ tenant_id: T1, name: "Pipe run, route 4", template_id: TPL, opportunity_id: D_EST, margin_pct: 10, account_id: ACC });
+    expect(est).toMatchObject({ tenant_id: T1, name: "Pipe run, route 4", template_id: TPL, opportunity_id: D_EST, margin_pct: 0, account_id: ACC }); // a tender estimate is cost only: the margin asked for is saved as 0 (markup is added on the BOQ line)
     expect(est.params).toMatchObject({ x: 3, grade: "b" });
     expect(rows("estimate_lines").map((l) => l.cost_total)).toEqual([60]);
     expect(rows("change_log").find((r) => r.object_type === "estimates")).toMatchObject({ action: "create", via: "assistant" });
