@@ -157,16 +157,6 @@
 [data-rich="true"] .rd-rest .dash-outer > div:first-child > div > div > [data-look] { height: 100%; }
 [data-rich="true"] .rd-rest .bpm-acard { height: 100%; }
 
-/* The tender tiles: the same card, the number in the display face, no saturated block. */
-[data-rich="true"] .rd-rest [data-guide^="tender.dash.tile"] {
-  --td-tile-ink: var(--rich-ink); --td-tile-ink-soft: var(--rich-ink-3); --td-tile-glow: transparent; --td-tile-shadow: var(--rich-violet-soft);
-  background: var(--rich-surface) !important; color: var(--rich-ink) !important; border-radius: 28px !important; box-shadow: var(--rich-shadow-1); padding: 22px 24px !important; min-height: 148px !important; gap: 8px !important;
-}
-[data-rich="true"] .rd-rest [data-guide^="tender.dash.tile"]::after { display: none !important; }
-[data-rich="true"] .rd-rest [data-guide^="tender.dash.tile"] [class*="tileLabel"] { text-transform: none !important; letter-spacing: 0 !important; font: 500 .9375rem var(--rich-font-body) !important; color: var(--rich-ink-2); }
-[data-rich="true"] .rd-rest [data-guide^="tender.dash.tile"] [class*="tileValue"] { font: 600 clamp(1.75rem, 2.4vw, 2.25rem)/1.1 var(--rich-font-head) !important; letter-spacing: -.025em !important; }
-[data-rich="true"] .rd-rest [data-guide^="tender.dash.tile"] [class*="tileNote"] { font-size: .9375rem !important; color: var(--rich-ink-3); }
-
 /* The main button of a card or step. */
 [data-rich="true"] .rd-btn {
   display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 22px; border-radius: 999px; background: var(--rich-btn); color: var(--rich-on-violet);

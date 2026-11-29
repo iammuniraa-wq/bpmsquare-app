@@ -97,7 +97,17 @@ export type TenderDeskAttention = {
   severity: "high" | "medium" | "low";
 };
 
+/** Every tender, open and decided, by stage: what the Rich dashboard's tender pipeline draws, so it is never blank once tenders exist. */
+export type TenderDeskBoard = {
+  /** The tender stages in order; a closed "no bid" stage only when it holds a tender. */
+  lanes: (TenderDeskStage & { outcome: "open" | "won" | "lost" | "dropped" })[];
+  /** Open tenders first (soonest bid end date first), then the newest decided ones; at most 6. */
+  latest: { id: string; ref: string | null; title: string; client: string | null; stage: string; stageLabel: string; value: number; href: string }[];
+  total: number;
+};
+
 export type TenderDeskData = {
+  board?: TenderDeskBoard;
   currency: string;
   /** ISO time the data was read. */
   asOf: string;

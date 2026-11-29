@@ -86,7 +86,7 @@ export default function InteractionsTab({ opportunityId, canEdit, initial = null
 
 function Entry({ e, expanded, onToggle }: { e: InteractionEntry; expanded: boolean; onToggle: () => void }) {
   const long = (e.text?.length ?? 0) > CLAMP_AT || (e.text?.split("\n").length ?? 0) > 4;
-  const who = e.direction === "in" ? (e.who ? `From ${e.who}` : "From the client") : `${e.who ?? "Someone"}${e.to ? ` to ${e.to}` : ""}`;
+  const who = e.direction === "in" ? (e.who ? `From ${e.who}` : "From the client") : e.who ? `${e.who}${e.to ? ` to ${e.to}` : ""}` : e.to ? `To ${e.to}` : "";
   return (
     <article className={s.item} data-direction={e.direction} data-kind={e.kind} data-guide="tender.interactions.entry">
       <div className={s.top}>

@@ -10,6 +10,7 @@ import InfoTip from "@/components/ui/InfoTip";
 import PhotoFrame, { type PhotoMesh } from "@/components/ui/PhotoFrame";
 import Ring from "@/components/ui/Ring";
 import type { WelcomeModel } from "@/lib/richWelcome";
+import TenderBoard from "@/components/tenderDesk/TenderBoard";
 import { bidDaysText, type RichAttention, type RichBid, type RichDashModel, type RichKpi, type RichPipeline } from "@/lib/richDashboard";
 
 // The Rich dashboard (docs/design/rich-ui.md, step 2a): greeting, four big numbers, one pipeline flow, what needs you, the bids closing soonest.
@@ -250,6 +251,7 @@ export default function RichDashboard({ greeting, userName, dateLabel, model, cu
         <>
           {trayOpen && <div id="rd-tray" className="rd-tray">{toolbar}</div>}
 
+          {model.board && <TenderBoard board={model.board} cur={cur} />}
           <Kpis kpis={model.kpis} cur={cur} />
           {model.pipeline && <Pipeline p={model.pipeline} cur={cur} />}
           <Attention items={model.attention} total={total} />

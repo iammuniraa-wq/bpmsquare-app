@@ -9,7 +9,7 @@ import { daysToExpiry } from "@/lib/tender/bond";
 import { isStale } from "@/lib/tender/boq/price";
 import { dayKey, daysUntilClosing, TENDER_CLOSING_SOON_DAYS, TENDER_PRE_SUBMISSION_STAGES } from "@/lib/tender/rules";
 import type {
-  TenderDeskAttention, TenderDeskBuyout, TenderDeskBuyoutPackage, TenderDeskClient, TenderDeskClosing, TenderDeskData, TenderDeskKpis,
+  TenderDeskAttention, TenderDeskBoard, TenderDeskBuyout, TenderDeskBuyoutPackage, TenderDeskClient, TenderDeskClosing, TenderDeskData, TenderDeskKpis,
   TenderDeskMonth, TenderDeskStage, TenderDeskTrendPoint,
 } from "./types";
 
@@ -52,7 +52,7 @@ export type DeskTender = {
   clientAccountId: string | null;
 };
 
-export type DeskStageDef = { value: string; label: string; color: string; is_closed?: boolean };
+export type DeskStageDef = { value: string; label: string; color: string; is_closed?: boolean; outcome?: string };
 
 export type DeskPackage = { name: string; budget: number; best_quote: number | null; committed: number | null };
 export type DeskProject = { id: string; name: string; createdAt: string; packages: DeskPackage[] };
@@ -140,6 +140,23 @@ export function buildStages(tenders: readonly DeskTender[], defs: readonly DeskS
     const mine = open.filter((t) => t.stage === d.value);
     return { stage: d.value, label: d.label, color: d.color, count: mine.length, value: round2(mine.reduce((s, t) => s + money(t.amount), 0)) };
   });
+}
+
+export const DESK_BOARD_SHOWN = 6;
+
+export function buildBoard(tenders: readonly DeskTender[], defs: readonly DeskStageDef[]): TenderDeskBoard {
+  const lanes = defs.map((d) => {
+    const mine = tenders.filter((t) => t.stage === d.value);
+    const outcome = d.is_closed ? (d.outcome === "won" || d.outcome === "lost" ? d.outcome : "dropped") : "open";
+    return { stage: d.value, label: d.label, color: d.color, outcome: outcome as TenderDeskBoard["lanes"][number]["outcome"], count: mine.length, value: round2(mine.reduce((s, t) => s + money(t.amount), 0)) };
+  }).filter((l) => l.outcome !== "dropped" || l.count > 0);
+  const label = new Map(defs.map((d) => [d.value, d.label]));
+  const ends = (t: DeskTender) => (t.closingAt ? Date.parse(t.closingAt) : Number.MAX_SAFE_INTEGER);
+  const latest = [...tenders]
+    .sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)) || (isOpen(a) ? ends(a) - ends(b) : 0) || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id))
+    .slice(0, DESK_BOARD_SHOWN)
+    .map((t) => ({ id: t.id, ref: t.ref, title: t.title, client: t.clientName, stage: t.stage, stageLabel: label.get(t.stage) ?? t.stage, value: money(t.amount), href: ROUTES.pipelineDetail(t.id) }));
+  return { lanes, latest, total: tenders.length };
 }
 
 /** Open tenders whose bid end date is today or later (the local day), soonest first. A bid that ended yesterday is not listed. */
@@ -426,6 +443,7 @@ export function composeTenderDesk(input: DeskInput): TenderDeskData {
     pending: false,
     kpis: buildKpis(input.tenders, now, timezone, totals),
     stages: buildStages(input.tenders, input.stageDefs),
+    board: buildBoard(input.tenders, input.stageDefs),
     closing: buildClosing(input.tenders, now, timezone),
     closingAfter28: countClosingAfter(input.tenders, now, timezone),
     months: buildMonths(input.tenders, now, timezone),

@@ -1,3 +1,4 @@
+import type { TenderDeskBoard } from "@/lib/tenderDesk/types";
 import { ROUTES, DEFAULT_QUOTE_STATUSES, type QuoteStatusDef, type TenantFeatures } from "@/lib/constants";
 import type { AnalyticsData } from "@/lib/data/labels";
 import { tenderLinks } from "@/lib/tenderDesk/links";
@@ -38,6 +39,8 @@ export type RichAttention = { key: string; text: string; href: string; icon: Ric
 export type RichBid = { id: string; title: string; client: string | null; daysLeft: number; value: number; href: string; pct: number; tone: "violet" | "warm" };
 
 export type RichDashModel = {
+  /** Every tender by stage (tender workspaces only). */
+  board?: TenderDeskBoard | null;
   kpis: RichKpi[];
   pipeline: RichPipeline | null;
   attention: RichAttention[];
@@ -188,17 +191,25 @@ export function buildRichDashboard(input: RichDashInput): RichDashModel {
     }));
   }
 
+  // ── the tender pipeline: every tender by stage, so a workspace whose tenders are all decided still sees them ──
+  const board = features.gcc_tender === true && t && !t.pending && t.board && t.board.total > 0 ? t.board : null;
+
   const covers: string[] = ["overview_strip"];
+  // The board replaces the stage bars; with nothing open, the cards about open tenders would each only say there is nothing.
+  if (board) covers.push("tender_by_stage");
+  if (board && t && t.kpis.openCount === 0) covers.push("tender_closing_list", "tender_by_client", "tender_trend", "tender_deadlines", "tender_attention");
   if (tenderOk) covers.push("tender_open_pipeline", "tender_by_stage", "tender_attention");
   if (tenderOk && winKpi) covers.push("tender_win_rate");
   if (bids && bids.length > 0) covers.push("tender_closing_list");
 
   return {
     covers,
-    kpis: [pipelineKpi, winKpi, unpaidKpi, casesKpi].filter((k): k is RichKpi => !!k),
-    pipeline,
+    board,
+    // A tender workspace does not open on "invoiced, unpaid: 0".
+    kpis: [pipelineKpi, winKpi, board && a.invoiceTotals.outstanding === 0 ? null : unpaidKpi, casesKpi].filter((k): k is RichKpi => !!k),
+    pipeline: board ? null : pipeline,
     attention: ranked.slice(0, 3).map(({ key, text, href, icon }) => ({ key, text, href, icon })),
     attentionTotal: ranked.length,
-    bids,
+    bids: board && bids && bids.length === 0 ? null : bids,
   };
 }

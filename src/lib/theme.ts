@@ -79,6 +79,17 @@ export const tenderDesk = {
     buyout: tile("#075985", "#0369a1"),
   },
   chip: { red: "#b91c1c", amber: "#b45309", green: "#047857", slate: "#475569", ink: "#ffffff" },
+  /** The tender pipeline's stage cards: one saturated pair per stage, dark enough for white text. */
+  lane: {
+    received: tile("#334155", "#475569"),
+    bid_no_bid: tile("#6d28d9", "#7c3aed"),
+    estimating: tile("#1d4ed8", "#2563eb"),
+    submitted: tile("#b45309", "#c2410c"),
+    clarifications: tile("#0369a1", "#0e7490"),
+    awarded: tile("#047857", "#0f766e"),
+    bid_lost: tile("#be123c", "#b91c1c"),
+    other: tile("#4338ca", "#6d28d9"),
+  },
   won: "#059669",
   lost: "#e11d48",
   bold: {
