@@ -81,6 +81,7 @@ import { GET as allocateGet } from "./[id]/tender/estimates/allocate/route";
 import { POST as repricePost } from "./[id]/tender/estimates/reprice/route";
 import { GET as missingGet } from "./[id]/tender/estimates/missing/route";
 import { GET as tabGet } from "./[id]/tender/estimates/route";
+import { PATCH as estimatePatch } from "@/app/api/estimates/[id]/route";
 
 const url = () => new URL("http://internal.invalid/x");
 const ctx = (id = OPP, extra: Record<string, string> = {}) => ({ params: Promise.resolve({ id, linkId: "", ...extra }) });
@@ -1031,5 +1032,87 @@ describe("a closed tender: no estimate is applied, replaced, unlinked or re-pric
       expect((await res.json()).error).toBe(`The tender is ${outcome}, so its prices cannot be changed. Reopen the deal to change them.`);
     }
     expect(snapshot()).toBe(before);
+  });
+});
+
+describe("2026-11-29: the whole chain, with the real save: save an applied estimate, the BOQ line says re-price, re-price takes the new cost", () => {
+  const TPL_CIV = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb08";
+  const EST_CIV = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee08";
+  const save = async (body: Record<string, unknown>) => (await estimatePatch(json("PATCH", body), { params: Promise.resolve({ id: EST_CIV }) })).status;
+  const tick = () => new Promise((r) => setTimeout(r, 15));
+  const linkState = async () => (await (await estGet(get(), ctx())).json()).links.find((l: { estimate_id: string }) => l.estimate_id === EST_CIV);
+
+  beforeEach(async () => {
+    state.db.rows("estimate_templates").push({
+      id: TPL_CIV, tenant_id: T1, name: "Dig and fill", description: "x", version: 1, is_active: true, quote_granularity: "group",
+      inputs: [
+        { key: "dig_m3", label: "Volume to dig", type: "number", unit: "m3", default: 100, min: 0, max: 100000 },
+        { key: "soil", label: "Soil", type: "select", default: "sand", options: [{ key: "sand", label: "Sand", value: 1 }, { key: "rock", label: "Rock", value: 2.5 }] },
+        { key: "fill_m3", label: "Volume to fill", type: "number", unit: "m3", default: 50, min: 0, max: 100000 },
+      ],
+      rates: [{ key: "dig_rate", label: "Dig", unit: "per m3", value: 10 }, { key: "fill_rate", label: "Fill", unit: "per m3", value: 20 }, { key: "ovh", label: "Overhead", unit: "fraction", value: 0.1 }],
+      rules: [
+        { code: "dig", group: "Excavation", description: "Digging", uom: "m3", qty: "dig_m3 * soil", component: "other", cost: { kind: "rate", rate: "dig_rate" } },
+        { code: "fil", group: "Backfill", description: "Filling", uom: "m3", qty: "fill_m3", component: "other", cost: { kind: "rate", rate: "fill_rate" } },
+        { code: "ovh", group: "Overhead", description: "Overhead", uom: "cost", qty: "sub_excavation + sub_backfill", component: "overhead", cost: { kind: "rate", rate: "ovh" } },
+      ],
+    });
+    state.db.rows("estimates").push({ id: EST_CIV, tenant_id: T1, opportunity_id: OPP, ref: "EST-0010", name: "Dig", status: "draft", template_id: TPL_CIV, template_version: 1, params: {}, margin_pct: 0, totals: null, standard_quote_id: null, account_id: null, contact_id: null, currency: null, created_at: "2026-10-22T08:00:00.000Z", updated_at: "2026-10-22T08:00:00.000Z" });
+    // The first real save computes the lines: 100 m3 of sand at 10 = 1,000; 50 m3 of fill at 20 = 1,000; overhead 10 percent = 200.
+    expect(await save({ params: { dig_m3: 100, soil: "sand", fill_m3: 50 } })).toBe(200);
+  });
+
+  it("the saved estimate is 2,200 at margin 0, and its Excavation part is 1,100 with its share of the overhead", async () => {
+    expect(estRow(EST_CIV)).toMatchObject({ margin_pct: 0 });
+    expect((estRow(EST_CIV).totals as { cost_total: number; price: number })).toMatchObject({ cost_total: 2200, price: 2200 });
+    const j = await (await estGet(get(`?estimate=${EST_CIV}&boq=${boqRow("1.3").id}`), ctx())).json();
+    const outs = j.outputs as { key: string; kind: string; cost: number }[];
+    expect(outs.find((o) => o.key === "total")!.cost).toBe(2200);
+    expect(outs.filter((o) => o.kind === "wbs").map((o) => o.cost)).toEqual([1100, 1100]);
+  });
+
+  it("changing the soil to rock and SAVING marks the applied line; re-price takes the new cost with its overhead and clears the mark", async () => {
+    const applied = await price([{ boq_id: boqRow("1.3").id, estimate_id: EST_CIV, output: "wbs:1", basis: "total", share_pct: 100 }], { markup_pct: 15 });
+    expect(applied.status).toBe(200);
+    // 1,100 over 120 m.
+    expect(boqRow("1.3").unit_cost).toBe(9.1667);
+    expect(dealLine("1.3").rate).toBe(10.54);
+    expect(await linkState()).toMatchObject({ waiting: false, stale: false });
+
+    await tick();
+    expect(await save({ params: { dig_m3: 100, soil: "rock", fill_m3: 50 }, margin_pct: 0 })).toBe(200);
+    // Nothing is re-priced by itself, and the line now says so.
+    expect(dealLine("1.3").rate).toBe(10.54);
+    expect(await linkState()).toMatchObject({ stale: true });
+    expect((await (await tabGet(get(), ctx())).json()).estimates.find((e: { id: string }) => e.id === EST_CIV).stale_links).toBe(1);
+
+    const r = await (await repricePost(json("POST", { link_ids: [(await linkState()).id] }), ctx())).json();
+    expect(r.repriced).toHaveLength(1);
+    // Rock: 250 m3 at 10 = 2,500; overhead 350 on 3,500, so 250 of it is the Excavation part's: 2,750 over 120 m.
+    expect(boqRow("1.3").unit_cost).toBe(22.9167);
+    expect(dealLine("1.3").rate).toBe(26.35);
+    expect(await linkState()).toMatchObject({ stale: false });
+  });
+
+  it("an edit that is NOT saved changes nothing on the BOQ: no mark, no new cost (what the practice run most likely saw)", async () => {
+    await price([{ boq_id: boqRow("1.3").id, estimate_id: EST_CIV, output: "wbs:1", basis: "total", share_pct: 100 }]);
+    await tick();
+    // The person looks at rock on the estimate page (a live preview) and leaves without Save changes: no request reaches the server.
+    expect(await linkState()).toMatchObject({ stale: false });
+    expect((await repricePost(json("POST", { all_stale: true }), ctx())).status).toBe(422);
+  });
+
+  it("a line applied before parts carried overhead keeps its rate until a person re-prices it; it is marked, never changed by itself", async () => {
+    await price([{ boq_id: boqRow("1.3").id, estimate_id: EST_CIV, output: "wbs:1", basis: "total", share_pct: 100 }], { markup_pct: 15 });
+    // As it was stored before: 1,000 over 120 m, no overhead.
+    const l = links().find((x) => x.estimate_id === EST_CIV)!;
+    l.applied_cost = 8.3333;
+    boqRow("1.3").unit_cost = 8.3333;
+    dealLine("1.3").rate = 9.58;
+    expect(await linkState()).toMatchObject({ stale: true });
+    expect(dealLine("1.3").rate).toBe(9.58);
+    await repricePost(json("POST", { all_stale: true }), ctx());
+    expect(boqRow("1.3").unit_cost).toBe(9.1667);
+    expect(dealLine("1.3").rate).toBe(10.54);
   });
 });

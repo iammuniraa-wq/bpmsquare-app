@@ -174,7 +174,7 @@ export default function BoqTab({ opportunityId, canEdit, onError, onNotice, onLi
   const [est, setEst] = useState<EstimatesWithRfq | null>(initialEstimates ?? null);
 
   const load = useCallback(async () => {
-    const res = await fetch(base);
+    const res = await fetch(base, { cache: "no-store" });
     const j = await res.json().catch(() => ({}));
     if (!res.ok) { onError(j.error ?? "Could not load the Bill of quantities"); return; }
     setData(j as State);
@@ -189,6 +189,17 @@ export default function BoqTab({ opportunityId, canEdit, onError, onNotice, onLi
     } catch { setEst(null); }
   }, [estimatesBase]);
   useEffect(() => { if (!initialEstimates) void loadEstimates(); }, [loadEstimates, initialEstimates]);
+  // An estimate is saved on another screen, often in another browser tab. Coming back to this one (the tab is shown again, or the page
+  // is restored from the back/forward cache) reads the rows and the estimate links again, so "Estimate changed, re-price" is never
+  // missing because this screen was loaded before the save.
+  useEffect(() => {
+    if (initialData || initialEstimates) return;
+    const again = () => { if (document.visibilityState === "visible") { void load(); void loadEstimates(); } };
+    const shown = (e: PageTransitionEvent) => { if (e.persisted) again(); };
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("pageshow", shown);
+    return () => { document.removeEventListener("visibilitychange", again); window.removeEventListener("pageshow", shown); };
+  }, [load, loadEstimates, initialData, initialEstimates]);
 
   // The markup is the deal's: the workspace default until a person changes it, then what they typed (kept in this browser for the deal).
   useEffect(() => {
