@@ -76,6 +76,11 @@ function buildBody(g: THREE.Group, piece: Piece, ctx: BuildCtx): void {
   } else if (piece.op) panelWithOpening(g, piece, ctx, slot);
   else {
     body(g, piece, ctx, slot, "body", w, h, t, [0, 0, 0], piece.kind === "panel");
+    if (piece.cap) {
+      addPart(g, ctx, metricBoxGeometry(Math.max(MIN, w), 0.06, Math.max(MIN, t), hashSeed(piece.id + "cap")), {
+        mark: piece.id, slot: null, def: piece.cap, pos: [0, h / 2 + 0.01, 0], own: true, cast: false,
+      });
+    }
     if (villa && piece.code === "PR" && ctx.detail) body(g, piece, ctx, "slab", "coping", w + 0.02, 0.04, t + 0.06, [0, h / 2 + 0.02, 0]);
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasPlantWorks, plantWorks } from "./plantWorks";
+import { hasPlantWorks, linerLayout, plantWorks, tankLayout } from "./plantWorks";
 import { pictureFor } from "@/components/estimator/workspace/picture";
 import { changedPart, fitDistance, labelShown, partView, placeRects } from "@/components/estimator/viewer/liveScene";
 import { partForText } from "./earthworks";
@@ -11,7 +11,6 @@ const defaults = Object.fromEntries(T.inputs.map((i) => [i.key, i.default])) as 
 const tpl = { geometry: null, inputs: T.inputs, visual: null, rates: T.rates } as never;
 const pic = (over: Record<string, unknown> = {}) => pictureFor(tpl, null, { ...defaults, ...over }, []).model!;
 const group = (over: Record<string, unknown>, key: string) => plantWorks({ ...defaults, ...over }, { rollWidthM: 8 }).find((g) => g.key === key)!;
-const areaOf = (g: ReturnType<typeof group>, code: string) => g.pieces.filter((p) => p.code === code).reduce((s, p) => s + p.dims.w * p.dims.t, 0);
 
 describe("plant works beside the pit", () => {
   it("the stored wastewater template gets the site with every demo part", () => {
@@ -33,42 +32,53 @@ describe("plant works beside the pit", () => {
   });
 
   it("the replacement layer is exactly area x depth and shows its fill", () => {
+    const layer = (g: ReturnType<typeof group>) => g.pieces.find((p) => p.lines?.includes("rcp") && p.kind === "box")!;
     const a = group({}, "soil_replacement");
     const b = group({ repl_area_m2: 6000, repl_depth_m: 2, repl_fill: "crushed" }, "soil_replacement");
-    expect(areaOf(a, "SR")).toBeCloseTo(2500, 3);
-    expect(areaOf(b, "SR")).toBeCloseTo(6000, 3);
-    expect(b.pieces[0].dims.h).toBe(2);
-    expect(b.pieces[0].colour).not.toBe(a.pieces[0].colour);
+    expect(layer(a).dims.w * layer(a).dims.t).toBeCloseTo(2500, 3);
+    expect(layer(b).dims.w * layer(b).dims.t).toBeCloseTo(6000, 3);
+    expect(layer(b).dims.h).toBe(2);
+    expect(layer(b).colour).not.toBe(layer(a).colour);
     expect(b.labels.map((l) => l.text)).toContain("Crushed rock base");
   });
 
   it("the liner is its area in roll strips with a seam between each pair", () => {
     const a = group({}, "hdpe");
     const b = group({ hdpe_area_m2: 12000, hdpe_thk: "t15" }, "hdpe");
-    const strips = (g: typeof a) => g.pieces.filter((p) => p.lines?.includes("lin")).length;
-    const seams = (g: typeof a) => g.pieces.filter((p) => p.lines?.includes("seam")).length;
-    expect(strips(b)).toBeGreaterThan(strips(a));
-    expect(seams(a)).toBe(strips(a) - 1);
-    expect(a.width * a.depth).toBeCloseTo(4000, 3);
-    expect(b.width * b.depth).toBeCloseTo(12000, 3);
+    const spec = (g: typeof a) => g.pieces[0].spec!;
+    expect(a.pieces).toHaveLength(1);
+    expect(spec(b).n).toBeGreaterThan(spec(a).n);
+    expect(spec(a).l * spec(a).wd).toBeCloseTo(4000, 3);
+    expect(spec(b).l * spec(b).wd).toBeCloseTo(12000, 3);
+    // Strips as wide as the 8 m roll (the last one narrower), so one more strip than whole rolls fit across.
+    expect(spec(a).n).toBe(Math.ceil(spec(a).wd / 8));
+    expect(spec(b).thin).toBe(1);
+    expect(spec(a).thin).toBe(0);
+    expect(linerLayout(4000, 0).strips).toBe(1);
+    expect(linerLayout(1_000_000, 1).strips).toBe(80);
     expect(b.labels[0].text).toBe("HDPE liner 12,000 m² · 1.5 mm");
     expect(a.labels[1].text).toContain("seams 500 m");
-    expect(plantWorks({ hdpe_area_m2: 4000 }).find((g) => g.key === "hdpe")!.pieces).toHaveLength(1);
   });
 
   it("the tanks follow the count and each holds exactly the test water", () => {
     const a = group({}, "testing");
     const b = group({ tanks_n: 20, test_m3: 1500, test_hold_days: 10 }, "testing");
-    expect(a.pieces).toHaveLength(8);
-    expect(b.pieces).toHaveLength(20);
-    const held = (p: (typeof a.pieces)[number]) => Math.PI * (p.dims.w / 2) ** 2 * p.dims.h;
-    expect(held(a.pieces[0])).toBeCloseTo(650, 3);
-    expect(held(b.pieces[0])).toBeCloseTo(1500, 3);
+    const spec = (g: typeof a) => g.pieces[0].spec!;
+    expect(a.pieces).toHaveLength(1);
+    expect(spec(a).n).toBe(8);
+    expect(spec(b).n).toBe(20);
+    const held = (g: typeof a) => Math.PI * spec(g).r ** 2 * spec(g).water_h;
+    expect(held(a)).toBeCloseTo(650, 3);
+    expect(held(b)).toBeCloseTo(1500, 3);
+    // The wall stands above the water (a floor below it, a freeboard above), and the tanks do not touch.
+    expect(a.pieces[0].dims.h).toBeGreaterThan(spec(a).water_h);
+    expect(spec(a).pitch).toBeGreaterThan(2 * spec(a).r + 1);
     expect(b.labels.map((l) => l.text)).toContain("hold 10 days");
     const many = group({ tanks_n: 1000 }, "testing");
-    expect(many.pieces).toHaveLength(40);
+    expect(spec(many).n).toBe(40);
     expect(many.labels.map((l) => l.text).join(" ")).toContain("1,000 tanks");
     expect(many.labels.map((l) => l.text).join(" ")).toContain("40 drawn");
+    expect(tankLayout(1, 0.5).r).toBeGreaterThan(0);
   });
 
   it("a changed input names its own part, and only that part's captions show when it is in focus", () => {

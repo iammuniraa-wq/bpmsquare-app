@@ -43,8 +43,14 @@ export type Piece = {
   room?: string;
   /** The picture built from the inputs only: codes of the cost lines this piece stands for (a bespoke module links by mark ranges instead). */
   lines?: string[];
-  /** A piece that carries its own colour ("#rrggbb"): the earthworks picture paints soil, fill and plant this way. */
+  /** A piece that carries its own surface: "#rrggbb", or a painted one ("proc:sand"); the site pictures paint soil, fill and plant this way. */
   colour?: string;
+  /** A box whose top is another surface than its sides (the bench of a cut: strata on the face, ground on top). */
+  cap?: string;
+  /** Set-up drawn round the work (a fence, a cabin, a barrier): it stands for no quantity and a click goes through it. */
+  dressing?: boolean;
+  /** kind "equip": the few numbers its drawing needs beyond its box (how many tanks and their radius, the strips of a liner). */
+  spec?: Record<string, number>;
 };
 
 /** A short caption standing in the scene (a live figure: a volume, a distance). `quiet` draws it smaller. */

@@ -35,7 +35,7 @@ export function pictureFor(
       values: params, soil: soilKindOf(chosen?.key ?? params.soil_type, chosen?.value),
       swell: t.rates?.find((r) => r.key === "spoil_swell")?.value, lineCodes: lines.map((l) => l.code).filter((c): c is string => !!c),
       hint,
-      ...(hasPlantWorks(keys) ? { extras: (v: Readonly<Record<string, unknown>>) => plantWorks(v, { rollWidthM: roll }) } : {}),
+      ...(hasPlantWorks(keys) ? { extras: (v: Readonly<Record<string, unknown>>, soil: number) => plantWorks(v, { rollWidthM: roll, soil }) } : {}),
     });
     if (site.pieces.length > 0) return { kind: previewKindFor(null, true), model: site, lines: [...lines] };
   }

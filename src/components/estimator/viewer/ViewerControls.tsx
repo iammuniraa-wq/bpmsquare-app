@@ -8,7 +8,7 @@ const lbl: React.CSSProperties = { display: "flex", flexDirection: "column", gap
 /** Erection play / step controls, explode slider and colour mode. Every control has a text label. */
 export default function ViewerControls({
   step, steps, stepName, playing, reducedMotion, explode, mode,
-  onStep, onPlay, onExplode, onMode, onZoom, inside, onInside, closeUp, onCloseUp, closeUpWords,
+  onStep, onPlay, onExplode, onMode, onZoom, inside, onInside, closeUp, onCloseUp, closeUpWords, simple,
 }: {
   step: number;
   steps: number;
@@ -31,7 +31,24 @@ export default function ViewerControls({
   onCloseUp?: (on: boolean) => void;
   /** The button text: [when close up, when on the whole]. Absent = the fence wording. */
   closeUpWords?: readonly [string, string] | null;
+  /** A live site: only the view button and the zoom (it has no floors to pull apart, no pieces to colour, no erection to play). */
+  simple?: boolean;
 }) {
+  if (simple) {
+    return (
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginTop: 10 }}>
+        {closeUp !== undefined && onCloseUp && (
+          <Button size="sm" variant="secondary" onClick={() => onCloseUp(!closeUp)}>{closeUp ? closeUpWords?.[0] ?? "See the whole site" : closeUpWords?.[1] ?? "Go to the part"}</Button>
+        )}
+        {onZoom && (
+          <>
+            <Button size="sm" variant="secondary" onClick={() => onZoom(0.8)} aria-label="Zoom in" title="Zoom in (Ctrl + scroll, or pinch)">+</Button>
+            <Button size="sm" variant="secondary" onClick={() => onZoom(1.25)} aria-label="Zoom out" title="Zoom out (Ctrl + scroll, or pinch)">−</Button>
+          </>
+        )}
+      </div>
+    );
+  }
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 10 }}>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>

@@ -79,25 +79,38 @@ export function partView(p: ScenePart, minDist: number, fovDeg = 38, aspect = 1.
   return { target: [p.center[0], p.center[1], p.center[2]], dist: Math.max(minDist, fitDistance(p.radius, fovDeg, aspect)) };
 }
 
-const MAX_GRID_LINES = 90;
+export type Slab = { sx: number; sz: number; x: number; z: number; th: number };
 
-/** Line segments (x, y, z triples) of a metric grid lying on the ground, broken where they would cross the hole. */
-export function gridLines(site: SceneSite): number[] {
-  const step = Math.max(1, site.grid_m);
-  const n = Math.min(MAX_GRID_LINES, Math.ceil((site.reach * 1.6) / step));
-  const e = n * step;
-  const hx = site.hole[0] / 2;
-  const hz = site.hole[1] / 2;
-  const y = 0.04;
-  const out: number[] = [];
-  for (let i = -n; i <= n; i++) {
-    const c = i * step;
-    if (Math.abs(c) < hz) out.push(-e, y, c, -hx, y, c, hx, y, c, e, y, c);
-    else out.push(-e, y, c, e, y, c);
-    if (Math.abs(c) < hx) out.push(c, y, -e, c, y, -hz, c, y, hz, c, y, e);
-    else out.push(c, y, -e, c, y, e);
+/** The ground of a site as four slabs round the hole, reaching `far` metres out: two across the whole width, two beside the hole. */
+export function groundSlabs(site: Pick<SceneSite, "hole" | "depth">, far: number): Slab[] {
+  const [l, w] = site.hole;
+  const th = site.depth + 1;
+  const a = Math.max(0.01, far - w / 2);
+  const b = Math.max(0.01, far - l / 2);
+  return [
+    { sx: 2 * far, sz: a, x: 0, z: -(far + w / 2) / 2, th },
+    { sx: 2 * far, sz: a, x: 0, z: (far + w / 2) / 2, th },
+    { sx: b, sz: Math.max(0.01, w), x: -(far + l / 2) / 2, z: 0, th },
+    { sx: b, sz: Math.max(0.01, w), x: (far + l / 2) / 2, z: 0, th },
+  ];
+}
+
+export type Pose = { pos: [number, number, number]; scale: [number, number, number] };
+
+/**
+ * Where a piece stands `k` of the way through a tween, as a position and a scale of the mesh built for its final size: nothing is
+ * rebuilt while it moves. A piece the last model did not have grows up from its own base.
+ */
+export function tweenPose(old: Piece | undefined, p: Piece, k: number): Pose {
+  if (!old || old.kind !== p.kind || old.item !== p.item) {
+    const s = Math.max(0.02, Math.min(1, k));
+    return { pos: [p.pos[0], p.pos[1] - (p.dims.h / 2) * (1 - s), p.pos[2]], scale: [1, s, 1] };
   }
-  return out;
+  const r = (a: number, b: number): number => (b > 1e-6 ? mix(a / b, 1, k) : 1);
+  return {
+    pos: [mix(old.pos[0], p.pos[0], k), mix(old.pos[1], p.pos[1], k), mix(old.pos[2], p.pos[2], k)],
+    scale: [r(old.dims.w, p.dims.w), r(old.dims.h, p.dims.h), r(old.dims.t, p.dims.t)],
+  };
 }
 
 export type LabelSprite = { sprite: THREE.Sprite; aspect: number; quiet: boolean; step: number; part: string | null; name: boolean };

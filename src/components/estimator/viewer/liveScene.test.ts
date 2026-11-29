@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { layoutEarthworks } from "@/lib/estimator/geometry";
-import { blendModels, changedPart, gridLines, labelScale } from "./liveScene";
+import { blendModels, changedPart, groundSlabs, labelScale, tweenPose } from "./liveScene";
 
 const lay = (v: Record<string, unknown>) => layoutEarthworks({ values: { exc_m3: 500, soil_type: "sand", backfill_m3: 100, import_fill_m3: 0, dump_km: 15, ...v }, swell: 1.25 });
 
@@ -29,16 +29,30 @@ describe("live scene helpers", () => {
     expect(changedPart(lay({}), lay({}))).toBeNull();
   });
 
-  it("the grid never crosses the hole and stays bounded", () => {
-    const site = lay({ exc_m3: 1_000_000 }).site!;
-    const g = gridLines(site);
-    expect(g.length % 6).toBe(0);
-    expect(g.length).toBeLessThan(20000);
-    for (let i = 0; i < g.length; i += 6) {
-      const midX = (g[i] + g[i + 3]) / 2;
-      const midZ = (g[i + 2] + g[i + 5]) / 2;
-      expect(Math.abs(midX) < site.hole[0] / 2 - 0.01 && Math.abs(midZ) < site.hole[1] / 2 - 0.01).toBe(false);
-    }
+  it("a tween moves and scales the mesh built for the final size, and ends exactly on it", () => {
+    const a = lay({});
+    const b = lay({ exc_m3: 5000 });
+    const oldFloor = a.pieces.find((p) => p.id === "PT-01")!;
+    const floor = b.pieces.find((p) => p.id === "PT-01")!;
+    const start = tweenPose(oldFloor, floor, 0);
+    expect(start.scale[0]).toBeCloseTo(oldFloor.dims.w / floor.dims.w);
+    expect(start.pos).toEqual(oldFloor.pos);
+    const end = tweenPose(oldFloor, floor, 1);
+    expect(end.scale).toEqual([1, 1, 1]);
+    expect(end.pos).toEqual(floor.pos);
+    // A piece the last model did not have grows from its own base.
+    const born = tweenPose(undefined, floor, 0.5);
+    expect(born.scale).toEqual([1, 0.5, 1]);
+    expect(born.pos[1] - (floor.dims.h * 0.5) / 2).toBeCloseTo(floor.pos[1] - floor.dims.h / 2);
+  });
+
+  it("the ground is four slabs that leave exactly the hole open", () => {
+    const site = lay({ exc_m3: 62400 }).site!;
+    const slabs = groundSlabs(site, 1000);
+    expect(slabs).toHaveLength(4);
+    const area = slabs.reduce((s, q) => s + q.sx * q.sz, 0);
+    expect(area).toBeCloseTo(2000 * 2000 - site.hole[0] * site.hole[1], 3);
+    for (const q of slabs) expect(q.th).toBeCloseTo(site.depth + 1);
   });
 
   it("a caption keeps its pixel height", () => {

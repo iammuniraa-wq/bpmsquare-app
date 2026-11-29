@@ -203,10 +203,10 @@ export default function BuildingViewer({
           explode={explode} mode={mode} onStep={(n) => { setPlaying(false); goStep(n); }} onPlay={onPlay}
           onExplode={setExplode} onMode={setMode} onZoom={(f) => sceneRef.current?.zoomBy(f)}
           inside={model.geometry === "porta_cabin" ? inside : undefined} onInside={setInside}
-          closeUp={canFrame ? closeUp : undefined} onCloseUp={setCloseUp} closeUpWords={sceneRef.current?.closeUpWords}
+          closeUp={canFrame ? closeUp : undefined} onCloseUp={setCloseUp} closeUpWords={sceneRef.current?.closeUpWords} simple={!!model.live}
         />
       )}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "end", margin: "12px 0 4px" }}>
+      <div style={{ display: model.live ? "none" : "flex", flexWrap: "wrap", gap: 8, alignItems: "end", margin: "12px 0 4px" }}>
         <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "var(--muted)" }}>
           Find a piece by mark
           <input className="bpm-input" list="est-marks" value={typed} placeholder="e.g. EW-07" style={{ width: 150 }}

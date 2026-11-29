@@ -7,6 +7,7 @@
 
 import * as THREE from "three";
 import { getMaterialDef, HEX_COLOUR } from "@/lib/estimator/materialCatalog";
+import { isProc, paintTile, procSpec } from "./proceduralTextures";
 
 export type MaterialLibrary = {
   /** A material for a catalogue key or a "#rrggbb" colour; an unknown value gives a neutral grey. `repeat_m` overrides the catalogue repeat size. */
@@ -57,7 +58,27 @@ export function createMaterialLibrary(maxAnisotropy = 4, onChange?: () => void):
       const hit = cache.get(cacheKey);
       if (hit) return hit;
       let mat: THREE.MeshStandardMaterial;
-      if (HEX_COLOUR.test(value)) {
+      const proc = isProc(value) ? procSpec(value) : null;
+      if (proc) {
+        // A surface painted in code (proceduralTextures.ts): one small canvas per surface, tiled in metres, freed with the library.
+        const see = proc.opacity !== undefined && proc.opacity < 1;
+        mat = new THREE.MeshStandardMaterial({
+          color: proc.colour, roughness: proc.roughness, metalness: proc.metalness, transparent: see, opacity: proc.opacity ?? 1,
+          ...(see ? { depthWrite: false, envMapIntensity: 1.5 } : {}),
+        });
+        const tile = paintTile(value);
+        if (tile) {
+          const t = new THREE.CanvasTexture(tile);
+          t.wrapS = t.wrapT = THREE.RepeatWrapping;
+          t.colorSpace = THREE.SRGBColorSpace;
+          t.anisotropy = maxAnisotropy;
+          const over = repeat_m ?? proc.tile_m;
+          t.repeat.set(1 / over, 1 / over);
+          textures.push(t);
+          mat.map = t;
+          mat.color.set("#ffffff");
+        }
+      } else if (HEX_COLOUR.test(value)) {
         mat = new THREE.MeshStandardMaterial({ color: value, roughness: 0.6, metalness: 0.05 });
       } else {
         const def = getMaterialDef(value);

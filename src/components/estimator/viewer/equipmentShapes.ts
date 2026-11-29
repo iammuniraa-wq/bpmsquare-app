@@ -5,6 +5,7 @@
 
 import type * as THREE from "three";
 import type { Parts } from "./equipmentParts";
+import { SITE_SHAPES } from "./siteShapes";
 
 export type ShapeDims = { w: number; h: number; t: number };
 
@@ -17,7 +18,8 @@ export type ShapeMaterials = {
   metal: THREE.Material;
 };
 
-type Shape = (p: Parts, d: ShapeDims, m: ShapeMaterials) => void;
+/** `spec` carries the few numbers a shape needs beyond its box (how many tanks, how wide a roll): see Piece.spec. */
+export type Shape = (p: Parts, d: ShapeDims, m: ShapeMaterials, spec: Readonly<Record<string, number>>) => void;
 
 const WHITE = "#f4f5f6";
 const DARK = "#2a2e33";
@@ -207,68 +209,8 @@ const extinguisher: Shape = (p, { w, h, t }, m) => {
   p.box(m.c(WHITE), w * 0.5, h * 0.18, 0.004, 0, -h / 2 + h * 0.36, t * 0.46); // the label
 };
 
-// ── Site plant (the earthworks picture): real-size machines that give the scale. Drawn along x, facing +x. ──
-
-const TYRE = "#1f2226";
-
-const siteHeap: Shape = (p, { w, h }, m) => {
-  // A loose heap: a cone with a rounded crown.
-  p.cyl(m.body, w * 0.06, w / 2, h, 0, 0, 0);
-};
-
-const digger = (p: Parts, { w, h, t }: ShapeDims, m: ShapeMaterials, breaker: boolean): void => {
-  const y0 = -h / 2;
-  for (const s of [-1, 1]) p.box(m.c(TYRE), w * 0.48, h * 0.24, t * 0.2, -w * 0.2, y0 + h * 0.12, s * t * 0.38); // tracks
-  p.box(m.c(DARK), w * 0.36, h * 0.1, t * 0.6, -w * 0.2, y0 + h * 0.27, 0);
-  p.box(m.body, w * 0.42, h * 0.36, t * 0.92, -w * 0.22, y0 + h * 0.5, 0); // the house
-  p.box(m.glass, w * 0.14, h * 0.3, t * 0.4, -w * 0.1, y0 + h * 0.8, t * 0.22); // the cab
-  p.box(m.c(DARK), w * 0.15, h * 0.03, t * 0.42, -w * 0.1, y0 + h * 0.965, t * 0.22);
-  // Boom up, stick down, then the bucket or the breaker's chisel.
-  p.box(m.body, w * 0.34, h * 0.12, t * 0.14, w * 0.12, y0 + h * 0.86, -t * 0.1);
-  p.box(m.body, w * 0.1, h * 0.62, t * 0.12, w * 0.32, y0 + h * 0.58, -t * 0.1);
-  if (breaker) {
-    p.box(m.c(DARK), w * 0.09, h * 0.3, t * 0.2, w * 0.32, y0 + h * 0.22, -t * 0.1);
-    p.cyl(m.metal, w * 0.008, w * 0.014, h * 0.2, w * 0.32, y0 + h * 0.06, -t * 0.1);
-  } else {
-    p.box(m.c(DARK), w * 0.14, h * 0.22, t * 0.34, w * 0.36, y0 + h * 0.2, -t * 0.1);
-  }
-};
-const siteExcavator: Shape = (p, d, m) => digger(p, d, m, false);
-const siteBreaker: Shape = (p, d, m) => digger(p, d, m, true);
-
-const siteTruck: Shape = (p, { w, h, t }, m) => {
-  const y0 = -h / 2;
-  const r = h * 0.16;
-  for (const x of [-w * 0.3, -w * 0.14, w * 0.33]) for (const s of [-1, 1]) p.cylZ(m.c(TYRE), r, t * 0.18, x, y0 + r, s * t * 0.4);
-  p.box(m.c(DARK), w * 0.92, h * 0.08, t * 0.7, 0, y0 + r * 1.9, 0); // chassis
-  p.box(m.body, w * 0.62, h * 0.42, t, -w * 0.17, y0 + h * 0.58, 0); // the tipper body
-  p.box(m.c("#7a5a36"), w * 0.56, h * 0.1, t * 0.86, -w * 0.17, y0 + h * 0.82, 0); // the load
-  p.box(m.c(WHITE), w * 0.24, h * 0.5, t * 0.94, w * 0.34, y0 + h * 0.62, 0); // the cab
-  p.box(m.glass, w * 0.02, h * 0.22, t * 0.8, w * 0.465, y0 + h * 0.72, 0);
-};
-
-const sitePerson: Shape = (p, { w, h, t }, m) => {
-  const y0 = -h / 2;
-  for (const s of [-1, 1]) p.box(m.c("#2b3a55"), w * 0.3, h * 0.47, t * 0.6, s * w * 0.2, y0 + h * 0.235, 0);
-  p.box(m.body, w * 0.8, h * 0.36, t, 0, y0 + h * 0.65, 0); // hi-vis vest
-  p.sphere(m.c("#d9a57c"), h * 0.07, 0, y0 + h * 0.9, 0);
-  p.cyl(m.c("#f5d400"), h * 0.06, h * 0.08, h * 0.05, 0, y0 + h * 0.965, 0); // the helmet
-};
-
-const siteSign: Shape = (p, { w, h, t }, m) => {
-  p.cyl(m.metal, 0.06, 0.06, h, 0, 0, 0);
-  p.box(m.body, w * 0.4, h * 0.34, t, 0, h * 0.3, 0);
-};
-
-/** A round tank standing on the ground: wall, and the water in it. */
-const siteTank: Shape = (p, { w, h }, m) => {
-  p.cyl(m.body, w / 2, w / 2, h, 0, 0, 0);
-  p.cyl(m.c("#3d8fd1"), w * 0.46, w * 0.46, 0.05, 0, h / 2 + 0.01, 0);
-};
-
 export const SHAPES: Readonly<Record<string, Shape>> = {
-  site_heap: siteHeap, site_excavator: siteExcavator, site_breaker: siteBreaker, site_truck: siteTruck, site_person: sitePerson,
-  site_sign: siteSign, site_tank: siteTank,
+  ...SITE_SHAPES,
   ac_split: acSplit, ac_outdoor: acOutdoor, desk, chair, meeting_table: meetingTable,
   bed_single: bedSingle, bed_bunk: bedBunk, wardrobe, shelf, wc, basin, shower,
   water_heater: waterHeater, pantry_counter: pantryCounter, fridge, water_cooler: waterCooler,

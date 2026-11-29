@@ -25,17 +25,18 @@ export const EARTH_FAMILIES: readonly PieceCodeInfo[] = [
   { code: "HD", label: "HDPE liner" },
   { code: "TK", label: "Tanks" },
   { code: "WW", label: "Other plant works" },
+  { code: "CX", label: "Site set-up" },
 ];
 
-const GROUND: Record<SoilKind, string> = { sand: "#dcc48e", clay: "#a8623c", rock: "#878b90" };
-const SUBSOIL: Record<SoilKind, string> = { sand: "#c3a76a", clay: "#7f4426", rock: "#5f6368" };
-const SPOIL: Record<SoilKind, string> = { sand: "#cfb47a", clay: "#8e4f2e", rock: "#70747a" };
-const BACKFILL_COLOUR = "#4f8f5b";
-const IMPORT_COLOUR = "#e0a526";
+// Surfaces painted in code by the viewer (viewer/proceduralTextures.ts): the ground, the strata on the face of the cut, the heaps.
+const GROUND: Record<SoilKind, string> = { sand: "proc:sand", clay: "proc:clay", rock: "proc:rock" };
+const SUBSOIL: Record<SoilKind, string> = { sand: "proc:strata_sand", clay: "proc:strata_clay", rock: "proc:strata_rock" };
+const SPOIL: Record<SoilKind, string> = { sand: "proc:spoil_sand", clay: "proc:spoil_clay", rock: "proc:spoil_rock" };
+const BACKFILL_COLOUR = "proc:backfill";
+const IMPORT_COLOUR = "proc:granular";
+const SOIL_INDEX: Record<SoilKind, number> = { sand: 0, clay: 1, rock: 2 };
 
-export const EARTH_SLOTS: readonly DesignSlot[] = [
-  { key: "backfill", label: "Backfill", default: BACKFILL_COLOUR },
-];
+export const EARTH_SLOTS: readonly DesignSlot[] = [];
 
 /** Steps per soil: loose sand stands on wide flat benches, clay steeper, rock almost vertical. tread = bench width per metre of height. */
 const BENCH: Record<SoilKind, { tiers: number; tread: number }> = {
@@ -153,7 +154,7 @@ export type EarthArgs = {
   /** Codes of the estimate's cost lines, so a piece can say which lines it stands for. */
   lineCodes?: readonly string[];
   /** More works drawn in a row behind the pit (the wastewater plant items); given the z of the row's front edge. */
-  extras?: (values: Readonly<Record<string, unknown>>) => EarthGroup[];
+  extras?: (values: Readonly<Record<string, unknown>>, soil: number) => EarthGroup[];
   /** Words that say what the estimate is for (its name, taken from the BOQ line): the part they clearly name opens in view. */
   hint?: string;
 };
@@ -188,7 +189,8 @@ export function layoutEarthworks(a: EarthArgs): GeometryModel {
   // The pit: its floor, then for each tier below the top one the bench that steps out to the next tier.
   const sub = SUBSOIL[soil];
   const excLines = linesOf("exc", "rock", "ew_exc", "ew_rock");
-  box("PT", 0, 0, -pit.depth - 0.25, 0, pit.tiers[0].l, 0.5, pit.tiers[0].w, sub, { vol: f.exc, lines: excLines });
+  const cap = GROUND[soil];
+  box("PT", 0, 0, -pit.depth - 0.25, 0, pit.tiers[0].l, 0.5, pit.tiers[0].w, sub, { vol: f.exc, lines: excLines, cap });
   for (let k = 0; k < n - 1; k++) {
     const inner = pit.tiers[k];
     const outer = pit.tiers[k + 1];
@@ -197,10 +199,10 @@ export function layoutEarthworks(a: EarthArgs): GeometryModel {
     const y = topY - hgt / 2;
     const bz = (outer.w - inner.w) / 2;
     const bx = (outer.l - inner.l) / 2;
-    box("PT", 0, 0, y, -(inner.w + bz) / 2, outer.l, hgt, bz, sub, { lines: excLines });
-    box("PT", 0, 0, y, (inner.w + bz) / 2, outer.l, hgt, bz, sub, { lines: excLines });
-    box("PT", 0, -(inner.l + bx) / 2, y, 0, bx, hgt, inner.w, sub, { lines: excLines });
-    box("PT", 0, (inner.l + bx) / 2, y, 0, bx, hgt, inner.w, sub, { lines: excLines });
+    box("PT", 0, 0, y, -(inner.w + bz) / 2, outer.l, hgt, bz, sub, { lines: excLines, cap });
+    box("PT", 0, 0, y, (inner.w + bz) / 2, outer.l, hgt, bz, sub, { lines: excLines, cap });
+    box("PT", 0, -(inner.l + bx) / 2, y, 0, bx, hgt, inner.w, sub, { lines: excLines, cap });
+    box("PT", 0, (inner.l + bx) / 2, y, 0, bx, hgt, inner.w, sub, { lines: excLines, cap });
   }
 
   // Rock shows as rock: broken blocks on the pit floor, and the breaker stands by.
@@ -222,7 +224,7 @@ export function layoutEarthworks(a: EarthArgs): GeometryModel {
     const full = t.l * t.w * pit.h;
     const fh = pit.h * Math.min(1, left / full);
     const y0 = -pit.depth + k * pit.h;
-    box("BF", 3, 0, y0 + fh / 2, 0, t.l - 0.02, fh, t.w - 0.02, BACKFILL_COLOUR, { slot: "backfill", vol: Math.min(left, full), lines: linesOf("bkf", "ew_bkf") });
+    box("BF", 3, 0, y0 + fh / 2, 0, t.l - 0.02, fh, t.w - 0.02, BACKFILL_COLOUR, { vol: Math.min(left, full), lines: linesOf("bkf", "ew_bkf") });
     left -= full;
     fillTop = y0 + fh;
   }
@@ -230,9 +232,12 @@ export function layoutEarthworks(a: EarthArgs): GeometryModel {
   // Scale: an excavator and a person at the pit edge, real size whatever the volume.
   const edgeZ = hz + 4.5;
   equip("EQ", 0, "site_excavator", -Math.min(hx * 0.4, 12), edgeZ, 9.5, 3.1, 2.9, "#f2b705", { rot: Math.PI, lines: linesOf("exc", "ew_exc") });
-  equip("EQ", 0, "site_person", -Math.min(hx * 0.4, 12) + 7.5, edgeZ + 0.5, 0.55, 1.75, 0.32, "#e8590c");
+  equip("EQ", 0, "site_person", -Math.min(hx * 0.4, 12) + 7.5, edgeZ + 0.5, 0.55, 1.75, 0.32, "#f08c00", { rot: 2.4 });
+  // A barrier round the edge of the cut. Dressing: it stands for no quantity.
+  equip("CX", 0, "site_barrier", 0, 0, top.l + 3, 1.1, top.w + 3, "#f76707");
   if (soil === "rock") equip("EQ", 1, "site_breaker", -Math.min(hx * 0.4, 12) - 12, edgeZ, 9.5, 3.1, 2.9, "#c0392b", { rot: Math.PI, lines: linesOf("rock", "ew_rock") });
 
+  let gateZ = edgeZ;
   let maxX = hx + 2;
   let minX = -hx - 2;
   let maxZ = edgeZ + 4;
@@ -248,7 +253,8 @@ export function layoutEarthworks(a: EarthArgs): GeometryModel {
     // The road only hints at the haul: longer for a farther tip, never to scale (the label carries the real distance).
     const road = 16 + 34 * (1 - Math.exp(-f.dumpKm / 40));
     const x0 = cx - 6;
-    box("EQ", 2, x0 + road / 2, 0.03, roadZ, road, 0.06, 4, "#6b6f75", { lines: linesOf("cart", "ew_cart") });
+    box("EQ", 2, x0 + road / 2, 0.03, roadZ, road, 0.06, 5, "proc:road", { lines: linesOf("cart", "ew_cart") });
+    gateZ = roadZ;
     equip("EQ", 2, "site_truck", x0 + 5 + (road - 12) * 0.6, roadZ, 8, 3.2, 2.5, "#f08c00", { rot: 0, lines: linesOf("cart", "ew_cart") });
     equip("EQ", 2, "site_sign", x0 + road + 0.6, roadZ, 0.3, 3, 2.4, "#1c7ed6");
     labels.push({ text: f.dumpKm > 0 ? `Tip ${fig(f.dumpKm)} km` : "Tip on site", at: [x0 + road + 0.6, 4.6, roadZ], step: 2 });
@@ -268,13 +274,23 @@ export function layoutEarthworks(a: EarthArgs): GeometryModel {
     minZ = Math.min(minZ, -s.r);
   }
 
+  // The site office: two cabins and the people by them, clear of the heaps. Dressing, like the barrier.
+  const importR = f.importFill > 0 ? heap(f.importFill).r : 0;
+  const camp = { x: -Math.min(hx * 0.4, 12) - (soil === "rock" ? 26 : 15), z: Math.max(edgeZ + 8, importR + 6) };
+  equip("CX", 0, "site_cabin", camp.x, camp.z, 6, 2.6, 2.4, "#f1f3f5");
+  equip("CX", 0, "site_cabin", camp.x - 7, camp.z, 6, 2.6, 2.4, "#f1f3f5");
+  equip("CX", 0, "site_person", camp.x + 4.5, camp.z + 1.5, 0.55, 1.75, 0.32, "#d6f000", { rot: 0.6 });
+  equip("CX", 0, "site_person", camp.x + 5.4, camp.z + 2.1, 0.55, 1.75, 0.32, "#f08c00", { rot: 3.6 });
+  minX = Math.min(minX, camp.x - 11);
+  maxZ = Math.max(maxZ, camp.z + 4);
+
   // Captions are listed by importance: when two would overlap on screen the later one gives way.
   labels.unshift({ text: `Excavate ${fig(f.exc)} m³ · ${soil}`, at: [0, 2.2, -hz], step: 0 });
   if (f.backfill > 0) labels.splice(1, 0, { text: `Put back ${fig(f.backfill)} m³`, at: [0, fillTop + 1.2, hz * 0.25], step: 3 });
 
   const earthReach = Math.max(maxX, -minX, maxZ, -minZ);
   const earthCount = drafts.length;
-  const groups = (a.extras?.(a.values) ?? []).filter((g) => g.pieces.length > 0);
+  const groups = (a.extras?.(a.values, SOIL_INDEX[soil]) ?? []).filter((g) => g.pieces.length > 0);
   const placed: { g: EarthGroup; x: number; z: number; from: number; to: number }[] = [];
   if (groups.length > 0) {
     const GAP = 8;
@@ -295,9 +311,19 @@ export function layoutEarthworks(a: EarthArgs): GeometryModel {
     minX = Math.min(minX, -total / 2);
   }
 
+  // The perimeter fence frames the whole site, with its gate where the haul road leaves. Dressing.
+  const FENCE = 9;
+  drafts.push({
+    code: "CX", kind: "equip", item: "site_fence", step: 0, floor: 0, colour: "#9aa3ab",
+    pos: [(minX + maxX) / 2, 1.1, (minZ + maxZ) / 2], dims: { w: maxX - minX + 2 * FENCE, h: 2.2, t: maxZ - minZ + 2 * FENCE }, vol: 0, area: 0,
+    spec: { gate_z: gateZ - (minZ + maxZ) / 2 },
+  });
+  maxX += FENCE; minX -= FENCE; maxZ += FENCE; minZ -= FENCE;
+
   const reach = Math.max(maxX, -minX, maxZ, -minZ);
   const grid = reach > 600 ? 100 : reach > 120 ? 50 : 10;
 
+  for (const d of drafts) if (d.code === "CX") d.dressing = true;
   const counts: Record<string, number> = {};
   const pieces: Piece[] = drafts.map((d) => {
     counts[d.code] = (counts[d.code] ?? 0) + 1;

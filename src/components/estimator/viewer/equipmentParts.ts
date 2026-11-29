@@ -5,6 +5,7 @@
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { metricBoxGeometry } from "./metricGeometry";
 
 const CYL_SEGMENTS = 16;
 const SPHERE_SEGMENTS = 12;
@@ -44,12 +45,33 @@ export class Parts {
     return this;
   }
 
+  /** Any geometry, placed and turned (about y). The caller hands it over: it is merged and freed with the rest. */
+  geo(mat: THREE.Material, geometry: THREE.BufferGeometry, x: number, y: number, z: number, ry = 0, sx = 1, sy = 1, sz = 1): this {
+    this.put(mat, geometry, x, y, z, 0, ry, 0, sx, sy, sz);
+    return this;
+  }
+
+  /** A box whose texture lies in metres on every face (a liner strip, a slab): for surfaces painted with a tiled material. */
+  mbox(mat: THREE.Material, w: number, h: number, t: number, x: number, y: number, z: number): this {
+    this.put(mat, metricBoxGeometry(Math.max(MIN, w), Math.max(MIN, h), Math.max(MIN, t)), x, y, z);
+    return this;
+  }
+
+  /** A box turned about all three axes (a boom, a ramp, a ladder leaning). */
+  beam(mat: THREE.Material, w: number, h: number, t: number, x: number, y: number, z: number, rx: number, ry: number, rz: number): this {
+    this.put(mat, new THREE.BoxGeometry(Math.max(MIN, w), Math.max(MIN, h), Math.max(MIN, t)), x, y, z, rx, ry, rz);
+    return this;
+  }
+
   /** One mesh per material, each marked with the piece's mark so a click picks the piece. */
   build(mark: string, shadows = true): THREE.Group {
     const g = new THREE.Group();
     for (const [mat, geos] of this.groups) {
-      const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
-      if (geos.length > 1) geos.forEach((q) => q.dispose());
+      // Geometries with and without an index cannot be merged together: when both are present all are merged without one.
+      const mixed = geos.some((q) => !q.index) && geos.some((q) => q.index);
+      const list = mixed ? geos.map((q) => { if (!q.index) return q; const flat = q.toNonIndexed(); q.dispose(); return flat; }) : geos;
+      const merged = list.length === 1 ? list[0] : mergeGeometries(list, false);
+      if (list.length > 1) list.forEach((q) => q.dispose());
       if (!merged) continue;
       const mesh = new THREE.Mesh(merged, mat);
       mesh.castShadow = shadows && !(mat as THREE.MeshStandardMaterial).transparent;

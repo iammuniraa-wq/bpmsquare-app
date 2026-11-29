@@ -18,8 +18,8 @@ import * as THREE from "three";
 import type { GeometryModel, Piece } from "@/lib/estimator/geometry";
 import { getGeometry } from "@/lib/estimator/geometry";
 import type { DesignSlot, SceneSite } from "@/lib/estimator/geometry/types";
-import { blendModels, createLabelSprite, disposeLabel, fitDistance, gridLines, labelPx, labelScale, labelShown, partView, placeRects, changedPart } from "./liveScene";
-import type { Rect } from "./liveScene";
+import { blendModels, createLabelSprite, disposeLabel, fitDistance, groundSlabs, labelPx, labelScale, labelShown, partView, placeRects, changedPart, tweenPose } from "./liveScene";
+import type { Rect, Slab } from "./liveScene";
 import type { LabelSprite } from "./liveScene";
 import { CHAINLINK_FENCE_KEY } from "@/lib/estimator/geometry/chainlinkFence";
 import { slotValue } from "@/lib/estimator/geometry/pieceSlots";
@@ -77,6 +77,8 @@ const WHITE = new THREE.Color(1, 1, 1);
 const BLACK = new THREE.Color(0, 0, 0);
 const SUN_FLOOR_M = 40;
 const SHADOW_RADIUS_MAX_M = 150;
+/** A site's sun stands lower and to the side of the opening view, so the shadows fall across the picture and model the shapes. */
+const SITE_SUN = new THREE.Vector3(-0.56, 0.58, 0.6).normalize();
 const MORPH_MS = 320;
 const GLIDE_MS = 650;
 
@@ -131,7 +133,13 @@ export class ViewerScene {
   private slots: readonly DesignSlot[] | undefined;
   private stepColours: THREE.Color[] = [];
   private dropStart = 0;
-  private dirty = true;
+  private wake = true;
+  /** Setting it asks for a frame: the loop is scheduled only while there is something to draw, and sleeps otherwise. */
+  private get dirty(): boolean { return this.wake; }
+  private set dirty(v: boolean) { this.wake = v; if (v) this.kick(); }
+  private kick(): void {
+    if (!this.raf && !this.disposed && typeof requestAnimationFrame === "function") this.raf = requestAnimationFrame(this.frame);
+  }
   private shadowDirty = true;
   private raf = 0;
   private disposed = false;
@@ -140,12 +148,13 @@ export class ViewerScene {
   private reduced: boolean;
   /** The live picture (earthworks): the model on screen, the tween towards the newest one, the camera glide, labels and grid. */
   private shown: GeometryModel | null = null;
-  private morph: { from: GeometryModel; to: GeometryModel; start: number } | null = null;
+  private morph: { from: GeometryModel; old: Map<string, Piece>; slabs: Slab[] | null; start: number } | null = null;
+  private slabs: { mesh: THREE.Mesh; at: Slab }[] = [];
+  private siteFar = 400;
+  private maxY = 3;
   private glide: { t0: [number, number, number]; t1: [number, number, number]; d0: number; d1: number; start: number } | null = null;
   private labels: LabelSprite[] = [];
   private labelCache = new Map<string, LabelSprite>();
-  private grid: THREE.LineSegments | null = null;
-  private gridMat: THREE.LineBasicMaterial | null = null;
   private relight = false;
   private labelTmp = new THREE.Vector3();
   private focus: ReadonlySet<string> = new Set();
@@ -196,7 +205,7 @@ export class ViewerScene {
       this.resizeObs.observe(host);
     }
     this.resize();
-    this.raf = requestAnimationFrame(this.frame);
+    this.kick();
   }
 
   /** The browser took the WebGL context away (GPU reset, too many contexts). Keep it restorable and tell the page. */
@@ -233,13 +242,21 @@ export class ViewerScene {
   setModel(model: GeometryModel, keepView = false): void {
     const prev = this.shown;
     if (keepView && model.live && prev?.live && prev.geometry === model.geometry) {
-      const part = changedPart(this.morph?.to ?? prev, model);
-      if (this.reduced) { this.morph = null; this.build(model, true); }
-      else { this.morph = { from: prev, to: model, start: performance.now() }; this.build(blendModels(prev, model, 0), true); }
+      const part = changedPart(prev, model);
+      // Where the pieces stand right now (in the middle of a tween too): the new model is built once, at its final size, and the
+      // tween only moves and scales those meshes. Nothing is built or freed on a frame.
+      const from = this.morph ? blendModels(this.morph.from, prev, this.morphK(performance.now())) : prev;
+      this.build(model, true);
       // The page shows the last build step after every change; the scene follows it.
       this.step = this.stepCount - 1;
       this.restyle();
+      if (this.reduced) this.morph = null;
+      else {
+        this.morph = { from, old: new Map(from.pieces.map((p) => [p.id, p])), slabs: from.site ? groundSlabs(from.site, this.siteFar) : null, start: performance.now() };
+        this.applyMorph(0);
+      }
       this.reframe(model, part);
+      this.aimSun();
       return;
     }
     this.morph = null;
@@ -261,10 +278,55 @@ export class ViewerScene {
       this.applyVisibility();
     }
     if (model.live) this.opts.onFocus?.(!!open);
+    this.aimSun();
   }
 
   private viewOf(p: NonNullable<GeometryModel["parts"]>[number]): { target: [number, number, number]; dist: number } {
     return partView(p, this.shown?.view_min_dist ?? 14, this.camera.fov, this.camera.aspect);
+  }
+
+  private morphK(t: number): number {
+    const k = this.morph ? Math.max(0, Math.min(1, (t - this.morph.start) / MORPH_MS)) : 1;
+    return k * k * (3 - 2 * k);
+  }
+
+  /** One step of the tween: every piece and the ground round the hole are moved and scaled towards their final place. */
+  private applyMorph(k: number): void {
+    const m = this.morph;
+    if (!m) return;
+    for (const e of this.entries.values()) {
+      const pose = tweenPose(m.old.get(e.piece.id), e.piece, k);
+      e.group.position.x = pose.pos[0];
+      e.group.position.z = pose.pos[2];
+      e.y0 = pose.pos[1];
+      e.group.scale.set(pose.scale[0], pose.scale[1], pose.scale[2]);
+    }
+    if (m.slabs) this.slabs.forEach(({ mesh, at }, i) => {
+      const o = m.slabs![i];
+      const mixv = (a: number, b: number) => a + (b - a) * k;
+      const th = mixv(o.th, at.th);
+      mesh.scale.set(mixv(o.sx, at.sx) / at.sx, th / at.th, mixv(o.sz, at.sz) / at.sz);
+      mesh.position.set(mixv(o.x, at.x), -th / 2, mixv(o.z, at.z));
+    });
+    this.applyPositions(1);
+    this.dirty = true;
+  }
+
+  /** The sun's shadow box follows what is in view (a part, or the whole site), so a part far from the pit still casts shadows. */
+  private aimSun(): void {
+    const site = this.shown?.site;
+    if (!site) return;
+    const p = this.focusKey ? this.shown?.parts?.find((x) => x.key === this.focusKey) : null;
+    const c: [number, number, number] = p ? [p.center[0], 0, p.center[2]] : [0, 0, 0];
+    const r = Math.max(20, Math.min(SHADOW_RADIUS_MAX_M, (p ? p.radius : site.reach) + 10));
+    const lightDist = r * 2 + SUN_FLOOR_M + this.maxY;
+    this.sun.target.position.set(c[0], 0, c[2]);
+    this.sun.position.copy(SITE_SUN).multiplyScalar(lightDist).add(this.sun.target.position);
+    Object.assign(this.sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: lightDist + r * 2 + this.maxY });
+    this.sun.shadow.camera.updateProjectionMatrix();
+    this.sun.target.updateMatrixWorld();
+    this.shadowDirty = true;
+    this.dirty = true;
   }
 
   /** Keep the person's view, but glide to the part being changed, or back out when the model has left the view or shrunk to a dot. */
@@ -318,7 +380,10 @@ export class ViewerScene {
     });
     this.cutInfo = { cabin: model.geometry === "porta_cabin", d: model.d };
     const desert = model.geometry === CHAINLINK_FENCE_KEY;
-    if (desert !== this.desert) { this.desert = desert; this.palette = null; this.applyTheme(); }
+    // A site stands under the same warm, hazy sky as the fence.
+    const sandy = desert || !!model.site;
+    if (sandy !== this.desert) { this.desert = sandy; this.palette = null; this.applyTheme(); }
+    this.maxY = maxY;
     this.stepCount = Math.max(1, model.step_names.length);
     this.step = sameSteps ? step : this.stepCount - 1;
     const site = model.site ?? null;
@@ -326,7 +391,7 @@ export class ViewerScene {
     // A fence is a long thin shape: frame it tight so the whole run just fits the view.
     let dist = Math.max(model.view_min_dist ?? 30, desert ? (model.w + model.d) * FENCE_FIT_FACTOR + maxY : (model.w + model.d) * 1.25 + maxY * 0.5);
     // A site is framed by its reach and the shape of the view, so the whole of it shows on a wide screen and on a phone.
-    if (site) dist = Math.max(model.view_min_dist ?? 14, fitDistance(site.reach * 0.66, this.camera.fov, this.camera.aspect));
+    if (site) dist = Math.max(model.view_min_dist ?? 14, fitDistance(site.reach * 0.52, this.camera.fov, this.camera.aspect));
     const maxDist = dist * 3.5;
     this.wholeView = { target: [0, site ? 0 : maxY / 2, 0], dist };
     if (!site) this.closeView = null;
@@ -338,11 +403,16 @@ export class ViewerScene {
     if (site && !this.closeView && model.parts?.[0]) this.closeView = this.viewOf(model.parts[0]);
     this.orbit = keepView
       ? { ...this.orbit, maxDist: Math.max(this.orbit.maxDist, maxDist) }
-      : { ...this.orbit, dist, minDist: 8, maxDist };
+      : { ...this.orbit, dist, minDist: 8, maxDist, ...(site ? { yaw: 0.78, pitch: 0.27 } : {}) };
     const reach = Math.max(this.orbit.maxDist, maxDist);
     this.fitAtmosphere(dist, reach, site ? Math.min(radius, site.reach) : radius, maxY);
     this.fixed = [];
-    if (site) this.buildSite(site, model);
+    if (site) {
+      // Haze closes in sooner on a site, so the far ground melts into the horizon under the sky.
+      this.fog.near = dist * 1.1;
+      this.fog.far = Math.max(dist * 5.5, this.orbit.dist * 4);
+      this.buildSite(site, model);
+    }
 
     const withPlinth = model.geometry !== CHAINLINK_FENCE_KEY && !site;
     const groundKey = this.desert ? "ground_sand" : "ground_grass";
@@ -386,28 +456,19 @@ export class ViewerScene {
 
   /** The ground of an excavated site: four slabs round the hole, the metric grid on it, and the captions. */
   private buildSite(site: SceneSite, model: GeometryModel): void {
-    const far = this.fogFar * 1.05;
-    const [l, w] = site.hole;
-    const th = site.depth + 1;
-    const slab = (sx: number, sz: number, x: number, z: number) => {
-      if (sx <= 0 || sz <= 0) return;
-      const m = new THREE.Mesh(metricBoxGeometry(sx, th, sz), this.lib.get(site.ground));
-      m.position.set(x, -th / 2, z);
+    // A live site is drawn at no more than 1.5 device pixels per pixel: enough to look sharp, light on the GPU.
+    const ratio = Math.min(1.5, window.devicePixelRatio || 1);
+    if (this.renderer.getPixelRatio() > ratio) { this.renderer.setPixelRatio(ratio); this.resize(); }
+    this.siteFar = this.fogFar * 1.05;
+    this.slabs = [];
+    for (const at of groundSlabs(site, this.siteFar)) {
+      const m = new THREE.Mesh(metricBoxGeometry(at.sx, at.th, at.sz), this.lib.get(site.ground));
+      m.position.set(at.x, -at.th / 2, at.z);
       m.receiveShadow = true;
       this.fixed.push(this.fixedPart(m, "site", site.ground));
+      this.slabs.push({ mesh: m, at });
       this.root.add(m);
-    };
-    slab(2 * far, far - w / 2, 0, -(far + w / 2) / 2);
-    slab(2 * far, far - w / 2, 0, (far + w / 2) / 2);
-    slab(far - l / 2, w, -(far + l / 2) / 2, 0);
-    slab(far - l / 2, w, (far + l / 2) / 2, 0);
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(gridLines(site), 3));
-    this.gridMat ??= new THREE.LineBasicMaterial({ color: "#000000", transparent: true, opacity: 0.2, fog: true });
-    this.grid = new THREE.LineSegments(geo, this.gridMat);
-    this.grid.raycast = () => {};
-    this.root.add(this.grid);
+    }
 
     const live = new Set<string>();
     for (const lb of model.labels ?? []) {
@@ -495,8 +556,6 @@ export class ViewerScene {
     this.resizeObs?.disconnect();
     this.clearModel();
     this.disposeVariants();
-    this.gridMat?.dispose();
-    this.gridMat = null;
     this.host.removeEventListener("webglcontextlost", this.onLost, true);
     this.host.removeEventListener("webglcontextrestored", this.onRestored, true);
     for (const sp of this.labelCache.values()) disposeLabel(sp);
@@ -581,7 +640,7 @@ export class ViewerScene {
     this.fixed = [];
     for (const sp of this.labels) this.root.remove(sp.sprite);
     this.labels = [];
-    if (this.grid) { this.root.remove(this.grid); this.grid.geometry.dispose(); this.grid = null; }
+    this.slabs = [];
     // Variants that carry a texture of the build context (the fence mesh) go with it. The others stay: paint() drops the ones the
     // next model does not use. Disposing them all here freed the shader programs with them, so every rebuild (every frame of a
     // tween) recompiled the programs, which is slow enough on a Windows GPU to hang its process and lose WebGL for the browser.
@@ -734,14 +793,20 @@ export class ViewerScene {
     const r = this.host.getBoundingClientRect();
     if (!r.width || !r.height) return;
     this.ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), this.camera);
-    const groups = [...this.entries.values()].filter((e) => e.group.visible).map((e) => e.group);
+    const groups = [...this.entries.values()].filter((e) => e.group.visible && !e.piece.dressing).map((e) => e.group);
     const hit = this.ray.intersectObjects(groups, true).find((h) => typeof h.object.userData.mark === "string");
     this.opts.onPick(hit ? (hit.object.userData.mark as string) : null);
   }
 
   private frame = (t: number): void => {
+    this.raf = 0;
     if (this.disposed) return;
-    this.raf = requestAnimationFrame(this.frame);
+    this.tick(t);
+    // Another frame only while something is still moving or waiting to be drawn.
+    if (this.wake || this.morph || this.glide || this.dropStart) this.kick();
+  };
+
+  private tick(t: number): void {
     if (this.dropStart) {
       const k = Math.min(1, (t - this.dropStart) / DROP_MS);
       this.applyPositions(k);
@@ -759,10 +824,8 @@ export class ViewerScene {
       this.shadowDirty = true;
     }
     if (this.morph) {
-      const k = Math.min(1, (t - this.morph.start) / MORPH_MS);
-      const { from, to } = this.morph;
-      if (k >= 1) { this.morph = null; this.build(to, true); } else this.build(blendModels(from, to, k * k * (3 - 2 * k)), true);
-      this.restyle();
+      this.applyMorph(this.morphK(t));
+      if (t - this.morph.start >= MORPH_MS) this.morph = null;
     }
     if (this.glide && t >= this.glide.start) {
       const g = this.glide;
@@ -770,7 +833,7 @@ export class ViewerScene {
       const e = k * k * (3 - 2 * k);
       this.target = [g.t0[0] + (g.t1[0] - g.t0[0]) * e, g.t0[1] + (g.t1[1] - g.t0[1]) * e, g.t0[2] + (g.t1[2] - g.t0[2]) * e];
       this.orbit = { ...this.orbit, dist: g.d0 + (g.d1 - g.d0) * e };
-      if (k >= 1) this.glide = null;
+      if (k >= 1) { this.glide = null; this.aimSun(); }
       this.dirty = true;
     } else if (this.glide) this.dirty = true;
     if (!this.dirty) return;

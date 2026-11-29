@@ -29,7 +29,7 @@ export function buildEquipment(piece: Piece, lib: MaterialLibrary, paint?: strin
       c: (hex) => lib.get(hex),
       glass: lib.get("glass"),
       metal: lib.get("galvanised"),
-    });
+    }, piece.spec ?? {});
   } else {
     parts.box(lib.get(paint ?? FALLBACK_COLOUR), w, h, t, 0, 0, 0);
   }
