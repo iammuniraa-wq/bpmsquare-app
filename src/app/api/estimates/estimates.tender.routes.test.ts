@@ -58,6 +58,9 @@ vi.mock("@/lib/inbox/estimateLink", () => ({ linkEstimateToEmail: async () => {}
 
 import { NextRequest } from "next/server";
 import { POST } from "./route";
+import { PATCH } from "./[id]/route";
+import { POST as CALCULATE } from "./[id]/calculate/route";
+import { refreshTotals, loadEstimate } from "@/lib/estimator/server";
 
 const create = async (body: Record<string, unknown>) => {
   const res = await POST(new NextRequest(new URL("http://internal.invalid/api/estimates"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
@@ -143,7 +146,7 @@ describe("an estimate made for a tender deal", () => {
     const r = await create(ask({ opportunity_id: OPP }));
     expect(r.status).toBe(201);
     const row = estimates().find((e) => e.id === r.body.id)!;
-    expect(row).toMatchObject({ tenant_id: T1, opportunity_id: OPP, name: "Pipe run, route 4", template_id: TPL, margin_pct: 10 });
+    expect(row).toMatchObject({ tenant_id: T1, opportunity_id: OPP, name: "Pipe run, route 4", template_id: TPL, margin_pct: 0 });
     // 3 * 2 = 6 metres at 10: the same maths as any estimate.
     expect(state.db.rows("estimate_lines").filter((l) => l.estimate_id === r.body.id).map((l) => l.cost_total)).toEqual([60]);
     expect((r.body.totals as { cost_total: number }).cost_total).toBe(60);
@@ -201,5 +204,58 @@ describe("an estimate made for a tender deal", () => {
     const r = await create(ask({ opportunity_id: OPP, template_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb99" }));
     expect(r.status).toBe(404);
     expect(estimates()).toHaveLength(0);
+  });
+});
+
+describe("markup is added only on the BOQ line: a tender estimate has margin 0 (owner decision 2026-11-29)", () => {
+  const patchIt = async (id: string, body: Record<string, unknown>) => {
+    const res = await PATCH(new NextRequest(new URL(`http://internal.invalid/api/estimates/${id}`), { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), { params: Promise.resolve({ id }) });
+    return res.status;
+  };
+  const calc = async (id: string) => (await CALCULATE(new NextRequest(new URL(`http://internal.invalid/api/estimates/${id}/calculate`), { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), { params: Promise.resolve({ id }) })).status;
+  const row = (id: string) => estimates().find((e) => e.id === id)! as { margin_pct: number; totals: { cost_total: number; price: number; margin_pct: number; margin_amount: number } };
+
+  it("is created with margin 0 whatever the request asks for, so its price before VAT is its cost", async () => {
+    const r = await create(ask({ opportunity_id: OPP, margin_pct: 25 }));
+    expect(r.status).toBe(201);
+    expect(row(r.body.id!).margin_pct).toBe(0);
+    expect(row(r.body.id!).totals).toMatchObject({ cost_total: 60, price: 60, margin_pct: 0, margin_amount: 0 });
+  });
+
+  it("a save that sends a margin, alone or with new inputs, keeps it at 0", async () => {
+    const r = await create(ask({ opportunity_id: OPP }));
+    expect(await patchIt(r.body.id!, { margin_pct: 15 })).toBe(200);
+    expect(row(r.body.id!).margin_pct).toBe(0);
+    expect(await patchIt(r.body.id!, { params: { x: 5 }, margin_pct: 15 })).toBe(200);
+    expect(row(r.body.id!).margin_pct).toBe(0);
+    expect(row(r.body.id!).totals).toMatchObject({ cost_total: 100, price: 100, margin_amount: 0 });
+  });
+
+  it("a tender estimate stored with a margin before the rule is not rewritten until it is saved, recalculated or a line is edited; then it is 0", async () => {
+    const a = await create(ask({ opportunity_id: OPP }));
+    const stored = row(a.body.id!);
+    stored.margin_pct = 10;
+    expect(row(a.body.id!).margin_pct).toBe(10);
+    expect(await calc(a.body.id!)).toBe(200);
+    expect(row(a.body.id!).margin_pct).toBe(0);
+    expect(row(a.body.id!).totals).toMatchObject({ cost_total: 60, price: 60 });
+
+    const b = await create(ask({ opportunity_id: OPP }));
+    row(b.body.id!).margin_pct = 10;
+    const client = { from: (t: string) => state.db.from(t) } as never;
+    const est = await loadEstimate(client, T1, b.body.id!);
+    await refreshTotals(client, T1, est.data!);
+    expect(row(b.body.id!).margin_pct).toBe(0);
+    expect(row(b.body.id!).totals).toMatchObject({ cost_total: 60, price: 60 });
+  });
+
+  it("a standard estimate keeps the margin it is given, on create, save and recalculate", async () => {
+    const r = await create(ask());
+    expect(row(r.body.id!).margin_pct).toBe(10);
+    expect(row(r.body.id!).totals).toMatchObject({ cost_total: 60, price: 66 });
+    expect(await patchIt(r.body.id!, { margin_pct: 20 })).toBe(200);
+    expect(row(r.body.id!).margin_pct).toBe(20);
+    expect(await calc(r.body.id!)).toBe(200);
+    expect(row(r.body.id!).totals).toMatchObject({ cost_total: 60, price: 72 });
   });
 });

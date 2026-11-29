@@ -73,11 +73,13 @@ export async function POST(req: NextRequest) {
     const valid = validateTemplate(templateBody(tpl.data));
     if (!valid.ok) return NextResponse.json({ error: "This template has problems and cannot be used yet.", issues: valid.issues }, { status: 422 });
 
+    // Markup is added only on the BOQ line: an estimate made for a tender is cost, whatever margin the request carries.
+    const margin = dealId ? 0 : v.margin_pct;
     const meta = await loadTenantMeta(tenantId);
     const { data: created, error } = await insertEstimate(supabase, tenantId, {
       tenant_id: tenantId, name: v.name, account_id: accountId, contact_id: contactId,
       template_id: tpl.data.id, template_version: tpl.data.version, status: "draft",
-      params: v.params, currency: meta.currency, margin_pct: v.margin_pct, notes: v.notes,
+      params: v.params, currency: meta.currency, margin_pct: margin, notes: v.notes,
       custom_data: Object.keys(v.custom_data).length > 0 ? v.custom_data : null, created_by: userId,
       ...(dealId ? { opportunity_id: dealId } : {}),
     });
@@ -97,7 +99,7 @@ export async function POST(req: NextRequest) {
       tenantId, objectType: "estimates", objectId: created.id, objectLabel: created.ref ?? created.name,
       action: "create", actorId: userId, actorEmail: email,
       changes: [
-        ...diffForLog("estimates", {}, { name: v.name, account_id: accountId, template_id: tpl.data.id, margin_pct: v.margin_pct }),
+        ...diffForLog("estimates", {}, { name: v.name, account_id: accountId, template_id: tpl.data.id, margin_pct: margin }),
         ...(dealId ? [{ field: "Tender deal", from: null, to: dealId }] : []),
       ],
     });

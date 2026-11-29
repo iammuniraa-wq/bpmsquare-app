@@ -8,6 +8,7 @@ import type { InputIssue } from "@/components/estimator/InputsForm";
 import type { EstimateDraft } from "./useEstimateDraft";
 import { wordsFor } from "./layoutKind";
 import { ESTIMATE_TIPS } from "@/lib/estimator/tips";
+import { TENDER_MARGIN_TEXT } from "@/lib/estimator/tenderEstimate";
 
 /**
  * Step 2: the plain inputs, generated from the template. Every change feeds the
@@ -15,13 +16,15 @@ import { ESTIMATE_TIPS } from "@/lib/estimator/tips";
  * margin sits here because the price depends on it; the customer never sees it.
  */
 export default function AboutCard({
-  draft, issues, disabled, showCustomer, extra, children,
+  draft, issues, disabled, showCustomer, tenderMargin = false, extra, children,
 }: {
   draft: EstimateDraft;
   issues: InputIssue[];
   disabled: boolean;
   /** New estimates name the customer here; a saved one is renamed under Details. */
   showCustomer: boolean;
+  /** An estimate made for a tender is cost only: no margin field, one line saying where the markup is added. */
+  tenderMargin?: boolean;
   /** Collapsed customer details (account, contact, notes). */
   extra?: React.ReactNode;
   /** Actions under the form (save changes, discard). */
@@ -36,9 +39,13 @@ export default function AboutCard({
         </Field>
       )}
       {t && <InputsForm inputs={t.inputs} values={draft.values} onChange={draft.setValue} issues={issues} disabled={disabled} notes={draft.flags} />}
-      <Field label="Margin on cost (%)" info={ESTIMATE_TIPS.margin} style={{ marginBottom: extra || children ? 16 : 0 }}>
-        <Input type="number" inputMode="decimal" step="any" min={0} max={1000} value={draft.margin} onChange={(e) => draft.setMargin(e.target.value)} disabled={disabled} />
-      </Field>
+      {tenderMargin ? (
+        <div className="bpm-t-help" data-guide="estimate.margin.tender" style={{ marginBottom: extra || children ? 16 : 0 }}>{TENDER_MARGIN_TEXT}</div>
+      ) : (
+        <Field label="Margin on cost (%)" info={ESTIMATE_TIPS.margin} style={{ marginBottom: extra || children ? 16 : 0 }}>
+          <Input type="number" inputMode="decimal" step="any" min={0} max={1000} value={draft.margin} onChange={(e) => draft.setMargin(e.target.value)} disabled={disabled} />
+        </Field>
+      )}
       {extra}
       {children}
     </Card>

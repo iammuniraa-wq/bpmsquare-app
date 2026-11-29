@@ -99,7 +99,9 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
   const { saved } = p;
   const cur = useCurrency();
   const money = useMemo(() => moneyFormatter(cur, { maximumFractionDigits: 0 }), [cur]);
-  const draft = useEstimateDraft(p.templates, p.init);
+  // A tender estimate is cost only: markup is added on the BOQ line, so its margin is 0 and cannot be typed (the server enforces it).
+  const init = useMemo(() => (p.fromTender ? { ...p.init, margin: 0 } : p.init), [p.fromTender, p.init]);
+  const draft = useEstimateDraft(p.templates, init);
   const t = draft.template;
   const [accounts, setAccounts] = useState(p.accounts);
   const [contacts, setContacts] = useState(p.contacts);
@@ -227,7 +229,7 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
           <div className="est-side" style={{ gridColumn: t ? undefined : "1 / -1" }}>
           {t && (
             <div id="about" className="est-about" style={{ scrollMarginTop: 80, minWidth: 0 }}>
-            <AboutCard draft={draft} issues={[...live.issues, ...act.issues]} disabled={!editable || act.busy !== null} showCustomer={!saved}
+            <AboutCard draft={draft} issues={[...live.issues, ...act.issues]} disabled={!editable || act.busy !== null} showCustomer={!saved} tenderMargin={!!p.fromTender}
               extra={!saved ? <CustomerDetails draft={draft} disabled={act.busy !== null} /> : undefined}>
               {saved && saved.templateOutdated && editable && !dirty && (
                 <div className="est-warn" style={{ marginTop: 12 }}>

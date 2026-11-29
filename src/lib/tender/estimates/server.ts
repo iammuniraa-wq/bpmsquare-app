@@ -665,13 +665,12 @@ export async function buildUpRate(r: EstimatesRequest, input: { boq_id?: unknown
   const inputList = Array.isArray(inputs) ? inputs : [];
   const params: Record<string, number | string> = { ...prefillParams(inputList, uom, qty), ...gradeParams(inputList, item.line.description) };
 
-  const margin = cleanShare(input.margin_pct ?? 0);
   const { POST } = await import("@/app/api/estimates/route");
   const res = await POST(new NextRequest(new URL("http://internal.invalid/api/estimates"), {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({
       name: buildUpName({ item_no: item.boq.item_no, description: item.line.description }), template_id: input.template_id, params,
-      margin_pct: margin ?? 0, notes: buildUpNote({ item_no: item.boq.item_no, qty, uom }), opportunity_id: opp.id,
+      margin_pct: 0, notes: buildUpNote({ item_no: item.boq.item_no, qty, uom }), opportunity_id: opp.id,
     }),
   }));
   const made = (await res.json().catch(() => ({}))) as { id?: string; ref?: string | null; error?: string };

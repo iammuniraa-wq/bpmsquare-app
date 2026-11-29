@@ -5,6 +5,7 @@ import {
   estimatorAccess, errorResponse, pendingResponse, isMissingRelation, loadEstimate, loadEstimateBundle,
   verifyForeignIds, recomputeEstimate,
 } from "@/lib/estimator/server";
+import { isTenderEstimate } from "@/lib/estimator/tenderEstimate";
 
 // One estimate.
 //
@@ -53,6 +54,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (recompute && est.standard_quote_id) return NextResponse.json({ error: QUOTED_MESSAGE }, { status: 409 });
 
     const patch: Record<string, unknown> = { ...parsed.patch };
+    // A tender estimate is cost only (markup is added on the BOQ line): a margin sent for one is saved as 0.
+    if (isTenderEstimate(est) && "margin_pct" in patch) patch.margin_pct = 0;
     if (parsed.custom_data) {
       patch.custom_data = { ...(est.custom_data ?? {}), ...parsed.custom_data };
     }
@@ -65,7 +68,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         // A margin-only change keeps the stored unit costs (no pricing calls); new inputs or a
         // new account price the product lines again.
         reprice: !!parsed.params || accountChanged,
-        margin_pct: typeof parsed.patch.margin_pct === "number" ? parsed.patch.margin_pct : undefined,
+        margin_pct: typeof patch.margin_pct === "number" ? patch.margin_pct : undefined,
         account_id: "account_id" in parsed.patch ? (parsed.patch.account_id as string | null) : undefined,
       });
       if (!calc.ok) return NextResponse.json({ error: calc.error, issues: calc.issues }, { status: calc.status });

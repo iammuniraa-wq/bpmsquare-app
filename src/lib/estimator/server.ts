@@ -18,6 +18,7 @@ import {
   normaliseLine, persistLine, toSummarisable, toQuoteSource, templateGroupNames, unpricedCodes,
   skuOf, reusableCosts, scheduleFromLines, snapshotOf, type PersistLine, type ProductSnapshot,
 } from "./lines";
+import { marginFor } from "./tenderEstimate";
 import { betterProduct, indexByKey, isKitType, kitDecision, type CatalogueProduct, type KitCost } from "./productItems";
 import { isMatchKey, parseMatchKey } from "./productMatch";
 import { loadBomGraph, rollUpFor } from "@/lib/products/bomServer";
@@ -632,7 +633,8 @@ export async function recomputeEstimate(ctx: EstimatorCtx, estimateId: string, o
 
   const oldLines = await loadLines(supabase, tenantId, estimateId);
   const meta = await loadTenantMeta(tenantId);
-  const margin = opts.margin_pct ?? estimate.margin_pct;
+  // A tender estimate is cost only: markup is added on the BOQ line, so its margin is always 0 (tenderEstimate.ts).
+  const margin = marginFor(estimate, opts.margin_pct ?? estimate.margin_pct);
   const vat = estimate.totals?.vat_pct ?? meta.vat_pct;
   const reprice = opts.reprice !== false;
   const keep = reprice ? { costs: {}, products: {} } : reusableCosts(oldLines);
@@ -659,13 +661,14 @@ export async function refreshTotals(supabase: SupabaseClient, tenantId: string, 
   const lines = await loadLines(supabase, tenantId, estimate.id);
   const meta = estimate.totals?.vat_pct === undefined ? await loadTenantMeta(tenantId) : null;
   const vat = estimate.totals?.vat_pct ?? meta?.vat_pct ?? 0;
-  const summary = summariseLines(toSummarisable(lines, new Map()), { margin_pct: estimate.margin_pct, vat_pct: vat });
+  const margin = marginFor(estimate, estimate.margin_pct);
+  const summary = summariseLines(toSummarisable(lines, new Map()), { margin_pct: margin, vat_pct: vat });
   const totals: EstimateTotals = {
     ...(estimate.totals ?? {}),
     ...summary,
     unpriced: unpricedCodes(lines),
   };
-  const { error } = await supabase.from("estimates").update({ totals, updated_at: new Date().toISOString() }).eq("id", estimate.id).eq("tenant_id", tenantId);
+  const { error } = await supabase.from("estimates").update({ totals, ...(margin !== estimate.margin_pct ? { margin_pct: margin } : {}), updated_at: new Date().toISOString() }).eq("id", estimate.id).eq("tenant_id", tenantId);
   if (error) throw { status: 500, message: error.message };
   return { lines, totals };
 }
