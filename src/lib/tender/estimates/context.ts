@@ -7,7 +7,7 @@ import { tenderForDeal } from "@/lib/tender/server";
 import type { ComposerLine } from "@/components/rfq/RfqComposer";
 import { estimateOriginLabel, missingRfqLines } from "./rfqLines";
 import { bidIsLocked, costPerUnit, isLinkStale, isUuid, missingCosts, outputCost, parseOutput, pricesSeveralParts, type QuantityView } from "./rules";
-import { loadDealEstimate, loadLinesFor, loadLinks, quantityChecks, verifiedPartFill } from "./server";
+import { loadDealEstimate, loadLinesFor, loadLinks, quantityChecks, partMeasuresLine, verifiedPartFill } from "./server";
 import { fillStillHolds, suggestOutput } from "./partFill";
 import { rfqConfig } from "@/lib/rfq/types";
 
@@ -122,7 +122,8 @@ export async function estimateTenderContext(
       const open = !l.applied_at && several && !!b;
       const fill = open && tpl ? verifiedPartFill(tpl, { text: b!.file_description, unit: b!.file_uom, qty: b!.file_qty }) : null;
       return {
-        ...(open ? { filled: fill && fillStillHolds(fill, params) ? fill.summary : null, suggested_part: groupOf(suggestOutput(estLines, b!.file_description)) } : {}),
+        // Said only while it is true: the filled values are still there AND the part still measures the line (a changed depth would not).
+        ...(open ? { filled: fill && params && fillStillHolds(fill, params) && partMeasuresLine(tpl!, params, fill.verify, { unit: b!.file_uom, qty: b!.file_qty }) ? fill.summary : null, suggested_part: groupOf(suggestOutput(estLines, b!.file_description)) } : {}),
         link_id: l.id, boq_id: l.boq_line_id, item_no: b ? (b.item_no ?? `row ${b.row_no}`) : undefined, item: b ? `${b.item_no ?? `row ${b.row_no}`} ${b.file_description}`.trim().slice(0, 80) : "A BOQ line",
         qty: b?.file_qty ?? 0, uom: b?.file_uom ?? null, waiting: !l.applied_at, stale: isLinkStale(l, head.updated_at), needs_review: l.needs_review, review_note: l.review_note,
         quantity: quantities.get(l.id) ?? null,

@@ -728,12 +728,16 @@ export function verifiedPartFill(template: Record<string, unknown> | null | unde
   if (!template || !Array.isArray(template.inputs) || !Array.isArray(template.rules)) return null;
   const fill = partFill(template as unknown as PartTemplate, line);
   if (!fill) return null;
-  if (fill.verify.length === 0) return fill;
+  return partMeasuresLine(template, fill.params, fill.verify, line) ? fill : null;
+}
+
+/** Whether, with these input values, one of the named cost lines comes out as the BOQ line's quantity (within 1 percent). Nothing to check = true. */
+export function partMeasuresLine(template: Record<string, unknown>, params: Record<string, unknown>, verify: readonly string[], line: { unit: string | null; qty: number }): boolean {
+  if (verify.length === 0) return true;
   const body = { ...(typeof template.geometry === "string" && template.geometry ? { geometry: template.geometry } : {}), inputs: template.inputs, rates: Array.isArray(template.rates) ? template.rates : [], rules: template.rules } as unknown as EstimateTemplateBody;
-  const res = computeEstimate(body, fill.params);
-  if (!res.ok) return null;
-  const good = res.lines.some((l) => fill.verify.includes(l.code) && sameMeasure(l.uom, line.unit) && Math.abs(l.qty - line.qty) / line.qty <= 0.01);
-  return good ? fill : null;
+  const res = computeEstimate(body, params);
+  if (!res.ok) return false;
+  return res.lines.some((l) => verify.includes(l.code) && sameMeasure(l.uom, line.unit) && Math.abs(l.qty - line.qty) / line.qty <= 0.01);
 }
 
 // ── Allocate to BOQ ──────────────────────────────────────────────────────────────────────────────────────────────────

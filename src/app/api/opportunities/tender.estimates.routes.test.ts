@@ -1101,6 +1101,11 @@ describe("2026-11-29: a template that prices several parts", () => {
     // The person changes a filled value: the line no longer claims it.
     estRow(EST_WW).params = { ...(estRow(EST_WW).params as object), backfill_m3: 900 };
     expect((await read()).filled ?? null).toBeNull();
+    // So does a changed depth: the area is still 2,500 m2 but the part is no longer 2,500 m3.
+    estRow(EST_WW).params = { ...(estRow(EST_WW).params as object), backfill_m3: 0, repl_depth_m: 2 };
+    expect((await read()).filled ?? null).toBeNull();
+    estRow(EST_WW).params = { ...(estRow(EST_WW).params as object), repl_depth_m: 1 };
+    expect((await read()).filled).toContain("Poor soil to replace");
   });
 
   it("Price from estimate lists the suggested part first, marked, and applies nothing until it is clicked", async () => {

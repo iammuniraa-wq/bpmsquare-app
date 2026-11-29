@@ -101,7 +101,7 @@ export default function TenderEstimateStrip({ ctx, estimateId, canEdit }: { ctx:
             </div>
             {!l.several_parts && l.quantity?.note && <div role="alert" data-guide="tender.estimate.quantity" style={warn}>{l.quantity.note}</div>}
             {l.several_parts && l.filled && <div role="status" data-guide="tender.estimate.filled" style={{ fontSize: 12.5, color: c.ink, overflowWrap: "anywhere" }}>{l.filled} Check it, then save.</div>}
-            {l.several_parts && !l.filled && <div role="alert" data-guide="tender.estimate.not_filled" style={warn}>Set this part&apos;s quantity to {l.qty} {l.uom ?? ""} before you pick it: it was not filled from the BOQ line.</div>}
+            {l.several_parts && !l.filled && <div role="alert" data-guide="tender.estimate.not_filled" style={warn}>Check that the part you pick is measured for {l.qty} {l.uom ?? ""}: its quantity is not filled from the BOQ line.</div>}
           </div>
         );
       })}

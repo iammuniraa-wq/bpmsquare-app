@@ -186,7 +186,7 @@ export function partFill(template: PartTemplate | null | undefined, line: { text
   for (const k of choiceKeys) {
     const i = inputs.get(k);
     if (!i || i.type !== "select") continue;
-    const hits = (i.options ?? []).filter((o) => /\d/.test(o.label) && flat.includes(o.label.toLowerCase().replace(/\s+/g, "")));
+    const hits = (i.options ?? []).filter((o: { key: string; label: string }) => /\d/.test(o.label) && flat.includes(o.label.toLowerCase().replace(/\s+/g, "")));
     if (hits.length === 1) { params[k] = hits[0].key; said.push(`${labelOf(i)} ${hits[0].label}`); }
   }
 
