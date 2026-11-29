@@ -103,7 +103,7 @@ describe("the next step", () => {
 
 describe("the checklist", () => {
   it("follows the current step", () => {
-    expect(out({ stage: "received", detailsFilled: true, decisionStanding: null, approvedGo: false }).checklist).toEqual([{ label: "Tender number, issuer and bid end date filled", done: true }, { label: "Bid decision proposed", done: false }]);
+    expect(out({ stage: "received", detailsFilled: true, decisionStanding: null, approvedGo: false }).checklist).toEqual([{ label: "Client tender number, issuer and bid end date filled", done: true }, { label: "Bid decision proposed", done: false }]);
     expect(out({ stage: "bid_no_bid", approvedGo: false, proposalPending: true, decisionStanding: null }).checklist).toEqual([{ label: "Proposal made", done: true }, { label: "Approved", done: false }]);
     expect(out({ hasBoq: true, boqLines: 5, unpriced: 5, noProduct: 2 }).checklist).toEqual([{ label: "Every line has a cost", done: false }, { label: "No stale price", done: true }]);
     expect(out({ hasBoq: false, boqLines: 0 }).checklist).toEqual([{ label: "BOQ uploaded", done: false }, { label: "Lines linked to products", done: false }]);

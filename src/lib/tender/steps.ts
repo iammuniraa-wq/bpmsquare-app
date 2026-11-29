@@ -95,7 +95,7 @@ export function tenderSteps(f: StepFacts, fmt: (n: number) => string = (n) => St
   switch (current) {
     case "received":
       next = { title: "Next: decide bid or no-bid", detail: "Propose go or no-go with a reason; an approver decides.", tipKey: "decision", primary: headerPrimary };
-      checklist = [{ label: "Tender number, issuer and bid end date filled", done: filled }, { label: "Bid decision proposed", done: proposed }];
+      checklist = [{ label: "Client tender number, issuer and bid end date filled", done: filled }, { label: "Bid decision proposed", done: proposed }];
       break;
     case "decision":
       next = approved

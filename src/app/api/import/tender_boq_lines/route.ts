@@ -60,14 +60,14 @@ export async function POST(request: NextRequest) {
   const perTender = new Map<string, Row[]>();
   for (const row of rows as Row[]) {
     const ref = (row.values.tender_ref ?? "").trim();
-    if (!ref) { outcomes.push({ rowNum: row.rowNum, status: "failed", reason: "Tender is required (Deal ID or tender number)" }); continue; }
+    if (!ref) { outcomes.push({ rowNum: row.rowNum, status: "failed", reason: "Tender is required (Deal ID or client tender number)" }); continue; }
     const key = nameKey(ref);
     let oppId = dealByRef.get(key) ?? null;
     if (!oppId && byNo.has(key)) {
       oppId = byNo.get(key) ?? null;
-      if (!oppId) { outcomes.push({ rowNum: row.rowNum, status: "failed", reason: "Tender number is not unique — use the Deal ID" }); continue; }
+      if (!oppId) { outcomes.push({ rowNum: row.rowNum, status: "failed", reason: "Client tender number is not unique — use the Deal ID" }); continue; }
     }
-    if (!oppId) { outcomes.push({ rowNum: row.rowNum, status: "failed", reason: `Tender "${ref}" was not found. Check the Deal ID or tender number against an export of Deals` }); continue; }
+    if (!oppId) { outcomes.push({ rowNum: row.rowNum, status: "failed", reason: `Tender "${ref}" was not found. Check the Deal ID or client tender number against an export of Deals` }); continue; }
     if (!tenderIds.has(oppId)) { outcomes.push({ rowNum: row.rowNum, status: "failed", reason: `"${ref}" is not a tender` }); continue; }
     (perTender.get(oppId) ?? perTender.set(oppId, []).get(oppId)!).push(row);
   }

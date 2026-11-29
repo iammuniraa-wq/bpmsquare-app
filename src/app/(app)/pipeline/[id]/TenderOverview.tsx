@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { c } from "@/lib/theme";
@@ -20,6 +20,7 @@ import { BOND_STATUS_LABEL, BOND_STEPS, guaranteeRecorded } from "@/lib/tender/b
 import { TENDER_PORTALS, TENDER_PORTAL_LABEL } from "@/lib/tender/rules";
 import { OPPORTUNITY_SOURCES, OPPORTUNITY_SOURCE_LABEL, TEAM_ROLES, TEAM_ROLE_LABEL, type TeamRole } from "@/lib/sales/opportunity";
 import { TENDER_TIPS } from "@/lib/tender/tips";
+import { changedKeys, markSaved, overviewBaseline, overviewPatches, rebaseForm, toLocalInput, type OverviewForm } from "@/lib/tender/overviewSave";
 import type { ApprovalView } from "@/lib/tender/approval";
 import type { OutcomeData } from "@/lib/tender/outcome";
 import type { OverdueSummary } from "@/lib/tender/calls";
@@ -29,15 +30,6 @@ type Member = { user_id: string; name: string | null; email: string | null };
 
 const fmtDate = (s: string | null | undefined) => (s ? new Date(s).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "");
 
-/** A timestamptz as the value of a datetime-local input, in the browser's own zone. */
-function toLocalInput(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-
 const money = (amount: number | null, currency: string | null) =>
   amount == null ? "" : `${currency ?? ""} ${amountText(amount)}`.trim();
 
@@ -45,14 +37,15 @@ const money = (amount: number | null, currency: string | null) =>
  * The Overview of a tender deal (redesign step 1, docs/design/gcc-tender-deals.md section 21): what the client asked for, the
  * documents, the open work and the bid guarantee, one block each. The blocks are collapsible and remember how they were left; on a
  * phone the first and the open-work block start open, the documents and the guarantee closed. The bid decision and the bid end date
- * live in the header. Saves go to /api/opportunities/[id] (deal fields), .../tender (tender fields) and .../tender/bond (guarantee state).
+ * live in the header. The tab has one Save: a bar that shows while something is unsaved and sends only the changed fields, to
+ * /api/opportunities/[id] (deal fields) and .../tender (tender fields). The guarantee state and Release act at once (.../tender/bond).
  */
 export default function TenderOverview({
   opportunityId, deal, tender, approval, accounts, members, contacts, currentUserId, nowIso, timezone, finished, sourceEmail,
   outcome, overdue, unpricedLines, canEdit, fmt, onError, onNotice, onOpenHistory,
 }: {
   opportunityId: string;
-  deal: { title: string; description: string; contact_id: string; owner_id: string; source: string; team: { user_id: string; role: string }[]; created_at: string; closed_at: string | null };
+  deal: { ref: string | null; title: string; description: string; contact_id: string; owner_id: string; source: string; team: { user_id: string; role: string }[]; created_at: string; closed_at: string | null };
   tender: TenderView;
   /** null while migration 0221 is pending. */
   approval: ApprovalView | null;
@@ -79,63 +72,60 @@ export default function TenderOverview({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [form, setForm] = useState({
-    tender_no: tender.tender_no ?? "", issuer_name: tender.issuer_name ?? "", issuer_account_id: tender.issuer_account_id ?? "",
-    portal: tender.portal ?? "", closing_at: "",
-    title: deal.title, description: deal.description, contact_id: deal.contact_id, owner_id: deal.owner_id, source: deal.source, team: deal.team,
-    addenda_count: tender.addenda_count ?? 0,
-    bid_bond_amount: tender.bid_bond_amount != null ? String(tender.bid_bond_amount) : "", bid_bond_currency: tender.bid_bond_currency ?? "",
-    bid_bond_expiry: tender.bid_bond_expiry ?? "",
-  });
-
+  const [saveError, setSaveError] = useState("");
   // The browser's own zone is only known after mount; reading it during render would make the server and client pages differ.
-  useEffect(() => { setForm((f) => ({ ...f, closing_at: toLocalInput(tender.closing_at) })); }, [tender.closing_at]);
-  useEffect(() => { setForm((f) => ({ ...f, addenda_count: tender.addenda_count ?? 0 })); }, [tender.addenda_count]);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+  const serverKey = JSON.stringify(overviewBaseline(deal, tender, mounted ? toLocalInput(tender.closing_at) : ""));
+  const serverBase = useMemo(() => JSON.parse(serverKey) as OverviewForm, [serverKey]);
+  // `base` is what the server holds; `form` is what the inputs show. A field is unsaved while the two differ.
+  const [{ form, base }, setEdit] = useState({ form: serverBase, base: serverBase });
+  const setForm = (next: (f: OverviewForm) => OverviewForm) => setEdit((s) => ({ ...s, form: next(s.form) }));
+  // A refresh of the page (this Save, the guarantee state, Release, the outcome) must not wipe what is being typed.
+  useEffect(() => { setEdit((s) => ({ form: rebaseForm(s.form, s.base, serverBase), base: serverBase })); }, [serverBase]);
+  const dirty = changedKeys(form, base).length > 0;
 
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const set = (k: keyof OverviewForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  /** null when the request went through, the server's message otherwise. */
+  async function request(url: string, method: string, body: Record<string, unknown>): Promise<string | null> {
+    try {
+      const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if (res.ok) return null;
+      const j = await res.json().catch(() => ({}));
+      return j.error ?? "Could not save";
+    } catch { return "Could not save"; }
+  }
 
   async function send(url: string, method: string, body: Record<string, unknown>): Promise<boolean> {
-    const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const j = await res.json().catch(() => ({}));
-    if (!res.ok) { onError(j.error ?? "Could not save"); return false; }
-    return true;
+    const problem = await request(url, method, body);
+    if (problem) onError(problem);
+    return problem === null;
   }
 
-  function saveAsked() {
+  function saveAll() {
+    const sent = form;
+    const { tender: tenderPatch, deal: dealPatch } = overviewPatches(sent, base);
     startTransition(async () => {
-      onError(""); onNotice("");
-      const tenderOk = await send(`/api/opportunities/${opportunityId}/tender`, "PATCH", {
-        tender_no: form.tender_no || null, issuer_name: form.issuer_name || null, issuer_account_id: form.issuer_account_id || null, portal: form.portal || null,
-        closing_at: form.closing_at ? new Date(form.closing_at).toISOString() : null,
-      });
-      if (!tenderOk) return;
-      const dealOk = await send(`/api/opportunities/${opportunityId}`, "PATCH", {
-        title: form.title, description: form.description, contact_id: form.contact_id || null, owner_id: form.owner_id || null, source: form.source, team: form.team,
-      });
-      if (!dealOk) return;
-      onNotice("Saved");
-      router.refresh();
+      onError(""); onNotice(""); setSaveError("");
+      let problem: string | null = null;
+      let saved = false;
+      for (const [patch, url] of [[tenderPatch, `/api/opportunities/${opportunityId}/tender`], [dealPatch, `/api/opportunities/${opportunityId}`]] as const) {
+        if (!patch) continue;
+        problem = await request(url, "PATCH", patch.body);
+        if (problem) break;
+        saved = true;
+        setEdit((s) => ({ ...s, base: markSaved(s.base, sent, patch.keys) }));
+      }
+      // The error shows in the bar itself (the page's banner is out of sight from down here); what failed stays unsaved.
+      if (problem) setSaveError(problem); else onNotice("Saved");
+      if (saved) router.refresh();
     });
   }
 
-  function saveCounter() {
-    startTransition(async () => {
-      onError(""); onNotice("");
-      if (!(await send(`/api/opportunities/${opportunityId}/tender`, "PATCH", { addenda_count: form.addenda_count }))) return;
-      onNotice("Change requests saved");
-      router.refresh();
-    });
-  }
-
-  function saveGuarantee() {
-    startTransition(async () => {
-      onError(""); onNotice("");
-      if (!(await send(`/api/opportunities/${opportunityId}/tender`, "PATCH", {
-        bid_bond_amount: form.bid_bond_amount === "" ? null : form.bid_bond_amount, bid_bond_currency: form.bid_bond_currency || null, bid_bond_expiry: form.bid_bond_expiry || null,
-      }))) return;
-      onNotice("Bid guarantee saved");
-      router.refresh();
-    });
+  function discard() {
+    setSaveError("");
+    setEdit((s) => ({ ...s, form: s.base }));
   }
 
   function setState(status: string) {
@@ -190,7 +180,8 @@ export default function TenderOverview({
         <SettingsSection id="tender.asked" title="What the client asked for" summary={asked} defaultOpen defaultOpenNarrow>
           <div className="fg2">
             <Field label="Title" guide="tender.field.title" style={{ gridColumn: "1 / -1" }}><Input value={form.title} onChange={set("title")} maxLength={200} /></Field>
-            <Field label="Tender number" info={TENDER_TIPS.tenderNo} guide="tender.field.tender_no"><Input value={form.tender_no} onChange={set("tender_no")} maxLength={60} /></Field>
+            <Field label="Our tender ID" guide="tender.field.our_id"><div style={{ minHeight: 44, display: "flex", alignItems: "center", fontWeight: 600 }}>{deal.ref || "—"}</div></Field>
+            <Field label="Client tender number" info={TENDER_TIPS.tenderNo} guide="tender.field.tender_no"><Input value={form.tender_no} onChange={set("tender_no")} maxLength={60} /></Field>
             <Field label="Issuer" info={TENDER_TIPS.issuer} guide="tender.field.issuer"><Input value={form.issuer_name} onChange={set("issuer_name")} maxLength={200} /></Field>
             <Field label="Issuer account" guide="tender.field.issuer_account">
               <Select value={form.issuer_account_id} onChange={set("issuer_account_id")}>
@@ -242,10 +233,7 @@ export default function TenderOverview({
             ))}
             <Button variant="quiet" size="sm" style={{ minHeight: 44 }} onClick={() => setForm((f) => ({ ...f, team: [...f.team, { user_id: members.find((m) => !f.team.some((t) => t.user_id === m.user_id))?.user_id ?? currentUserId, role: "sales" }] }))}>+ Add someone</Button>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <Button variant="primary" loading={pending} data-guide="tender.save" style={{ minHeight: 44 }} onClick={saveAsked}>Save</Button>
-            <span style={{ fontSize: 11, color: c.hint }}>Created {fmtDate(deal.created_at)}{deal.closed_at ? ` · closed ${fmtDate(deal.closed_at)}` : ""}</span>
-          </div>
+          <div style={{ fontSize: 11, color: c.hint }}>Created {fmtDate(deal.created_at)}{deal.closed_at ? ` · closed ${fmtDate(deal.closed_at)}` : ""}</div>
         </SettingsSection>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
@@ -257,9 +245,6 @@ export default function TenderOverview({
                   <Button type="button" variant="secondary" iconOnly aria-label="One fewer change request" disabled={form.addenda_count <= 0} onClick={() => setForm((f) => ({ ...f, addenda_count: Math.max(0, f.addenda_count - 1) }))} style={{ minWidth: 44, minHeight: 44 }}>−</Button>
                   <span style={{ minWidth: 28, textAlign: "center", fontWeight: 700, fontVariantNumeric: "tabular-nums" }} aria-live="polite">{form.addenda_count}</span>
                   <Button type="button" variant="secondary" iconOnly aria-label="One more change request" onClick={() => setForm((f) => ({ ...f, addenda_count: f.addenda_count + 1 }))} style={{ minWidth: 44, minHeight: 44 }}>+</Button>
-                  {form.addenda_count !== (tender.addenda_count ?? 0) && (
-                    <Button variant="primary" loading={pending} data-guide="tender.addenda.save" style={{ minHeight: 44 }} onClick={saveCounter}>Save</Button>
-                  )}
                 </div>
               </Field>
             </div>
@@ -298,7 +283,6 @@ export default function TenderOverview({
               <Field label="Valid until" guide="tender.field.bond_expiry"><Input type="date" value={form.bid_bond_expiry} onChange={set("bid_bond_expiry")} /></Field>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <Button variant="primary" loading={pending} data-guide="tender.bond.save" style={{ minHeight: 44 }} onClick={saveGuarantee}>Save</Button>
               {canRelease && canEdit && <BondRelease loading={pending} onConfirm={releaseGuarantee} />}
               <BondChip amount={tender.bid_bond_amount} expiry={tender.bid_bond_expiry} status={tender.bond_status} nowIso={nowIso} timezone={timezone} />
               {released && tender.bond_released_at && (
@@ -310,6 +294,16 @@ export default function TenderOverview({
       </div>
 
       {outcome && <OutcomeSection opportunityId={opportunityId} data={outcome} fmt={fmt ?? ((n) => String(n))} onError={onError} onNotice={onNotice} onChanged={() => router.refresh()} />}
+
+      {/* The tab's one Save: the shared sticky form footer, shown only while something is unsaved. Its buttons sit on the left and the
+          right end stays empty, because the assistant's launcher floats over the bottom right corner of the screen. */}
+      {canEdit && dirty && (
+        <div className="bpm-form-footer" role="region" aria-label="Unsaved changes" data-guide="tender.savebar" style={{ marginTop: 0, justifyContent: "flex-start", paddingRight: 84 }}>
+          <Button variant="primary" loading={pending} data-guide="tender.save" style={{ minHeight: 44 }} onClick={saveAll}>Save</Button>
+          <Button variant="quiet" disabled={pending} data-guide="tender.discard" style={{ minHeight: 44 }} onClick={discard}>Discard</Button>
+          {saveError && <span role="alert" className="bpm-save-error">{saveError}</span>}
+        </div>
+      )}
     </div>
   );
 }

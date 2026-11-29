@@ -16,7 +16,7 @@ export const TENDER_BOQ_LINES_SPEC: ObjectSpec = {
   description: "Lines of a tender's Bill of quantities: add or revise lines of an existing tender by item number, or bulk-edit quantity, description, details, cost code and WBS code on lines already there. Cost and markup are never in a file. Import only adds lines and updates the ones it matches by item number; it never removes a line, whatever the file leaves out.",
   dependsOn: ["opportunities"],
   fields: [
-    { key: "tender_ref", label: "Tender", type: "ref", required: true, hint: "Deal ID (OPP-0044) or the tender number of an existing tender", aliases: ["tender", "tender no", "tender number", "deal", "deal id", "opportunity"] },
+    { key: "tender_ref", label: "Tender", type: "ref", required: true, hint: "Deal ID (OPP-0044) or the client tender number of an existing tender", aliases: ["tender", "tender no", "tender number", "client tender number", "deal", "deal id", "opportunity"] },
     { key: "item_no", label: "Item no.", type: "text", hint: "The client's item number; a revised file matches lines by it", aliases: EXACT.item_no },
     { key: "narration", label: "Narration", type: "text", importOnly: true, hint: "The client's short name. When the file has it, it becomes the line name and the Description is kept as details", aliases: EXACT.narration },
     { key: "description", label: "Description", type: "text", required: true, hint: "The line name, as the Bill of quantities shows it", aliases: EXACT.description },
@@ -38,8 +38,8 @@ export const TENDER_BOQ_LINES_SPEC: ObjectSpec = {
     { key: "row_no", label: "File row", type: "integer", exportOnly: true, hint: "Row in the client's workbook" },
   ],
   sampleRows: [
-    { tender_ref: "(Deal ID or tender number of an existing tender)", item_no: "1.1", description: "Example description", unit: "m³", quantity: "120", cost_code: "03 30 00" },
-    { tender_ref: "(Deal ID or tender number of an existing tender)", item_no: "1.2", description: "Example description 2", unit: "Nos", quantity: "4", rate: "250" },
+    { tender_ref: "(Deal ID or client tender number of an existing tender)", item_no: "1.1", description: "Example description", unit: "m³", quantity: "120", cost_code: "03 30 00" },
+    { tender_ref: "(Deal ID or client tender number of an existing tender)", item_no: "1.2", description: "Example description 2", unit: "Nos", quantity: "4", rate: "250" },
   ],
 };
 

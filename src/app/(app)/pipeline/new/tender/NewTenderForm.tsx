@@ -87,7 +87,7 @@ export default function NewTenderForm({ accounts, contacts = [] }: { accounts: {
           <Field label={`Expected value (${cur.code})`} info={TENDER_TIPS.expectedValue} guide="tender.field.amount">
             <Input type="number" inputMode="decimal" min={0} step="any" value={form.amount} onChange={set("amount")} placeholder="Optional" />
           </Field>
-          <Field label="Tender number" info={TENDER_TIPS.tenderNo} guide="tender.field.tender_no">
+          <Field label="Client tender number" info={TENDER_TIPS.tenderNo} guide="tender.field.tender_no">
             <Input value={form.tender_no} onChange={set("tender_no")} maxLength={60} placeholder="e.g. ARB-4400123" />
           </Field>
           <Field label="Issuer" info={TENDER_TIPS.issuer} guide="tender.field.issuer">

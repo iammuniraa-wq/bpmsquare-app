@@ -153,7 +153,7 @@ export function reminderMessage(args: { title: string; tenderNo: string | null; 
   const text = [
     `The bid end date of the tender "${args.title}" is ${when} (${at}).`,
     args.issuer ? `Issuer: ${args.issuer}` : "",
-    args.tenderNo ? `Tender no.: ${args.tenderNo}` : "",
+    args.tenderNo ? `Client tender no.: ${args.tenderNo}` : "",
     args.bondLine ?? "",
     args.link ? `Open the deal: ${args.link}` : "",
     "You are receiving this because you own this deal or are on its team.",

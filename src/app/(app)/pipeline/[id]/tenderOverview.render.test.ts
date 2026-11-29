@@ -161,10 +161,32 @@ describe("the merged Overview", () => {
   });
 
   it("asks for what the issuer sent: tender number, issuer, issuer account as a link, portal, Bid end date, owner, source, description, team", () => {
-    for (const w of ["Tender number", "Issuer", "Issuer account", "Portal", "Bid end date", "Owner", "Source", "Description", "Team"]) expect(out, w).toContain(w);
+    for (const w of ["Client tender number", "Issuer", "Issuer account", "Portal", "Bid end date", "Owner", "Source", "Description", "Team"]) expect(out, w).toContain(w);
     expect(out).toContain('href="/accounts/acc1"');
     expect(out).toContain("Open Saudi Aramco");
     expect(out).toContain("Supply of valves");
+  });
+
+  it("shows our own ID as plain text, before the client's tender number, and never as an input", () => {
+    expect(out).toContain("Our tender ID");
+    expect(at("Our tender ID")).toBeLessThan(at("Client tender number"));
+    expect(out).toMatch(/Our tender ID[\s\S]{0,400}?<div[^>]*>OPP-2<\/div>/);
+    expect(out).not.toMatch(/<input[^>]*value="OPP-2"/);
+    expect(page({ opp: { ...opp, ref: null } })).toMatch(/Our tender ID[\s\S]{0,400}?<div[^>]*>—<\/div>/);
+    expect(read("src/lib/tender/overviewSave.ts")).not.toMatch(/\bref\b/);
+  });
+
+  it("has one Save for the whole tab: a sticky bar that is not there until something is unsaved, and never for a view-only person", () => {
+    const src = read("src/app/(app)/pipeline/[id]/TenderOverview.tsx");
+    expect(out).not.toContain('data-guide="tender.save"');
+    expect(out).not.toContain('data-guide="tender.savebar"');
+    expect(src.match(/data-guide="tender\.save"/g)!.length).toBe(1);
+    expect(src).not.toMatch(/tender\.addenda\.save|tender\.bond\.save/);
+    expect(src).toMatch(/\{canEdit && dirty && \(\s*<div className="bpm-form-footer"/);
+    expect(src).toContain('data-guide="tender.discard"');
+    expect(src).toContain("overviewPatches(sent, base)");
+    // The assistant's launcher floats over the bottom right corner: the bar's buttons start on the left and its right end stays empty.
+    expect(src).toMatch(/justifyContent: "flex-start", paddingRight: 84/);
   });
 
   it("has no free-text Competitor field, no Closing/Close by wording and no Addenda or Bid bond wording", () => {
@@ -265,7 +287,8 @@ describe("on a phone (375 px)", () => {
     const html = page();
     const overview = html.slice(html.indexOf('data-guide="tender.tab"'));
     const buttons = [...overview.matchAll(/<button\b[^>]*>/g)].map((m) => m[0]).filter((b) => !b.includes("bpm-tip") && !b.includes("aria-expanded"));
-    expect(buttons.length).toBeGreaterThan(5);
+    // Counter minus and plus, Add someone, Release guarantee; the Save bar is not drawn until something is unsaved.
+    expect(buttons.length).toBeGreaterThan(3);
     for (const b of buttons) expect(b, b).toContain("min-height:44px");
   });
 

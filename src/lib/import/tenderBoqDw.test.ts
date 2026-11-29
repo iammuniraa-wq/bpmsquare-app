@@ -251,7 +251,7 @@ describe("Import", () => {
     expect(reason(3)).toMatch(/is not a tender/);
     expect(reason(4)).toMatch(/was not found/);
     expect(reason(5)).toMatch(/was not found/);
-    expect(reason(6)).toBe("Tender number is not unique — use the Deal ID");
+    expect(reason(6)).toBe("Client tender number is not unique — use the Deal ID");
     expect(reason(7)).toMatch(/Tender is required/);
     expect(reason(9)).toBe("Description is required");
     expect(reason(10)).toBe("Quantity must be a number");

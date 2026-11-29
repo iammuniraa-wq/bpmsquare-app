@@ -8,7 +8,7 @@ export const TENDER_TIPS = {
   title: "The name this deal carries in lists and on the board. It starts from the issuer or account; change it to anything your team will recognise.",
   contact: "The person at the account who sent or manages this tender. Only that account's contacts are offered.",
   expectedValue: "Your rough estimate of the tender's worth. It shows on the deal until the BOQ has priced lines, then the BOQ total replaces it.",
-  tenderNo: "The number the issuer gave this tender. It must be unique in your workspace.",
+  tenderNo: "The number the client or issuer gave this tender, not our own ID. It must be unique in your workspace.",
   issuer: "Who issued the tender, as written on the documents. Link an account if you also do business with them.",
   portal: "Where the tender documents and your answer travel: a portal such as Ariba, email, or an Excel sheet.",
   closing: "The day and time the issuer stops accepting bids. Reminders go to the owner and team 7, 3 and 1 days before and on the day.",

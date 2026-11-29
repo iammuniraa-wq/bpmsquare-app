@@ -15,7 +15,7 @@ export const TENDER_WBS_ITEMS_SPEC: ObjectSpec = {
   description: "The WBS (work breakdown) of a tender: add items to an existing tender, or bulk-edit name, code, parent, owner and note on items already there. Which BOQ lines sit in an item is set with the WBS code on Tender BOQ lines.",
   dependsOn: ["opportunities"],
   fields: [
-    { key: "tender_ref", label: "Tender", type: "ref", required: true, hint: "Deal ID (OPP-0044) or the tender number of an existing tender", aliases: ["tender", "tender no", "tender number", "deal", "deal id", "opportunity"] },
+    { key: "tender_ref", label: "Tender", type: "ref", required: true, hint: "Deal ID (OPP-0044) or the client tender number of an existing tender", aliases: ["tender", "tender no", "tender number", "client tender number", "deal", "deal id", "opportunity"] },
     { key: "code", label: "WBS code", type: "text", hint: "Your own code (1, 1.1, C-100). Empty = numbered automatically. Also what makes a second import of the same file add nothing", aliases: ["wbs", "wbs code", "code", "wbs no", "wbs number"] },
     { key: "name", label: "Name", type: "text", required: true, hint: "The item's name", aliases: ["wbs name", "item name", "title", "description"] },
     { key: "parent_code", label: "Parent code", type: "text", hint: "Code of the item it sits under. Empty = top level. Up to three levels", aliases: ["parent", "parent wbs", "parent code", "under"] },
@@ -27,8 +27,8 @@ export const TENDER_WBS_ITEMS_SPEC: ObjectSpec = {
     { key: "client_amount", label: "Client amount", type: "number", exportOnly: true, hint: "Rolled up from its lines and sub-items; a split line counts by its share" },
   ],
   sampleRows: [
-    { tender_ref: "(Deal ID or tender number of an existing tender)", code: "1", name: "Civil works" },
-    { tender_ref: "(Deal ID or tender number of an existing tender)", code: "1.1", name: "Earthworks", parent_code: "1" },
+    { tender_ref: "(Deal ID or client tender number of an existing tender)", code: "1", name: "Civil works" },
+    { tender_ref: "(Deal ID or client tender number of an existing tender)", code: "1.1", name: "Earthworks", parent_code: "1" },
   ],
 };
 

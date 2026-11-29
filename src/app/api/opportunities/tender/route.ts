@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
   }
   if (t.tender_no) {
     const { data: dup } = await admin.from("opportunity_tenders").select("opportunity_id").eq("tenant_id", tenantId).eq("tender_no", t.tender_no).maybeSingle();
-    if (dup) return NextResponse.json({ error: `Tender number ${t.tender_no} already exists` }, { status: 409 });
+    if (dup) return NextResponse.json({ error: `Client tender number ${t.tender_no} already exists` }, { status: 409 });
   }
 
   const stages = tenderStages();
@@ -143,7 +143,7 @@ export async function POST(request: NextRequest) {
   if (made.error) {
     // The deal and its tender row are one thing: take the half-made deal back out rather than leave a standard-looking deal behind.
     await admin.from("opportunities").delete().eq("id", data.id).eq("tenant_id", tenantId);
-    if (made.error.code === "23505") return NextResponse.json({ error: `Tender number ${t.tender_no ?? ""} already exists`.trim() }, { status: 409 });
+    if (made.error.code === "23505") return NextResponse.json({ error: `Client tender number ${t.tender_no ?? ""} already exists`.trim() }, { status: 409 });
     return NextResponse.json({ error: made.error.message }, { status: 500 });
   }
 

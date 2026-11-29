@@ -175,7 +175,7 @@ export const ACTIONS: CreateActionDef[] = [
     featureKey: "gcc_tender", alsoFeatures: ["pipeline"], workcenter: "pipeline",
     fieldKeys: ["title", "source"],
     extraFields: [
-      { key: "tender_no", label: "Tender number", widget: "text" },
+      { key: "tender_no", label: "Client tender number", widget: "text" },
       { key: "issuer_name", label: "Issuer", widget: "text" },
       { key: "portal", label: "Portal", widget: "enum", options: TENDER_PORTALS.map((p) => ({ value: p, label: TENDER_PORTAL_LABEL[p] })) },
       { key: "closing_at", label: "Bid end date", widget: "date" },

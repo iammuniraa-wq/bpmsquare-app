@@ -326,7 +326,7 @@ describe("the field catalogue the model sees", () => {
     expect(text).toContain("- supplier: fields: name* (Name)");
     expect(text).toMatch(/- supplier: fields: name\* \(Name\), type \(Type: /);
     expect(text).toContain("- product: fields: name* (Name), sku (SKU), category (Category), list_price (List price), uom (Unit of measure)");
-    expect(text).toMatch(/- tender \(a deal in the Pipeline that carries its tender details[^)]*\): fields: tender_no\* \(Tender number\), issuer_name \(Issuer\), portal \(Portal: ariba\|email\|excel\|other\), closing_at\* \(Bid end date, yyyy-mm-dd\)/);
+    expect(text).toMatch(/- tender \(a deal in the Pipeline that carries its tender details[^)]*\): fields: tender_no\* \(Client tender number\), issuer_name \(Issuer\), portal \(Portal: ariba\|email\|excel\|other\), closing_at\* \(Bid end date, yyyy-mm-dd\)/);
     expect(text).toContain("references: account* (name of the account)");
     expect(text).not.toMatch(/cost/i);
   });

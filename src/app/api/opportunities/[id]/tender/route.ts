@@ -59,7 +59,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   }
   if (parsed.values.tender_no && parsed.values.tender_no !== before.tender_no) {
     const { data: dup } = await admin.from("opportunity_tenders").select("opportunity_id").eq("tenant_id", tenantId).eq("tender_no", parsed.values.tender_no).neq("opportunity_id", id).maybeSingle();
-    if (dup) return NextResponse.json({ error: `Tender number ${parsed.values.tender_no} already exists` }, { status: 409 });
+    if (dup) return NextResponse.json({ error: `Client tender number ${parsed.values.tender_no} already exists` }, { status: 409 });
   }
   if ("custom_data" in body && body.custom_data && typeof body.custom_data === "object") {
     // Only tenant-defined custom fields (cf_*) may land in custom_data.
@@ -74,7 +74,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
   const { error } = await admin.from("opportunity_tenders").update(patch).eq("opportunity_id", id).eq("tenant_id", tenantId);
   if (error) {
-    if (error.code === "23505") return NextResponse.json({ error: "That tender number already exists" }, { status: 409 });
+    if (error.code === "23505") return NextResponse.json({ error: "That client tender number already exists" }, { status: 409 });
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
