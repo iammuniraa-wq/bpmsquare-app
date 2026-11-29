@@ -26,6 +26,9 @@ import { PROJECT_STATUS_LABEL, isTenderProject, projectSourceNote, sourceTypeOf 
 import BuyoutSection from "@/components/contractProjects/buyout/BuyoutSection";
 import { buyoutVisible } from "@/components/contractProjects/buyout/rules";
 import { wbsSummary } from "@/lib/contractProjects/wbsSummary";
+import { shownTabs } from "@/lib/adaptTabs";
+import { loadHiddenTabs } from "@/lib/adaptTabsServer";
+import type { RecordTab } from "@/components/page/ObjectRecordPage";
 
 /** The record page of a contract project: Overview (the visual summary), Budget, WBS, Buy-out (tender-made projects), Variations, Invoicing, Revisions, Handover, Activity. */
 export default async function ContractProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; revision?: string }> }) {
@@ -73,6 +76,41 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
     : { href: ROUTES.contractProjects, label: "All contract projects" };
   const originMeta = [view.account_name, qo ? projectSourceNote(sourceType, qo.ref) : null, origin?.bid ? `from bid v${origin.bid.version_no}` : null, origin?.boq?.file_name, wbsLine].filter(Boolean).join(" · ");
 
+  const hiddenTabs = await loadHiddenTabs(supabase, tenantId, "contract_project_tabs");
+  const allTabs: RecordTab[] = [
+    {
+      id: "overview", label: "Overview",
+      content: <ProjectOverview view={view} buyoutOn={buyoutOn} originLinks={links} editor={view.canEdit && p.status !== "closed" ? <ProjectDetailsForm projectId={p.id} initial={{ name: p.name, contract_value: p.contract_value, planned_start: p.planned_start, planned_end: p.planned_end, manager_id: p.manager_id }} members={members} /> : undefined} />,
+    },
+    {
+      id: "budget", label: "Budget", count: view.totals.lineCount,
+      content: rev ? (
+        <BudgetGrid
+          key={rev.id} projectId={p.id} revision={rev} revisions={view.revisions} lines={view.lines} resources={view.resources}
+          canEdit={view.canEdit} projectClosed={p.status === "closed"} currency={p.currency} buyoutOn={buyoutOn}
+          contractValue={p.contract_value} valueNote={projectSourceNote(sourceType, qo?.ref)} marginFloor={view.marginFloor} basis={p.allocation_basis} allocation={view.allocation} packages={view.packages}
+          packagesPending={view.packagesPending} employees={employees} fillAvailable={fillAvailable(p, view.lines)} estimateFillAvailable={fromEstimate} approval={view.approval}
+        />
+      ) : <div style={{ fontSize: 13, color: "var(--hint)" }}>There is no budget yet.</div>,
+    },
+    {
+      id: "wbs", label: "WBS", count: view.packages.length || undefined,
+      content: rev ? (
+        <WbsTab
+          projectId={p.id} basis={p.allocation_basis} revisionStatus={rev.status} projectClosed={p.status === "closed"} packages={view.packages} rows={view.allocation.wbsRows}
+          unassigned={view.allocation.unassigned} lines={view.lines} employees={employees} currency={p.currency} canEdit={view.canEdit} pending={view.packagesPending}
+          treePending={view.packagesTreePending} fromTender={isTenderProject(p)} buyoutOn={buyoutOn}
+        />
+      ) : <div style={{ fontSize: 13, color: "var(--hint)" }}>There is no budget yet, so there are no lines to group.</div>,
+    },
+    ...(buyoutOn ? [{ id: "buyout", label: "Buy-out", content: <BuyoutSection projectId={p.id} currency={p.currency} canEdit={view.canEdit && p.status !== "closed"} /> }] : []),
+    { id: "variations", label: "Client changes", content: <VariationsSection req={req} project={p} /> },
+    { id: "invoicing", label: "Client billing", content: <InvoicingSection req={req} project={p} /> },
+    { id: "revisions", label: "Revisions", count: view.revisions.length, content: <RevisionsPanel view={view} /> },
+    { id: "handover", label: "ERP handover", content: <HandoverPanel projectId={p.id} revisionId={rev?.id ?? null} revLabel={revLabel} hasBudget={!!rev && view.lines.length > 0} buyoutOn={buyoutOn} /> },
+    { id: "activity", label: "Activity", content: <RecordActivity objectType="contract_projects" objectId={p.id} isAdmin={role === "admin"} /> },
+  ];
+
   return (
     <ObjectRecordPage
       backHref={back.href}
@@ -81,43 +119,11 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
       reference={p.ref}
       meta={originMeta || undefined}
       status={<StatusPill label={PROJECT_STATUS_LABEL[p.status]} tone={projectTone(p.status)} />}
-      menu={<ProjectMenu projectId={p.id} status={p.status} canEdit={view.canEdit} deletable={deletable} />}
+      menu={<ProjectMenu projectId={p.id} status={p.status} canEdit={view.canEdit} deletable={deletable} adapt={role === "admin" ? { tabs: allTabs.map(({ id, label }) => ({ id, label })), hidden: hiddenTabs } : undefined} />}
       externalLine={<><ProjectPathBar path={view.path} /><ProjectKpiStrip view={view} buyoutOn={buyoutOn} /></>}
       basePath={ROUTES.contractProject(p.id)}
       activeTab={tab}
-      tabs={[
-        {
-          id: "overview", label: "Overview",
-          content: <ProjectOverview view={view} buyoutOn={buyoutOn} originLinks={links} editor={view.canEdit && p.status !== "closed" ? <ProjectDetailsForm projectId={p.id} initial={{ name: p.name, contract_value: p.contract_value, planned_start: p.planned_start, planned_end: p.planned_end, manager_id: p.manager_id }} members={members} /> : undefined} />,
-        },
-        {
-          id: "budget", label: "Budget", count: view.totals.lineCount,
-          content: rev ? (
-            <BudgetGrid
-              key={rev.id} projectId={p.id} revision={rev} revisions={view.revisions} lines={view.lines} resources={view.resources}
-              canEdit={view.canEdit} projectClosed={p.status === "closed"} currency={p.currency} buyoutOn={buyoutOn}
-              contractValue={p.contract_value} valueNote={projectSourceNote(sourceType, qo?.ref)} marginFloor={view.marginFloor} basis={p.allocation_basis} allocation={view.allocation} packages={view.packages}
-              packagesPending={view.packagesPending} employees={employees} fillAvailable={fillAvailable(p, view.lines)} estimateFillAvailable={fromEstimate} approval={view.approval}
-            />
-          ) : <div style={{ fontSize: 13, color: "var(--hint)" }}>There is no budget yet.</div>,
-        },
-        {
-          id: "wbs", label: "WBS", count: view.packages.length || undefined,
-          content: rev ? (
-            <WbsTab
-              projectId={p.id} basis={p.allocation_basis} revisionStatus={rev.status} projectClosed={p.status === "closed"} packages={view.packages} rows={view.allocation.wbsRows}
-              unassigned={view.allocation.unassigned} lines={view.lines} employees={employees} currency={p.currency} canEdit={view.canEdit} pending={view.packagesPending}
-              treePending={view.packagesTreePending} fromTender={isTenderProject(p)} buyoutOn={buyoutOn}
-            />
-          ) : <div style={{ fontSize: 13, color: "var(--hint)" }}>There is no budget yet, so there are no lines to group.</div>,
-        },
-        ...(buyoutOn ? [{ id: "buyout", label: "Buy-out", content: <BuyoutSection projectId={p.id} currency={p.currency} canEdit={view.canEdit && p.status !== "closed"} /> }] : []),
-        { id: "variations", label: "Client changes", content: <VariationsSection req={req} project={p} /> },
-        { id: "invoicing", label: "Client billing", content: <InvoicingSection req={req} project={p} /> },
-        { id: "revisions", label: "Revisions", count: view.revisions.length, content: <RevisionsPanel view={view} /> },
-        { id: "handover", label: "ERP handover", content: <HandoverPanel projectId={p.id} revisionId={rev?.id ?? null} revLabel={revLabel} hasBudget={!!rev && view.lines.length > 0} buyoutOn={buyoutOn} /> },
-        { id: "activity", label: "Activity", content: <RecordActivity objectType="contract_projects" objectId={p.id} isAdmin={role === "admin"} /> },
-      ]}
+      tabs={shownTabs(allTabs, hiddenTabs, tab)}
     />
   );
 }

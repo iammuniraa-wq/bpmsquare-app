@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireTenantUser } from "@/lib/supabase-server";
 import type { PageLayout } from "@/lib/types";
+import { cleanHiddenTabs, isAdaptTabsObject } from "@/lib/adaptTabs";
 
 const DEFAULTS: Record<string, PageLayout> = {
   quote: [
@@ -57,13 +58,14 @@ export async function PATCH(
   { params }: { params: Promise<{ object: string }> }
 ) {
   const { object } = await params;
-  let supabase, tenantId;
+  let supabase, tenantId, role;
   try {
-    ({ supabase, tenantId } = await requireTenantUser());
+    ({ supabase, tenantId, role } = await requireTenantUser());
   } catch (e: unknown) {
     const err = e as { status: number; message: string };
     return NextResponse.json({ error: err.message }, { status: err.status });
   }
+  if (isAdaptTabsObject(object) && role !== "admin") return NextResponse.json({ error: "Only an admin can change which tabs show" }, { status: 403 });
 
   const { layout } = await request.json();
   if (!Array.isArray(layout)) {
@@ -73,7 +75,7 @@ export async function PATCH(
   const { error } = await supabase
     .from("page_layouts")
     .upsert(
-      { tenant_id: tenantId, object_type: object, layout, updated_at: new Date().toISOString() },
+      { tenant_id: tenantId, object_type: object, layout: isAdaptTabsObject(object) ? cleanHiddenTabs(object, layout) : layout, updated_at: new Date().toISOString() },
       { onConflict: "tenant_id,object_type" }
     );
 

@@ -22,6 +22,8 @@ import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import Field from "@/components/ui/Field";
 import MoreMenu from "@/components/ui/MoreMenu";
+import AdaptTabsPanel from "@/components/AdaptTabsPanel";
+import { shownTabs } from "@/lib/adaptTabs";
 import SidePanel from "@/components/ui/SidePanel";
 import InfoTip from "@/components/ui/InfoTip";
 import SettingsSection from "@/components/settings/SettingsSection";
@@ -76,6 +78,8 @@ export type TenderTabData = {
   view: TenderView;
   /** The Deal Room, when the workspace has the deal_room flag: its unread count. null = no room on this workspace. */
   room: { pending: boolean; unread: number; isAdmin: boolean } | null;
+  /** "Adapt tabs": the tabs the workspace hid, and whether the caller (an admin) may change that. Absent = every tab shows. */
+  adapt?: { hidden: string[]; canAdapt: boolean };
   /** The caller may change the BOQ (edit access to the Pipeline). Absent = yes; the server decides anyway. */
   boqEdit?: boolean;
   /** The BOQ's totals for the path across the top (absent in a render that has none = no BOQ yet). */
@@ -157,6 +161,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
   const startTab: Tab | undefined = tender ? resolved!.tab : (initialTab as string | undefined) === "tender" ? "overview" : (initialTab as Tab | undefined);
   const [tab, setTabState] = useState<Tab>(startTab ?? (tender ? "overview" : initialLines.length === 0 && quotes.length === 0 ? "overview" : "lines"));
   const [historyOpen, setHistoryOpen] = useState(!!resolved?.history);
+  const [adaptOpen, setAdaptOpen] = useState(false);
   const [decisionOpen, setDecisionOpen] = useState(false);
   // The bid decision as the page last knew it. A proposal, an approval or a withdrawal re-reads it at once (the marker and the primary button
   // must not wait for a full reload) and the server render then replaces it.
@@ -511,6 +516,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
             <MoreMenu
               items={[
                 { label: "History", onSelect: () => setHistoryOpen(true), hidden: !tender },
+                { label: "Adapt tabs", onSelect: () => setAdaptOpen(true), hidden: !tender?.adapt?.canAdapt },
                 { label: "Mark won", onSelect: markWon, hidden: tender ? closed : closed || !canConvert },
                 { label: "Mark lost", onSelect: markLost, hidden: closed },
                 { label: "Reopen", onSelect: reopen, hidden: !closed },
@@ -539,8 +545,10 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
       {error && <div role="alert" style={{ background: "var(--err-bg)", border: "1px solid var(--err-line)", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, color: "var(--err-ink)", marginBottom: 10 }}>{error}</div>}
       {notice && <div role="status" style={{ background: "var(--tealbg)", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, color: "var(--tealink)", marginBottom: 10 }}>{notice}</div>}
 
+      {adaptOpen && tender?.adapt?.canAdapt && <AdaptTabsPanel object="tender_tabs" tabs={tabs} hidden={tender.adapt.hidden} onClose={() => setAdaptOpen(false)} />}
+
       <div ref={tabsRef} style={{ marginBottom: 14 }}>
-        <Tabs tabs={tabs} value={tab} onChange={(id) => openTab(id as Tab)} />
+        <Tabs tabs={tender ? shownTabs(tabs, tender.adapt?.hidden ?? [], tab) : tabs} value={tab} onChange={(id) => openTab(id as Tab)} />
       </div>
       {tab === "room" && tender?.room && (
         tender.room.pending ? (

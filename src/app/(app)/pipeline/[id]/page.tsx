@@ -31,6 +31,7 @@ import { isOutcomeStage, type OutcomeData } from "@/lib/tender/outcome";
 import { linesVersion } from "@/lib/sales/dealLines";
 import { rfqLineStatuses } from "@/lib/rfq/server";
 import { loadProjectBySource } from "@/lib/contractProjects/server";
+import { loadHiddenTabs } from "@/lib/adaptTabsServer";
 import { buildBoqState } from "@/lib/tender/boq/server";
 import QuoteProjectAction from "@/components/contractProjects/QuoteProjectAction";
 
@@ -104,7 +105,8 @@ export default async function OpportunityDetailPage({ params, searchParams }: { 
       currency: opp.currency, canEdit: boqEdit, pending: bidList.pending,
     } : null;
     const watch = await watchForDeal(admin, supabase, { tenantId, userId, role: role === "admin" ? "admin" : "member", dealId: id, features: tenant?.features });
-    tenderTab = { watch, view, approval, boqEdit, boq, bids, interactions: { canEdit: boqEdit }, calls, outcome, costing: costingTab, room: room ? { pending: room.pending, unread: room.unread, isAdmin: role === "admin" } : null, accounts: (allAccounts ?? []) as { id: string; name: string }[], nowIso: new Date().toISOString(), timezone };
+    const adapt = { hidden: await loadHiddenTabs(supabase, tenantId, "tender_tabs"), canAdapt: role === "admin" };
+    tenderTab = { adapt, watch, view, approval, boqEdit, boq, bids, interactions: { canEdit: boqEdit }, calls, outcome, costing: costingTab, room: room ? { pending: room.pending, unread: room.unread, isAdmin: role === "admin" } : null, accounts: (allAccounts ?? []) as { id: string; name: string }[], nowIso: new Date().toISOString(), timezone };
   }
 
   // Contract projects (slice 5a): only for a tender, and only in a workspace with the module (otherwise no query at all).
