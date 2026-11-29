@@ -18,6 +18,7 @@ import { toneTokens } from "@/lib/ui/tone";
 import { bidsUrl, mergeBids, reloadAfterSave } from "./refreshAfterSave";
 import BidDocuments from "./BidDocuments";
 import SentToClient from "./SentToClient";
+import TenderEmailPanel from "./TenderEmailPanel";
 import PaymentTermsPicker from "@/components/contractProjects/PaymentTermsPicker";
 
 // The Bid tab of a tender deal (docs/design/gcc-tender-deals.md sections 15 and 26): a readiness line that warns and never blocks,
@@ -73,6 +74,9 @@ export default function BidsTab({ opportunityId, data: pageData, stage, outcome,
       if (res.ok) setSends((await res.json()) as SendsData);
     } catch { /* the page's own refresh brings the same list */ }
   }, [opportunityId]);
+  // The email screen: opened by "Email to client", by the line under a submitted version, and by itself after a submit or a revision,
+  // so the person sees the email before anything goes to the client.
+  const [emailing, setEmailing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [askSubmit, setAskSubmit] = useState(initialSubmitOpen);
   const [reason, setReason] = useState("");
@@ -88,6 +92,8 @@ export default function BidsTab({ opportunityId, data: pageData, stage, outcome,
   // Estimating only when that form is submitted (the deal's own stage rules decide), so there is no extra press and no half-way state.
   const canRevise = data.canEdit && !data.pending && open && !!latest && BID_REVISE_STAGES.includes(stage);
   const canOpenForm = canSubmit || canRevise;
+  const canEmail = data.canEdit && !sends.pending;
+  const notSent = !!latest && !sends.pending && !sends.rows.some((r) => Date.parse(r.sent_at) >= Date.parse(latest.submitted_at));
 
   const [from, setFrom] = useState(String(versions[1]?.version_no ?? ""));
   const [to, setTo] = useState(String(versions[0]?.version_no ?? ""));
@@ -150,7 +156,8 @@ export default function BidsTab({ opportunityId, data: pageData, stage, outcome,
       reopened.current = false;
       setAskSubmit(false); setReason(""); setNote("");
       if (j.stage_error) onError(`Version ${j.version_no} was saved, but the tender could not be moved to Submitted: ${j.stage_error}`);
-      else onNotice(`Bid version ${j.version_no} submitted`);
+      else onNotice(`Bid version ${j.version_no} submitted. It has not been sent to the client.`);
+      if (!sends.pending) setEmailing(true);
       await reloadAfterSave<{ versions?: BidsData["versions"]; pending?: boolean }>(bidsUrl(opportunityId), (fresh) => {
         const next = mergeBids(data, fresh);
         setLoaded({ versions: next.versions, pending: next.pending });
@@ -200,7 +207,7 @@ export default function BidsTab({ opportunityId, data: pageData, stage, outcome,
       <SettingsSection id="tender.bids.current" title="Bid" info={TENDER_TIPS.bidsTab} summary={summary} defaultOpen>
         {data.pending && <div role="alert" data-guide="tender.bids.pending" style={{ fontSize: 13, color: "var(--amberink)" }}>Bid versions need a database update (migration 0225). Ask your administrator to apply it.</div>}
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        {checks && open && !data.pending && !askSubmit && (toSubmit ? <ReadinessLine warnings={readiness} /> : latest && <SubmittedLine versionNo={latest.version_no} />)}
+        {checks && open && !data.pending && !askSubmit && (toSubmit ? <ReadinessLine warnings={readiness} /> : latest && <SubmittedLine versionNo={latest.version_no} notSent={notSent} onEmail={canEmail ? () => setEmailing(true) : undefined} />)}
         <StatStrip guide="tender.bids.summary">
           <StatTile tone="info" label="Lines total now" info={TENDER_TIPS.bidWorking} value={fmt(data.working_total)} sub={workingVsLast === null ? null : workingVsLast === 0 ? "same as the last version" : `${workingVsLast > 0 ? "+" : "-"}${fmt(Math.abs(workingVsLast))} since version ${latest?.version_no}`} />
           <StatTile tone="info" label="Last submitted" value={latest ? fmt(latest.total) : "—"} sub={latest ? `Version ${latest.version_no} · ${latest.line_count} line${latest.line_count === 1 ? "" : "s"}` : "Nothing submitted"} />
@@ -290,8 +297,14 @@ export default function BidsTab({ opportunityId, data: pageData, stage, outcome,
       <div data-guide="tender.payment_terms.card" style={{ background: "var(--panel)", border: `1px solid ${c.line}`, borderRadius: 12, padding: "10px 16px" }}>
         <PaymentTermsPicker opportunityId={opportunityId} canEdit={data.canEdit} />
       </div>
-      <BidDocuments opportunityId={opportunityId} versions={versions} quotes={quotes} canMakeQuote={canMakeQuote} canSend={data.canEdit && !sends.pending} fmt={fmt} onError={onError} onNotice={onNotice} onChanged={onChanged} onSent={() => void reloadSends()} />
+      <BidDocuments opportunityId={opportunityId} versions={versions} quotes={quotes} canMakeQuote={canMakeQuote} canSend={canEmail} fmt={fmt} onError={onError} onNotice={onNotice} onChanged={onChanged} onEmail={() => setEmailing(true)} />
       <SentToClient opportunityId={opportunityId} sends={sends} versions={versions} canEdit={data.canEdit} onRecorded={() => { void reloadSends(); onChanged?.(); }} onError={onError} onNotice={onNotice} onOpenInteractions={onOpenInteractions} />
+      {emailing && (
+        <TenderEmailPanel
+          opportunityId={opportunityId} start="bid" onClose={() => setEmailing(false)}
+          onSent={(message) => { setEmailing(false); onError(""); onNotice(message); void reloadSends(); onChanged?.(); }}
+        />
+      )}
     </div>
   );
 }
@@ -309,13 +322,14 @@ function ReadinessLine({ warnings }: { warnings: string[] }) {
   );
 }
 
-/** Nothing has changed since the last version: a quiet statement of where the bid stands, in place of "Ready to submit". */
-function SubmittedLine({ versionNo }: { versionNo: number }) {
-  const t = toneTokens("neutral");
+/** Nothing has changed since the last version: where the bid stands, and the way to email it while nothing has gone to the client. */
+function SubmittedLine({ versionNo, notSent, onEmail }: { versionNo: number; notSent: boolean; onEmail?: () => void }) {
+  const t = toneTokens(notSent ? "warn" : "neutral");
   return (
-    <div role="status" data-guide="tender.bid.readiness" data-state="submitted" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", background: t.bg, color: t.ink, border: `1px solid ${t.edge}`, borderRadius: 10, padding: "8px 12px", fontSize: 13 }}>
+    <div role="status" data-guide="tender.bid.readiness" data-state="submitted" style={{ display: "flex", alignItems: "center", gap: "6px 10px", flexWrap: "wrap", background: t.bg, color: t.ink, border: `1px solid ${t.edge}`, borderRadius: 10, padding: "8px 12px", fontSize: 13 }}>
       <b>Version {versionNo} submitted</b>
-      <span style={{ color: t.quiet }}>No change since.</span>
+      <span style={{ color: t.quiet }}>{notSent ? "Not sent to the client yet." : "No change since."}</span>
+      {notSent && onEmail && <Button variant="primary" size="sm" style={{ minHeight: 44, marginLeft: "auto" }} data-guide="tender.bid.email_open" onClick={onEmail}>Preview email to client</Button>}
     </div>
   );
 }

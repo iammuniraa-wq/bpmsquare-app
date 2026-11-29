@@ -7,7 +7,7 @@
 //   - what went to the client as documents      (tender_bid_sends: the priced BOQ, the answer sheet)
 //   - emails written on this tab                (tender_client_messages)
 
-import { isEmailAddress } from "../bids/rules";
+import { EMAIL_DOCUMENTS, isEmailAddress, SEND_DOCUMENT_LABEL, type EmailDocument, type SendView } from "../bids/rules";
 
 export const MESSAGE_LIMITS = { toMax: 300, subjectMax: 300, bodyMax: 20_000 } as const;
 /** How much of an Inbox message is drawn on the timeline; the whole message stays in the Inbox. */
@@ -35,6 +35,10 @@ export type InteractionEntry = {
   /** The Inbox message to open, only when this person may open it (their channel). */
   inbox_id: string | null;
   redirected: boolean;
+  /** The files that went with an email, by the name of the document. */
+  attachments?: string[];
+  /** The bid version the files belong to, when they carried the submitted figures. */
+  version_no?: number | null;
 };
 
 /** An entry as the server builds it, before the timeline merges it: `source_email_id` ties a stored source to its live Inbox row. */
@@ -93,11 +97,11 @@ export function defaultSubject(entries: readonly InteractionEntry[], tenderNo: s
   return (tenderNo ? `${tenderNo} · ${title}` : title).slice(0, MESSAGE_LIMITS.subjectMax);
 }
 
-export type ComposeInput = { to: string; subject: string; body: string };
+export type ComposeInput = { to: string; subject: string; body: string; documents: EmailDocument[] };
 
 const clean = (s: unknown) => (typeof s === "string" ? s.trim() : "");
 
-/** A new email to the client: one address, a subject and a message. */
+/** A new email to the client: one address, a subject, a message and the tender's own files to attach. */
 export function parseCompose(raw: unknown): { ok: true; value: ComposeInput } | { ok: false; error: string } {
   const b = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const to = clean(b.to);
@@ -109,7 +113,9 @@ export function parseCompose(raw: unknown): { ok: true; value: ComposeInput } | 
   const body = typeof b.body === "string" ? b.body.replace(/\r\n/g, "\n").trim() : "";
   if (!body) return { ok: false, error: "Write the message" };
   if (body.length > MESSAGE_LIMITS.bodyMax) return { ok: false, error: `The message is too long (${MESSAGE_LIMITS.bodyMax} characters at most)` };
-  return { ok: true, value: { to, subject, body } };
+  const asked = b.documents === undefined || b.documents === null ? [] : b.documents;
+  if (!Array.isArray(asked) || asked.some((d) => !(EMAIL_DOCUMENTS as readonly unknown[]).includes(d))) return { ok: false, error: "Only the priced BOQ and the answer sheet can be attached" };
+  return { ok: true, value: { to, subject, body, documents: EMAIL_DOCUMENTS.filter((d) => asked.includes(d)) } };
 }
 
 /** Where an email written here says it went: the address, or the redirect on a demo workspace. */
@@ -127,6 +133,82 @@ export function excerpt(text: string | null | undefined, max = EXCERPT_CHARS): s
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max - 40))}…`;
 }
 
+// ── One email with its files ────────────────────────────────────────────────────────────────────────────────────────
+// An email with files is kept twice: the message (tender_client_messages) and one "sent to client" record per file
+// (tender_bid_sends). Both are written with the SAME sent_at and to_text, which is what ties them together again.
+
+const REDIRECT_TEXT = /^\(redirected; addressed to (.*)\)$/;
+
+/** The address a person typed, and whether the workspace sent it to its test inbox instead. */
+export function readToText(toText: string | null): { to: string | null; redirected: boolean } {
+  const m = toText?.match(REDIRECT_TEXT);
+  return m ? { to: m[1], redirected: true } : { to: toText, redirected: false };
+}
+
+const sendKey = (sentAt: string, toText: string | null) => `${t(sentAt)}|${toText ?? ""}`;
+
+/** Splits the send records into the files of each email written here, and the ones that stand alone on the timeline. */
+export function linkSends(messages: readonly { id: string; sent_at: string; to_text: string }[], sends: readonly SendView[]): { files: Map<string, { attachments: string[]; version_no: number | null }>; alone: SendView[] } {
+  const byKey = new Map(messages.map((m) => [sendKey(m.sent_at, m.to_text), m.id]));
+  const found = new Map<string, SendView[]>();
+  const alone: SendView[] = [];
+  for (const s of sends) {
+    const id = s.channel === "email" ? byKey.get(sendKey(s.sent_at, s.to_text)) : undefined;
+    if (id) found.set(id, [...(found.get(id) ?? []), s]);
+    else alone.push(s);
+  }
+  const files = new Map<string, { attachments: string[]; version_no: number | null }>();
+  for (const [id, rows] of found) {
+    const order = EMAIL_DOCUMENTS.filter((d) => rows.some((r) => r.document === d));
+    files.set(id, { attachments: order.map((d) => SEND_DOCUMENT_LABEL[d]), version_no: rows.find((r) => r.version_no !== null)?.version_no ?? null });
+  }
+  return { files, alone };
+}
+
+// ── The bid email a person starts from ──────────────────────────────────────────────────────────────────────────────
+
+export type BidEmailFacts = {
+  reference: string | null; title: string; contactName: string | null; versionNo: number;
+  /** The version's total as text, or null when the lines changed since it was submitted (the files then carry other figures). */
+  totalText: string | null;
+  senderName: string | null; companyName: string;
+};
+
+/** The first draft of the email that carries the bid. The reason for a revision is internal and is never written into it. */
+export function bidEmailDraft(f: BidEmailFacts): { subject: string; body: string } {
+  const revised = f.versionNo > 1;
+  const lead = revised ? `Revised bid (version ${f.versionNo})` : "Our bid";
+  const subject = [f.reference, lead, f.title].filter(Boolean).join(" · ").slice(0, MESSAGE_LIMITS.subjectMax);
+  const yours = f.reference ? ` (reference ${f.reference})` : "";
+  const body = [
+    `Dear ${f.contactName?.trim() || "Sir or Madam"},`,
+    "",
+    revised ? `Please find attached our revised bid for ${f.title}${yours}. It replaces our earlier bid.` : `Please find attached our bid for ${f.title}${yours}.`,
+    ...(f.totalText ? ["", `Bid total, excluding VAT: ${f.totalText}`] : []),
+    "",
+    "Please let us know if you have any questions.",
+    "",
+    "Kind regards,",
+    ...(f.senderName ? [f.senderName] : []),
+    f.companyName,
+  ].join("\n");
+  return { subject, body };
+}
+
+/** What the email screen starts from when it carries the submitted bid. */
+export type BidDraft = { version_no: number; subject: string; body: string; changed_since: boolean };
+
+/** The email as it will go, worked out by the server with the same code that sends it. */
+export type EmailPreview = {
+  from: string; to: string; subject: string;
+  /** The message as the mail client draws it. */
+  html: string;
+  attachments: { name: string; bytes: number }[];
+  /** The test inbox it really goes to, when the workspace redirects its email. */
+  redirected_to: string | null;
+  warnings: string[];
+};
+
 export type InteractionsData = {
   entries: InteractionEntry[];
   /** Addresses offered under "To". */
@@ -139,4 +221,6 @@ export type InteractionsData = {
   mailReady: boolean;
   /** The workspace has the Inbox (mail filed under the tender comes from there). */
   inbox: boolean;
+  /** The email that carries the latest submitted bid; null before the first one. */
+  bid?: BidDraft | null;
 };

@@ -11,10 +11,9 @@ import { Select } from "@/components/ui/Input";
 import InfoTip from "@/components/ui/InfoTip";
 import SettingsSection from "@/components/settings/SettingsSection";
 import { TENDER_TIPS } from "@/lib/tender/tips";
-import { EMAIL_DOCUMENTS, defaultQuoteVersion, type BidVersionSummary } from "@/lib/tender/bids/rules";
+import { defaultQuoteVersion, type BidVersionSummary } from "@/lib/tender/bids/rules";
 import type { LinkedQuote } from "@/lib/sales/opportunityServer";
 import BoqDownloads from "./BoqDownloads";
-import SendByEmail from "./SendByEmail";
 
 // "Documents we send" on the Bid tab of a tender deal (redesign, docs/design/gcc-tender-deals.md section 26): the priced BOQ Excel and the
 // answer sheet (never a cost or a markup), and the Standard Quotes made from this deal. A quote is made from a CHOSEN bid version, keeps
@@ -24,20 +23,20 @@ import SendByEmail from "./SendByEmail";
 const SHOWN_QUOTES = 5;
 const fmtDay = (s: string) => new Date(s).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 
-export default function BidDocuments({ opportunityId, versions, quotes, canMakeQuote, canSend = false, fmt, onError, onNotice, onChanged, onSent }: {
+export default function BidDocuments({ opportunityId, versions, quotes, canMakeQuote, canSend = false, fmt, onError, onNotice, onChanged, onEmail }: {
   opportunityId: string;
   versions: readonly BidVersionSummary[];
   quotes: readonly LinkedQuote[];
   /** Standard Quotes are on in this workspace and the caller may change the deal. */
   canMakeQuote: boolean;
-  /** The caller may change the deal: one "Send by email" for the card, with a tick per file. */
+  /** The caller may change the deal: one "Email to client" for the card. */
   canSend?: boolean;
   fmt: (n: number) => string;
   onError: (message: string) => void;
   onNotice: (message: string) => void;
   onChanged?: () => void;
-  /** Called after a file was sent by email, so Sent to client is read again. */
-  onSent?: () => void;
+  /** Opens the email screen (the Bid tab holds it, so a submitted bid can open it too). */
+  onEmail?: () => void;
 }) {
   const router = useRouter();
   // The latest version unless the person picked one: a state set once at mount stayed on the old latest after a new version was submitted.
@@ -45,7 +44,6 @@ export default function BidDocuments({ opportunityId, versions, quotes, canMakeQ
   const version = defaultQuoteVersion(versions, picked);
   const [busy, setBusy] = useState(false);
   const [showAll, setShowAll] = useState(false);
-  const [emailing, setEmailing] = useState(false);
   const shown = showAll ? quotes : quotes.slice(0, SHOWN_QUOTES);
 
   async function makeQuote() {
@@ -67,15 +65,8 @@ export default function BidDocuments({ opportunityId, versions, quotes, canMakeQ
       <div data-guide="tender.bid.documents" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         <BoqDownloads
           opportunityId={opportunityId}
-          footer={canSend ? <Button variant="secondary" style={{ minHeight: 44 }} data-guide="tender.bid.documents.send" onClick={() => setEmailing(true)}>Send by email</Button> : undefined}
+          footer={canSend ? <Button variant="secondary" style={{ minHeight: 44 }} data-guide="tender.bid.documents.send" onClick={() => onEmail?.()}>Email to client</Button> : undefined}
         />
-        {emailing && (
-          <SendByEmail
-            opportunityId={opportunityId} documents={EMAIL_DOCUMENTS} onClose={() => setEmailing(false)}
-            onSent={(message) => { setEmailing(false); onError(""); onNotice(message); onSent?.(); onChanged?.(); }}
-            onPartlySent={() => { onSent?.(); onChanged?.(); }}
-          />
-        )}
 
         {canMakeQuote && (
           <div data-guide="tender.bid.quote" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "flex-end" }}>

@@ -33,6 +33,10 @@ export function defaultMailer(): TenderMailer | null {
 
 export const displayName = (s: string) => s.replace(/[<>",\r\n]/g, "").trim().slice(0, 60) || "BPMSquare";
 
+/** The address a tender's mail is sent from: the email screen's preview and the send use the same one. */
+export const tenderFrom = (t: Pick<NotifyTenant, "name" | "slug">) =>
+  `${displayName(t.name)} <${(t.slug || "tenders").toLowerCase().replace(/[^a-z0-9._-]/g, "") || "tenders"}@${process.env.RESEND_SENDING_DOMAIN || "bpmsquare.com"}>`;
+
 export type NotifyTenant = { id: string; slug: string; name: string; is_demo: boolean | null; config: TenantConfig | null; custom_domain: string | null };
 
 export async function loadNotifyTenant(admin: SupabaseClient, tenantId: string): Promise<NotifyTenant | null> {
@@ -83,7 +87,7 @@ export async function sendTenderMailDetailed(
   const routed = resolveOutbound(emailOutputFor({ is_demo: tenant.is_demo, config: tenant.config }), { to: msg.to, subject: msg.subject, text: msg.text });
   if (!routed.ok) return fail(routed.error, "route");
   if (!mailer) return fail("Email sending isn't configured (missing RESEND_API_KEY).", "send");
-  const from = `${displayName(tenant.name)} <${(tenant.slug || "tenders").toLowerCase().replace(/[^a-z0-9._-]/g, "") || "tenders"}@${process.env.RESEND_SENDING_DOMAIN || "bpmsquare.com"}>`;
+  const from = tenderFrom(tenant);
   let sendError: string | null = null;
   try {
     sendError = (await mailer.send({ from, to: routed.email.to, subject: routed.email.subject, text: routed.email.text, ...(msg.attachments?.length ? { attachments: msg.attachments } : {}) })).error ?? null;

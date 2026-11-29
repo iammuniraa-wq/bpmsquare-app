@@ -110,8 +110,10 @@ describe("writing to the client", () => {
     expect(out).not.toContain(TENDER_TIPS.interactions);
   });
 
-  it("the compose panel is the shared side panel (a bottom sheet on a phone) with a guide id and 44 px on every control", () => {
-    const src = read("src/components/tender/InteractionsTab.tsx");
+  it("the email screen is the shared side panel (a bottom sheet on a phone) with a guide id and 44 px on every control", () => {
+    const tabSrc = read("src/components/tender/InteractionsTab.tsx");
+    expect(tabSrc).toContain("<TenderEmailPanel");
+    const src = tabSrc + read("src/components/tender/TenderEmailPanel.tsx");
     expect(src).toContain('import SidePanel from "@/components/ui/SidePanel"');
     for (const g of ["tender.interactions.to", "tender.interactions.subject", "tender.interactions.body", "tender.interactions.send", "tender.interactions.cancel", "tender.interactions.compose"]) expect(src).toContain(`"${g}"`);
     expect([...src.matchAll(/<Button\b[^>]*style=\{\{([^}]*)\}\}/g)].every((m) => m[1].includes("minHeight: 44"))).toBe(true);

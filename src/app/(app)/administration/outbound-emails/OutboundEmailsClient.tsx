@@ -20,6 +20,7 @@ const KINDS: { value: string; label: string }[] = [
   { value: "order", label: "Sales order emails" },
   { value: "rfq", label: "Supplier RFQs" },
   { value: "inbox", label: "Inbox replies" },
+  { value: "tender", label: "Tender emails" },
   { value: "campaign", label: "Campaign sends" },
   { value: "wfm", label: "Workforce alerts" },
   { value: "auth", label: "Password resets" },
@@ -55,7 +56,7 @@ const KIND_LABEL: Record<EmailKind, string> = {
   wfm: "Workforce",
   auth: "Password reset",
   inbox: "Inbox reply",
-  tender: "Tender reminder",
+  tender: "Tender",
 };
 
 export default function OutboundEmailsClient() {

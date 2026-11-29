@@ -4,7 +4,7 @@ import path from "node:path";
 import { featureForObject } from "@/lib/objectFeatures";
 import { tipTextProblems } from "@/lib/infoTip";
 import { TENDER_TIPS } from "@/lib/tender/tips";
-import { SEND_LIMITS, isEmailAddress, parseEmailSend, parseSend, sendToText } from "./rules";
+import { SEND_LIMITS, isEmailAddress, parseSend } from "./rules";
 
 // KAMCO feedback slice 5: "Sent to client" (migration 0237) and "Send by email". The pure rules, the shape of the migration, and the
 // wiring that keeps a send honest: only the server writes, the workspace is the session's, the records table is checked before a send.
@@ -38,25 +38,6 @@ describe("parseSend (a send recorded by hand)", () => {
   it("holds to the column limits", () => {
     expect(parseSend({ ...ok, to_text: "x".repeat(SEND_LIMITS.toMax + 1) }, [])).toMatchObject({ ok: false });
     expect(parseSend({ ...ok, note: "x".repeat(SEND_LIMITS.noteMax + 1) }, [])).toMatchObject({ ok: false });
-  });
-});
-
-describe("parseEmailSend", () => {
-  it("takes one of the two built files and one address", () => {
-    expect(parseEmailSend({ document: "answer_sheet", to: " buyer@ministry.gov.sa ", note: " Please find attached " })).toEqual({ ok: true, value: { document: "answer_sheet", to: "buyer@ministry.gov.sa", note: "Please find attached" } });
-  });
-
-  it("refuses a document the tender cannot build, and an address that is not one", () => {
-    expect(parseEmailSend({ document: "other", to: "a@b.co" })).toMatchObject({ ok: false });
-    for (const to of ["", "buyer", "buyer@", "a b@c.de", "a@b"]) expect(parseEmailSend({ document: "priced_boq", to }), to).toMatchObject({ ok: false });
-    expect(isEmailAddress("a@b.co")).toBe(true);
-  });
-});
-
-describe("sendToText", () => {
-  it("names the address, or the redirect on a demo workspace", () => {
-    expect(sendToText({ redirected: false, to: ["buyer@x.com"], intended: ["buyer@x.com"] })).toBe("buyer@x.com");
-    expect(sendToText({ redirected: true, to: ["test@bpm.com"], intended: ["buyer@x.com"] })).toBe("(redirected; addressed to buyer@x.com)");
   });
 });
 
@@ -94,15 +75,16 @@ describe("migration 0237", () => {
 
 describe("the routes", () => {
   const sends = read("src/app/api/opportunities/[id]/tender/bids/sends/route.ts");
-  const email = read("src/app/api/opportunities/[id]/tender/bids/send-email/route.ts");
+  const email = read("src/lib/tender/interactions/server.ts");
+  const emailRoute = read("src/app/api/opportunities/[id]/tender/interactions/route.ts");
 
   it("both open through the one gate, for writing on POST, and never read the workspace or the sender from the request", () => {
-    for (const [name, src] of [["sends", sends], ["send-email", email]] as const) {
+    for (const [name, src] of [["sends", sends], ["interactions", emailRoute]] as const) {
       expect(src, name).toMatch(/openTenderDealRequest\(id, (true|false)\)/);
       expect(src, name).not.toMatch(/body\.tenant_id|body\.sent_by|body\.actor/);
     }
     expect(sends).toMatch(/export async function GET[\s\S]*openTenderDealRequest\(id, false\)[\s\S]*export async function POST[\s\S]*openTenderDealRequest\(id, true\)/);
-    expect(email).toMatch(/openTenderDealRequest\(id, true\)/);
+    expect(emailRoute).toMatch(/openTenderDealRequest\(id, true\)/);
   });
 
   it("a hand-recorded version is checked against the deal's own versions before it is saved", () => {
@@ -112,16 +94,22 @@ describe("the routes", () => {
 
   it("an email goes through resolveOutbound (sendTenderMailDetailed), after the records table was checked, and is recorded as an email send", () => {
     expect(email).toContain("sendTenderMailDetailed(");
-    expect(email.indexOf("listSends(")).toBeLessThan(email.indexOf("sendTenderMailDetailed("));
-    expect(email.indexOf("sendTenderMailDetailed(")).toBeLessThan(email.indexOf("recordSend("));
-    expect(email).toMatch(/channel: "email"/);
-    expect(email).toMatch(/exportPriced\(gate\.req\)/);
-    expect(email).toMatch(/exportAnswerSheet\(gate\.req\)/);
+    expect(email.indexOf("listSends(admin, tenantId, opp.id)).pending")).toBeGreaterThan(-1);
+    const send = email.slice(email.indexOf("export async function sendClientMessage"));
+    expect(send.indexOf("prepare(req, input.documents)")).toBeLessThan(send.indexOf("sendTenderMailDetailed("));
+    expect(send.indexOf("sendTenderMailDetailed(")).toBeLessThan(send.indexOf("recordSend("));
+    expect(send).toMatch(/channel: "email"/);
+    expect(send).toContain("{ sentAt }");
+    expect(email).toMatch(/exportPriced\(req\)/);
+    expect(email).toMatch(/exportAnswerSheet\(req\)/);
     expect(email).toMatch(/status: 503/);
     expect(email).toContain("Email is not set up on this server");
-    expect(email).toMatch(/export const maxDuration = 60/);
+    expect(emailRoute).toMatch(/export const maxDuration = 60/);
     const notify = read("src/lib/tender/notify.ts");
     expect(notify.slice(notify.indexOf("export async function sendTenderMailDetailed"))).toMatch(/resolveOutbound\(/);
+    // A preview sends and records nothing.
+    const shown = email.slice(email.indexOf("export async function previewClientMessage"), email.indexOf("export async function sendClientMessage"));
+    expect(shown).not.toMatch(/sendTenderMailDetailed|recordSend|\.insert\(|logChange/);
   });
 
   it("the server module is tenant-scoped and writes the change log", () => {

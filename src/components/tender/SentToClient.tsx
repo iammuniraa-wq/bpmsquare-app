@@ -20,7 +20,8 @@ const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day:
 export function sendsSummary(rows: readonly { sent_at: string }[]): string {
   if (rows.length === 0) return "Nothing sent yet";
   const last = rows.reduce((a, r) => (r.sent_at > a ? r.sent_at : a), rows[0].sent_at);
-  return `${rows.length} ${rows.length === 1 ? "send" : "sends"} · last ${fmtDay(last)}`;
+  const count = new Set(rows.map((r) => r.sent_at)).size;
+  return `${count} ${count === 1 ? "send" : "sends"} · last ${fmtDay(last)}`;
 }
 
 export default function SentToClient({ opportunityId, sends, versions, canEdit, onRecorded, onError, onNotice, onOpenInteractions }: {

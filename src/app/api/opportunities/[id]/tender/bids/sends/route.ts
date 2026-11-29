@@ -6,7 +6,7 @@ import { listSends, recordSend } from "@/lib/tender/bids/sends";
 
 // GET  /api/opportunities/[id]/tender/bids/sends -- what went to the client on this tender, newest first (migration 0237).
 // POST /api/opportunities/[id]/tender/bids/sends { channel, document, to_text?, note?, version_no? } -- record a send by hand (a portal
-//   upload, a letter). An email sent from the tender is recorded by send-email itself. Who sent it and the workspace are the session's.
+//   upload, a letter). An email sent from the tender is recorded by the interactions route itself. Who sent it and the workspace are the session's.
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

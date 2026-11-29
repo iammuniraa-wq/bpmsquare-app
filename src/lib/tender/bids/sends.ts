@@ -30,10 +30,10 @@ export async function listSends(admin: SupabaseClient, tenantId: string, opportu
 }
 
 /** Records one send on the deal the request opened (workspace from the session, never from the body) and writes it to the change log. */
-export async function recordSend(req: TenderDealRequest, input: SendInput): Promise<{ ok: true; id: string | null } | { ok: false; status: number; error: string }> {
+export async function recordSend(req: TenderDealRequest, input: SendInput, opts: { sentAt?: string } = {}): Promise<{ ok: true; id: string | null } | { ok: false; status: number; error: string }> {
   const { admin, supabase, tenantId, userId, opp } = req;
   const { data, error } = await admin.from("tender_bid_sends").insert({
-    tenant_id: tenantId, opportunity_id: opp.id, version_no: input.version_no, sent_by: userId,
+    tenant_id: tenantId, opportunity_id: opp.id, version_no: input.version_no, sent_by: userId, ...(opts.sentAt ? { sent_at: opts.sentAt } : {}),
     channel: input.channel, document: input.document, to_text: input.to_text, note: input.note,
   }).select("id").maybeSingle();
   if (error) return isMissingSchema(error) ? { ok: false, status: 503, error: PENDING_SENDS } : { ok: false, status: 500, error: error.message };

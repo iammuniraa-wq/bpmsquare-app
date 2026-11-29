@@ -1,11 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireTenantUser } from "@/lib/supabase-server";
 import { tenantHasFeature } from "@/lib/tenant";
+import type { EmailLogKind } from "@/lib/emailLog";
 
 const MAX_ROWS = 5000;
+const KINDS: readonly string[] = ["quote", "invoice", "campaign", "wfm", "auth", "rfq", "order", "inbox", "tender"] satisfies readonly EmailLogKind[];
 
 /**
- * GET /api/email-log[?kind=quote|campaign][&related_object_id=...][&limit=...]
+ * GET /api/email-log[?kind=quote|tender|...][&related_object_id=...][&limit=...]
  *
  * Tenant-wide outbound email audit -- every quote email and campaign send
  * BPMSquare has attempted, success or failure. kind narrows to one channel;
@@ -34,8 +36,8 @@ export async function GET(request: NextRequest) {
 
   const { searchParams } = new URL(request.url);
   const kind = searchParams.get("kind");
-  if (kind && kind !== "quote" && kind !== "campaign") {
-    return NextResponse.json({ error: "kind must be 'quote' or 'campaign'" }, { status: 400 });
+  if (kind && !KINDS.includes(kind)) {
+    return NextResponse.json({ error: `kind must be one of ${KINDS.join(", ")}` }, { status: 400 });
   }
   const relatedObjectId = searchParams.get("related_object_id");
 

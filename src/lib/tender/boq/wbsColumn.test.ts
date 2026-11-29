@@ -70,7 +70,7 @@ describe("the route and the writers", () => {
 
   it("the download asks for it with wbs=1 and the e-mailed file does not carry it", () => {
     expect(read("src/app/api/opportunities/[id]/boq/export/route.ts")).toContain('exportPriced(gate.req, { withWbs: query.get("wbs") === "1" })');
-    expect(read("src/app/api/opportunities/[id]/tender/bids/send-email/route.ts")).toMatch(/exportPriced\(gate\.req\)/);
+    expect(read("src/lib/tender/interactions/server.ts")).toMatch(/exportPriced\(req\)/);
     const dl = read("src/components/tender/BoqDownloads.tsx");
     expect(dl).toContain("&wbs=1");
     expect(dl).toContain("Add a WBS column");

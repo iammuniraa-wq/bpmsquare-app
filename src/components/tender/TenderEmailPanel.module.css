@@ -1,0 +1,18 @@
+/* The tender's email screen: write, then preview. Theme variables only; the message itself is drawn on white, as a mail client does. */
+.stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.error { background: var(--err-bg); border: 1px solid var(--err-line); border-radius: 8px; padding: 8px 12px; font-size: 12.5px; color: var(--err-ink); }
+.warn { background: var(--amberbg); border-radius: 8px; padding: 9px 12px; font-size: 12.5px; line-height: 1.5; color: var(--amberink); overflow-wrap: anywhere; }
+.quiet { font-size: 12.5px; color: var(--hint); }
+.fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.legend { font-size: 12.5px; font-weight: 600; padding: 0; margin-bottom: 2px; }
+.docRow { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; }
+.docLabel { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13.5px; cursor: pointer; flex: 1 1 160px; }
+.open { display: inline-flex; align-items: center; min-height: 44px; font-size: 12.5px; font-weight: 600; color: var(--blueink); }
+.mail { border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--card-bg); overflow: hidden; }
+.head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 0; padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.head dt { color: var(--hint); }
+.head dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.subject { font-size: 14px; font-weight: 700; }
+.frame { display: block; width: 100%; height: 340px; border: 0; background: white; }
+.files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.file { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; max-width: 100%; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }

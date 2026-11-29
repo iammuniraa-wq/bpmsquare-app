@@ -160,11 +160,11 @@ describe("Documents we send", () => {
 describe("Send by email and Sent to client (KAMCO feedback slice 5)", () => {
   const send = (i: number, over: Partial<SendView> = {}): SendView => ({ id: `s${i}`, version_no: i === 1 ? 2 : null, sent_at: `2026-10-2${i}T09:00:00Z`, sent_by_name: "S. Khan", channel: i === 1 ? "email" : "portal", document: i === 1 ? "priced_boq" : "answer_sheet", to_text: i === 1 ? "buyer@ministry.gov.sa" : "Ariba", note: null, ...over });
 
-  it("lists the two files one per row and offers ONE Send by email for the card, 44 px, to a person who may change the deal", () => {
+  it("lists the two files one per row and offers ONE Email to client for the card, 44 px, to a person who may change the deal", () => {
     const out = bid();
-    expect(out.match(/Send by email/g)).toHaveLength(1);
+    expect(out.match(/>Email to client</g)).toHaveLength(1);
     const b = out.match(/<button\b[^>]*data-guide="tender\.bid\.documents\.send"[^>]*>[^<]*/)?.[0] ?? "";
-    expect(b).toContain("Send by email");
+    expect(b).toContain("Email to client");
     expect(b).toContain("min-height:44px");
     const priced = out.indexOf('data-guide="boq.downloads.priced"');
     const answer = out.indexOf('data-guide="boq.downloads.answer"');
@@ -177,18 +177,29 @@ describe("Send by email and Sent to client (KAMCO feedback slice 5)", () => {
     expect(out).not.toContain(TENDER_TIPS.boqDownload);
   });
 
-  it("the send panel ticks every file to start with and sends one email per ticked file through the unchanged route", () => {
-    const src = read("src/components/tender/SendByEmail.tsx");
-    expect(src).toContain("useState<readonly EmailDocument[]>(documents)");
-    expect(src).toMatch(/for \(const document of chosen\)[\s\S]*\/tender\/bids\/send-email/);
-    expect(src).toContain("Tick at least one document");
+  it("the email screen sends ONE email with the ticked files, only from its preview, through the interactions route", () => {
+    const src = read("src/components/tender/TenderEmailPanel.tsx");
+    expect(src).toContain('useState<readonly EmailDocument[]>(start === "bid" ? ["priced_boq"] : [])');
+    expect(src).toMatch(/\/tender\/interactions`, \{\s*method: "POST"/);
+    expect(src).toContain("...(isPreview ? { preview: true } : {})");
+    // Send is drawn only on the preview; the write step offers the preview.
+    const footer = src.slice(src.indexOf('data-guide="tender.bid.email_footer"'));
+    expect(footer.indexOf(">Send email<")).toBeLessThan(footer.indexOf(">Preview email<"));
+    expect(src.match(/void send\(\)/g)).toHaveLength(1);
+    // The message is drawn in a frame that can run nothing.
+    expect(src).toContain('sandbox=""');
     for (const g of ["tender.bid.email_priced", "tender.bid.email_answer", "tender.bid.email_documents"]) expect(src).toContain(`"${g}"`);
-    expect(read("src/components/tender/BidDocuments.tsx")).toContain("documents={EMAIL_DOCUMENTS}");
+  });
+
+  it("a submitted or revised bid opens the email screen, so the person sees the email before anything goes", () => {
+    const src = read("src/components/tender/BidsTab.tsx");
+    expect(src).toMatch(/It has not been sent to the client[\s\S]{0,120}if \(!sends\.pending\) setEmailing\(true\);/);
+    expect(src).toMatch(/<TenderEmailPanel\s+opportunityId=\{opportunityId\} start="bid"/);
   });
 
   it("a view-only person gets no Send by email and no Record a send, and still sees how often it went", () => {
     const out = bid({ data: bids({ canEdit: false, sends: { rows: [send(1)], pending: false } }) });
-    expect(out).not.toContain("Send by email");
+    expect(out).not.toContain("Email to client");
     expect(out).not.toContain('data-guide="tender.bid.record_send"');
     expect(out).toContain("1 send · last 21 Oct");
   });
@@ -210,7 +221,8 @@ describe("Send by email and Sent to client (KAMCO feedback slice 5)", () => {
     // Every send (email, portal upload, other) is drawn on the Interactions timeline from the same rows.
     const timeline = read("src/lib/tender/interactions/server.ts");
     expect(timeline).toContain("listSends(admin, tenantId, opp.id)");
-    expect(timeline).toMatch(/for \(const s of sends\.rows\)[\s\S]*kind: "document"/);
+    expect(timeline).toContain("linkSends(messages, sends.rows)");
+    expect(timeline).toMatch(/for \(const s of linked\.alone\)[\s\S]*kind: "document"/);
     expect(read("src/app/(app)/pipeline/[id]/OpportunityDetailClient.tsx")).toContain('onOpenInteractions={tender.interactions ? () => openTab("interactions") : undefined}');
   });
 
@@ -224,7 +236,7 @@ describe("Send by email and Sent to client (KAMCO feedback slice 5)", () => {
   it("while migration 0237 is pending it says a database update is needed and offers no sending", () => {
     const out = bid({ data: bids({ sends: { rows: [], pending: true } }) });
     expect(out).toContain("Sent-to-client records need a database update (migration 0237). Ask your administrator to apply it.");
-    expect(out).not.toContain("Send by email");
+    expect(out).not.toContain("Email to client");
     expect(out).not.toContain('data-guide="tender.bid.record_send"');
   });
 
@@ -237,17 +249,19 @@ describe("Send by email and Sent to client (KAMCO feedback slice 5)", () => {
   });
 
   it("the panels are the shared side panel with 44 px footers and guide ids on every field", () => {
-    const email = read("src/components/tender/SendByEmail.tsx");
+    const email = read("src/components/tender/TenderEmailPanel.tsx");
     const record = read("src/components/tender/SentToClient.tsx");
     for (const src of [email, record]) {
       expect(src).toContain('import SidePanel from "@/components/ui/SidePanel"');
       expect([...src.matchAll(/<Button\b[^>]*style=\{\{([^}]*)\}\}/g)].every((m) => m[1].includes("minHeight: 44"))).toBe(true);
     }
-    for (const g of ["tender.bid.email_to", "tender.bid.email_note", "tender.bid.email_send", "tender.bid.email_cancel"]) expect(email).toContain(`"${g}"`);
+    expect(email).toContain("const wide: React.CSSProperties = { flex: \"1 1 160px\", minHeight: 44 };");
+    expect(email.match(/<Button\b[^>]*style=\{wide\}/g)).toHaveLength(4);
+    for (const g of ["tender.bid.email_to", "tender.bid.email_preview", "tender.bid.email_back", "tender.bid.email_send", "tender.bid.email_cancel"]) expect(email).toContain(`"${g}"`);
     for (const g of ["tender.bid.record_document", "tender.bid.record_channel", "tender.bid.record_to", "tender.bid.record_version", "tender.bid.record_note", "tender.bid.record_save"]) expect(record).toContain(`"${g}"`);
-    expect(email).toContain("/tender/bids/send-email");
+    expect(email).toContain("/tender/interactions");
     expect(record).toContain("/tender/bids/sends");
-    for (const f of ["src/components/tender/SendByEmail.tsx", "src/components/tender/SentToClient.tsx"]) expect(read(f).replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, ""), f).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+    for (const f of ["src/components/tender/TenderEmailPanel.tsx", "src/components/tender/TenderEmailPanel.module.css", "src/components/tender/SentToClient.tsx"]) expect(read(f).replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, ""), f).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
   });
 });
 

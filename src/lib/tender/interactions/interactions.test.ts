@@ -4,7 +4,8 @@ import path from "node:path";
 import { featureForObject } from "@/lib/objectFeatures";
 import { tipTextProblems } from "@/lib/infoTip";
 import { TENDER_TIPS } from "@/lib/tender/tips";
-import { MESSAGE_LIMITS, defaultSubject, excerpt, mergeTimeline, messageToText, parseCompose, suggestRecipients, type InteractionEntry, type RawEntry } from "./rules";
+import type { SendView } from "../bids/rules";
+import { MESSAGE_LIMITS, bidEmailDraft, defaultSubject, excerpt, linkSends, mergeTimeline, messageToText, parseCompose, readToText, suggestRecipients, type InteractionEntry, type RawEntry } from "./rules";
 
 // KAMCO feedback slice 11: the Interactions tab. The pure rules (timeline merge, compose), the shape of migration 0241 (private
 // correspondence: RLS on, no policy), and the wiring that keeps a message honest.
@@ -77,7 +78,7 @@ describe("parseCompose", () => {
   const ok = { to: " buyer@ministry.gov.sa ", subject: "Clarification\r\non item 4", body: " Dear all,\r\nPlease confirm. " };
 
   it("takes one address, a one-line subject and a message", () => {
-    expect(parseCompose(ok)).toEqual({ ok: true, value: { to: "buyer@ministry.gov.sa", subject: "Clarification on item 4", body: "Dear all,\nPlease confirm." } });
+    expect(parseCompose(ok)).toEqual({ ok: true, value: { to: "buyer@ministry.gov.sa", subject: "Clarification on item 4", body: "Dear all,\nPlease confirm.", documents: [] } });
   });
 
   it("refuses a missing or invalid part", () => {
@@ -85,6 +86,11 @@ describe("parseCompose", () => {
     expect(parseCompose({ ...ok, subject: "  " })).toMatchObject({ ok: false });
     expect(parseCompose({ ...ok, body: "" })).toMatchObject({ ok: false });
     expect(parseCompose(null)).toMatchObject({ ok: false });
+  });
+
+  it("attaches only the tender's own two files, each once, in a fixed order", () => {
+    expect(parseCompose({ ...ok, documents: ["answer_sheet", "priced_boq", "priced_boq"] })).toMatchObject({ ok: true, value: { documents: ["priced_boq", "answer_sheet"] } });
+    for (const documents of [["other"], ["../secret.xlsx"], "priced_boq", [{ path: "x" }]]) expect(parseCompose({ ...ok, documents }), JSON.stringify(documents)).toMatchObject({ ok: false });
   });
 
   it("holds to the column limits", () => {
@@ -105,6 +111,52 @@ describe("messageToText and excerpt", () => {
     const long = excerpt("word ".repeat(500), 100)!;
     expect(long.length).toBeLessThanOrEqual(101);
     expect(long.endsWith("…")).toBe(true);
+  });
+});
+
+describe("one email with its files", () => {
+  const send = (id: string, over: Partial<SendView> = {}): SendView => ({ id, version_no: 2, sent_at: "2026-11-30T08:00:00.123+00:00", sent_by_name: "S", channel: "email", document: "priced_boq", to_text: "a@b.co", note: null, ...over });
+  const message = { id: "m1", sent_at: "2026-11-30T08:00:00.123+00:00", to_text: "a@b.co" };
+
+  it("draws the files on the email they went with, and leaves every other send on its own", () => {
+    const out = linkSends([message], [
+      send("1", { document: "answer_sheet" }), send("2"),
+      send("3", { channel: "portal", to_text: "a@b.co" }),
+      send("4", { to_text: "other@b.co" }),
+      send("5", { sent_at: "2026-11-29T08:00:00.000+00:00" }),
+    ]);
+    expect(out.files.get("m1")).toEqual({ attachments: ["Priced BOQ", "Answer sheet"], version_no: 2 });
+    expect(out.alone.map((s) => s.id)).toEqual(["3", "4", "5"]);
+  });
+
+  it("reads a redirected address back as the person typed it", () => {
+    expect(readToText(messageToText({ redirected: true, to: ["t@bpm.com"], intended: ["a@b.co"] }))).toEqual({ to: "a@b.co", redirected: true });
+    expect(readToText("a@b.co")).toEqual({ to: "a@b.co", redirected: false });
+    expect(readToText(null)).toEqual({ to: null, redirected: false });
+  });
+});
+
+describe("the bid email draft", () => {
+  const facts = { reference: "HPC-1", title: "Plant works", contactName: "Faisal", versionNo: 1, totalText: "SAR 100.00", senderName: "S. Khan", companyName: "KAMCO" };
+
+  it("names the tender, the total without VAT and who writes", () => {
+    const d = bidEmailDraft(facts);
+    expect(d.subject).toBe("HPC-1 · Our bid · Plant works");
+    expect(d.body).toBe("Dear Faisal,\n\nPlease find attached our bid for Plant works (reference HPC-1).\n\nBid total, excluding VAT: SAR 100.00\n\nPlease let us know if you have any questions.\n\nKind regards,\nS. Khan\nKAMCO");
+  });
+
+  it("says a revision replaces the earlier bid, and leaves the total out when the prices moved after the version", () => {
+    const d = bidEmailDraft({ ...facts, versionNo: 2, totalText: null, contactName: null, senderName: null });
+    expect(d.subject).toBe("HPC-1 · Revised bid (version 2) · Plant works");
+    expect(d.body).toContain("Dear Sir or Madam,");
+    expect(d.body).toContain("It replaces our earlier bid.");
+    expect(d.body).not.toContain("Bid total");
+  });
+
+  it("is never given the reason for a revision, a cost or a markup", () => {
+    const server = read("src/lib/tender/interactions/server.ts");
+    const draft = server.slice(server.indexOf("async function loadBidDraft"), server.indexOf("export async function loadInteractions"));
+    expect(draft).not.toMatch(/revision_reason|\.note\b|cost|markup|margin/i);
   });
 });
 
@@ -140,13 +192,14 @@ describe("the route and the server", () => {
   it("opens through the one gate (for writing on POST) and never reads the workspace or the sender from the request", () => {
     expect(route).toMatch(/export async function GET[\s\S]*openTenderDealRequest\(id, false\)[\s\S]*export async function POST[\s\S]*openTenderDealRequest\(id, true\)/);
     expect(route).not.toMatch(/body\.tenant_id|body\.sent_by|body\.actor/);
-    expect(route).toMatch(/export const maxDuration = 30/);
+    expect(route).toMatch(/export const maxDuration = 60/);
   });
 
   it("sends through resolveOutbound after the table was checked, keeps the body encrypted, and writes the change log", () => {
     expect(server).toContain("sendTenderMailDetailed(");
     expect(server.indexOf('.from("tender_client_messages").select("id")')).toBeLessThan(server.indexOf("sendTenderMailDetailed("));
     expect(server.indexOf("sendTenderMailDetailed(")).toBeLessThan(server.indexOf('.from("tender_client_messages").insert'));
+    expect(server.slice(server.indexOf("export async function sendClientMessage"))).toContain("prepare(req, input.documents)");
     expect(server).toContain("body: encrypt(input.body)");
     expect(server).toContain('field: "Email to client"');
     expect(server).toContain("Email is not set up on this server");

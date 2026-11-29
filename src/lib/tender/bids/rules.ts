@@ -262,23 +262,3 @@ export function parseSend(body: unknown, versionNos: readonly number[]): { ok: t
   }
   return { ok: true, value: { channel: b.channel as SendChannel, document: b.document as SendDocument, to_text: to || null, note: note || null, version_no: version } };
 }
-
-export type EmailSendInput = { document: EmailDocument; to: string; note: string | null };
-
-/** "Send by email": one recipient, one of the two files the tender builds itself, and an optional note. */
-export function parseEmailSend(body: unknown): { ok: true; value: EmailSendInput } | { ok: false; error: string } {
-  const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
-  if (!(EMAIL_DOCUMENTS as readonly unknown[]).includes(b.document)) return { ok: false, error: "Pick the priced BOQ or the answer sheet" };
-  const to = clean(b.to);
-  if (!isEmailAddress(to)) return { ok: false, error: "Enter a valid email address" };
-  if (to.length > SEND_LIMITS.toMax) return { ok: false, error: "The address is too long" };
-  const note = clean(b.note);
-  if (note.length > SEND_LIMITS.noteMax) return { ok: false, error: `The note is too long (${SEND_LIMITS.noteMax} characters at most)` };
-  return { ok: true, value: { document: b.document as EmailDocument, to, note: note || null } };
-}
-
-/** What the "To" column reads for an emailed send: the address, or the redirect on a demo workspace. */
-export function sendToText(routed: { redirected: boolean; to: readonly string[]; intended: readonly string[] }): string {
-  const text = routed.redirected ? `(redirected; addressed to ${routed.intended.join(", ")})` : routed.to.join(", ");
-  return text.slice(0, SEND_LIMITS.toMax);
-}

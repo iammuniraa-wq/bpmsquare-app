@@ -68,7 +68,7 @@ export const TENDER_TIPS = {
   nextStep: "One next step at a time. The button does it or opens the place where it is done.",
   details: "Stage, amount, bid decision, bid end date and bid guarantee. Open it to change the stage or read the full state.",
   sentToClient: "How often a document went to the client. Each send is listed on the Interactions tab; record a portal upload or a letter here.",
-  sendByEmail: "Sends the file through the tender and logs it under Sent to client and Outbound emails. Costs and markup are never in the file.",
+  sendByEmail: "Preview it before you send. It is listed on Interactions and Outbound emails, and the files never show cost or markup.",
   interactions: "Every email with the client on this tender: the one it came from, what you sent, and mail the Inbox files here. Personal mailboxes are not included.",
   interactionsCompose: "Sends from the workspace address and is logged here and under Outbound emails. A demo workspace sends to its test inbox instead.",
   interactionsInbox: "Text is shown only to people on the Inbox channel the mail arrived in. Open it in the Inbox to reply in the same thread.",
