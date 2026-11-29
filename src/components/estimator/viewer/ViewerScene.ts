@@ -65,6 +65,8 @@ export type SceneOptions = {
   onPick: (mark: string | null) => void;
   /** A live picture moved the view to the part being worked on (true), so the page can offer the way back to the whole site. */
   onFocus?: (focused: boolean) => void;
+  onContextLost?: () => void;
+  onContextRestored?: () => void;
 };
 
 const DROP_MS = 700;
@@ -139,6 +141,8 @@ export class ViewerScene {
   private labels: LabelSprite[] = [];
   private labelCache = new Map<string, LabelSprite>();
   private grid: THREE.LineSegments | null = null;
+  private gridMat: THREE.LineBasicMaterial | null = null;
+  private relight = false;
   private focus: ReadonlySet<string> = new Set();
   private focusKey: string | null = null;
   private lastPart: string | null = null;
@@ -160,6 +164,8 @@ export class ViewerScene {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.domElement.style.cssText = "display:block;width:100%;height:100%";
     host.appendChild(renderer.domElement);
+    host.addEventListener("webglcontextlost", this.onLost, true);
+    host.addEventListener("webglcontextrestored", this.onRestored, true);
 
     this.lib = createMaterialLibrary(Math.min(8, renderer.capabilities.getMaxAnisotropy()), () => this.onTexture());
 
@@ -187,6 +193,24 @@ export class ViewerScene {
     this.resize();
     this.raf = requestAnimationFrame(this.frame);
   }
+
+  /** The browser took the WebGL context away (GPU reset, too many contexts). Keep it restorable and tell the page. */
+  private onLost = (e: Event): void => {
+    if (this.disposed) return;
+    e.preventDefault();
+    this.morph = null;
+    this.glide = null;
+    this.opts.onContextLost?.();
+  };
+
+  /** The context is back: three re-uploads geometry and textures by itself; the sky lighting is a render target and is made again. */
+  private onRestored = (): void => {
+    if (this.disposed) return;
+    // This runs before three's own handler has set the renderer up again, so the lighting is remade on the next frame.
+    this.relight = true;
+    this.dirty = true;
+    this.opts.onContextRestored?.();
+  };
 
   /** null when WebGL is not available (the caller shows a message instead). */
   static create(host: HTMLElement, opts: SceneOptions): ViewerScene | null {
@@ -355,7 +379,8 @@ export class ViewerScene {
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(gridLines(site), 3));
-    this.grid = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: "#000000", transparent: true, opacity: 0.2, fog: true }));
+    this.gridMat ??= new THREE.LineBasicMaterial({ color: "#000000", transparent: true, opacity: 0.2, fog: true });
+    this.grid = new THREE.LineSegments(geo, this.gridMat);
     this.grid.raycast = () => {};
     this.root.add(this.grid);
 
@@ -425,6 +450,11 @@ export class ViewerScene {
     this.detach();
     this.resizeObs?.disconnect();
     this.clearModel();
+    this.disposeVariants();
+    this.gridMat?.dispose();
+    this.gridMat = null;
+    this.host.removeEventListener("webglcontextlost", this.onLost, true);
+    this.host.removeEventListener("webglcontextrestored", this.onRestored, true);
     for (const sp of this.labelCache.values()) disposeLabel(sp);
     this.labelCache.clear();
     this.lib.dispose();
@@ -507,8 +537,15 @@ export class ViewerScene {
     this.fixed = [];
     for (const sp of this.labels) this.root.remove(sp.sprite);
     this.labels = [];
-    if (this.grid) { this.root.remove(this.grid); this.grid.geometry.dispose(); (this.grid.material as THREE.Material).dispose(); this.grid = null; }
+    if (this.grid) { this.root.remove(this.grid); this.grid.geometry.dispose(); this.grid = null; }
+    // Variants that carry a texture of the build context (the fence mesh) go with it. The others stay: paint() drops the ones the
+    // next model does not use. Disposing them all here freed the shader programs with them, so every rebuild (every frame of a
+    // tween) recompiled the programs, which is slow enough on a Windows GPU to hang its process and lose WebGL for the browser.
+    for (const [key, v] of this.variants) if (v.mat.alphaMap) { v.mat.dispose(); this.variants.delete(key); }
     if (this.ctx) { disposeBuildCtx(this.ctx); this.ctx = null; }
+  }
+
+  private disposeVariants(): void {
     for (const v of this.variants.values()) v.mat.dispose();
     this.variants.clear();
   }
@@ -665,6 +702,16 @@ export class ViewerScene {
       this.applyPositions(k);
       if (k >= 1) this.dropStart = 0;
       this.dirty = true;
+    }
+    if (this.renderer.getContext().isContextLost()) return;
+    if (this.relight) {
+      this.relight = false;
+      this.envRT?.dispose();
+      this.envRT = null;
+      this.palette = null;
+      this.applyTheme();
+      this.paint();
+      this.shadowDirty = true;
     }
     if (this.morph) {
       const k = Math.min(1, (t - this.morph.start) / MORPH_MS);

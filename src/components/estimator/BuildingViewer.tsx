@@ -9,6 +9,7 @@ import { ViewerScene } from "./viewer/ViewerScene";
 import type { ColourMode } from "./viewer/ViewerScene";
 import ViewerControls from "./viewer/ViewerControls";
 import InfoTip from "@/components/ui/InfoTip";
+import Button from "@/components/ui/Button";
 import PieceInspector from "./viewer/PieceInspector";
 
 const PLAY_INTERVAL_MS = 1200;
@@ -53,6 +54,9 @@ export default function BuildingViewer({
   visualsRef.current = visuals;
 
   const [webgl, setWebgl] = useState(true);
+  // Retry after the browser lost WebGL: a new number makes the scene again.
+  const [attempt, setAttempt] = useState(0);
+  const lostTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const steps = model ? Math.max(1, model.step_names.length) : 1;
   const [step, setStepState] = useState(steps - 1);
   const [explode, setExplode] = useState(0);
@@ -72,7 +76,11 @@ export default function BuildingViewer({
   useEffect(() => {
     const host = hostRef.current;
     if (!hasModel || !host) return;
-    const scene = ViewerScene.create(host, { reducedMotion: reducedRef.current, onPick: setSelected, onFocus: setCloseUp });
+    const scene = ViewerScene.create(host, { reducedMotion: reducedRef.current, onPick: setSelected, onFocus: setCloseUp,
+      // A lost context usually comes back by itself; only when it has not after a few seconds does the message (with Retry) show.
+      onContextLost: () => { if (lostTimer.current) clearTimeout(lostTimer.current); lostTimer.current = setTimeout(() => setWebgl(false), 4000); },
+      onContextRestored: () => { if (lostTimer.current) clearTimeout(lostTimer.current); lostTimer.current = null; },
+    });
     if (!scene) { setWebgl(false); return; }
     setWebgl(true);
     sceneRef.current = scene;
@@ -85,12 +93,13 @@ export default function BuildingViewer({
     const onScheme = () => scene.refreshTheme();
     mq?.addEventListener("change", onScheme);
     return () => {
+      if (lostTimer.current) { clearTimeout(lostTimer.current); lostTimer.current = null; }
       obs.disconnect();
       mq?.removeEventListener("change", onScheme);
       scene.dispose();
       sceneRef.current = null;
     };
-  }, [hasModel]);
+  }, [hasModel, attempt]);
 
   useEffect(() => {
     const scene = sceneRef.current;
@@ -105,7 +114,7 @@ export default function BuildingViewer({
     scene.setColourMode(mode);
     scene.setHighlight(highlight);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model, hasModel]);
+  }, [model, hasModel, attempt]);
 
   // A design choice repaints the pieces in place: no rebuild, the camera stays where it is.
   const visualsKey = visuals ? JSON.stringify(visuals) : "";
@@ -167,6 +176,9 @@ export default function BuildingViewer({
       {!webgl ? (
         <div role="alert" style={{ padding: 16, border: "1px dashed var(--line)", borderRadius: 10, color: "var(--muted)", fontSize: 13 }}>
           The 3D view needs WebGL, which this browser or device is not providing. The schedule, risk and cost sections below still work.
+          <div style={{ marginTop: 10 }}>
+            <Button size="sm" variant="secondary" onClick={() => { setWebgl(true); setAttempt((n) => n + 1); }}>Retry</Button>
+          </div>
         </div>
       ) : (
         <div
