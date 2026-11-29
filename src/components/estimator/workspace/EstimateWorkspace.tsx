@@ -24,6 +24,8 @@ import EmailIntake from "./EmailIntake";
 import PriceCard from "./PriceCard";
 import PriceBar from "./PriceBar";
 import { priceBarState } from "./priceBarState";
+import QuantitiesPanel from "./QuantitiesPanel";
+import { quantityGroups } from "./quantities";
 import QuoteActions from "./QuoteActions";
 import SenderCard from "./SenderCard";
 import VisualStack from "./VisualStack";
@@ -171,6 +173,12 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
   const liveStatus = showStored ? "ready" : live.status;
   // The typed inputs do not compute: the preview is then the last one that did, which is not their price.
   const stale = !showStored && live.issues.length > 0;
+  // The model is the stage of a wide screen (VisualStack draws one): inputs and the full price card in a column beside it that scrolls
+  // by itself, the price and the one Save in a slim bar above it. Without a model the page keeps its two columns and the bottom bar.
+  const stage = !!t && !!picture.model && (picture.kind === "fence" ? !!fenceView : picture.kind === "pieces" || picture.kind === "generic");
+  const barState = priceBarState({ view, status: liveStatus, issue: stale ? issue : undefined, notes: showStored ? [] : live.notes, blocked, savedTotal: saved && dirty ? saved.view.total : null });
+  const barSave = saved && editable && dirty ? { saving: act.busy === "save", busy: act.busy !== null, blocked: live.issues.length > 0, onSave: () => void act.saveChanges(), onDiscard: draft.reset } : undefined;
+  const quantities = useMemo(() => (blank ? [] : quantityGroups(shown.lines, shown.totals?.by_group ?? [])), [blank, shown.lines, shown.totals]);
   const tabs = p.tabs?.(t);
   const mainHidden = !!tabs && !tabs.main;
 
@@ -215,9 +223,10 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
         {locked && <div className="est-note" role="status">This estimate has a quote, so it is locked. To revise it, make a copy from the ⋯ menu.</div>}
         {!t && <Card padding={16}><div className="bpm-t-help">This estimate&apos;s template was deleted, so its inputs can&apos;t be shown or recalculated. Its lines and totals are kept as they were.</div></Card>}
 
-        <div className="est-grid">
+        <div className="est-grid" data-stage={stage || undefined}>
+          <div className="est-side" style={{ gridColumn: t ? undefined : "1 / -1" }}>
           {t && (
-            <div id="about" style={{ scrollMarginTop: 80, minWidth: 0 }}>
+            <div id="about" className="est-about" style={{ scrollMarginTop: 80, minWidth: 0 }}>
             <AboutCard draft={draft} issues={[...live.issues, ...act.issues]} disabled={!editable || act.busy !== null} showCustomer={!saved}
               extra={!saved ? <CustomerDetails draft={draft} disabled={act.busy !== null} /> : undefined}>
               {saved && saved.templateOutdated && editable && !dirty && (
@@ -229,11 +238,7 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
             </AboutCard>
             </div>
           )}
-          <div className="est-stack" style={{ gridColumn: t ? undefined : "1 / -1" }}>
-            <VisualStack picture={picture} fenceView={fenceView} rates={t?.rates ?? []} money={money} highlightMarks={marks} visuals={visuals}
-              note={highlightCode && marks && marks.length > 0 ? `Lighting up the ${marks.length} pieces of the line "${highlightCode}".` : undefined}
-              onUsePattern={editable && t ? (n) => { const o = t.inputs.find((i) => i.key === "pattern")?.options?.find((x) => x.value === n); if (o) draft.setValue("pattern", o.key); } : undefined} />
-            <div id="price-card" style={{ scrollMarginTop: 80, minWidth: 0 }}>
+            <div id="price-card" className="est-price" style={{ scrollMarginTop: 80, minWidth: 0, gridColumn: t ? undefined : "1 / -1" }}>
             <PriceCard view={view} options={options} money={money} unpriced={strip?.unpriced}
               onPickOption={editable && altKey ? (k) => draft.setValue(altKey, k) : undefined}
               state={{ status: liveStatus, catalogue: live.catalogue, unsaved: !!saved && dirty, issue, stale, notes: showStored ? [] : live.notes }}>
@@ -249,14 +254,22 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
             </PriceCard>
             </div>
           </div>
+          {stage && (
+            <div className="est-stage">
+              {!blank && <PriceBar variant="head" money={money} state={barState} save={barSave} />}
+              <div className="est-stage-model">
+                <QuantitiesPanel groups={quantities} state={barState} money={money} />
+                <VisualStack picture={picture} fenceView={fenceView} rates={t?.rates ?? []} money={money} highlightMarks={marks} visuals={visuals}
+                  note={highlightCode && marks && marks.length > 0 ? `Lighting up the ${marks.length} pieces of the line "${highlightCode}".` : undefined}
+                  onUsePattern={editable && t ? (n) => { const o = t.inputs.find((i) => i.key === "pattern")?.options?.find((x) => x.value === n); if (o) draft.setValue("pattern", o.key); } : undefined} />
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* The price stays in view while the inputs change, and a saved estimate's one Save is here (not under the inputs). */}
-        {t && editable && !blank && (
-          <PriceBar money={money}
-            state={priceBarState({ view, status: liveStatus, issue: stale ? issue : undefined, notes: showStored ? [] : live.notes, blocked, savedTotal: saved && dirty ? saved.view.total : null })}
-            save={saved && dirty ? { saving: act.busy === "save", busy: act.busy !== null, blocked: live.issues.length > 0, onSave: () => void act.saveChanges(), onDiscard: draft.reset } : undefined} />
-        )}
+        {/* Single column and phone: the price stays in view in the sticky bar, with a saved estimate's one Save. On the wide model
+            layout the bar above the model carries both, and this one steps aside (CSS), so there is never a second Save on show. */}
+        {t && editable && !blank && <PriceBar money={money} state={barState} save={barSave} stage={stage} />}
 
         {saved?.quote && view && view.sections.length > 0 && (
           <CustomerPreview view={saved.view} options={options} money={money} customer={draft.customer || ""} quote={saved.quote} strip={t?.customer_visible ? customerStrip(strip) : null} />

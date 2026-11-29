@@ -10,6 +10,8 @@ import { carriedUnitCosts, isDirty } from "./shown";
 import { costsToApply, isPriced, priceBarState, NO_CATALOGUE } from "./priceBarState";
 import PriceBar from "./PriceBar";
 import PriceCard from "./PriceCard";
+import QuantitiesPanel from "./QuantitiesPanel";
+import { quantityGroups, quantityText } from "./quantities";
 
 // The price that stays in view on the estimate page. Two things are proved here with the real preview code: changing only the Soil of
 // the Excavation and backfill starter moves the price (owner's practice run, 2026-11-29: "nothing changes"), and a saved estimate
@@ -154,20 +156,89 @@ describe("the wiring on the estimate page", () => {
     expect(page.match(/act\.saveChanges/g)!.length).toBe(1);
     expect(page.match(/draft\.reset/g)!.length).toBe(1);
     expect(page).not.toContain("Discard changes");
-    expect(page).toMatch(/save=\{saved && dirty \? \{[^}]*onSave: \(\) => void act\.saveChanges\(\), onDiscard: draft\.reset \} : undefined\}/);
+    expect(page).toMatch(/const barSave = saved && editable && dirty \? \{[^}]*onSave: \(\) => void act\.saveChanges\(\), onDiscard: draft\.reset \} : undefined;/);
   });
 
   it("the bar is drawn only for someone who may edit an unlocked estimate, from the same view and status as the Price card", () => {
-    expect(page).toMatch(/\{t && editable && !blank && \(\s*<PriceBar /);
-    expect(page).toContain("priceBarState({ view, status: liveStatus,");
+    expect(page).toContain("{t && editable && !blank && <PriceBar money={money} state={barState} save={barSave} stage={stage} />}");
+    expect(page).toContain("const barState = priceBarState({ view, status: liveStatus,");
     expect(page).toContain("state={{ status: liveStatus,");
     expect(page).toContain("savedTotal: saved && dirty ? saved.view.total : null");
   });
 
   it("is the shared sticky form footer, clear of the assistant's launcher, with theme tokens only", () => {
-    expect(bar).toContain('className="bpm-form-footer"');
+    expect(bar).toContain('"bpm-form-footer est-pricebar"');
     expect(bar).toMatch(/justifyContent: "flex-start", paddingRight: 84/);
     expect(bar).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
-    expect(readFileSync(path.join(__dirname, "../../../app/(app)/pipeline/[id]/TenderOverview.tsx"), "utf8")).toContain('className="bpm-form-footer"');
+    expect(readFileSync(path.join(__dirname, "../../../app/(app)/pipeline/[id]/TenderOverview.tsx"), "utf8")).toContain('className="bpm-form-footer tender-savebar"');
+  });
+});
+
+describe("the wide model layout (after the Fence Design Studio)", () => {
+  const page = readFileSync(path.join(__dirname, "EstimateWorkspace.tsx"), "utf8");
+  const css = readFileSync(path.join(__dirname, "../../../app/globals.css"), "utf8").split("\r").join("");
+  const wide = css.slice(css.indexOf("@media (min-width: 1280px) {\n  .est-grid[data-stage"));
+  const view = run(SAVED).view;
+  const lines = run({ ...SAVED, soil_type: "rock", import_fill_m3: 120 }, { fill: 48 });
+
+  it("the quantities are the estimate's lines in their groups, with no money line and no cost", () => {
+    const groups = quantityGroups(lines.lines, lines.summary.by_group);
+    expect(groups.map((g) => g.name)).toEqual(["31 23 16 Excavation", "31 23 23 Fill and compaction", "Disposal of surplus"]);
+    expect(groups[0].rows.map((r) => r.name)).toEqual(["Excavation (excavator with operator)", "Rock breaking (hydraulic breaker)"]);
+    expect(groups.flatMap((g) => g.rows).some((r) => /overhead/i.test(r.name) || r.uom === "cost")).toBe(false);
+    // Sand has no rock breaking: a line with no quantity is not listed.
+    const sand = quantityGroups(run({ ...SAVED, soil_type: "sand" }).lines, []);
+    expect(sand.flatMap((g) => g.rows).map((r) => r.name)).not.toContain("Rock breaking (hydraulic breaker)");
+    expect(quantityText(1163437.5)).toBe("1,163,438");
+    expect(quantityText(12.345)).toBe("12.35");
+  });
+
+  it("the panel ends with the customer total, the same figure and wording as the Price card, and says when it is updating or cannot price", () => {
+    const groups = quantityGroups(lines.lines, lines.summary.by_group);
+    const panel = (state: Parameters<typeof priceBarState>[0]) => clean(renderToString(createElement(QuantitiesPanel, { groups, state: priceBarState(state), money, initialOpen: true })));
+    const base = { view, status: "ready" as const, notes: [], blocked: null, savedTotal: null };
+    const open = panel(base);
+    expect(open).toMatch(/aria-expanded="true"/);
+    expect(open).toContain("Rock breaking (hydraulic breaker)");
+    expect(open.indexOf("est-qty-total")).toBeGreaterThan(open.indexOf("est-qty-rows"));
+    expect(open).toMatch(new RegExp(`Total including VAT</span><b[^>]*>${money(view.total)}</b>`));
+    expect(open.replace(/<[^>]*>/g, " ")).not.toMatch(/cost|margin/i);
+    expect(panel({ ...base, status: "pricing" })).toContain("Updating…");
+    const none = panel({ ...base, issue: "Volume to excavate must be at least 0.1." });
+    expect(none).toContain("Volume to excavate must be at least 0.1.");
+    expect(none).not.toContain(money(view.total));
+    // Closed (the default before the browser is asked): only the toggle; and nothing at all without quantities.
+    const closed = clean(renderToString(createElement(QuantitiesPanel, { groups, state: priceBarState(base), money })));
+    expect(closed).toContain("Quantities");
+    expect(closed).not.toContain("est-qty-panel");
+    expect(renderToString(createElement(QuantitiesPanel, { groups: [], state: priceBarState(base), money }))).toBe("");
+  });
+
+  it("the head above the model is the same price bar, with the one Save; the bottom bar steps aside there", () => {
+    const save = { saving: false, busy: false, blocked: false, onSave: () => {}, onDiscard: () => {} };
+    const head = clean(renderToString(createElement(PriceBar, { variant: "head", state: priceBarState({ view, status: "ready", notes: [], blocked: null, savedTotal: view.total - 10 }), money, save })));
+    expect(head).toContain('class="est-pricehead"');
+    expect(head).toContain(money(view.total));
+    expect(head).toContain("Save changes");
+    expect(page.match(/<PriceBar /g)!.length).toBe(2);
+    expect(page).toContain('<PriceBar variant="head" money={money} state={barState} save={barSave} />');
+    expect(wide).toContain('.est-pricebar[data-stage="true"] { display: none; }');
+    expect(css).toContain(".est-pricehead, .est-qty { display: none; }");
+  });
+
+  it("only a page with a model gets the stage; the inputs and the price card are one column that scrolls by itself", () => {
+    expect(page).toContain('<div className="est-grid" data-stage={stage || undefined}>');
+    expect(page).toMatch(/const stage = !!t && !!picture\.model && /);
+    expect(wide).toMatch(/\.est-grid\[data-stage="true"\] > \.est-side \{[^}]*max-height: var\(--est-fit\); overflow-y: auto;/);
+    expect(wide).toContain("--est-viewer-h:");
+    expect(readFileSync(path.join(__dirname, "../BuildingViewer.tsx"), "utf8")).toContain('height: "var(--est-viewer-h, clamp(300px, 52vw, 520px))"');
+    // Below the wide layout the wrapper is no box at all, so the page is laid out as before.
+    expect(css).toContain(".est-side { display: contents; }");
+  });
+
+  it("the bars are opaque and the total is the largest figure on them", () => {
+    expect(css).toContain(".bpm-form-footer.est-pricebar { background-color: var(--panel);");
+    expect(css).toMatch(/\.est-price-fig > b \{ font-size: 24px; font-weight: 700;[^}]*color: var\(--ink\); font-variant-numeric: tabular-nums;/);
+    expect(css).toMatch(/\.est-price-delta \{[^}]*color: var\(--ink\); background: var\(--panel2\);/);
   });
 });

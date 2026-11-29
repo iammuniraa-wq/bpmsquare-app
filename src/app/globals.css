@@ -2221,6 +2221,29 @@ textarea.bpm-input { min-height: 72px; resize: vertical; }
    beside the villa and the price, then collapsible internal sections. Colours
    come from the theme tokens only. */
 .est-grid { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 14px; align-items: start; }
+/* The grid's three parts: the inputs and the price card (wrapped in .est-side, which only becomes a box on the wide model layout
+   below) and the stage (the model). Up to 1279px they sit as before: inputs left, the model above the price on the right. */
+.est-side { display: contents; }
+.est-grid > .est-side > .est-about { grid-column: 1; grid-row: 1 / span 2; }
+.est-grid > .est-stage { grid-column: 2; grid-row: 1; min-width: 0; display: grid; gap: 14px; }
+.est-grid > .est-side > .est-price { grid-column: 2; }
+.est-stage-model { position: relative; min-width: 0; display: grid; gap: 14px; }
+.est-pricehead, .est-qty { display: none; }
+/* The price in the bars: the total is the largest figure on them, in tabular numbers; a figure being updated stays legible. */
+.est-price-fig { display: flex; flex-direction: column; min-width: 0; }
+.est-price-fig > span { font-size: 12px; font-weight: 600; color: var(--muted); line-height: 1.3; }
+.est-price-fig > b { font-size: 24px; font-weight: 700; line-height: 1.15; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.est-price-fig > b[data-updating], .est-qty-total > b[data-updating] { opacity: 0.7; }
+.est-price-note { font-size: 13px; font-weight: 600; color: var(--ink); }
+.est-price-delta { font-size: 13px; font-weight: 700; color: var(--ink); background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.est-price-acts { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+/* The sticky bar is a card over the page: its surface must be opaque so nothing shows through, whatever the theme makes of a card. */
+.bpm-form-footer.est-pricebar { background-color: var(--panel); background-image: linear-gradient(var(--card-bg), var(--card-bg)); }
+/* A sticky bar sticks to the nearest scrolling box, and the shell's <main> is one (overflow-x: auto) that never scrolls up and down:
+   inside it a sticky footer just sits at the end of the page (seen in a render, 2026-11-29: the Save bar of the tender Overview and
+   the estimate's price bar were below the fold). On a page that shows one of these two bars, <main> stops being a scrolling box, so
+   the bar sticks to the screen; content wider than the page then scrolls the window sideways instead of <main>. */
+.bpm-main:has(.est-pricebar, .tender-savebar) { overflow-x: visible !important; }
 .est-stack { display: grid; gap: 14px; min-width: 0; }
 .est-stack[hidden] { display: none; }
 .est-fields > * + * { margin-top: 2px; }
@@ -2298,6 +2321,60 @@ textarea.bpm-input { min-height: 72px; resize: vertical; }
 @media (max-width: 900px) {
   .est-grid { grid-template-columns: minmax(0, 1fr); }
   .est-opts { grid-template-columns: minmax(0, 1fr); }
+  /* One column, in reading order: inputs, the model, the price. */
+  .est-grid > .est-side > .est-about, .est-grid > .est-stage, .est-grid > .est-side > .est-price { grid-column: 1; grid-row: auto; }
+  .est-grid > .est-side > .est-about { order: 1; }
+  .est-grid > .est-stage { order: 2; }
+  .est-grid > .est-side > .est-price { order: 3; }
+}
+/* Wide, with a model (owner 2026-11-29, after the Fence Design Studio): the model is the stage and takes the height of the screen,
+   the price and the one Save sit in a slim bar above it, the quantities open over it and end with the total, and the inputs and the
+   full price card are one narrow column on the right that scrolls by itself. The page needs one short scroll at most to hold it all. */
+@media (min-width: 1280px) {
+  .est-grid[data-stage="true"] {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    --est-fit: calc(100dvh - 24px);
+    --est-viewer-h: clamp(300px, calc(100dvh - 380px), 780px);
+  }
+  .est-grid[data-stage="true"] > .est-stage { grid-column: 1; grid-row: 1; }
+  .est-grid[data-stage="true"] > .est-side {
+    display: flex; flex-direction: column; gap: 14px; grid-column: 2; grid-row: 1; min-width: 0;
+    max-height: var(--est-fit); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+    /* Room to scroll the last figures and buttons clear of the assistant's launcher (bottom right of the screen). */
+    padding-bottom: 84px;
+  }
+  .est-grid[data-stage="true"] .est-opts { grid-template-columns: minmax(0, 1fr); }
+  .est-pricebar[data-stage="true"] { display: none; }
+  .est-pricehead {
+    display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; padding: 10px 16px; color: var(--ink);
+    background-color: var(--panel); background-image: linear-gradient(var(--card-bg), var(--card-bg));
+    border: 1px solid var(--line); border-radius: var(--card-radius); box-shadow: var(--card-shadow);
+  }
+  .est-pricehead .est-price-fig > b { font-size: 30px; }
+  .est-pricehead .est-price-acts { margin-left: auto; }
+  /* Quantities, over the top left of the model. */
+  .est-qty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; position: absolute; z-index: 4; top: 92px; left: 28px; width: 300px; max-width: 42%; pointer-events: none; }
+  .est-qty > * { pointer-events: auto; }
+  .est-qty-toggle {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+    color: var(--accent); background-color: var(--panel); border: 1px solid var(--line); border-radius: 9px; box-shadow: var(--card-shadow);
+  }
+  .est-qty-toggle:focus-visible, .est-qty-rows:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .est-qty-panel {
+    width: 100%; display: flex; flex-direction: column; max-height: calc(var(--est-viewer-h) - 70px); color: var(--ink);
+    background-color: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 28px rgba(16, 24, 40, 0.18); overflow: hidden;
+  }
+  .est-qty-rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 12px 8px; }
+  .est-qty-rows ul { list-style: none; margin: 0; padding: 0; }
+  .est-qty-rows li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 12.5px; }
+  .est-qty-rows li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .est-qty-n { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .est-qty-group { margin: 10px 0 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  .est-qty-total { flex: none; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 12px; padding: 10px 12px; border-top: 2px solid var(--line); }
+  .est-qty-total > span { font-size: 12.5px; font-weight: 700; color: var(--ink); }
+  .est-qty-total > b { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .est-qty-total > small { grid-column: 1 / -1; font-size: 12px; font-weight: 600; color: var(--ink); }
+  .est-qty-total > small[data-warn] { color: var(--err-ink); }
 }
 
 /* External record line (record pages): the "Open in ..." link reaches 44px on touch screens. */

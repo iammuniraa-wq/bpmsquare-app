@@ -182,7 +182,9 @@ describe("the merged Overview", () => {
     expect(out).not.toContain('data-guide="tender.savebar"');
     expect(src.match(/data-guide="tender\.save"/g)!.length).toBe(1);
     expect(src).not.toMatch(/tender\.addenda\.save|tender\.bond\.save/);
-    expect(src).toMatch(/\{canEdit && dirty && \(\s*<div className="bpm-form-footer"/);
+    expect(src).toMatch(/\{canEdit && dirty && \(\s*<div className="bpm-form-footer tender-savebar"/);
+    // A sticky bar only sticks when the shell's <main> is not a scrolling box (seen in a render: it sat at the end of the page).
+    expect(read("src/app/globals.css")).toContain(".bpm-main:has(.est-pricebar, .tender-savebar) { overflow-x: visible !important; }");
     expect(src).toContain('data-guide="tender.discard"');
     expect(src).toContain("overviewPatches(sent, base)");
     // The assistant's launcher floats over the bottom right corner: the bar's buttons start on the left and its right end stays empty.

@@ -174,7 +174,7 @@ export default function BuildingViewer({
           tabIndex={0}
           role="group"
           aria-label={`3D model of the building, ${model.pieces.length} pieces. Drag or use the arrow keys to rotate, hold Ctrl and scroll, pinch, or press plus and minus to zoom, click a piece to inspect it.`}
-          style={{ height: "clamp(300px, 52vw, 520px)", width: "100%", touchAction: "none", cursor: "grab", borderRadius: 10, border: "1px solid var(--line)", background: "var(--panel2)", overflow: "hidden", outlineOffset: 2 }}
+          style={{ height: "var(--est-viewer-h, clamp(300px, 52vw, 520px))", width: "100%", touchAction: "none", cursor: "grab", borderRadius: 10, border: "1px solid var(--line)", background: "var(--panel2)", overflow: "hidden", outlineOffset: 2 }}
         />
       )}
       {webgl && (

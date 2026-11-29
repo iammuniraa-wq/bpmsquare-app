@@ -298,7 +298,7 @@ export default function TenderOverview({
       {/* The tab's one Save: the shared sticky form footer, shown only while something is unsaved. Its buttons sit on the left and the
           right end stays empty, because the assistant's launcher floats over the bottom right corner of the screen. */}
       {canEdit && dirty && (
-        <div className="bpm-form-footer" role="region" aria-label="Unsaved changes" data-guide="tender.savebar" style={{ marginTop: 0, justifyContent: "flex-start", paddingRight: 84 }}>
+        <div className="bpm-form-footer tender-savebar" role="region" aria-label="Unsaved changes" data-guide="tender.savebar" style={{ marginTop: 0, justifyContent: "flex-start", paddingRight: 84 }}>
           <Button variant="primary" loading={pending} data-guide="tender.save" style={{ minHeight: 44 }} onClick={saveAll}>Save</Button>
           <Button variant="quiet" disabled={pending} data-guide="tender.discard" style={{ minHeight: 44 }} onClick={discard}>Discard</Button>
           {saveError && <span role="alert" className="bpm-save-error">{saveError}</span>}
