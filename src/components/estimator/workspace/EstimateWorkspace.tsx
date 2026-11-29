@@ -178,7 +178,7 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
   const stage = !!t && !!picture.model && (picture.kind === "fence" ? !!fenceView : picture.kind === "pieces" || picture.kind === "generic");
   const barState = priceBarState({ view, status: liveStatus, issue: stale ? issue : undefined, notes: showStored ? [] : live.notes, blocked, savedTotal: saved && dirty ? saved.view.total : null });
   const barSave = saved && editable && dirty ? { saving: act.busy === "save", busy: act.busy !== null, blocked: live.issues.length > 0, onSave: () => void act.saveChanges(), onDiscard: draft.reset } : undefined;
-  const quantities = useMemo(() => (blank ? [] : quantityGroups(shown.lines, shown.totals?.by_group ?? [])), [blank, shown.lines, shown.totals]);
+  const quantities = useMemo(() => (blank ? [] : quantityGroups(shown.lines, shown.totals?.by_group ?? [], saved && dirty ? saved.shown.totals?.by_group ?? null : null)), [blank, shown.lines, shown.totals, saved, dirty]);
   const tabs = p.tabs?.(t);
   const mainHidden = !!tabs && !tabs.main;
 

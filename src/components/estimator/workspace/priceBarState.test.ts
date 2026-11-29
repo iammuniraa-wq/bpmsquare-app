@@ -181,9 +181,17 @@ describe("the wide model layout (after the Fence Design Studio)", () => {
   const view = run(SAVED).view;
   const lines = run({ ...SAVED, soil_type: "rock", import_fill_m3: 120 }, { fill: 48 });
 
-  it("the quantities are the estimate's lines in their groups, with no money line and no cost", () => {
+  it("the quantities are the estimate's lines in their groups, with no money line among the rows, and each group carries its cost", () => {
     const groups = quantityGroups(lines.lines, lines.summary.by_group);
-    expect(groups.map((g) => g.name)).toEqual(["31 23 16 Excavation", "31 23 23 Fill and compaction", "Disposal of surplus"]);
+    expect(groups.map((g) => g.name)).toEqual(["31 23 16 Excavation", "31 23 23 Fill and compaction", "Disposal of surplus", "Overhead"]);
+    // The groups' costs are the summary's own and add up to the estimate's cost; the overhead is a cost with no quantity row.
+    expect(groups.map((g) => g.cost)).toEqual(lines.summary.by_group.map((g) => g.cost));
+    expect(groups[3].rows).toEqual([]);
+    expect(groups.every((g) => g.change === null)).toBe(true);
+    // Against the saved estimate (stiff clay, no rock breaking): excavation went up, disposal did not move.
+    const moved = quantityGroups(lines.lines, lines.summary.by_group, run({ ...SAVED, import_fill_m3: 120 }, { fill: 48 }).summary.by_group);
+    expect(moved[0].change).toBeGreaterThan(0);
+    expect(moved[2].change).toBe(0);
     expect(groups[0].rows.map((r) => r.name)).toEqual(["Excavation (excavator with operator)", "Rock breaking (hydraulic breaker)"]);
     expect(groups.flatMap((g) => g.rows).some((r) => /overhead/i.test(r.name) || r.uom === "cost")).toBe(false);
     // Sand has no rock breaking: a line with no quantity is not listed.
@@ -202,11 +210,18 @@ describe("the wide model layout (after the Fence Design Studio)", () => {
     expect(open).toContain("Rock breaking (hydraulic breaker)");
     expect(open.indexOf("est-qty-total")).toBeGreaterThan(open.indexOf("est-qty-rows"));
     expect(open).toMatch(new RegExp(`Total including VAT</span><b[^>]*>${money(view.total)}</b>`));
-    expect(open.replace(/<[^>]*>/g, " ")).not.toMatch(/cost|margin/i);
+    // Each group's figure is its cost and says so; the customer total is the only figure called a total. No margin anywhere.
+    expect(open).toMatch(new RegExp(`31 23 16 Excavation</span><span[^>]*class="est-qty-cost"[^>]*>Cost ${money(groups[0].cost!)}`));
+    expect(open.match(/Total including VAT/g)!.length).toBe(1);
+    expect(open.replace(/<[^>]*>/g, " ")).not.toMatch(/margin/i);
+    const moved = quantityGroups(lines.lines, lines.summary.by_group, run({ ...SAVED, import_fill_m3: 120 }, { fill: 48 }).summary.by_group);
+    expect(clean(renderToString(createElement(QuantitiesPanel, { groups: moved, state: priceBarState(base), money, initialOpen: true })))).toMatch(/aria-label="Up [\d,]+ against the saved estimate"/);
     expect(panel({ ...base, status: "pricing" })).toContain("Updating…");
     const none = panel({ ...base, issue: "Volume to excavate must be at least 0.1." });
     expect(none).toContain("Volume to excavate must be at least 0.1.");
     expect(none).not.toContain(money(view.total));
+    // No current price: the groups' costs are not shown as current either.
+    expect(none).not.toContain("est-qty-cost");
     // Closed (the default before the browser is asked): only the toggle; and nothing at all without quantities.
     const closed = clean(renderToString(createElement(QuantitiesPanel, { groups, state: priceBarState(base), money })));
     expect(closed).toContain("Quantities");
@@ -234,6 +249,13 @@ describe("the wide model layout (after the Fence Design Studio)", () => {
     expect(readFileSync(path.join(__dirname, "../BuildingViewer.tsx"), "utf8")).toContain('height: "var(--est-viewer-h, clamp(300px, 52vw, 520px))"');
     // Below the wide layout the wrapper is no box at all, so the page is laid out as before.
     expect(css).toContain(".est-side { display: contents; }");
+  });
+
+  it("a changed group cost is marked for a moment, and not at all for someone who asked for reduced motion", () => {
+    expect(readFileSync(path.join(__dirname, "QuantitiesPanel.tsx"), "utf8")).toContain('<span key={g.cost} className="est-qty-cost"');
+    expect(css).toContain("@media (prefers-reduced-motion: reduce) { .est-qty-cost { animation: none !important; } }");
+    // The panel is drawn by the working page only: never in the customer preview.
+    expect(readFileSync(path.join(__dirname, "CustomerPreview.tsx"), "utf8")).not.toMatch(/QuantitiesPanel|quantityGroups/);
   });
 
   it("the bars are opaque and the total is the largest figure on them", () => {

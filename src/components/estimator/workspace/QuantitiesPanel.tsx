@@ -9,8 +9,8 @@ const KEY = "est.quantities.open";
 const OPEN_BY_DEFAULT = "(min-width: 1500px)";
 
 /**
- * "Quantities", over the model on a wide screen: the grouped quantities, and under them the customer total, pinned so quantities and
- * price are read together while the rows scroll. The total is the price bar's own state (the same figure as the Price card), so it is
+ * "Quantities", over the model on a wide screen: the grouped quantities with each group's cost, and under them the customer total,
+ * pinned so quantities and price are read together while the rows scroll. Internal: the estimator's page only. The total is the price bar's own state (the same figure as the Price card), so it is
  * dimmed while it updates and gives the reason when there is no current price. Open by default where it fits; the choice is remembered.
  */
 export default function QuantitiesPanel({ groups, state, money, initialOpen = false }: {
@@ -32,6 +32,8 @@ export default function QuantitiesPanel({ groups, state, money, initialOpen = fa
     return !o;
   });
   if (groups.length === 0) return null;
+  // No current price (inputs that do not compute, the catalogue not answering): the groups' costs are not current either.
+  const costs = state.kind === "price";
   return (
     <div className="est-qty" data-guide="estimate.quantities">
       <button type="button" className="est-qty-toggle" aria-expanded={open} aria-controls={id} onClick={toggle} data-guide="estimate.quantities.toggle">
@@ -42,7 +44,16 @@ export default function QuantitiesPanel({ groups, state, money, initialOpen = fa
           <div className="est-qty-rows" tabIndex={0}>
             {groups.map((g) => (
               <section key={g.key}>
-                <h4 className="est-qty-group">{g.name}</h4>
+                <h4 className="est-qty-group">
+                  <span>{g.name}</span>
+                  {/* A cost, said as one. Shown only beside a current price, and re-drawn (a brief mark) when its figure changes. */}
+                  {costs && g.cost !== null && (
+                    <span key={g.cost} className="est-qty-cost" data-guide="estimate.quantities.cost">
+                      Cost {money(g.cost)}
+                      {g.change !== null && g.change !== 0 && <em aria-label={`${g.change > 0 ? "Up" : "Down"} ${money(Math.abs(g.change))} against the saved estimate`}>{g.change > 0 ? "▲ +" : "▼ −"}{money(Math.abs(g.change))}</em>}
+                    </span>
+                  )}
+                </h4>
                 <ul>
                   {g.rows.map((r) => (
                     <li key={r.key}><span>{r.name}</span><span className="est-qty-n">{quantityText(r.qty)} {r.uom}</span></li>
