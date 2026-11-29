@@ -95,11 +95,13 @@ export default function TenderEstimateStrip({ ctx, estimateId, canEdit }: { ctx:
           <div key={l.link_id} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <div data-guide="tender.estimate.waiting" style={{ display: "flex", flexWrap: "wrap", gap: "4px 10px", alignItems: "center", fontSize: 12.5, color: c.ink }}>
               <span style={{ flex: "1 1 220px", minWidth: 0, overflowWrap: "anywhere" }}>Built for BOQ item {l.item} · {l.qty} {l.uom ?? ""}</span>
-              {l.several_parts && <span role="alert" data-guide="tender.estimate.several" style={warn}>{SEVERAL_PARTS_TEXT}</span>}
+              {l.several_parts && <span role="alert" data-guide="tender.estimate.several" style={warn}>{SEVERAL_PARTS_TEXT}{l.suggested_part ? ` Suggested: ${l.suggested_part}.` : ""}</span>}
               {canEdit && !l.several_parts && <Button size="sm" variant="primary" loading={busy === l.link_id} onClick={() => void price([l.link_id], l.link_id)} style={{ minHeight: 44 }} data-guide="tender.estimate.use_total">Apply to BOQ line{which}</Button>}
               {canEdit && l.several_parts && <Button size="sm" variant="primary" href={`${dealHref}?tab=boq&row=${l.boq_id}`} style={{ minHeight: 44 }} data-guide="tender.estimate.pick_part">Pick the part{which ? ` for line${which}` : ""}</Button>}
             </div>
             {!l.several_parts && l.quantity?.note && <div role="alert" data-guide="tender.estimate.quantity" style={warn}>{l.quantity.note}</div>}
+            {l.several_parts && l.filled && <div role="status" data-guide="tender.estimate.filled" style={{ fontSize: 12.5, color: c.ink, overflowWrap: "anywhere" }}>{l.filled} Check it, then save.</div>}
+            {l.several_parts && !l.filled && <div role="alert" data-guide="tender.estimate.not_filled" style={warn}>Set this part&apos;s quantity to {l.qty} {l.uom ?? ""} before you pick it: it was not filled from the BOQ line.</div>}
           </div>
         );
       })}

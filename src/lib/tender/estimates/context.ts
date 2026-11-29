@@ -7,7 +7,8 @@ import { tenderForDeal } from "@/lib/tender/server";
 import type { ComposerLine } from "@/components/rfq/RfqComposer";
 import { estimateOriginLabel, missingRfqLines } from "./rfqLines";
 import { bidIsLocked, costPerUnit, isLinkStale, isUuid, missingCosts, outputCost, parseOutput, pricesSeveralParts, type QuantityView } from "./rules";
-import { loadDealEstimate, loadLinesFor, loadLinks, quantityChecks } from "./server";
+import { loadDealEstimate, loadLinesFor, loadLinks, quantityChecks, verifiedPartFill } from "./server";
+import { fillStillHolds, suggestOutput } from "./partFill";
 import { rfqConfig } from "@/lib/rfq/types";
 
 // What the estimate screens need to know about the tender deal an estimate belongs to (GCC tender deals, slice 3c-1). Both functions
@@ -41,6 +42,10 @@ export type EstimateBoqLink = {
   several_parts?: boolean;
   /** The cost per BOQ unit this link works out to from the estimate as it is saved now (the rule that prices the line). Null when it cannot be worked out. */
   unit_cost?: number | null;
+  /** A several-part estimate still waiting: what was filled from the BOQ line, shown while the estimate still holds those values. */
+  filled?: string | null;
+  /** A several-part estimate still waiting: the part the BOQ line reads like ("2 · Soil replacement and fill"), to pick. */
+  suggested_part?: string | null;
 };
 
 export type EstimateTenderContext = {
@@ -93,6 +98,20 @@ export async function estimateTenderContext(
   const byId = new Map(estLines.map((l) => [l.id, l]));
   const quantities = await quantityChecks(admin, tenantId, deal.id, linksRes.rows);
   const total = outputCost({ kind: "total" }, estLines, head.cost_total);
+  // Only for a build-up that still waits on an estimate of several parts: the template and the inputs, to say what was filled.
+  const waitingParts = mine.some((l) => !l.applied_at && pricesSeveralParts(estLines, quantities.get(l.id)?.status));
+  let tpl: Record<string, unknown> | null = null;
+  let params: Record<string, unknown> | null = null;
+  if (waitingParts && head.template_id) {
+    const [t, e] = await Promise.all([
+      admin.from("estimate_templates").select("id, inputs, rates, rules, geometry").eq("id", head.template_id).eq("tenant_id", tenantId).maybeSingle(),
+      admin.from("estimates").select("id, params").eq("id", estimate.id).eq("tenant_id", tenantId).maybeSingle(),
+    ]);
+    tpl = (t.error ? null : (t.data as Record<string, unknown> | null)) ?? null;
+    const p = (e.data as { params?: unknown } | null)?.params;
+    params = p && typeof p === "object" ? (p as Record<string, unknown>) : null;
+  }
+  const groupOf = (key: string | null) => { const l = key ? estLines.find((x) => x.wbs_code?.split(".")[0] === key.slice(4)) : undefined; const g = l?.custom_data?.group; return l && typeof g === "string" ? `${key!.slice(4)} · ${g}` : null; };
   return {
     cost: total?.cost ?? 0,
     deal, bid_locked: bidIsLocked(deal.stage), valid_days: validDays, rfq_enabled: features?.rfq === true, locked: !!estimate.standard_quote_id,
@@ -100,7 +119,10 @@ export async function estimateTenderContext(
     links: mine.map((l) => {
       const b = boq.get(l.boq_line_id);
       const several = pricesSeveralParts(estLines, quantities.get(l.id)?.status);
+      const open = !l.applied_at && several && !!b;
+      const fill = open && tpl ? verifiedPartFill(tpl, { text: b!.file_description, unit: b!.file_uom, qty: b!.file_qty }) : null;
       return {
+        ...(open ? { filled: fill && fillStillHolds(fill, params) ? fill.summary : null, suggested_part: groupOf(suggestOutput(estLines, b!.file_description)) } : {}),
         link_id: l.id, boq_id: l.boq_line_id, item_no: b ? (b.item_no ?? `row ${b.row_no}`) : undefined, item: b ? `${b.item_no ?? `row ${b.row_no}`} ${b.file_description}`.trim().slice(0, 80) : "A BOQ line",
         qty: b?.file_qty ?? 0, uom: b?.file_uom ?? null, waiting: !l.applied_at, stale: isLinkStale(l, head.updated_at), needs_review: l.needs_review, review_note: l.review_note,
         quantity: quantities.get(l.id) ?? null,
@@ -108,7 +130,7 @@ export async function estimateTenderContext(
         // Until the estimate is applied to the line, a figure per unit is only true when the estimate has ONE thing to price. With several
         // parts and none picked it would be the whole estimate divided by this one line's quantity (live, 2026-11-29: 3,429,814.85 over 14,200 m3).
         unit_cost: !l.applied_at && several ? null : unitCostOf(l, b?.file_qty ?? 0, estLines, head.cost_total),
-        output_label: l.output === "total" ? "Whole estimate" : l.output.startsWith("line:") ? byId.get(l.output.slice(5))?.description ?? "A line" : `WBS ${l.output.slice(4)}`,
+        output_label: l.output === "total" ? "Whole estimate" : l.output.startsWith("line:") ? byId.get(l.output.slice(5))?.description ?? "A cost item" : `Work package ${l.output.slice(4)}`,
       };
     }),
     missing: missingRfqLines(miss.map((m) => ({ line: byId.get(m.line_id)!, reason: m.reason, age_days: m.age_days }))),

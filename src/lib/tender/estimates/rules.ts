@@ -134,7 +134,7 @@ export function outputCost(o: OutputRef, lines: readonly EstLine[], totalCostFal
   const one = o.kind === "line" ? inside[0] : null;
   const base = {
     key: outputKey(o), kind: o.kind,
-    label: o.kind === "total" ? "Whole estimate" : o.kind === "line" ? one!.description : `WBS ${o.code}`,
+    label: o.kind === "total" ? "Whole estimate" : o.kind === "line" ? one!.description : `Work package ${o.code}`,
     qty: one ? Number(one.qty) : null, unit: one?.uom ?? null, lines: inside.length, unpriced: inside.filter(isUnpriced).length,
   };
   if (o.kind === "total") {

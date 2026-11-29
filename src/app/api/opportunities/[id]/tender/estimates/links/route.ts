@@ -23,7 +23,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const b = await bundles(r, boqId ?? undefined);
     const item = b?.items[0];
     if (!item) return NextResponse.json({ error: "Line not found" }, { status: 404 });
-    const out = await previewOutputs(r, estimate, Number(item.line.qty));
+    const out = await previewOutputs(r, estimate, Number(item.line.qty), item.line.description);
     if (!out.ok) return NextResponse.json({ error: out.error }, { status: out.status });
     return NextResponse.json({ estimate: out.estimate, outputs: out.outputs, boq: { id: item.boq.id, qty: Number(item.line.qty), uom: item.boq.file_uom ?? item.line.uom ?? null } });
   }

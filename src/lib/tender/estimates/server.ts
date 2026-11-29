@@ -17,6 +17,9 @@ import { defaultMarkupPct } from "@/lib/tender/boq/price";
 import { quotedPrice } from "@/lib/estimator/quoteLines";
 import { bundles, type BoqRequest } from "@/lib/tender/boq/server";
 import { proposeByMatch, proposeSpread, type BoqInput, type Proposal, type ProposalBy } from "./allocate";
+import { computeEstimate } from "@/lib/estimator/compute";
+import type { EstimateTemplateBody } from "@/lib/estimator/types";
+import { partFill, sameMeasure, suggestOutput, type PartTemplate } from "./partFill";
 import {
   bidIsLocked, cleanShare, costPerUnit, isBasis, isLinkStale, isUuid, listOutputs, missingCosts, outputCost, overAllocated, parseOutput,
   prefillParams, quantityFieldLabel, rateFromCost, round2, sumPerUnit, buildUpName, buildUpNote, isRateBuildUp, quantityCheck, quantityView,
@@ -300,10 +303,14 @@ async function boqQuantities(admin: SupabaseClient, tenantId: string, oppId: str
   return out;
 }
 
-export type OutputPreview = OutputCost & { per_unit_total: number | null; per_unit_line: number | null; reason: string | null };
+export type OutputPreview = OutputCost & {
+  per_unit_total: number | null; per_unit_line: number | null; reason: string | null;
+  /** The part the BOQ line reads like. It is listed first and marked; nothing is applied until it is clicked. */
+  suggested?: boolean;
+};
 
 /** The outputs one estimate offers a BOQ line, each with the cost per unit it would give at a 100 percent share on each basis. */
-export async function previewOutputs(r: Pick<EstimatesRequest, "admin" | "tenantId" | "opp">, estimateId: string, boqQty: number): Promise<{ ok: true; estimate: EstimateHead; outputs: OutputPreview[] } | ({ ok: false } & Failure)> {
+export async function previewOutputs(r: Pick<EstimatesRequest, "admin" | "tenantId" | "opp">, estimateId: string, boqQty: number, boqText: string | null = null): Promise<{ ok: true; estimate: EstimateHead; outputs: OutputPreview[] } | ({ ok: false } & Failure)> {
   const est = await loadDealEstimate(r.admin, r.tenantId, r.opp.id, estimateId);
   if (!est) return { ok: false, status: 404, error: "Estimate not found" };
   const lines = (await loadLinesFor(r.admin, r.tenantId, [est.id])).get(est.id) ?? [];
@@ -312,7 +319,10 @@ export async function previewOutputs(r: Pick<EstimatesRequest, "admin" | "tenant
     const per = costPerUnit({ basis: "per_unit", out: o, boqQty, sharePct: 100 });
     return { ...o, per_unit_total: total.ok ? total.perUnit : null, per_unit_line: per.ok ? per.perUnit : null, reason: total.ok ? null : total.reason };
   });
-  return { ok: true, estimate: est, outputs };
+  const hit = suggestOutput(lines, boqText);
+  const first = hit ? outputs.find((o) => o.key === hit && o.per_unit_total != null) : undefined;
+  if (!first) return { ok: true, estimate: est, outputs };
+  return { ok: true, estimate: est, outputs: [{ ...first, suggested: true }, ...outputs.filter((o) => o !== first)] };
 }
 
 // ── Pricing a BOQ line from its links ────────────────────────────────────────────────────────────────────────────────
@@ -479,6 +489,16 @@ export async function applyLinks(r: EstimatesRequest, items: readonly unknown[],
 
   const existing = await loadLinks(admin, tenantId, opp.id);
   if (existing.pending) return { ok: false, status: 503, error: PENDING_ESTIMATES };
+  // The whole of an estimate that prices several parts is never one line's cost (the same rule as "Apply", here for the part picker
+  // and any direct call): all of it, on one BOQ line only, with nothing in its inputs saying it is made for that line's quantity.
+  for (const c of clean) {
+    if (c.output !== "total" || c.basis !== "total" || c.share_pct !== 100) continue;
+    const others = new Set([...existing.rows.filter((l) => l.estimate_id === c.estimate_id).map((l) => l.boq_line_id), ...clean.filter((x) => x.estimate_id === c.estimate_id).map((x) => x.boq_id)]);
+    if (others.size !== 1) continue;
+    const it = byBoq.get(c.boq_id)!;
+    const status = await wholeEstimateQuantityStatus(admin, tenantId, opp.id, c.estimate_id, it.boq.file_uom ?? it.line.uom ?? null, Number(it.line.qty));
+    if (pricesSeveralParts(lines.get(c.estimate_id) ?? [], status)) return { ok: false, status: 409, error: SEVERAL_PARTS_TEXT, extra: { code: "several_parts", lines: [itemLabel(it.boq, it.line.description)] } };
+  }
   // Picking a part for a line REPLACES what that same estimate already gave the line; only another estimate adds to it.
   const pairs = new Set(clean.map((c) => `${c.boq_id}|${c.estimate_id}`));
   const asked = new Set(clean.map((c) => `${c.boq_id}|${c.estimate_id}|${c.output}`));
@@ -524,6 +544,16 @@ export async function applyLinks(r: EstimatesRequest, items: readonly unknown[],
   }
   const priced = await repriceBoqLines(r, [...boqIds], { markup: cleanMarkup(opts.markup), skipQuantityGuard: true });
   return { ok: true, linked: clean.length, replaced: dropped.length, ...priced };
+}
+
+/** Whether an estimate's own inputs say it is made for this quantity (the check a rate build-up gets), read from the estimate and its template as stored. */
+async function wholeEstimateQuantityStatus(admin: SupabaseClient, tenantId: string, oppId: string, estimateId: string, boqUnit: string | null, boqQty: number): Promise<"matches" | "mismatch" | "unknown"> {
+  const e = await admin.from("estimates").select("id, template_id, params").eq("id", estimateId).eq("tenant_id", tenantId).eq("opportunity_id", oppId).maybeSingle();
+  const est = e.data as { template_id: string | null; params: unknown } | null;
+  if (e.error || !est?.template_id) return "unknown";
+  const t = await admin.from("estimate_templates").select("id, inputs").eq("id", est.template_id).eq("tenant_id", tenantId).maybeSingle();
+  const inputs = (t.data as { inputs?: unknown } | null)?.inputs;
+  return quantityCheck({ inputs: Array.isArray(inputs) ? (inputs as QtyInputDef[]) : null, params: est.params && typeof est.params === "object" ? (est.params as Record<string, unknown>) : {}, boqUnit, boqQty }).status;
 }
 
 /** Remove one link. The line keeps its rate; with other links left it is priced from them, with none left it becomes a manual rate. */
@@ -640,7 +670,7 @@ export async function repriceRequest(
 
 // ── Build up this rate ───────────────────────────────────────────────────────────────────────────────────────────────
 
-export type BuildResult = { ok: true; estimate_id: string; ref: string | null; link_id: string } | ({ ok: false } & Failure);
+export type BuildResult = { ok: true; estimate_id: string; ref: string | null; link_id: string; /** What was filled from the BOQ line into a template that prices several parts, in one line. */ filled?: string | null } | ({ ok: false } & Failure);
 
 /**
  * "Build up this rate": make an estimate for one BOQ line from a template, with the quantity prefilled where the template has an input
@@ -657,13 +687,16 @@ export async function buildUpRate(r: EstimatesRequest, input: { boq_id?: unknown
   const qty = Number(item.line.qty);
   if (!(qty > 0)) return { ok: false, status: 422, error: "The line has no quantity to build a rate for" };
 
-  const t = await admin.from("estimate_templates").select("id, inputs, is_active").eq("id", input.template_id).eq("tenant_id", tenantId).maybeSingle();
+  const t = await admin.from("estimate_templates").select("id, inputs, rates, rules, geometry, is_active").eq("id", input.template_id).eq("tenant_id", tenantId).maybeSingle();
   if (t.error) return { ok: false, status: isMissingSchema(t.error) ? 503 : 500, error: isMissingSchema(t.error) ? "Estimates are waiting for a database update" : t.error.message };
   if (!t.data) return { ok: false, status: 404, error: "Template not found" };
   const inputs = ((t.data as { inputs?: unknown }).inputs ?? []) as Parameters<typeof prefillParams>[0];
   const uom = item.boq.file_uom ?? item.line.uom ?? null;
   const inputList = Array.isArray(inputs) ? inputs : [];
-  const params: Record<string, number | string> = { ...prefillParams(inputList, uom, qty), ...gradeParams(inputList, item.line.description) };
+  const direct = prefillParams(inputList, uom, qty);
+  // A template that prices several parts has no one input for the line's quantity: the part the line belongs to takes it (partFill.ts).
+  const part = Object.keys(direct).length === 0 ? verifiedPartFill(t.data as Record<string, unknown>, { text: item.line.description, unit: uom, qty }) : null;
+  const params: Record<string, number | string> = { ...direct, ...(part?.params ?? {}), ...gradeParams(inputList, item.line.description) };
 
   const { POST } = await import("@/app/api/estimates/route");
   const res = await POST(new NextRequest(new URL("http://internal.invalid/api/estimates"), {
@@ -683,7 +716,24 @@ export async function buildUpRate(r: EstimatesRequest, input: { boq_id?: unknown
     await admin.from("estimates").delete().eq("id", made.id).eq("tenant_id", tenantId);
     return { ok: false, status: isMissingSchema(link.error) ? 503 : 500, error: isMissingSchema(link.error) ? PENDING_ESTIMATES : link.error?.message ?? "The link could not be saved" };
   }
-  return { ok: true, estimate_id: made.id, ref: made.ref ?? null, link_id: (link.data as { id: string }).id };
+  return { ok: true, estimate_id: made.id, ref: made.ref ?? null, link_id: (link.data as { id: string }).id, filled: part?.summary ?? null };
+}
+
+/**
+ * The part fill for a BOQ line, kept only when the template then really measures the line's quantity: the cost lines the fill names
+ * are computed with the filled values and one of them must come out as the BOQ quantity (within 1 percent). A fill that cannot be
+ * checked this way (a count that no cost line is measured in) stands on its own rule. Anything else fills nothing.
+ */
+export function verifiedPartFill(template: Record<string, unknown> | null | undefined, line: { text: string | null; unit: string | null; qty: number }) {
+  if (!template || !Array.isArray(template.inputs) || !Array.isArray(template.rules)) return null;
+  const fill = partFill(template as unknown as PartTemplate, line);
+  if (!fill) return null;
+  if (fill.verify.length === 0) return fill;
+  const body = { ...(typeof template.geometry === "string" && template.geometry ? { geometry: template.geometry } : {}), inputs: template.inputs, rates: Array.isArray(template.rates) ? template.rates : [], rules: template.rules } as unknown as EstimateTemplateBody;
+  const res = computeEstimate(body, fill.params);
+  if (!res.ok) return null;
+  const good = res.lines.some((l) => fill.verify.includes(l.code) && sameMeasure(l.uom, line.unit) && Math.abs(l.qty - line.qty) / line.qty <= 0.01);
+  return good ? fill : null;
 }
 
 // ── Allocate to BOQ ──────────────────────────────────────────────────────────────────────────────────────────────────

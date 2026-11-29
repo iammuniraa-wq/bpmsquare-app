@@ -20,5 +20,5 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     tenantId: gate.req.tenantId, objectType: "opportunity_tenders", objectId: gate.req.opp.id, objectLabel: `${gate.req.opp.ref ?? ""} ${gate.req.opp.title}`.trim(), action: "update",
     actorId: user?.id, actorEmail: user?.email, changes: [{ field: "BOQ rate build-up started", from: null, to: out.ref ?? out.estimate_id }],
   });
-  return NextResponse.json({ ok: true, estimate_id: out.estimate_id, ref: out.ref, link_id: out.link_id }, { status: 201 });
+  return NextResponse.json({ ok: true, estimate_id: out.estimate_id, ref: out.ref, link_id: out.link_id, filled: out.filled ?? null }, { status: 201 });
 }

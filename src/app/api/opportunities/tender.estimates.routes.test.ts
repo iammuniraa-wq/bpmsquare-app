@@ -82,6 +82,9 @@ import { POST as repricePost } from "./[id]/tender/estimates/reprice/route";
 import { GET as missingGet } from "./[id]/tender/estimates/missing/route";
 import { GET as tabGet } from "./[id]/tender/estimates/route";
 import { PATCH as estimatePatch } from "@/app/api/estimates/[id]/route";
+import { computePricedFromCatalogue, starterCatalogue } from "@/lib/estimator/starterCatalogue";
+import { WASTEWATER_PLANT_STARTER } from "@/lib/estimator/starterTemplatesWastewater";
+import { estimateTenderContext } from "@/lib/tender/estimates/context";
 
 const url = () => new URL("http://internal.invalid/x");
 const ctx = (id = OPP, extra: Record<string, string> = {}) => ({ params: Promise.resolve({ id, linkId: "", ...extra }) });
@@ -1032,6 +1035,111 @@ describe("a closed tender: no estimate is applied, replaced, unlinked or re-pric
       expect((await res.json()).error).toBe(`The tender is ${outcome}, so its prices cannot be changed. Reopen the deal to change them.`);
     }
     expect(snapshot()).toBe(before);
+  });
+});
+
+describe("2026-11-29: a template that prices several parts", () => {
+  const TPL_WW = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb07";
+  const EST_WW = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee07";
+  const WW = WASTEWATER_PLANT_STARTER;
+  /** Row 1.4 of the uploaded BOQ becomes the demo line. */
+  const demoLine = (description: string, uom: string, qty: number) => {
+    const b = boqRow("1.4");
+    b.file_description = description; b.file_uom = uom; b.file_qty = qty;
+    const l = dealLine("1.4");
+    l.description = description; l.uom = uom; l.qty = qty;
+    return b.id as string;
+  };
+  const seedEstimate = (params: Record<string, unknown> = {}) => {
+    const r = computePricedFromCatalogue({ geometry: WW.geometry, inputs: WW.inputs, rates: WW.rates, rules: WW.rules }, params, starterCatalogue());
+    state.db.rows("estimates").push({ id: EST_WW, tenant_id: T1, opportunity_id: OPP, ref: "EST-0005", name: "Plant civil", status: "draft", template_id: TPL_WW, params: r.params, margin_pct: 0, totals: { cost_total: r.summary.cost_total, price: r.summary.cost_total }, standard_quote_id: null, created_at: "2026-10-22T08:00:00.000Z", updated_at: "2026-10-22T08:00:00.000Z" });
+    r.lines.forEach((l, i) => state.db.rows("estimate_lines").push({
+      id: `77777777-7777-4777-8777-${String(i + 1).padStart(12, "0")}`, tenant_id: T1, estimate_id: EST_WW, sort_order: l.sort_order, code: l.code, description: l.description, uom: l.uom, qty: l.qty, waste_pct: l.waste_pct,
+      unit_cost: l.unit_cost, cost_total: l.cost_total, component: l.component, product_id: null, source: "rule", wbs_code: l.wbs_code, custom_data: { group: l.group }, updated_at: "2026-10-22T08:00:00.000Z",
+    }));
+    return r;
+  };
+  beforeEach(() => {
+    state.db.rows("estimate_templates").push({ id: TPL_WW, tenant_id: T1, name: "Civil package", description: "x", is_active: true, inputs: WW.inputs, rates: WW.rates, rules: WW.rules });
+  });
+
+  it("Build up this rate fills the part the line belongs to from the BOQ line, at margin 0, and says what it filled", async () => {
+    const id = demoLine("Soil replacement", "M3", 2500);
+    const res = await buildPost(json("POST", { boq_id: id, template_id: TPL_WW, margin_pct: 20 }), ctx());
+    expect(res.status).toBe(201);
+    const j = await res.json();
+    expect(state.created[0]).toMatchObject({ template_id: TPL_WW, opportunity_id: OPP, margin_pct: 0 });
+    expect(state.created[0].params).toEqual({ repl_area_m2: 2500, backfill_m3: 0, import_fill_m3: 0 });
+    expect(j.filled).toContain("Poor soil to replace, plan area 2,500");
+    expect(j.filled).toContain("Imported fill for backfill 0");
+    // The link still waits: the whole of a several-part estimate is never one line's cost.
+    expect(links()[0].applied_at ?? null).toBeNull();
+  });
+
+  it("HDPE membrane and the tank test fill their own part; a line that reads like no part fills nothing and keeps the warning", async () => {
+    await buildPost(json("POST", { boq_id: demoLine("HDPE membrane 2.0 mm", "M2", 4000), template_id: TPL_WW }), ctx());
+    expect(state.created[0].params).toEqual({ hdpe_area_m2: 4000, hdpe_thk: "t20" });
+    state.db.tables.tender_boq_estimate_links = [];
+    await buildPost(json("POST", { boq_id: demoLine("Water-tightness test, tanks", "EA", 8), template_id: TPL_WW }), ctx());
+    expect(state.created[1].params).toEqual({ tanks_n: 8 });
+    state.db.tables.tender_boq_estimate_links = [];
+    const j = await (await buildPost(json("POST", { boq_id: demoLine("Mobilisation", "lot", 1), template_id: TPL_WW }), ctx())).json();
+    expect(state.created[2].params).toEqual({});
+    expect(j.filled ?? null).toBeNull();
+  });
+
+  it("the estimate page says what was filled while it still holds, names the suggested part, and says so when nothing was filled", async () => {
+    const id = demoLine("Soil replacement", "M3", 2500);
+    seedEstimate({ repl_area_m2: 2500, backfill_m3: 0, import_fill_m3: 0 });
+    links().push({ id: "99999999-9999-4999-8999-000000000001", tenant_id: T1, opportunity_id: OPP, boq_line_id: id, estimate_id: EST_WW, output: "total", basis: "total", share_pct: 100, applied_cost: null, applied_at: null, estimate_updated_at: null, needs_review: false, review_note: null });
+    const admin = { from: (t: string) => state.db.from(t) } as never;
+    const read = async () => (await estimateTenderContext(admin, T1, state.features, {}, { id: EST_WW, ref: "EST-0005", standard_quote_id: null, opportunity_id: OPP }))!.links[0];
+    const first = await read();
+    expect(first).toMatchObject({ waiting: true, several_parts: true, unit_cost: null });
+    expect(first.filled).toContain("Poor soil to replace, plan area 2,500");
+    expect(first.suggested_part).toBe("2 · 31 23 23 Soil replacement and fill");
+    // The person changes a filled value: the line no longer claims it.
+    estRow(EST_WW).params = { ...(estRow(EST_WW).params as object), backfill_m3: 900 };
+    expect((await read()).filled ?? null).toBeNull();
+  });
+
+  it("Price from estimate lists the suggested part first, marked, and applies nothing until it is clicked", async () => {
+    const id = demoLine("Soil replacement", "M3", 2500);
+    seedEstimate();
+    const res = await estGet(get(`?estimate=${EST_WW}&boq=${id}`), ctx());
+    const j = await res.json();
+    expect(j.outputs[0]).toMatchObject({ kind: "wbs", suggested: true });
+    expect(j.outputs[0].label).toContain("Soil replacement and fill");
+    expect(j.outputs.filter((o: { suggested?: boolean }) => o.suggested)).toHaveLength(1);
+    expect(j.outputs.some((o: { label: string }) => /overhead/i.test(o.label))).toBe(false);
+    expect(links()).toHaveLength(0);
+    expect(dealLine("1.4").rate).toBe(0);
+  });
+
+  it("the whole of a several-part estimate cannot be applied to one line, by the picker or by a direct call; its part can", async () => {
+    const id = demoLine("Soil replacement", "M3", 2500);
+    seedEstimate({ backfill_m3: 0, import_fill_m3: 0 });
+    const before = snapshot();
+    const whole = await price([{ boq_id: id, estimate_id: EST_WW, output: "total", basis: "total", share_pct: 100 }]);
+    expect(whole.status).toBe(409);
+    expect(whole.body.code).toBe("several_parts");
+    expect(snapshot()).toBe(before);
+
+    const part = await price([{ boq_id: id, estimate_id: EST_WW, output: "wbs:2", basis: "total", share_pct: 100 }], { markup_pct: 15 });
+    expect(part.status).toBe(200);
+    // 171,000 of soil replacement plus its 17,100 of the overhead, over 2,500 m3; 15 percent markup on the BOQ line.
+    expect(boqRow("1.4")).toMatchObject({ price_source: "estimate", unit_cost: 75.24, markup_pct: 15 });
+    expect(dealLine("1.4").rate).toBe(86.53);
+    expect(dealLine("1.4").amount).toBe(216325);
+  });
+
+  it("the overhead group cannot price a line", async () => {
+    const id = demoLine("Soil replacement", "M3", 2500);
+    seedEstimate();
+    const r = await price([{ boq_id: id, estimate_id: EST_WW, output: "wbs:12", basis: "total", share_pct: 100 }]);
+    expect(r.status).toBe(422);
+    expect(r.body.error).toContain("Overhead is already shared");
+    expect(links()).toHaveLength(0);
   });
 });
 

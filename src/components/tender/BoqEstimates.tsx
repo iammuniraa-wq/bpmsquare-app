@@ -22,6 +22,8 @@ import { SEVERAL_PARTS_TEXT, suggestTemplate, type Basis, type TemplateHint } fr
 
 const money = (n: number | null | undefined) => (n == null ? "—" : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const J = { "Content-Type": "application/json" };
+/** What a part of an estimate is called on screen. The stored output kinds (total, wbs, line) do not change. */
+export const PART_KIND = { total: "Whole estimate", wbs: "Work package", line: "Cost item" } as const;
 
 export type EstimateBoqLine = { id: string; item_no: string | null; description: string; qty: number; uom: string | null; priced: boolean };
 
@@ -196,6 +198,7 @@ export function LineEstimates({ opportunityId, base, line, state, canEdit, marku
       const res = await fetch(`${base}/build`, { method: "POST", headers: J, body: JSON.stringify({ boq_id: line.id, template_id: templateId }) });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) { onError(j.error ?? "Could not start the estimate"); return; }
+      if (typeof j.filled === "string" && j.filled) onNotice(j.filled);
       onChanged();
       router.push(`/estimates/${j.estimate_id}`);
     } catch { onError("Network error. Try again."); } finally { setBusy(false); }
@@ -265,8 +268,11 @@ export function LineEstimates({ opportunityId, base, line, state, canEdit, marku
             return (
               <button key={o.key} type="button" data-guide="boq.estimate.output" disabled={busy || !usable} onClick={() => void use(o)}
                 style={{ textAlign: "left", background: "transparent", border: `1px solid ${c.line}`, borderRadius: 8, padding: "8px 10px", minHeight: 44, cursor: usable ? "pointer" : "default", opacity: usable ? 1 : 0.55, color: c.ink, display: "flex", flexWrap: "wrap", gap: "2px 10px", alignItems: "baseline" }}>
-                <b style={{ fontSize: 12 }}>{o.kind === "total" ? "Total" : o.kind === "wbs" ? "WBS" : "Line"}</b>
-                <span style={{ fontSize: 12.5, flex: "1 1 160px", overflowWrap: "anywhere" }}>{o.label}</span>
+                <b style={{ fontSize: 12 }}>{PART_KIND[o.kind]}</b>
+                <span style={{ fontSize: 12.5, flex: "1 1 160px", overflowWrap: "anywhere" }}>
+                  {o.kind === "total" ? "" : o.label}
+                  {o.suggested && <b data-guide="boq.estimate.suggested" style={{ marginLeft: o.kind === "total" ? 0 : 8, fontSize: 11.5, color: "var(--greenink, var(--ink))", background: "var(--greenbg, var(--panel))", borderRadius: 999, padding: "2px 8px", whiteSpace: "nowrap" }}>Suggested for this line</b>}
+                </span>
                 <span style={{ fontVariantNumeric: "tabular-nums", fontSize: 12.5 }}>cost {money(o.cost)}</span>
                 <span style={{ fontVariantNumeric: "tabular-nums", fontSize: 13 }}>{usable ? `${money(unit)} per ${outs.boq.uom ?? "unit"}` : "not for this basis"}</span>
                 {o.unpriced > 0 && <span style={{ fontSize: 11.5, color: "var(--amberink)" }}>{o.unpriced} without a cost</span>}
