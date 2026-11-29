@@ -839,6 +839,10 @@ export type TenantFeatures = {
   // handover stand-in. Not the Workforce "Projects". Platform-admin-only, default OFF; needs gcc_tender. With it off there is no
   // menu item, route, API answer or button on a deal, and the new tables are never queried.
   contract_projects: boolean;
+  // Rate worksheet (docs/design/rate-worksheet.md): an estimator builds one tender BOQ line's rate from resources (materials, labour,
+  // equipment, subcontract). No table of its own: a worksheet is a tender estimate with no template. Platform-admin-only, default OFF,
+  // missing key reads false; with it off there is no button, page or API answer. Needs gcc_tender and estimator.
+  rate_worksheet: boolean;
   // AI automation (docs/design/nova-crew-agents.md, section 3.1): the workcenter of pre-built agents. Three platform-admin-only
   // flags (set in /admin/tenants, never by a workspace admin), each default OFF, a missing key reads false, and none depends on
   // Nova or the dock assistant. `crew` = the page and the runner exist; `crew_tender_watch` needs gcc_tender + pipeline;

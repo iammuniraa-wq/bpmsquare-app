@@ -17,6 +17,8 @@ import { call as wbsCall } from "./wbs/api";
 import { leafItems, wbsCell } from "@/lib/wbs/screen";
 import { WBS_PENDING } from "@/lib/wbs/tips";
 import { LineEstimates, PanelLinkActions, SharedLineNote } from "./BoqEstimates";
+import RateWorksheetEntry from "./rateWorksheet/RateWorksheetEntry";
+import { isWorksheetName } from "@/lib/tender/rateWorksheet/rules";
 
 // One row of the Bill of quantities, opened (GCC tender deals): a side panel on a desktop, a bottom sheet on a phone. Quantity, rate and
 // description are edited here. Where the cost came from (the estimate line, the RFQ it was awarded under) is shown and cannot be changed
@@ -278,7 +280,7 @@ export default function BoqRowPanel({ base, row, links, canEdit, priceLock, mark
           )}
           {mine.map((l) => (
             <div key={l.id} data-guide="boq.row.estimate" style={small}>
-              Estimate <b style={{ color: c.ink }}>{l.estimate_ref ?? l.estimate_name}</b> · {l.output_label}
+              {isWorksheetName(l.estimate_name) ? "Rate worksheet" : "Estimate"} <b style={{ color: c.ink }}>{l.estimate_ref ?? l.estimate_name}</b> · {l.output_label}
               {l.broken && <div style={{ color: "var(--redink)", fontWeight: 600 }}>That part of the estimate is gone</div>}
               {l.waiting && !l.broken && <div style={{ color: "var(--amberink)", fontWeight: 600 }}>Build-up in progress</div>}
               {l.stale && !l.waiting && <div style={{ color: "var(--amberink)", fontWeight: 600 }}>The estimate changed, re-price it in Costing</div>}
@@ -293,6 +295,7 @@ export default function BoqRowPanel({ base, row, links, canEdit, priceLock, mark
             </div>
           ))}
           <SharedLineNote links={mine} />
+          {opportunityId && estimates && row.linked && <RateWorksheetEntry opportunityId={opportunityId} boqId={row.id} links={mine} canEdit={priceEdit} />}
           {rfq && <div data-guide="boq.row.rfq" style={small}>Awarded under <b style={{ color: c.ink }}>{rfq}</b></div>}
           {!row.price_source && mine.length === 0 && <div style={small}>No cost yet.</div>}
           {onOpenCosting && (
