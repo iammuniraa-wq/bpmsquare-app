@@ -99,12 +99,15 @@ export async function estimateTenderContext(
     origin_label: estimateOriginLabel(estimate.ref, deal.ref),
     links: mine.map((l) => {
       const b = boq.get(l.boq_line_id);
+      const several = pricesSeveralParts(estLines, quantities.get(l.id)?.status);
       return {
         link_id: l.id, boq_id: l.boq_line_id, item_no: b ? (b.item_no ?? `row ${b.row_no}`) : undefined, item: b ? `${b.item_no ?? `row ${b.row_no}`} ${b.file_description}`.trim().slice(0, 80) : "A BOQ line",
         qty: b?.file_qty ?? 0, uom: b?.file_uom ?? null, waiting: !l.applied_at, stale: isLinkStale(l, head.updated_at), needs_review: l.needs_review, review_note: l.review_note,
         quantity: quantities.get(l.id) ?? null,
-        several_parts: pricesSeveralParts(estLines, quantities.get(l.id)?.status),
-        unit_cost: unitCostOf(l, b?.file_qty ?? 0, estLines, head.cost_total),
+        several_parts: several,
+        // Until the estimate is applied to the line, a figure per unit is only true when the estimate has ONE thing to price. With several
+        // parts and none picked it would be the whole estimate divided by this one line's quantity (live, 2026-11-29: 3,429,814.85 over 14,200 m3).
+        unit_cost: !l.applied_at && several ? null : unitCostOf(l, b?.file_qty ?? 0, estLines, head.cost_total),
         output_label: l.output === "total" ? "Whole estimate" : l.output.startsWith("line:") ? byId.get(l.output.slice(5))?.description ?? "A line" : `WBS ${l.output.slice(4)}`,
       };
     }),

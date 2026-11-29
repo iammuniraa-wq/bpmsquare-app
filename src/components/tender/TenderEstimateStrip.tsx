@@ -8,7 +8,6 @@ import { useCurrency } from "@/lib/tenant-context";
 import { formatMoney } from "@/lib/currency";
 import Button from "@/components/ui/Button";
 import InfoTip from "@/components/ui/InfoTip";
-import StatTile, { StatStrip } from "@/components/ui/StatTile";
 import { useFeel } from "@/components/FeelProvider";
 import { ESTIMATE_TIPS } from "@/lib/tender/estimates/tips";
 import { SEVERAL_PARTS_TEXT } from "@/lib/tender/estimates/rules";
@@ -20,6 +19,11 @@ import { postReprice, unconfirmed } from "./quantityGuard";
 // back, the BOQ lines this estimate prices (a build-up waiting to be used, an estimate that changed since, a line an award re-priced),
 // and "Raise RFQ for missing costs". Drawn only for an estimate with a tender deal in a workspace with the edition; a standard
 // estimate's page does not contain it. Costs are internal and stay on this screen.
+//
+// It is compact on purpose (owner, 2026-11-29: the old block of stat cards pushed the estimate off the screen): the tender and the way
+// back on one row, then one row per thing that needs a person, each with its action. Nothing is drawn for a count of zero. A BOQ line
+// that is linked but not yet priced from the estimate is "waiting", never "priced", and no cost figure is shown for it: until its part
+// is picked or the estimate is applied, the estimate's total is not that line's cost.
 
 export default function TenderEstimateStrip({ ctx, estimateId, canEdit }: { ctx: EstimateTenderContext; estimateId: string; canEdit: boolean }) {
   const router = useRouter();
@@ -34,7 +38,8 @@ export default function TenderEstimateStrip({ ctx, estimateId, canEdit }: { ctx:
   // Back goes to where the person came from: the one BOQ line this estimate prices (its panel opens), else the BOQ, else Costing.
   const only = ctx.links.length === 1 ? ctx.links[0] : null;
   const backHref = only ? `${dealHref}?tab=boq&row=${only.boq_id}` : ctx.links.length > 1 ? `${dealHref}?tab=boq` : `${dealHref}?tab=costing`;
-  const backLabel = only ? `← Back to BOQ line ${itemNo(only)}` : ctx.links.length > 1 ? "← Back to the BOQ" : "← Back to Costing";
+  // The one waiting line is named on its own row, so the way back does not repeat its number.
+  const backLabel = only ? (only.waiting ? "← Back to the BOQ line" : `← Back to BOQ line ${itemNo(only)}`) : ctx.links.length > 1 ? "← Back to the BOQ" : "← Back to Costing";
 
   async function price(linkIds: string[], label: string) {
     if (ctx.bid_locked && !(await confirm({ title: "The bid is already in", body: "Re-pricing changes the rate on the deal's lines. The submitted bid version is kept as it was.", confirmLabel: "Re-price" }))) return;
@@ -54,49 +59,49 @@ export default function TenderEstimateStrip({ ctx, estimateId, canEdit }: { ctx:
   }
 
   const waiting = ctx.links.filter((l) => l.waiting);
+  const applied = ctx.links.filter((l) => !l.waiting);
   const stale = ctx.links.filter((l) => l.stale && !l.waiting);
   const review = ctx.links.filter((l) => l.needs_review);
+  const warn: React.CSSProperties = { fontSize: 12.5, fontWeight: 600, color: "var(--amberink)", background: "var(--amberbg)", borderRadius: 6, padding: "4px 8px", overflowWrap: "anywhere" };
   return (
-    <div data-guide="tender.estimate.strip" style={{ display: "flex", flexDirection: "column", gap: 8, background: "var(--panel2)", border: `1px solid ${c.line}`, borderRadius: 8, padding: "10px 12px", marginBottom: 12 }}>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", alignItems: "center" }}>
-        <span style={{ fontSize: 13, color: c.ink, display: "inline-flex", alignItems: "center", gap: 6 }}>
-          <b>Tender: {ctx.deal.ref ?? ctx.deal.title}</b>
-          <span style={{ color: c.muted }}>{ctx.deal.ref ? ctx.deal.title : ""}</span>
+    <div data-guide="tender.estimate.strip" style={{ display: "flex", flexDirection: "column", gap: 4, background: "var(--panel2)", border: `1px solid ${c.line}`, borderRadius: 8, padding: "6px 12px", marginBottom: 12 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "0 12px", alignItems: "center" }}>
+        <span style={{ fontSize: 13, color: c.ink, display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0, flex: "1 1 200px" }}>
+          <b style={{ whiteSpace: "nowrap" }}>Tender: {ctx.deal.ref ?? ctx.deal.title}</b>
+          <span style={{ color: c.muted, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ctx.deal.ref ? ctx.deal.title : ""}</span>
           <InfoTip label="Tender estimate">{ESTIMATE_TIPS.tenderStrip}</InfoTip>
         </span>
-        <Link href={backHref} data-guide="tender.estimate.back" style={{ fontSize: 12.5, color: c.ink, minHeight: 44, display: "inline-flex", alignItems: "center" }}>{backLabel}</Link>
+        {ctx.links.length > 1 && (
+          <span data-guide="tender.estimate.linked" style={{ fontSize: 12.5, color: c.muted, whiteSpace: "nowrap" }}>{applied.length} of {ctx.links.length} linked BOQ lines priced</span>
+        )}
+        <Link href={backHref} data-guide="tender.estimate.back" style={{ fontSize: 12.5, color: c.ink, minHeight: 44, display: "inline-flex", alignItems: "center", whiteSpace: "nowrap" }}>{backLabel}</Link>
       </div>
 
-      {typeof ctx.cost === "number" && (
+      {typeof ctx.cost === "number" && applied.length > 0 && (
         <div data-guide="tender.estimate.cost_for_boq" style={{ display: "flex", flexWrap: "wrap", gap: "2px 10px", alignItems: "baseline", fontSize: 13, color: c.ink }}>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Cost used for the BOQ <InfoTip label="Cost used for the BOQ">{ESTIMATE_TIPS.costForBoq}</InfoTip></span>
           <b data-guide="tender.estimate.cost_value">{money(ctx.cost)}</b>
-          {ctx.links.filter((l) => typeof l.unit_cost === "number").map((l) => (
+          {applied.filter((l) => typeof l.unit_cost === "number").map((l) => (
             <span key={l.link_id} style={{ fontSize: 12.5, color: c.muted, overflowWrap: "anywhere" }}>{l.item.split(" ")[0]}: {money(l.unit_cost as number)} per {l.uom ?? "unit"} ({l.qty} {l.uom ?? ""})</span>
           ))}
         </div>
       )}
 
-      {(ctx.links.length > 0 || ctx.missing.length > 0) && (
-        <StatStrip guide="tender.estimate.tiles">
-          <StatTile tone="context" label="BOQ lines linked" value={String(ctx.links.length)} sub="priced by this estimate" />
-          <StatTile tone={ctx.links.length - waiting.length > 0 ? "good" : "neutral"} label="Lines priced" value={String(ctx.links.length - waiting.length)} sub={waiting.length > 0 ? `${waiting.length} waiting to price` : "none waiting"} />
-          <StatTile tone={stale.length > 0 ? "warn" : "neutral"} label="Needs re-price" value={String(stale.length)} sub={stale.length > 0 ? "the estimate changed" : "all up to date"} />
-          <StatTile tone={ctx.missing.length > 0 ? "warn" : "neutral"} label="Costs missing" value={String(ctx.missing.length)} sub={ctx.missing.length > 0 ? `or older than ${ctx.valid_days} days` : "none"} />
-        </StatStrip>
-      )}
-
-      {waiting.map((l) => (
-        <div key={l.link_id} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <div data-guide="tender.estimate.waiting" style={{ display: "flex", flexWrap: "wrap", gap: "4px 10px", alignItems: "center", fontSize: 12.5, color: c.ink }}>
-            <span style={{ flex: "1 1 240px", overflowWrap: "anywhere" }}>Built for BOQ item {l.item} · {l.qty} {l.uom ?? ""}</span>
-            {canEdit && !l.several_parts && <Button size="sm" variant="primary" loading={busy === l.link_id} onClick={() => void price([l.link_id], l.link_id)} style={{ minHeight: 44 }} data-guide="tender.estimate.use_total">Apply to BOQ line {itemNo(l)}</Button>}
-            {canEdit && l.several_parts && <Button size="sm" variant="primary" href={`${dealHref}?tab=boq&row=${l.boq_id}`} style={{ minHeight: 44 }} data-guide="tender.estimate.pick_part">Pick the part for line {itemNo(l)}</Button>}
+      {waiting.map((l) => {
+        // One waiting line: its row already names it, so the button does not say the number again.
+        const which = waiting.length > 1 || ctx.links.length > 1 ? ` ${itemNo(l)}` : "";
+        return (
+          <div key={l.link_id} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <div data-guide="tender.estimate.waiting" style={{ display: "flex", flexWrap: "wrap", gap: "4px 10px", alignItems: "center", fontSize: 12.5, color: c.ink }}>
+              <span style={{ flex: "1 1 220px", minWidth: 0, overflowWrap: "anywhere" }}>Built for BOQ item {l.item} · {l.qty} {l.uom ?? ""}</span>
+              {l.several_parts && <span role="alert" data-guide="tender.estimate.several" style={warn}>{SEVERAL_PARTS_TEXT}</span>}
+              {canEdit && !l.several_parts && <Button size="sm" variant="primary" loading={busy === l.link_id} onClick={() => void price([l.link_id], l.link_id)} style={{ minHeight: 44 }} data-guide="tender.estimate.use_total">Apply to BOQ line{which}</Button>}
+              {canEdit && l.several_parts && <Button size="sm" variant="primary" href={`${dealHref}?tab=boq&row=${l.boq_id}`} style={{ minHeight: 44 }} data-guide="tender.estimate.pick_part">Pick the part{which ? ` for line${which}` : ""}</Button>}
+            </div>
+            {!l.several_parts && l.quantity?.note && <div role="alert" data-guide="tender.estimate.quantity" style={warn}>{l.quantity.note}</div>}
           </div>
-          {l.several_parts && <div role="alert" data-guide="tender.estimate.several" style={{ fontSize: 12.5, fontWeight: 600, color: "var(--amberink)", background: "var(--amberbg)", borderRadius: 6, padding: "6px 8px", overflowWrap: "anywhere" }}>{SEVERAL_PARTS_TEXT}</div>}
-          {!l.several_parts && l.quantity?.note && <div role="alert" data-guide="tender.estimate.quantity" style={{ fontSize: 12.5, fontWeight: 600, color: "var(--amberink)", background: "var(--amberbg)", borderRadius: 6, padding: "6px 8px", overflowWrap: "anywhere" }}>{l.quantity.note}</div>}
-        </div>
-      ))}
+        );
+      })}
       {ctx.links.filter((l) => !l.waiting && l.quantity?.status === "mismatch" && l.quantity.note).map((l) => (
         <div key={l.link_id} data-guide="tender.estimate.quantity_mismatch" style={{ fontSize: 12.5, color: "var(--amberink)", overflowWrap: "anywhere" }}>{l.item}: {l.quantity?.note}</div>
       ))}

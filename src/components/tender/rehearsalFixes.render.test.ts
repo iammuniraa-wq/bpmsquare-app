@@ -140,7 +140,8 @@ describe("the strip on the estimate page (defect 1)", () => {
 
   it("a single-output build-up keeps Apply", () => {
     const out = strip(ctx([waiting({ several_parts: false })]));
-    expect(out).toContain("Apply to BOQ line A1005");
+    expect(out).toContain(">Apply to BOQ line</");
+    expect(out).toContain("Built for BOQ item A1005 Soil replacement");
     expect(out).not.toContain(SEVERAL_PARTS_TEXT);
   });
 

@@ -322,7 +322,25 @@ describe("the strip on an estimate made for a tender", () => {
     expect(out).toMatch(/<div role="alert" data-guide="tender.estimate.quantity"/);
     // The sentence is printed on the screen, not held in a tooltip, and the action is still the one standard button.
     expect(out).not.toContain(ESTIMATE_TIPS.tenderStrip + "The quantity");
-    expect(out).toContain("Apply to BOQ line 1.1");
+    // The row names the line, so the one button and the way back do not say its number again.
+    expect(out).toContain(">Apply to BOQ line</");
+    expect(out).toContain("Back to the BOQ line<");
+    expect(out.match(/1\.1 Supply and lay/g)!.length).toBe(1);
+  });
+
+  it("shows no cost figure for a line until the estimate is applied to it (live: the whole estimate over one line's quantity read as that line's rate)", () => {
+    const pending = html(ctx({ cost: 3429814.85, links: [{ ...waitingLink(null), item_no: "A1005", item: "A1005 Soil replacement", qty: 14200, uom: "M3", several_parts: true, unit_cost: 241.5362 }] }));
+    expect(pending).not.toContain("Cost used for the BOQ");
+    expect(pending).not.toMatch(/3,429,814\.85|34,29,814\.85/);
+    expect(pending).not.toContain("241.54");
+    expect(pending).not.toContain("per M3");
+    expect(pending).toContain(">Pick the part</");
+    // A1005 is said once.
+    expect(pending.match(/A1005/g)!.length).toBe(1);
+    // Applied, the same figures are the line's own and are shown.
+    const applied = html(ctx({ cost: 3429814.85, links: [{ ...waitingLink(null), item_no: "A1005", item: "A1005 Soil replacement", qty: 14200, uom: "M3", waiting: false, unit_cost: 241.5362 }] }));
+    expect(applied).toContain("Cost used for the BOQ");
+    expect(applied).toContain("241.54");
   });
 
   it("shows both numbers when the estimate's own quantity is known and differs, on a waiting build-up and on a rate already in use", () => {

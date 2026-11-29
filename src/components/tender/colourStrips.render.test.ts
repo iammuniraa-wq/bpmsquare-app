@@ -160,14 +160,19 @@ describe("the strip on an estimate made for a tender", () => {
   const lnk = (id: string, over: Record<string, unknown> = {}) => ({ link_id: id, boq_id: "b", item: "1.3", qty: 1, uom: "m", waiting: false, stale: false, needs_review: false, review_note: null, output_label: "x", ...over });
   const html = (c: EstimateTenderContext) => clean(renderToString(createElement(TenderEstimateStrip, { ctx: c, estimateId: "e1", canEdit: true })));
 
-  it("counts the linked lines, those priced, those to re-price and the missing costs, in amber when they need a person", () => {
+  it("has no stat cards: a linked line is not a priced one, and only what needs a person gets a row", () => {
     const out = html(ctx({ links: [lnk("l1"), lnk("l2", { stale: true }), lnk("l3", { waiting: true })], missing: [{} as never] }));
-    expect(out).toContain('data-guide="tender.estimate.tiles"');
-    expect(tileOf(out, "BOQ lines linked")).toContain('data-tone="context"');
-    expect(tileOf(out, "Lines priced")).toContain('data-tone="good"');
-    expect(tileOf(out, "Needs re-price")).toContain('data-tone="warn"');
-    expect(tileOf(out, "Costs missing")).toContain('data-tone="warn"');
-    expect(out).toContain("1 waiting to price");
+    expect(out).not.toContain("bpm-stat");
+    expect(out).not.toContain('data-guide="tender.estimate.tiles"');
+    for (const w of ["BOQ lines linked", "priced by this estimate", "Lines priced", "Needs re-price", "Costs missing", "all up to date", "none waiting"]) expect(out, w).not.toContain(w);
+    // Two of the three linked lines are priced from the estimate; the third is still waiting.
+    expect(out).toContain("2 of 3 linked BOQ lines priced");
+    expect(out).toContain('data-guide="tender.estimate.waiting"');
+    expect(out).toContain("Estimate changed, re-price 1 BOQ line");
+    expect(out).toContain("1 cost missing or older than 180 days");
+    // Nothing is said about a count of zero.
+    const calm = html(ctx({ links: [lnk("l1")] }));
+    for (const w of ["tender.estimate.waiting", "tender.estimate.stale", "tender.estimate.missing", "tender.estimate.linked", "linked BOQ lines"]) expect(calm, w).not.toContain(w);
   });
 
   it("keeps the amber quantity-mismatch warning, and shows no tiles for an estimate with no links and no gaps", () => {
@@ -175,6 +180,7 @@ describe("the strip on an estimate made for a tender", () => {
     expect(mismatch).toContain('data-guide="tender.estimate.quantity_mismatch"');
     expect(mismatch).toContain("Built for 10 m, the BOQ line is 12 m");
     expect(html(ctx())).not.toContain("tender.estimate.tiles");
+    expect(html(ctx())).not.toContain("bpm-stat");
   });
 });
 
