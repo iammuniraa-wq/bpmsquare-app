@@ -62,6 +62,10 @@ export type OutputCost = {
   unit: string | null;
   lines: number;
   unpriced: number;
+  /** The share of the estimate's overhead inside `cost` (a part only; the whole estimate carries its overhead as its own lines). */
+  overhead?: number;
+  /** The part is nothing but overhead that is already shared into every other part: it has no cost of its own to give. */
+  overhead_only?: boolean;
 };
 
 const lineCost = (l: Pick<EstLine, "cost_total">): number => (l.cost_total != null && Number.isFinite(Number(l.cost_total)) ? Number(l.cost_total) : 0);
@@ -74,18 +78,74 @@ export function linesOfOutput(o: OutputRef, lines: readonly EstLine[]): EstLine[
   return lines.filter((l) => !!l.wbs_code && (l.wbs_code === o.code || l.wbs_code.startsWith(`${o.code}.`)));
 }
 
+// ── Overhead inside the parts ────────────────────────────────────────────────────────────────────────────────────────
+//
+// An estimate's overhead is a line worked out as a share of the cost above it: cost category "overhead", measured in "cost" (its
+// quantity is money, its unit cost the factor). That is how every template writes it, and it is read from the stored line, never from
+// a name. When a PART of the estimate prices a BOQ line (a work package or a single cost item), the part carries its share of that
+// overhead in proportion to its cost, so all the parts together are the whole estimate: nothing is lost and nothing is counted twice.
+// The whole estimate is untouched (it already holds the overhead as its own line). The overhead line itself is then not a part.
+
+export const isOverheadOnCost = (l: Pick<EstLine, "component" | "uom">): boolean => l.component === "overhead" && (l.uom ?? "").trim().toLowerCase() === "cost";
+
+export type LoadedCosts = {
+  /** True when there is overhead to share and something to share it over. False = every line keeps its own cost (also the overhead line). */
+  spread: boolean;
+  /** The overhead shared out (the sum of the overhead-on-cost lines). */
+  overhead: number;
+  /** line id -> its cost including its share of the overhead (an overhead line: 0 while it is shared out). */
+  cost: ReadonlyMap<string, number>;
+  /** line id -> the overhead inside that cost. */
+  share: ReadonlyMap<string, number>;
+};
+
+const cents = (n: number) => Math.round((n + Number.EPSILON) * 100);
+
+/**
+ * Each line's cost with its share of the overhead, to the cent: the overhead is given out in whole cents in proportion to cost
+ * (largest remainder, the earlier line on a tie), so the lines add up to exactly the estimate's cost.
+ */
+export function loadedCosts(lines: readonly EstLine[]): LoadedCosts {
+  const cost = new Map<string, number>();
+  const share = new Map<string, number>();
+  const base = lines.filter((l) => !isOverheadOnCost(l) && lineCost(l) > 0);
+  const overheadCents = lines.filter(isOverheadOnCost).reduce((s, l) => s + cents(lineCost(l)), 0);
+  const baseCents = base.reduce((s, l) => s + cents(lineCost(l)), 0);
+  if (!(overheadCents > 0) || !(baseCents > 0)) {
+    for (const l of lines) { cost.set(l.id, round2(lineCost(l))); share.set(l.id, 0); }
+    return { spread: false, overhead: 0, cost, share };
+  }
+  const exact = base.map((l) => (cents(lineCost(l)) * overheadCents) / baseCents);
+  const given = exact.map((x) => Math.floor(x));
+  let left = overheadCents - given.reduce((s, x) => s + x, 0);
+  const order = exact.map((x, i) => ({ i, frac: x - Math.floor(x) })).sort((x, y) => y.frac - x.frac || x.i - y.i);
+  for (const o of order) { if (left <= 0) break; given[o.i] += 1; left--; }
+  for (const l of lines) { cost.set(l.id, isOverheadOnCost(l) ? 0 : round2(lineCost(l))); share.set(l.id, 0); }
+  base.forEach((l, i) => { cost.set(l.id, (cents(lineCost(l)) + given[i]) / 100); share.set(l.id, given[i] / 100); });
+  return { spread: true, overhead: overheadCents / 100, cost, share };
+}
+
+export const OVERHEAD_SHARED_TEXT = "Overhead is already shared into every part of the estimate. Pick the part itself.";
+
 /** Null when the output does not exist in this estimate (a line was removed, a recalculation dropped a group). */
 export function outputCost(o: OutputRef, lines: readonly EstLine[], totalCostFallback: number | null = null): OutputCost | null {
   const inside = linesOfOutput(o, lines);
   if (o.kind !== "total" && inside.length === 0) return null;
-  const sum = inside.reduce((s, l) => s + lineCost(l), 0);
-  const cost = o.kind === "total" && inside.length === 0 && totalCostFallback != null ? Number(totalCostFallback) : sum;
   const one = o.kind === "line" ? inside[0] : null;
-  return {
+  const base = {
     key: outputKey(o), kind: o.kind,
     label: o.kind === "total" ? "Whole estimate" : o.kind === "line" ? one!.description : `WBS ${o.code}`,
-    cost: round2(cost), qty: one ? Number(one.qty) : null, unit: one?.uom ?? null, lines: inside.length, unpriced: inside.filter(isUnpriced).length,
+    qty: one ? Number(one.qty) : null, unit: one?.uom ?? null, lines: inside.length, unpriced: inside.filter(isUnpriced).length,
   };
+  if (o.kind === "total") {
+    const sum = inside.reduce((s, l) => s + lineCost(l), 0);
+    return { ...base, cost: round2(inside.length === 0 && totalCostFallback != null ? Number(totalCostFallback) : sum) };
+  }
+  // A part: its lines with their share of the overhead. Whole cents are added as integers, so the parts add up exactly.
+  const loaded = loadedCosts(lines);
+  const sumOf = (m: ReadonlyMap<string, number>) => inside.reduce((s, l) => s + cents(m.get(l.id) ?? 0), 0) / 100;
+  const overheadOnly = loaded.spread && inside.every(isOverheadOnCost);
+  return { ...base, cost: sumOf(loaded.cost), ...(loaded.spread ? { overhead: sumOf(loaded.share) } : {}), ...(overheadOnly ? { overhead_only: true } : {}) };
 }
 
 // ── Cost per BOQ unit ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -108,6 +168,7 @@ export type PerUnit = { ok: true; perUnit: number } | { ok: false; reason: strin
 export function costPerUnit(args: { basis: Basis; out: OutputCost; boqQty: number; sharePct: number }): PerUnit {
   const share = cleanShare(args.sharePct);
   if (share === null) return { ok: false, reason: "The share must be more than 0 and at most 100 percent" };
+  if (args.out.overhead_only) return { ok: false, reason: OVERHEAD_SHARED_TEXT };
   let perUnit: number;
   if (args.basis === "total") {
     if (!(args.boqQty > 0)) return { ok: false, reason: "The BOQ line has no quantity to spread the cost over" };
@@ -508,7 +569,8 @@ export function paramsEdited(inputs: readonly QtyInputDef[] | null | undefined, 
 
 /** Distinct top-level WBS groups that carry cost; with no WBS codes at all, the number of cost lines. What a BOQ line could be priced from, apart from the whole. */
 export function priceableParts(lines: readonly EstLine[]): number {
-  const costed = lines.filter((l) => lineCost(l) > 0);
+  const spread = loadedCosts(lines).spread;
+  const costed = lines.filter((l) => lineCost(l) > 0 && !(spread && isOverheadOnCost(l)));
   const groups = new Set(costed.map((l) => (l.wbs_code ? l.wbs_code.split(".")[0] : "")).filter(Boolean));
   return groups.size > 0 ? groups.size : costed.length;
 }
@@ -597,7 +659,8 @@ export function gradeParams(inputs: readonly QtyInputDef[], text: string | null 
 
 /**
  * Everything a BOQ line can be priced from in one estimate: the whole estimate, each WBS group (the number before the first dot of a
- * line's wbs code, named after the group the line belongs to), and each line that has a quantity. Costs are computed from the lines.
+ * line's wbs code, named after the group the line belongs to), and each line that has a quantity. Costs are computed from the lines;
+ * a part's cost includes its share of the overhead, and the overhead itself is therefore not offered as a part.
  */
 export function listOutputs(lines: readonly EstLine[], totalCostFallback: number | null = null): OutputCost[] {
   const out: OutputCost[] = [];
@@ -612,12 +675,12 @@ export function listOutputs(lines: readonly EstLine[], totalCostFallback: number
   }
   for (const [code, name] of [...names].sort((a, b) => Number(a[0]) - Number(b[0]) || a[0].localeCompare(b[0]))) {
     const o = outputCost({ kind: "wbs", code }, lines);
-    if (o) out.push({ ...o, label: `${code} · ${name}` });
+    if (o && !o.overhead_only) out.push({ ...o, label: `${code} · ${name}` });
   }
   for (const l of lines) {
     if (!(Number(l.qty) > 0)) continue;
     const o = outputCost({ kind: "line", id: l.id }, lines);
-    if (o) out.push(o);
+    if (o && !o.overhead_only) out.push(o);
   }
   return out;
 }
