@@ -1,0 +1,125 @@
+// What a live picture (the earthworks site) adds to the viewer: the in-between model of a tween, the captions that stand in the
+// scene, the metric grid on the ground, and which part of the picture a changed input belongs to. Everything but the caption
+// sprite is pure, so it is tested without a browser.
+
+import * as THREE from "three";
+import type { GeometryModel, Piece } from "@/lib/estimator/geometry";
+import type { ScenePart, SceneSite } from "@/lib/estimator/geometry/types";
+
+const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
+
+/** The model `k` of the way from one live model to the next: pieces both have are sized and placed in between, new ones grow in. */
+export function blendModels(from: GeometryModel, to: GeometryModel, k: number): GeometryModel {
+  if (k >= 1) return to;
+  const old = new Map(from.pieces.map((p) => [p.id, p]));
+  const grow = Math.max(0.02, k);
+  const pieces: Piece[] = to.pieces.map((p) => {
+    const o = old.get(p.id);
+    if (!o || o.kind !== p.kind || o.item !== p.item) {
+      const h = p.dims.h * grow;
+      return { ...p, pos: [p.pos[0], p.pos[1] - p.dims.h / 2 + h / 2, p.pos[2]], dims: { ...p.dims, h } };
+    }
+    return {
+      ...p,
+      pos: [mix(o.pos[0], p.pos[0], k), mix(o.pos[1], p.pos[1], k), mix(o.pos[2], p.pos[2], k)],
+      dims: { w: mix(o.dims.w, p.dims.w, k), h: mix(o.dims.h, p.dims.h, k), t: mix(o.dims.t, p.dims.t, k) },
+    };
+  });
+  const a = from.site;
+  const b = to.site;
+  const site: SceneSite | undefined = a && b
+    ? { ...b, hole: [mix(a.hole[0], b.hole[0], k), mix(a.hole[1], b.hole[1], k)], depth: mix(a.depth, b.depth, k) }
+    : b;
+  return { ...to, pieces, site };
+}
+
+/** The part whose inputs differ between two live models (the first such part), or null when none or the models have no parts. */
+export function changedPart(from: GeometryModel, to: GeometryModel): string | null {
+  const a = from.drawn_from ?? {};
+  const b = to.drawn_from ?? {};
+  for (const p of to.parts ?? []) if (p.inputs.some((key) => a[key] !== b[key])) return p.key;
+  return null;
+}
+
+/** Where the camera looks to show one part. */
+export function partView(p: ScenePart, minDist: number): { target: [number, number, number]; dist: number } {
+  return { target: [p.center[0], p.center[1], p.center[2]], dist: Math.max(minDist, p.radius * 2.7) };
+}
+
+const MAX_GRID_LINES = 90;
+
+/** Line segments (x, y, z triples) of a metric grid lying on the ground, broken where they would cross the hole. */
+export function gridLines(site: SceneSite): number[] {
+  const step = Math.max(1, site.grid_m);
+  const n = Math.min(MAX_GRID_LINES, Math.ceil((site.reach * 1.6) / step));
+  const e = n * step;
+  const hx = site.hole[0] / 2;
+  const hz = site.hole[1] / 2;
+  const y = 0.04;
+  const out: number[] = [];
+  for (let i = -n; i <= n; i++) {
+    const c = i * step;
+    if (Math.abs(c) < hz) out.push(-e, y, c, -hx, y, c, hx, y, c, e, y, c);
+    else out.push(-e, y, c, e, y, c);
+    if (Math.abs(c) < hx) out.push(c, y, -e, c, y, -hz, c, y, hz, c, y, e);
+    else out.push(c, y, -e, c, y, e);
+  }
+  return out;
+}
+
+export type LabelSprite = { sprite: THREE.Sprite; aspect: number; quiet: boolean; step: number };
+
+const LABEL_PX = 26;
+const QUIET_PX = 19;
+
+/** A caption on a dark pill with light text: it reads on a pale sand ground and on a night sky alike. */
+export function createLabelSprite(text: string, quiet: boolean): LabelSprite {
+  const scale = 2;
+  const font = (quiet ? 12 : 14) * scale;
+  const padX = 10 * scale;
+  const h = (quiet ? QUIET_PX : LABEL_PX) * scale;
+  const canvas = document.createElement("canvas");
+  const probe = canvas.getContext("2d");
+  const family = `600 ${font}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  if (probe) probe.font = family;
+  const w = Math.ceil((probe?.measureText(text).width ?? text.length * font * 0.6) + padX * 2);
+  canvas.width = w;
+  canvas.height = h;
+  const c = canvas.getContext("2d");
+  if (c) {
+    const r = h / 2;
+    c.beginPath();
+    c.moveTo(r, 0); c.lineTo(w - r, 0); c.arc(w - r, r, r, -Math.PI / 2, Math.PI / 2); c.lineTo(r, h); c.arc(r, r, r, Math.PI / 2, -Math.PI / 2);
+    c.closePath();
+    c.fillStyle = quiet ? "rgba(15, 26, 40, 0.62)" : "rgba(15, 26, 40, 0.9)";
+    c.fill();
+    c.lineWidth = scale;
+    c.strokeStyle = "rgba(255, 255, 255, 0.55)";
+    c.stroke();
+    c.font = family;
+    c.fillStyle = "#ffffff";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText(text, w / 2, h / 2 + scale * 0.5);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, fog: false, toneMapped: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.center.set(0.5, 0);
+  sprite.renderOrder = 20;
+  sprite.raycast = () => {};
+  return { sprite, aspect: w / h, quiet, step: 0 };
+}
+
+export function disposeLabel(l: LabelSprite): void {
+  l.sprite.material.map?.dispose();
+  l.sprite.material.dispose();
+}
+
+/** The sprite scale that keeps a caption the same pixel height whatever the zoom (sizeAttenuation is off). */
+export function labelScale(l: Pick<LabelSprite, "aspect" | "quiet">, hostHeightPx: number, fovDeg: number): [number, number] {
+  const px = l.quiet ? QUIET_PX : LABEL_PX;
+  const s = (2 * Math.tan((fovDeg * Math.PI) / 360) * px) / Math.max(120, hostHeightPx);
+  return [s * l.aspect, s];
+}

@@ -25,7 +25,7 @@ export function buildEquipment(piece: Piece, lib: MaterialLibrary, paint?: strin
   const parts = new Parts();
   if (shape) {
     shape(parts, { w, h, t }, {
-      body: lib.get(paint ?? item?.colour ?? FALLBACK_COLOUR),
+      body: lib.get(paint ?? piece.colour ?? item?.colour ?? FALLBACK_COLOUR),
       c: (hex) => lib.get(hex),
       glass: lib.get("glass"),
       metal: lib.get("galvanised"),

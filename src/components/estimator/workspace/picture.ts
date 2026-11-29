@@ -1,7 +1,7 @@
 // What picture an estimate gets (docs/design/estimator-visual-for-every-estimate.md): the bespoke model of its geometry module when the
 // template has one, else the massing built from its inputs, else none. Pure, so the choice is tested without a browser.
 
-import { getGeometry, layoutGeneric, withGenericRefs } from "@/lib/estimator/geometry";
+import { getGeometry, isEarthworks, layoutEarthworks, layoutGeneric, soilKindOf, withGenericRefs } from "@/lib/estimator/geometry";
 import type { GeometryModel } from "@/lib/estimator/geometry";
 import { inferVolumeKey, resolveVisualMapping } from "@/lib/estimator/visual";
 import { previewKindFor } from "./layoutKind";
@@ -13,7 +13,7 @@ export type Picture = { kind: PreviewKind; model: GeometryModel | null; lines: W
 const NONE: Picture = { kind: "none", model: null, lines: [] };
 
 export function pictureFor(
-  t: Pick<WorkspaceTemplate, "geometry" | "inputs" | "visual"> | null,
+  t: (Pick<WorkspaceTemplate, "geometry" | "inputs" | "visual"> & Partial<Pick<WorkspaceTemplate, "rates">>) | null,
   bespoke: GeometryModel | null,
   params: Readonly<Record<string, unknown>>,
   lines: readonly WorkspaceLine[]
@@ -23,6 +23,16 @@ export function pictureFor(
     return bespoke ? { kind: previewKindFor(t.geometry), model: bespoke, lines: [...lines] } : NONE;
   }
   if (t.visual?.picture === "none") return NONE;
+  // An earthworks job (known by its input keys, never by who owns the template) gets the live site; anything missing falls through.
+  if (isEarthworks(t.inputs.map((i) => i.key))) {
+    const soilInput = t.inputs.find((i) => i.key === "soil_type");
+    const chosen = soilInput?.options?.find((o) => o.key === params.soil_type);
+    const site = layoutEarthworks({
+      values: params, soil: soilKindOf(chosen?.key ?? params.soil_type, chosen?.value),
+      swell: t.rates?.find((r) => r.key === "spoil_swell")?.value, lineCodes: lines.map((l) => l.code).filter((c): c is string => !!c),
+    });
+    if (site.pieces.length > 0) return { kind: previewKindFor(null, true), model: site, lines: [...lines] };
+  }
   const model = layoutGeneric({ values: params, mapping: resolveVisualMapping(t.visual, t.inputs), volumeKey: inferVolumeKey(t.inputs), lines });
   if (model.pieces.length === 0) return NONE;
   return { kind: previewKindFor(null, true), model, lines: withGenericRefs(model, lines) };

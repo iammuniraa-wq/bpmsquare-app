@@ -43,7 +43,18 @@ export type Piece = {
   room?: string;
   /** The picture built from the inputs only: codes of the cost lines this piece stands for (a bespoke module links by mark ranges instead). */
   lines?: string[];
+  /** A piece that carries its own colour ("#rrggbb"): the earthworks picture paints soil, fill and plant this way. */
+  colour?: string;
 };
+
+/** A short caption standing in the scene (a live figure: a volume, a distance). `quiet` draws it smaller. */
+export type SceneLabel = { text: string; at: Vec3; step?: number; quiet?: boolean };
+
+/** A part of a live picture a person works on: the inputs that drive it, its pieces, and where the camera looks to show it. */
+export type ScenePart = { key: string; label: string; inputs: string[]; marks: string[]; center: Vec3; radius: number };
+
+/** A site the scene digs into: the ground colour, the hole cut in it (length x width, depth), and the metric grid drawn on it. */
+export type SceneSite = { ground: string; hole: [number, number]; depth: number; grid_m: number; reach: number };
 
 /** A part of the model a design attribute can repaint (colour, finish, texture). */
 export type DesignSlot = {
@@ -76,6 +87,16 @@ export type GeometryModel = {
   slots?: readonly DesignSlot[];
   /** True for a to-scale sketch drawn from the inputs, not an exact model the price is summed from. */
   illustrative?: boolean;
+  /** Captions the 3D scene shows (earthworks). */
+  labels?: SceneLabel[];
+  /** An excavated site: the scene draws the ground with the hole and a metric grid instead of the plinth. */
+  site?: SceneSite;
+  /** A picture that follows the inputs as they are typed: the scene tweens from the last model to this one. */
+  live?: boolean;
+  /** The parts of a live picture (several only for a package of works): changing a part's input brings it into view. */
+  parts?: ScenePart[];
+  /** The raw input values a live picture was drawn from, so the scene can tell which part a change belongs to. */
+  drawn_from?: Record<string, string | number | boolean>;
 };
 
 export type GeometryResult = { ok: true; model: GeometryModel } | { ok: false; error: string };

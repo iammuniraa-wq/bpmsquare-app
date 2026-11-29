@@ -17,6 +17,7 @@ import type { GeometryModel, GeometryModule, PieceFamilyTotals } from "./types";
 // no formula identifiers and prices nothing), it only draws. See generic.ts.
 export { GENERIC_KEY, GENERIC_SLOTS, GENERIC_SLOT_KEYS, GENERIC_FAMILIES, layoutGeneric, withGenericRefs, familyForLine } from "./generic";
 export type { GenericArgs, GenericLine } from "./generic";
+export { EARTHWORKS_KEY, isEarthworks, layoutEarthworks, soilKindOf } from "./earthworks";
 
 export type { GeometryModel, GeometryModule, GeometryResult, Piece, PieceOpening, Vec3, PieceKind, PieceCodeInfo, PieceFamilyTotals } from "./types";
 

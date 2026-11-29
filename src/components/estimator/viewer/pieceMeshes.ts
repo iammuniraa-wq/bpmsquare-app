@@ -36,7 +36,7 @@ function body(
   const geo = shared
     ? sharedGeo(ctx, `mb:${W.toFixed(3)}:${H.toFixed(3)}:${T.toFixed(3)}`, () => metricBoxGeometry(W, H, T))
     : metricBoxGeometry(W, H, T, hashSeed(piece.id + part));
-  return addPart(g, ctx, geo, { mark: piece.id, slot, def: BODY_DEF, pos, own: !shared, edges });
+  return addPart(g, ctx, geo, { mark: piece.id, slot: piece.colour && !piece.slot ? null : slot, def: piece.colour ?? BODY_DEF, pos, own: !shared, edges });
 }
 
 /** The group sits at the piece's centre (a stair at its base), rotated about the vertical axis. */

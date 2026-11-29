@@ -17,7 +17,9 @@
 import * as THREE from "three";
 import type { GeometryModel, Piece } from "@/lib/estimator/geometry";
 import { getGeometry } from "@/lib/estimator/geometry";
-import type { DesignSlot } from "@/lib/estimator/geometry/types";
+import type { DesignSlot, SceneSite } from "@/lib/estimator/geometry/types";
+import { blendModels, createLabelSprite, disposeLabel, gridLines, labelScale, partView, changedPart } from "./liveScene";
+import type { LabelSprite } from "./liveScene";
 import { CHAINLINK_FENCE_KEY } from "@/lib/estimator/geometry/chainlinkFence";
 import { slotValue } from "@/lib/estimator/geometry/pieceSlots";
 import { applyZoom, attachOrbit, cameraPosition } from "./orbit";
@@ -67,6 +69,8 @@ const WHITE = new THREE.Color(1, 1, 1);
 const BLACK = new THREE.Color(0, 0, 0);
 const SUN_FLOOR_M = 40;
 const SHADOW_RADIUS_MAX_M = 150;
+const MORPH_MS = 320;
+const GLIDE_MS = 650;
 
 /** A fence whose whole-run view is farther out than this opens close up at a gate instead. */
 const CLOSE_UP_ABOVE_M = 55;
@@ -119,6 +123,14 @@ export class ViewerScene {
   private resizeObs: ResizeObserver | null = null;
   private detach: () => void;
   private reduced: boolean;
+  /** The live picture (earthworks): the model on screen, the tween towards the newest one, the camera glide, labels and grid. */
+  private shown: GeometryModel | null = null;
+  private morph: { from: GeometryModel; to: GeometryModel; start: number } | null = null;
+  private glide: { t0: [number, number, number]; t1: [number, number, number]; d0: number; d1: number; start: number } | null = null;
+  private labels: LabelSprite[] = [];
+  private labelCache = new Map<string, LabelSprite>();
+  private grid: THREE.LineSegments | null = null;
+  private focus: ReadonlySet<string> = new Set();
   private tmpA = new THREE.Color();
   private tmpB = new THREE.Color();
   private glowTmp = new THREE.Color();
@@ -179,7 +191,57 @@ export class ViewerScene {
 
   /** `keepView`: a recomputed model of the same building, so the camera stays where the person put it. */
   setModel(model: GeometryModel, keepView = false): void {
+    const prev = this.shown;
+    if (keepView && model.live && prev?.live && prev.geometry === model.geometry) {
+      const part = changedPart(this.morph?.to ?? prev, model);
+      if (this.reduced) { this.morph = null; this.build(model, true); }
+      else { this.morph = { from: prev, to: model, start: performance.now() }; this.build(blendModels(prev, model, 0), true); }
+      this.restyle();
+      this.reframe(model, part);
+      return;
+    }
+    this.morph = null;
+    this.glide = null;
+    this.focus = new Set();
+    this.build(model, keepView);
+  }
+
+  /** Keep the person's view, but glide to the part being changed, or back out when the model has left the view or shrunk to a dot. */
+  private reframe(model: GeometryModel, part: string | null): void {
+    const parts = model.parts ?? [];
+    const p = part ? parts.find((x) => x.key === part) : null;
+    let view: { target: [number, number, number]; dist: number } | null = null;
+    if (p && parts.length > 1) {
+      this.focus = new Set(p.marks);
+      view = partView(p, model.view_min_dist ?? 14);
+      this.closeView = view;
+      this.paint();
+    } else if (this.focus.size === 0 || parts.length <= 1) view = this.wholeView;
+    else return;
+    const [tx, ty, tz] = this.target;
+    const off = Math.hypot(tx - view.target[0], ty - view.target[1], tz - view.target[2]);
+    const ratio = this.orbit.dist / view.dist;
+    if (off < view.dist * 0.25 && ratio > 0.45 && ratio < 2.4) return;
+    this.glideTo(view);
+  }
+
+  private glideTo(view: { target: [number, number, number]; dist: number }): void {
+    this.orbit = { ...this.orbit, maxDist: Math.max(this.orbit.maxDist, view.dist * 3.5) };
+    if (this.reduced) {
+      this.glide = null;
+      this.target = [...view.target] as [number, number, number];
+      this.orbit = { ...this.orbit, dist: view.dist };
+    } else {
+      this.glide = { t0: [...this.target] as [number, number, number], t1: view.target, d0: this.orbit.dist, d1: view.dist, start: performance.now() + MORPH_MS * 0.6 };
+    }
+    this.dirty = true;
+  }
+
+  private build(model: GeometryModel, keepView: boolean): void {
+    const step = this.step;
+    const sameSteps = keepView && !!this.shown?.live && this.stepCount === Math.max(1, model.step_names.length);
     this.clearModel();
+    this.shown = model;
     this.slots = model.slots ?? getGeometry(model.geometry)?.slots;
     this.ctx = createBuildCtx(this.lib, model);
 
@@ -193,31 +255,37 @@ export class ViewerScene {
     const desert = model.geometry === CHAINLINK_FENCE_KEY;
     if (desert !== this.desert) { this.desert = desert; this.palette = null; this.applyTheme(); }
     this.stepCount = Math.max(1, model.step_names.length);
-    this.step = this.stepCount - 1;
-    this.target = [0, maxY / 2, 0];
+    this.step = sameSteps ? step : this.stepCount - 1;
+    const site = model.site ?? null;
+    if (!(site && keepView)) this.target = [0, site ? 0 : maxY / 2, 0];
     // A fence is a long thin shape: frame it tight so the whole run just fits the view.
     const dist = Math.max(model.view_min_dist ?? 30, desert ? (model.w + model.d) * FENCE_FIT_FACTOR + maxY : (model.w + model.d) * 1.25 + maxY * 0.5);
     const maxDist = dist * 3.5;
-    this.wholeView = { target: [0, maxY / 2, 0], dist };
-    this.closeView = null;
+    this.wholeView = { target: [0, site ? 0 : maxY / 2, 0], dist };
+    if (!site) this.closeView = null;
     if (model.geometry === CHAINLINK_FENCE_KEY && dist > CLOSE_UP_ABOVE_M) {
       const at = model.pieces.find((p) => p.code === "GT") ?? model.pieces.find((p) => p.code === "CP") ?? model.pieces[0];
       if (at) this.closeView = { target: [at.pos[0], 1.1, at.pos[2]], dist: CLOSE_UP_DIST_M };
     }
-    this.closeUpAvailable = this.closeView !== null;
+    this.closeUpAvailable = site ? (model.parts?.length ?? 0) > 1 : this.closeView !== null;
+    if (site && !this.closeView && model.parts?.[0]) this.closeView = partView(model.parts[0], model.view_min_dist ?? 14);
     this.orbit = keepView
       ? { ...this.orbit, maxDist: Math.max(this.orbit.maxDist, maxDist) }
       : { ...this.orbit, dist, minDist: 8, maxDist };
     const reach = Math.max(this.orbit.maxDist, maxDist);
-    this.fitAtmosphere(dist, reach, radius, maxY);
+    this.fitAtmosphere(dist, reach, site ? Math.min(radius, site.reach) : radius, maxY);
+    this.fixed = [];
+    if (site) this.buildSite(site, model);
 
-    const withPlinth = model.geometry !== CHAINLINK_FENCE_KEY;
+    const withPlinth = model.geometry !== CHAINLINK_FENCE_KEY && !site;
     const groundKey = this.desert ? "ground_sand" : "ground_grass";
-    const ground = new THREE.Mesh(metricGroundGeometry(this.fogFar * 1.05), this.lib.get(groundKey));
-    ground.position.y = withPlinth ? -0.41 : 0;
-    ground.receiveShadow = true;
-    this.fixed = [this.fixedPart(ground, "ground", groundKey)];
-    this.root.add(ground);
+    if (!site) {
+      const ground = new THREE.Mesh(metricGroundGeometry(this.fogFar * 1.05), this.lib.get(groundKey));
+      ground.position.y = withPlinth ? -0.41 : 0;
+      ground.receiveShadow = true;
+      this.fixed.push(this.fixedPart(ground, "ground", groundKey));
+      this.root.add(ground);
+    }
     if (withPlinth) {
       const plinth = new THREE.Mesh(metricBoxGeometry(model.w + 2, 0.4, model.d + 2), this.lib.get("concrete_smooth"));
       plinth.position.y = -0.2;
@@ -247,6 +315,51 @@ export class ViewerScene {
     this.applyPositions(1);
     this.dirty = true;
     this.shadowDirty = true;
+  }
+
+  /** The ground of an excavated site: four slabs round the hole, the metric grid on it, and the captions. */
+  private buildSite(site: SceneSite, model: GeometryModel): void {
+    const far = this.fogFar * 1.05;
+    const [l, w] = site.hole;
+    const th = site.depth + 1;
+    const slab = (sx: number, sz: number, x: number, z: number) => {
+      if (sx <= 0 || sz <= 0) return;
+      const m = new THREE.Mesh(metricBoxGeometry(sx, th, sz), this.lib.get(site.ground));
+      m.position.set(x, -th / 2, z);
+      m.receiveShadow = true;
+      this.fixed.push(this.fixedPart(m, "site", site.ground));
+      this.root.add(m);
+    };
+    slab(2 * far, far - w / 2, 0, -(far + w / 2) / 2);
+    slab(2 * far, far - w / 2, 0, (far + w / 2) / 2);
+    slab(far - l / 2, w, -(far + l / 2) / 2, 0);
+    slab(far - l / 2, w, (far + l / 2) / 2, 0);
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(gridLines(site), 3));
+    this.grid = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: "#000000", transparent: true, opacity: 0.2, fog: true }));
+    this.grid.raycast = () => {};
+    this.root.add(this.grid);
+
+    const live = new Set<string>();
+    for (const lb of model.labels ?? []) {
+      const key = (lb.quiet ? "q|" : "n|") + lb.text;
+      if (live.has(key)) continue;
+      live.add(key);
+      let sp = this.labelCache.get(key);
+      if (!sp) { sp = createLabelSprite(lb.text, !!lb.quiet); this.labelCache.set(key, sp); }
+      sp.sprite.position.set(lb.at[0], lb.at[1], lb.at[2]);
+      sp.step = lb.step ?? 0;
+      this.labels.push(sp);
+      this.root.add(sp.sprite);
+    }
+    for (const [key, sp] of this.labelCache) if (!live.has(key)) { disposeLabel(sp); this.labelCache.delete(key); }
+    this.sizeLabels();
+  }
+
+  private sizeLabels(): void {
+    const h = this.host.clientHeight || 400;
+    for (const sp of this.labels) { const s = labelScale(sp, h, this.camera.fov); sp.sprite.scale.set(s[0], s[1], 1); }
   }
 
   setStep(step: number, animate: boolean): void {
@@ -282,6 +395,7 @@ export class ViewerScene {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.sizeLabels();
     this.dirty = true;
   }
 
@@ -292,6 +406,8 @@ export class ViewerScene {
     this.detach();
     this.resizeObs?.disconnect();
     this.clearModel();
+    for (const sp of this.labelCache.values()) disposeLabel(sp);
+    this.labelCache.clear();
     this.lib.dispose();
     if (this.sky) { this.scene.remove(this.sky); disposeSky(this.sky); this.sky = null; }
     this.envRT?.dispose();
@@ -370,6 +486,9 @@ export class ViewerScene {
       f.mesh.geometry.dispose();
     }
     this.fixed = [];
+    for (const sp of this.labels) this.root.remove(sp.sprite);
+    this.labels = [];
+    if (this.grid) { this.root.remove(this.grid); this.grid.geometry.dispose(); (this.grid.material as THREE.Material).dispose(); this.grid = null; }
     if (this.ctx) { disposeBuildCtx(this.ctx); this.ctx = null; }
     for (const v of this.variants.values()) v.mat.dispose();
     this.variants.clear();
@@ -430,7 +549,7 @@ export class ViewerScene {
     const glow = this.tmpB;
     let k = 0;
     for (const e of this.entries.values()) {
-      const strength = e.piece.id === this.selected ? 0.6 : this.highlight.has(e.piece.id) ? 0.32 : 0;
+      const strength = e.piece.id === this.selected ? 0.6 : this.highlight.has(e.piece.id) ? 0.32 : this.focus.has(e.piece.id) ? 0.1 : 0;
       for (const p of e.parts) {
         const base = this.baseOf(p);
         glow.copy(BLACK);
@@ -467,6 +586,11 @@ export class ViewerScene {
 
   setFraming(closeUp: boolean): void {
     const v = closeUp && this.closeView ? this.closeView : this.wholeView;
+    if (this.shown?.live) {
+      if (!closeUp) { this.focus = new Set(); this.paint(); }
+      this.glideTo(v);
+      return;
+    }
     this.target = [...v.target] as [number, number, number];
     this.orbit = { ...this.orbit, dist: v.dist };
     this.dirty = true;
@@ -480,8 +604,16 @@ export class ViewerScene {
     return p.code === "RF" || (p.code === "WL" && Math.abs(Math.sin(p.rot ?? 0)) < 0.5 && p.pos[2] > this.cutInfo.d / 2 - 0.3);
   }
 
+  /** After a rebuild inside a tween: the same step, explode and colours as before. */
+  private restyle(): void {
+    this.paint();
+    this.applyVisibility();
+    this.applyPositions(1);
+  }
+
   private applyVisibility(): void {
     for (const e of this.entries.values()) e.group.visible = e.piece.step <= this.step && !this.cutAway(e.piece);
+    for (const sp of this.labels) sp.sprite.visible = sp.step <= this.step;
     this.shadowDirty = true;
   }
 
@@ -512,6 +644,21 @@ export class ViewerScene {
       if (k >= 1) this.dropStart = 0;
       this.dirty = true;
     }
+    if (this.morph) {
+      const k = Math.min(1, (t - this.morph.start) / MORPH_MS);
+      const { from, to } = this.morph;
+      if (k >= 1) { this.morph = null; this.build(to, true); } else this.build(blendModels(from, to, k * k * (3 - 2 * k)), true);
+      this.restyle();
+    }
+    if (this.glide && t >= this.glide.start) {
+      const g = this.glide;
+      const k = Math.min(1, (t - g.start) / GLIDE_MS);
+      const e = k * k * (3 - 2 * k);
+      this.target = [g.t0[0] + (g.t1[0] - g.t0[0]) * e, g.t0[1] + (g.t1[1] - g.t0[1]) * e, g.t0[2] + (g.t1[2] - g.t0[2]) * e];
+      this.orbit = { ...this.orbit, dist: g.d0 + (g.d1 - g.d0) * e };
+      if (k >= 1) this.glide = null;
+      this.dirty = true;
+    } else if (this.glide) this.dirty = true;
     if (!this.dirty) return;
     this.dirty = false;
     const p = cameraPosition(this.target, this.orbit);
