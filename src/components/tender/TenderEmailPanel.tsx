@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import Field from "@/components/ui/Field";
 import { Input, Textarea } from "@/components/ui/Input";
@@ -52,6 +52,10 @@ export default function TenderEmailPanel({ opportunityId, start, data = null, on
   const [preview, setPreview] = useState<EmailPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Writing and previewing share one scrolling panel: each step starts at its top, where the sender, the recipient and a redirect warning are.
+  const topRef = useRef<HTMLDivElement>(null);
+  const toTop = useCallback(() => { topRef.current?.scrollIntoView({ block: "start" }); }, []);
+  useEffect(() => { toTop(); }, [preview, toTop]);
 
   const fill = useCallback((d: StartData) => {
     setSuggested(d.suggested);
@@ -136,7 +140,7 @@ export default function TenderEmailPanel({ opportunityId, start, data = null, on
         </div>
       }
     >
-      <div className={s.stack} data-guide="tender.bid.email_form">
+      <div ref={topRef} className={s.stack} data-guide="tender.bid.email_form">
         {error && <div role="alert" className={s.error}>{error}</div>}
         {blocked && <div role="alert" className={s.warn}>{blocked}</div>}
         {!ready && !error && <div role="status" className={s.quiet}>Preparing the email…</div>}
@@ -175,11 +179,11 @@ export default function TenderEmailPanel({ opportunityId, start, data = null, on
                 <dt>To</dt><dd>{preview.to}</dd>
                 <dt>Subject</dt><dd className={s.subject}>{preview.subject}</dd>
               </dl>
-              <iframe className={s.frame} title="Email message" sandbox="" srcDoc={mailDocument(preview.html)} />
-              <div className={s.files}>
+              <div className={s.files} data-guide="tender.bid.email_attached">
                 {preview.attachments.length === 0 && <span className={s.quiet}>No attachments</span>}
                 {preview.attachments.map((a) => <span key={a.name} className={s.file}><ClipIcon />{a.name}<span className={s.quiet}>{fileSize(a.bytes)}</span></span>)}
               </div>
+              <iframe className={s.frame} title="Email message" sandbox="" srcDoc={mailDocument(preview.html)} onLoad={toTop} />
             </div>
           </>
         )}

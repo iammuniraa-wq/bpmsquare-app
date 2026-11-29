@@ -10,6 +10,7 @@ import type { TenderDealRequest } from "../dealAccess";
 import { emailOutputFor, resolveOutbound } from "@/lib/emailOutputRules";
 import { plainTextToHtml } from "@/lib/email/plainTextHtml";
 import type { Contact } from "@/lib/types";
+import { formatMoney, resolveCurrency } from "@/lib/currency";
 import { SEND_CHANNEL_LABEL, SEND_DOCUMENT_LABEL, type EmailDocument } from "../bids/rules";
 import { listSends, recordSend, PENDING_SENDS } from "../bids/sends";
 import { currentSnapshot, listBidVersions } from "../bids/server";
@@ -61,8 +62,9 @@ async function loadBidDraft(req: TenderDealRequest, contact: DealContact): Promi
   if (!state) return null;
   const { admin, tenantId, userId, opp, tender } = req;
   const [tenant, names] = await Promise.all([loadNotifyTenant(admin, tenantId), loadActorNames(admin, tenantId, [userId])]);
-  const currency = state.latest.currency ?? opp.currency ?? "";
-  const total = `${currency} ${state.latest.total.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`.trim();
+  // A deal may carry no currency of its own: the workspace's is what every screen shows, so the email says the same.
+  const cur = resolveCurrency({ currency: state.latest.currency || opp.currency || tenant?.config?.currency });
+  const total = formatMoney(state.latest.total, cur, { minimumFractionDigits: cur.decimals, maximumFractionDigits: cur.decimals });
   const draft = bidEmailDraft({
     reference: tender.tender_no ?? opp.ref ?? null, title: opp.title, contactName: contact.name, versionNo: state.latest.version_no,
     totalText: state.changed ? null : total, senderName: names.get(userId) ?? null, companyName: tenant?.name ?? "",

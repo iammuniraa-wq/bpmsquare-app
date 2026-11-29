@@ -153,6 +153,12 @@ describe("the bid email draft", () => {
     expect(d.body).not.toContain("Bid total");
   });
 
+  it("writes the total in the deal's currency, else the workspace's, never as a bare number", () => {
+    const server = read("src/lib/tender/interactions/server.ts");
+    expect(server).toContain("resolveCurrency({ currency: state.latest.currency || opp.currency || tenant?.config?.currency })");
+    expect(server).toContain("formatMoney(state.latest.total, cur,");
+  });
+
   it("is never given the reason for a revision, a cost or a markup", () => {
     const server = read("src/lib/tender/interactions/server.ts");
     const draft = server.slice(server.indexOf("async function loadBidDraft"), server.indexOf("export async function loadInteractions"));

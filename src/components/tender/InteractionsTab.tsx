@@ -63,7 +63,7 @@ export default function InteractionsTab({ opportunityId, canEdit, initial = null
       {data?.messagesPending && <div role="alert" data-guide="tender.interactions.pending" className={s.banner}>Sending from here needs a database update (migration 0241). Ask your administrator to apply it.</div>}
       {data && !data.messagesPending && !data.mailReady && canEdit && <div role="alert" data-guide="tender.interactions.no_mail" className={s.banner}>Email is not set up on this server.</div>}
       {loading && <div className={s.empty} role="status">Loading…</div>}
-      {data && entries.length === 0 && <div className={s.empty} data-guide="tender.interactions.empty">Nothing has been exchanged with the client on this tender yet.{canEdit && data.mailReady ? " Write the first email with New email." : ""}</div>}
+      {data && entries.length === 0 && <div className={s.empty} data-guide="tender.interactions.empty">Nothing has been exchanged with the client on this tender yet.{canEdit && data.mailReady ? (data.bid ? " Send the bid with Email the bid." : " Write the first email with New email.") : ""}</div>}
 
       {rows.length > 0 && (
         <div className={s.list} data-guide="tender.interactions.timeline">
@@ -97,13 +97,13 @@ function Entry({ e, expanded, onToggle }: { e: InteractionEntry; expanded: boole
         <time className={s.when} dateTime={e.at}>{fmtStamp(e.at)}</time>
       </div>
       {e.subject && <div className={s.subject}>{e.subject}</div>}
-      <div className={s.line}>{who}{e.direction === "in" && e.to ? ` to ${e.to}` : ""}</div>
-      {e.text && <div className={`${s.text} ${long && !expanded ? s.clamped : ""}`}>{e.text}</div>}
       {e.attachments && e.attachments.length > 0 && (
         <div className={s.files} data-guide="tender.interactions.attachments">
           {e.attachments.map((name) => <span key={name} className={s.file}><ClipIcon />{name}</span>)}
         </div>
       )}
+      <div className={s.line}>{who}{e.direction === "in" && e.to ? ` to ${e.to}` : ""}</div>
+      {e.text && <div className={`${s.text} ${long && !expanded ? s.clamped : ""}`}>{e.text}</div>}
       {!e.text && !e.inbox_id && (e.kind === "received" || e.kind === "reply" || e.kind === "source") && (
         <div className={s.line} data-guide="tender.interactions.kept">Text is kept in the Inbox<InfoTip label="Inbox mail">{TENDER_TIPS.interactionsInbox}</InfoTip></div>
       )}
