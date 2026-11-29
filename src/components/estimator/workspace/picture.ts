@@ -1,7 +1,7 @@
 // What picture an estimate gets (docs/design/estimator-visual-for-every-estimate.md): the bespoke model of its geometry module when the
 // template has one, else the massing built from its inputs, else none. Pure, so the choice is tested without a browser.
 
-import { getGeometry, isEarthworks, layoutEarthworks, layoutGeneric, soilKindOf, withGenericRefs } from "@/lib/estimator/geometry";
+import { getGeometry, hasPlantWorks, isEarthworks, layoutEarthworks, layoutGeneric, plantWorks, soilKindOf, withGenericRefs } from "@/lib/estimator/geometry";
 import type { GeometryModel } from "@/lib/estimator/geometry";
 import { inferVolumeKey, resolveVisualMapping } from "@/lib/estimator/visual";
 import { previewKindFor } from "./layoutKind";
@@ -24,12 +24,15 @@ export function pictureFor(
   }
   if (t.visual?.picture === "none") return NONE;
   // An earthworks job (known by its input keys, never by who owns the template) gets the live site; anything missing falls through.
-  if (isEarthworks(t.inputs.map((i) => i.key))) {
+  const keys = t.inputs.map((i) => i.key);
+  if (isEarthworks(keys)) {
+    const roll = t.rates?.find((r) => r.key === "hdpe_roll_w_m")?.value;
     const soilInput = t.inputs.find((i) => i.key === "soil_type");
     const chosen = soilInput?.options?.find((o) => o.key === params.soil_type);
     const site = layoutEarthworks({
       values: params, soil: soilKindOf(chosen?.key ?? params.soil_type, chosen?.value),
       swell: t.rates?.find((r) => r.key === "spoil_swell")?.value, lineCodes: lines.map((l) => l.code).filter((c): c is string => !!c),
+      ...(hasPlantWorks(keys) ? { extras: (v: Readonly<Record<string, unknown>>) => plantWorks(v, { rollWidthM: roll }) } : {}),
     });
     if (site.pieces.length > 0) return { kind: previewKindFor(null, true), model: site, lines: [...lines] };
   }

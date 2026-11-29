@@ -265,7 +265,7 @@ export function layoutEarthworks(a: EarthArgs): GeometryModel {
       const xc = x + g.width / 2;
       const from = drafts.length;
       for (const p of g.pieces) drafts.push({ ...p, pos: [p.pos[0] + xc, p.pos[1], p.pos[2] + zc] });
-      for (const l of g.labels) labels.push({ ...l, at: [l.at[0] + xc, l.at[1], l.at[2] + zc] });
+      for (const l of g.labels) labels.push({ ...l, part: g.key, at: [l.at[0] + xc, l.at[1], l.at[2] + zc] });
       placed.push({ g, x: xc, z: zc, from, to: drafts.length });
       x += g.width + GAP;
     }
@@ -295,6 +295,7 @@ export function layoutEarthworks(a: EarthArgs): GeometryModel {
       center: [r3(x), 0, r3(z)] as [number, number, number], radius: r3(Math.max(4, Math.hypot(g.width, g.depth) / 2)),
     })),
   ];
+  for (const l of labels) if (!l.part) l.part = "earthworks";
   const drawn: Record<string, string | number | boolean> = { soil };
   for (const [k, v] of Object.entries(a.values)) if (typeof v === "number" || typeof v === "string" || typeof v === "boolean") drawn[k] = v;
 

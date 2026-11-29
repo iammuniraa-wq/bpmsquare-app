@@ -41,9 +41,18 @@ export function changedPart(from: GeometryModel, to: GeometryModel): string | nu
   return null;
 }
 
+/**
+ * Which captions show: on a site with several parts the whole view keeps only the main figure of each part, and a part in focus
+ * shows all of its own and none of the others, so the captions never bury the picture.
+ */
+export function labelShown(l: { quiet: boolean; part: string | null }, parts: number, focus: string | null): boolean {
+  if (parts <= 1) return true;
+  return focus ? l.part === focus : !l.quiet;
+}
+
 /** Where the camera looks to show one part. */
 export function partView(p: ScenePart, minDist: number): { target: [number, number, number]; dist: number } {
-  return { target: [p.center[0], p.center[1], p.center[2]], dist: Math.max(minDist, p.radius * 2.7) };
+  return { target: [p.center[0], p.center[1], p.center[2]], dist: Math.max(minDist, p.radius * 3.8) };
 }
 
 const MAX_GRID_LINES = 90;
@@ -67,7 +76,7 @@ export function gridLines(site: SceneSite): number[] {
   return out;
 }
 
-export type LabelSprite = { sprite: THREE.Sprite; aspect: number; quiet: boolean; step: number };
+export type LabelSprite = { sprite: THREE.Sprite; aspect: number; quiet: boolean; step: number; part: string | null };
 
 const LABEL_PX = 26;
 const QUIET_PX = 19;
@@ -109,7 +118,7 @@ export function createLabelSprite(text: string, quiet: boolean): LabelSprite {
   sprite.center.set(0.5, 0);
   sprite.renderOrder = 20;
   sprite.raycast = () => {};
-  return { sprite, aspect: w / h, quiet, step: 0 };
+  return { sprite, aspect: w / h, quiet, step: 0, part: null };
 }
 
 export function disposeLabel(l: LabelSprite): void {

@@ -8,7 +8,7 @@ const lbl: React.CSSProperties = { display: "flex", flexDirection: "column", gap
 /** Erection play / step controls, explode slider and colour mode. Every control has a text label. */
 export default function ViewerControls({
   step, steps, stepName, playing, reducedMotion, explode, mode,
-  onStep, onPlay, onExplode, onMode, onZoom, inside, onInside, closeUp, onCloseUp,
+  onStep, onPlay, onExplode, onMode, onZoom, inside, onInside, closeUp, onCloseUp, closeUpWords,
 }: {
   step: number;
   steps: number;
@@ -29,6 +29,8 @@ export default function ViewerControls({
   /** A long fence: true = looking at a gate from close by, false = the whole run. Absent = no such control. */
   closeUp?: boolean;
   onCloseUp?: (on: boolean) => void;
+  /** The button text: [when close up, when on the whole]. Absent = the fence wording. */
+  closeUpWords?: readonly [string, string] | null;
 }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 10 }}>
@@ -40,7 +42,7 @@ export default function ViewerControls({
           <Button size="sm" variant="secondary" onClick={() => onInside(!inside)} aria-pressed={inside}>{inside ? "Close the cabin" : "See inside"}</Button>
         )}
         {closeUp !== undefined && onCloseUp && (
-          <Button size="sm" variant="secondary" onClick={() => onCloseUp(!closeUp)} aria-pressed={!closeUp}>{closeUp ? "See the whole fence" : "Close up at a gate"}</Button>
+          <Button size="sm" variant="secondary" onClick={() => onCloseUp(!closeUp)} aria-pressed={!closeUp}>{closeUp ? closeUpWords?.[0] ?? "See the whole fence" : closeUpWords?.[1] ?? "Close up at a gate"}</Button>
         )}
         {onZoom && (
           <>

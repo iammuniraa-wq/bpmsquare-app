@@ -18,6 +18,7 @@ import type { GeometryModel, GeometryModule, PieceFamilyTotals } from "./types";
 export { GENERIC_KEY, GENERIC_SLOTS, GENERIC_SLOT_KEYS, GENERIC_FAMILIES, layoutGeneric, withGenericRefs, familyForLine } from "./generic";
 export type { GenericArgs, GenericLine } from "./generic";
 export { EARTHWORKS_KEY, isEarthworks, layoutEarthworks, soilKindOf } from "./earthworks";
+export { hasPlantWorks, plantWorks } from "./plantWorks";
 
 export type { GeometryModel, GeometryModule, GeometryResult, Piece, PieceOpening, Vec3, PieceKind, PieceCodeInfo, PieceFamilyTotals } from "./types";
 

@@ -18,7 +18,7 @@ import * as THREE from "three";
 import type { GeometryModel, Piece } from "@/lib/estimator/geometry";
 import { getGeometry } from "@/lib/estimator/geometry";
 import type { DesignSlot, SceneSite } from "@/lib/estimator/geometry/types";
-import { blendModels, createLabelSprite, disposeLabel, gridLines, labelScale, partView, changedPart } from "./liveScene";
+import { blendModels, createLabelSprite, disposeLabel, gridLines, labelScale, labelShown, partView, changedPart } from "./liveScene";
 import type { LabelSprite } from "./liveScene";
 import { CHAINLINK_FENCE_KEY } from "@/lib/estimator/geometry/chainlinkFence";
 import { slotValue } from "@/lib/estimator/geometry/pieceSlots";
@@ -60,7 +60,12 @@ type Part = { mesh: THREE.Mesh; slot: string | null; def: string | null; noTint:
 type Entry = { piece: Piece; group: THREE.Group; parts: Part[]; tint: number; y0: number };
 type Variant = { mat: THREE.MeshStandardMaterial; base: THREE.MeshStandardMaterial; tint: THREE.Color; used: boolean };
 
-export type SceneOptions = { reducedMotion: boolean; onPick: (mark: string | null) => void };
+export type SceneOptions = {
+  reducedMotion: boolean;
+  onPick: (mark: string | null) => void;
+  /** A live picture moved the view to the part being worked on (true), so the page can offer the way back to the whole site. */
+  onFocus?: (focused: boolean) => void;
+};
 
 const DROP_MS = 700;
 const DROP_HEIGHT_M = 6;
@@ -107,6 +112,10 @@ export class ViewerScene {
   private cutaway = false;
   /** A long fence opens on the whole run with a button for a close-up at a gate; set by setModel. */
   closeUpAvailable = false;
+  /** What the two-way view button says: [when close up, when on the whole]. A site with several parts names them. */
+  get closeUpWords(): [string, string] | null {
+    return this.shown?.site ? ["See the whole site", "Back to the part"] : null;
+  }
   private closeView: { target: [number, number, number]; dist: number } | null = null;
   private wholeView: { target: [number, number, number]; dist: number } = { target: [0, 1, 0], dist: 30 };
   private cutInfo: { cabin: boolean; d: number } = { cabin: false, d: 0 };
@@ -131,6 +140,8 @@ export class ViewerScene {
   private labelCache = new Map<string, LabelSprite>();
   private grid: THREE.LineSegments | null = null;
   private focus: ReadonlySet<string> = new Set();
+  private focusKey: string | null = null;
+  private lastPart: string | null = null;
   private tmpA = new THREE.Color();
   private tmpB = new THREE.Color();
   private glowTmp = new THREE.Color();
@@ -196,6 +207,8 @@ export class ViewerScene {
       const part = changedPart(this.morph?.to ?? prev, model);
       if (this.reduced) { this.morph = null; this.build(model, true); }
       else { this.morph = { from: prev, to: model, start: performance.now() }; this.build(blendModels(prev, model, 0), true); }
+      // The page shows the last build step after every change; the scene follows it.
+      this.step = this.stepCount - 1;
       this.restyle();
       this.reframe(model, part);
       return;
@@ -203,6 +216,7 @@ export class ViewerScene {
     this.morph = null;
     this.glide = null;
     this.focus = new Set();
+    this.focusKey = null;
     this.build(model, keepView);
   }
 
@@ -213,9 +227,13 @@ export class ViewerScene {
     let view: { target: [number, number, number]; dist: number } | null = null;
     if (p && parts.length > 1) {
       this.focus = new Set(p.marks);
+      this.focusKey = p.key;
+      this.lastPart = p.key;
+      this.applyVisibility();
       view = partView(p, model.view_min_dist ?? 14);
       this.closeView = view;
       this.paint();
+      this.opts.onFocus?.(true);
     } else if (this.focus.size === 0 || parts.length <= 1) view = this.wholeView;
     else return;
     const [tx, ty, tz] = this.target;
@@ -350,6 +368,7 @@ export class ViewerScene {
       if (!sp) { sp = createLabelSprite(lb.text, !!lb.quiet); this.labelCache.set(key, sp); }
       sp.sprite.position.set(lb.at[0], lb.at[1], lb.at[2]);
       sp.step = lb.step ?? 0;
+      sp.part = lb.part ?? null;
       this.labels.push(sp);
       this.root.add(sp.sprite);
     }
@@ -549,7 +568,7 @@ export class ViewerScene {
     const glow = this.tmpB;
     let k = 0;
     for (const e of this.entries.values()) {
-      const strength = e.piece.id === this.selected ? 0.6 : this.highlight.has(e.piece.id) ? 0.32 : this.focus.has(e.piece.id) ? 0.1 : 0;
+      const strength = e.piece.id === this.selected ? 0.6 : this.highlight.has(e.piece.id) ? 0.32 : this.focus.has(e.piece.id) ? 0.06 : 0;
       for (const p of e.parts) {
         const base = this.baseOf(p);
         glow.copy(BLACK);
@@ -587,7 +606,9 @@ export class ViewerScene {
   setFraming(closeUp: boolean): void {
     const v = closeUp && this.closeView ? this.closeView : this.wholeView;
     if (this.shown?.live) {
-      if (!closeUp) { this.focus = new Set(); this.paint(); }
+      if (!closeUp) { this.focus = new Set(); this.focusKey = null; this.paint(); }
+      else if (this.focus.size === 0) { const p = this.shown.parts?.find((x) => x.key === this.lastPart) ?? this.shown.parts?.[0]; if (p) { this.focus = new Set(p.marks); this.focusKey = p.key; this.closeView = partView(p, this.shown.view_min_dist ?? 14); this.paint(); } }
+      this.applyVisibility();
       this.glideTo(v);
       return;
     }
@@ -613,7 +634,8 @@ export class ViewerScene {
 
   private applyVisibility(): void {
     for (const e of this.entries.values()) e.group.visible = e.piece.step <= this.step && !this.cutAway(e.piece);
-    for (const sp of this.labels) sp.sprite.visible = sp.step <= this.step;
+    const parts = this.shown?.parts?.length ?? 0;
+    for (const sp of this.labels) sp.sprite.visible = sp.step <= this.step && labelShown(sp, parts, this.focusKey);
     this.shadowDirty = true;
   }
 

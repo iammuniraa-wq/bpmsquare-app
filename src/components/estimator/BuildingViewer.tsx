@@ -72,7 +72,7 @@ export default function BuildingViewer({
   useEffect(() => {
     const host = hostRef.current;
     if (!hasModel || !host) return;
-    const scene = ViewerScene.create(host, { reducedMotion: reducedRef.current, onPick: setSelected });
+    const scene = ViewerScene.create(host, { reducedMotion: reducedRef.current, onPick: setSelected, onFocus: setCloseUp });
     if (!scene) { setWebgl(false); return; }
     setWebgl(true);
     sceneRef.current = scene;
@@ -183,7 +183,7 @@ export default function BuildingViewer({
           explode={explode} mode={mode} onStep={(n) => { setPlaying(false); goStep(n); }} onPlay={onPlay}
           onExplode={setExplode} onMode={setMode} onZoom={(f) => sceneRef.current?.zoomBy(f)}
           inside={model.geometry === "porta_cabin" ? inside : undefined} onInside={setInside}
-          closeUp={canFrame ? closeUp : undefined} onCloseUp={setCloseUp}
+          closeUp={canFrame ? closeUp : undefined} onCloseUp={setCloseUp} closeUpWords={sceneRef.current?.closeUpWords}
         />
       )}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "end", margin: "12px 0 4px" }}>

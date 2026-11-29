@@ -48,7 +48,7 @@ export type Piece = {
 };
 
 /** A short caption standing in the scene (a live figure: a volume, a distance). `quiet` draws it smaller. */
-export type SceneLabel = { text: string; at: Vec3; step?: number; quiet?: boolean };
+export type SceneLabel = { text: string; at: Vec3; step?: number; quiet?: boolean; /** The ScenePart it belongs to. */ part?: string };
 
 /** A part of a live picture a person works on: the inputs that drive it, its pieces, and where the camera looks to show it. */
 export type ScenePart = { key: string; label: string; inputs: string[]; marks: string[]; center: Vec3; radius: number };
