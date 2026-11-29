@@ -400,10 +400,8 @@ function aggregate(rows: Record<string, unknown>[], aggs: Agg[]): Record<string,
   return out;
 }
 
-export function applyListQuery<T extends Record<string, unknown>>(
-  rows: T[],
-  query: ParsedQuery
-): ListResult<T> {
+/** Every row the query's filters and search match: what totals, groups and a full analysis are computed over (never the page). */
+export function filterRows<T extends Record<string, unknown>>(rows: T[], query: ParsedQuery): T[] {
   // filter (AND)
   let filtered = query.filters.length ? rows.filter((r) => query.filters.every((f) => matches(r, f))) : rows;
 
@@ -417,6 +415,14 @@ export function applyListQuery<T extends Record<string, unknown>>(
       })
     );
   }
+  return filtered;
+}
+
+export function applyListQuery<T extends Record<string, unknown>>(
+  rows: T[],
+  query: ParsedQuery
+): ListResult<T> {
+  let filtered = filterRows(rows, query);
 
   // aggregates over the filtered set (before pagination)
   const aggregates = query.aggregates.length ? aggregate(filtered, query.aggregates) : undefined;

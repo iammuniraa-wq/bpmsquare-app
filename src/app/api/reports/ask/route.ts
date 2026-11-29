@@ -1,8 +1,14 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
-import { requireTenantUser } from "@/lib/supabase-server";
+import { requireTenantUser, createAdminSupabase } from "@/lib/supabase-server";
 import { resolvePermissions, canViewWorkcenter } from "@/lib/permissions";
-import { tenantHasFeature, getTenantCurrency } from "@/lib/tenant";
+import { tenantHasFeature, getTenantCurrency, getTenant } from "@/lib/tenant";
+import { parseListQuery, filterRows } from "@/lib/api/query";
+import { featureAllowsSource } from "@/lib/talk/access";
+import { buildExplore, explorableQuery, type Explore } from "@/lib/talk/explore";
+import { attachCosts } from "@/lib/talk/costServer";
+import { talkModel } from "@/lib/talk/model";
+import { opportunityStages } from "@/lib/sales/opportunity";
 import type { CurrencyDef } from "@/lib/currency";
 import { LIST_SOURCES } from "@/lib/api/listSources";
 import { compileAndRun, type ReportResult, type CompileOutcome } from "@/lib/ai/reportCompile";
@@ -114,6 +120,18 @@ async function writeInsightsSummary(anthropic: Anthropic, question: string, repo
   }
 }
 
+/** The rows a full answer is drawn from, when this question and object can carry one (docs/design/talk-to-data-v2.md). */
+function exploreFor(report: ReportResult, rows: Record<string, unknown>[], today: string, config: unknown): Explore | null {
+  if (!talkModel(report.object) || !explorableQuery(report.compiled_query)) return null;
+  const parsed = parseListQuery(new URLSearchParams(report.compiled_query), LIST_SOURCES[report.object].fields);
+  if (!parsed.ok) return null;
+  // A deal's stage names are the workspace's own.
+  const labels = report.object === "opportunities"
+    ? { stage: Object.fromEntries(opportunityStages(config as Parameters<typeof opportunityStages>[0]).map((s) => [s.value, s.label])) }
+    : undefined;
+  return buildExplore(report.object, filterRows(rows, parsed.query), today, labels);
+}
+
 export async function POST(req: Request) {
   let supabase, tenantId, userId, role;
   try {
@@ -134,6 +152,8 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const question = typeof body?.question === "string" ? body.question.trim() : "";
   if (!question) return NextResponse.json({ error: "Ask me something first." }, { status: 400 });
+  // Only the conversation screen asks for the full answer; the compact panel keeps the single chart and the insights stream.
+  const wantsExplore = body?.explore === true;
   if (question.length > 500) return NextResponse.json({ error: "That question is too long." }, { status: 400 });
 
   // Follow-up context: the previous report this question may be refining
@@ -164,8 +184,16 @@ export async function POST(req: Request) {
   // with quote value over 50k" was asking to choose between accounts and
   // quotations, when quotations alone (account.name + total) fully answers
   // it and accounts has no quote-value field at all.
+  const tenant = await getTenant();
+  // Both halves: the workspace owns the module, and the person's role may view it.
+  const mayQuery = (key: string) => !!LIST_SOURCES[key] && featureAllowsSource(tenant?.features, key) && canViewWorkcenter(perms, LIST_SOURCES[key].relatedWorkcenter);
+  // Cost and margin join the in-app answer for the people who see Cost / unit on the BOQ screen (the Pipeline), and nowhere else.
+  // They are read after the question is compiled, so the model never sees them.
+  const mayCost = tenant?.features?.gcc_tender === true && tenant?.features?.pipeline === true && canViewWorkcenter(perms, "pipeline");
+  const withCosts = async (explore: Explore): Promise<Explore> => (mayCost ? attachCosts(createAdminSupabase(), tenantId, explore) : explore);
+  const fullAnswer = (object: string) => (wantsExplore && talkModel(object) ? { fullAnswer: true, costs: mayCost && !!talkModel(object)!.hasCost } : undefined);
   const catalog = Object.entries(LIST_SOURCES)
-    .filter(([, src]) => canViewWorkcenter(perms, src.relatedWorkcenter))
+    .filter(([key]) => mayQuery(key))
     .map(([key, src]) => ({ key, label: src.label, description: src.description, fields: src.fields.map((f) => f.path) }));
 
   if (catalog.length === 0) {
@@ -190,6 +218,9 @@ export async function POST(req: Request) {
         "Only ask when two DIFFERENT objects could each fully answer the question and would give a meaningfully different number or breakdown -- and when you do, name the real candidate objects/fields, never a vague \"please clarify\". " +
         "If the question genuinely needs data from two objects joined together in a way no single object's fields (including denormalized ones) can express, or names something not in this list, decline with a specific reason naming what's missing. " +
         "If the question is a SPECIFIC, single measure or breakdown (a count, a total, one category-by-category chart, one ranking, one trend), set status=ready with exactly one object. " +
+        (wantsExplore && mayCost
+          ? "A question about margin, cost, price source or how solid a bid's prices are is answerable: route it to tenders (across tenders) or tender_boq_lines (one named tender), with status=ready; the app adds the cost figures itself. "
+          : "") +
         "If instead the question is BROAD and open-ended -- \"insights about X\", \"how's X doing\", \"overview of X\", \"tell me about X\", \"how is my business doing\", a bare object name with no specific measure -- do NOT try to squeeze it into one chart. Set status=insights and propose 3-6 SPECIFIC, non-overlapping facets, each tagged with the ONE object it queries: for a broad question about one object, keep every facet on that object; for a whole-business question, spread the facets across the most relevant objects (sales via quotations, service via cases, cash via invoices, ...)." +
         (prevContext
           ? `\n\nPREVIOUS REPORT -- the user may be refining it rather than asking fresh: they asked "${prevContext.question}", answered from object "${prevContext.object}". If the new message reads as a refinement of that report ("only this year", "top 5 instead", "as a quarterly trend", "same but for cases"), route it as a complete question against the appropriate object (usually the same one) with status=ready. If it clearly stands alone, ignore this context entirely.`
@@ -220,13 +251,21 @@ export async function POST(req: Request) {
   if (routed.status === "insights") {
     const facets = (routed.facets ?? [])
       .filter((f): f is { object: string; question: string } =>
-        typeof f?.object === "string" && typeof f?.question === "string" && !!f.question.trim() &&
-        !!LIST_SOURCES[f.object] && canViewWorkcenter(perms, LIST_SOURCES[f.object].relatedWorkcenter))
+        typeof f?.object === "string" && typeof f?.question === "string" && !!f.question.trim() && mayQuery(f.object))
       .slice(0, 6);
     if (facets.length === 0) {
       return NextResponse.json({ status: "declined", reason: "Couldn't work out specific enough angles for that. Try a more specific question." });
     }
     const distinctObjects = [...new Set(facets.map((f) => f.object))];
+    // A broad question about one object the semantic layer knows is answered in full from that object's rows: one compile for the
+    // question's own filters, in place of several chart-by-chart ones. Anything it cannot carry falls through to the charts below.
+    if (wantsExplore && distinctObjects.length === 1 && talkModel(distinctObjects[0])) {
+      const key = distinctObjects[0];
+      const allRows = await LIST_SOURCES[key].load(tenantId);
+      const whole = await compileAndRun(anthropic, question, key, LIST_SOURCES[key], allRows, today, undefined, fullAnswer(key));
+      const explore = whole.ok ? exploreFor(whole.report, allRows, today, tenant?.config) : null;
+      if (whole.ok && explore) return NextResponse.json({ ...whole.report, explore: await withCosts(explore) });
+    }
     const rowsByObject = new Map(
       await Promise.all(distinctObjects.map(async (o) => [o, await LIST_SOURCES[o].load(tenantId)] as const))
     );
@@ -248,7 +287,7 @@ export async function POST(req: Request) {
 
   const objectKey = routed.objects[0];
   const src = LIST_SOURCES[objectKey];
-  if (!src || !canViewWorkcenter(perms, src.relatedWorkcenter)) {
+  if (!src || !mayQuery(objectKey)) {
     // Defensive -- the catalog was already filtered, this should never fire.
     return NextResponse.json({ status: "declined", reason: "That object isn't available to you." });
   }
@@ -260,9 +299,10 @@ export async function POST(req: Request) {
   const contextPrefix = prevContext && prevContext.object === objectKey
     ? `For context, the user's previous report: question "${prevContext.question}", compiled as: ${prevContext.compiled_query || "(n/a)"}. The new request below may refine it -- carry over its constraints unless the new request changes them.`
     : undefined;
-  const outcome = await compileAndRun(anthropic, question, objectKey, src, rows, today, contextPrefix);
+  const outcome = await compileAndRun(anthropic, question, objectKey, src, rows, today, contextPrefix, fullAnswer(objectKey));
   if (!outcome.ok) {
     return NextResponse.json({ status: "declined", reason: outcome.reason, queryable_fields: src.fields.map((f) => f.path) });
   }
-  return NextResponse.json(outcome.report);
+  const explore = wantsExplore ? exploreFor(outcome.report, rows, today, tenant?.config) : null;
+  return NextResponse.json(explore ? { ...outcome.report, explore: await withCosts(explore) } : outcome.report);
 }

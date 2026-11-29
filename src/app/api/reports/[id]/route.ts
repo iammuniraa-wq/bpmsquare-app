@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireTenantUser, createAdminSupabase } from "@/lib/supabase-server";
 import { resolvePermissions, canViewWorkcenter, canEditWorkcenter } from "@/lib/permissions";
-import { tenantHasFeature } from "@/lib/tenant";
+import { tenantHasFeature, getTenant } from "@/lib/tenant";
+import { featureAllowsSource } from "@/lib/talk/access";
 import { LIST_SOURCES } from "@/lib/api/listSources";
 import { parseListQuery, applyListQuery } from "@/lib/api/query";
 
@@ -44,7 +45,7 @@ export async function GET(_req: Request, { params }: Ctx) {
   if (!report) return NextResponse.json({ error: "Report not found" }, { status: 404 });
 
   const src = LIST_SOURCES[report.object as string];
-  if (!src || !canViewWorkcenter(perms, src.relatedWorkcenter)) {
+  if (!src || !featureAllowsSource((await getTenant())?.features, report.object as string) || !canViewWorkcenter(perms, src.relatedWorkcenter)) {
     return NextResponse.json({ error: "You no longer have access to this report's data." }, { status: 403 });
   }
 

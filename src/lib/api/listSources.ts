@@ -155,6 +155,7 @@ const TENDER_FIELDS: QueryableField[] = [
   { path: "decision", type: "string" },
   { path: "decided_at", type: "date" },
   { path: "created_at", type: "date" },
+  { path: "closed_at", type: "date" },
 ];
 
 const CONTRACT_PROJECT_FIELDS: QueryableField[] = [
@@ -579,7 +580,7 @@ export const LIST_SOURCES: Record<string, ListSource> = {
       if (rows.length === 0) return [];
       const { data: deals } = await admin
         .from("opportunities")
-        .select("id, ref, title, stage, outcome, amount, expected_close, created_at, accounts(name)")
+        .select("id, ref, title, stage, outcome, amount, expected_close, created_at, closed_at, accounts(name)")
         .eq("tenant_id", tenantId)
         .in("id", rows.map((r) => r.opportunity_id as string));
       const byId = new Map((deals ?? []).map((d) => [d.id as string, d]));
@@ -590,7 +591,7 @@ export const LIST_SOURCES: Record<string, ListSource> = {
         const { opportunity_id: _o, ...tender } = r;
         return [{
           id: d.id, ref: d.ref, title: d.title, account_name: (acc as { name?: string } | null)?.name ?? null,
-          stage: d.stage, outcome: d.outcome, amount: d.amount, expected_close: d.expected_close, created_at: d.created_at,
+          stage: d.stage, outcome: d.outcome, amount: d.amount, expected_close: d.expected_close, created_at: d.created_at, closed_at: d.closed_at,
           ...tender, _links: { deal: `/api/v1/opportunities/${d.id}` },
         }];
       });

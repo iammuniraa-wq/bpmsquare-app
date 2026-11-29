@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { requireTenantUser, createAdminSupabase } from "@/lib/supabase-server";
 import { resolvePermissions, canViewWorkcenter, canEditWorkcenter } from "@/lib/permissions";
-import { tenantHasFeature } from "@/lib/tenant";
+import { tenantHasFeature, getTenant } from "@/lib/tenant";
+import { featureAllowsSource } from "@/lib/talk/access";
+import { parseListQuery } from "@/lib/api/query";
 import { LIST_SOURCES } from "@/lib/api/listSources";
 
 // Saved "talk to data" reports (docs/ai-report-builder-architecture.md §3.3).
@@ -46,9 +48,10 @@ export async function GET() {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  const tenant = await getTenant();
   const reports = (data ?? []).filter((r) => {
     const src = LIST_SOURCES[r.object as string];
-    return src && canViewWorkcenter(perms, src.relatedWorkcenter);
+    return src && featureAllowsSource(tenant?.features, r.object as string) && canViewWorkcenter(perms, src.relatedWorkcenter);
   });
   return NextResponse.json({ reports });
 }
@@ -68,7 +71,7 @@ export async function POST(req: Request) {
 
   const object = typeof body.object === "string" ? body.object : "";
   const src = LIST_SOURCES[object];
-  if (!src || !canViewWorkcenter(perms, src.relatedWorkcenter)) {
+  if (!src || !featureAllowsSource((await getTenant())?.features, object) || !canViewWorkcenter(perms, src.relatedWorkcenter)) {
     return NextResponse.json({ error: "Unknown or inaccessible object" }, { status: 422 });
   }
   const question = typeof body.question === "string" ? body.question.trim() : "";
@@ -78,6 +81,10 @@ export async function POST(req: Request) {
   const interpretation = typeof body.interpretation === "string" ? body.interpretation : "";
   if (!question || !["stat", "bar", "line", "table"].includes(chartType)) {
     return NextResponse.json({ error: "Missing question or invalid chart_type" }, { status: 422 });
+  }
+
+  if (!parseListQuery(new URLSearchParams(compiledQuery), src.fields).ok) {
+    return NextResponse.json({ error: "That report's query is not valid" }, { status: 422 });
   }
 
   const admin = createAdminSupabase();

@@ -99,7 +99,9 @@ export async function compileAndRun(
   src: (typeof LIST_SOURCES)[string],
   rows: Record<string, unknown>[],
   today: string,
-  contextPrefix?: string
+  contextPrefix?: string,
+  /** Set only by the conversation screen. `costs`: the app will add cost and margin to the rows (the caller may see them). */
+  opts?: { fullAnswer?: boolean; costs?: boolean }
 ): Promise<CompileOutcome> {
   let compileResponse;
   try {
@@ -120,6 +122,12 @@ export async function compileAndRun(
         `- "top N X by Y" -> group_by X, aggregate Y, group_sort=aggregate key, chart_type=bar (NOT table -- a ranking is a bar chart).\n` +
         `- GROUP-LEVEL THRESHOLDS: "accounts with quote value over 50k", "customers with more than 3 open cases" -- the condition is on the GROUP's total, not any single row. Use group_by + the aggregate + having (e.g. having=[{key:"sum_total",op:"gt",value:50000}]) + group_sort=that aggregate key + chart_type=bar. Filtering rows by total>50000 instead answers a DIFFERENT question (individual records over the threshold) -- only do that when the question is explicitly about individual records.\n` +
         `- A list of records ("show me...", "which quotes...") -> select the most useful 4-6 columns + sort + chart_type=table.\n` +
+        (opts?.fullAnswer
+          ? `- The app draws a full answer from EVERY row your filters match, so what matters most is the filters. Set limit only when the question asks for a specific number of records.\n`
+          : "") +
+        (opts?.fullAnswer && opts.costs
+          ? `- Margin, cost and price-quality questions are answerable: the app adds those figures itself. For them compile only the FILTERS that pick the rows (none for all of them; filter tender_ref for one named tender), with no group_by, limit or aggregates.\n`
+          : "") +
         `\nAlways fill interpretation with exactly what you measured, including any threshold and whether it applied per-record or per-group -- never vague. ` +
         `If this object's fields genuinely can't answer the question, set answerable=false with a specific reason.`,
       messages: [{ role: "user", content: contextPrefix ? `${contextPrefix}\n\n${question}` : question }],

@@ -10,7 +10,7 @@ import { parseListQuery, applyListQuery } from "@/lib/api/query";
 import { compiledQueryToSearchParams, type CompiledQueryInput } from "@/lib/ai/nlCompile";
 import { compileAndRun, type ReportResult } from "@/lib/ai/reportCompile";
 import { OVER_BUDGET_MESSAGE } from "@/lib/ai/usageCap";
-import { OBJECT_FEATURE } from "@/lib/objectFeatures";
+import { featureAllowsSource } from "@/lib/talk/access";
 import type { CurrencyDef } from "@/lib/currency";
 import { isPushback, judgeNavigation, NAV_NONE, notTheSameAgain, saidBefore, unavailableAsk, unavailableFollowUp } from "@/lib/assistant/navGuard";
 import { buildNavTargets, isInternalPath, navigationPromptBlock, isNavigationRequest, matchNavigation, matchRecordOpen, recordHref, tenderBoqTarget, type NavGateCtx, type NavTarget } from "@/lib/assistant/navTargets";
@@ -267,10 +267,7 @@ const QUICK_LOOKUPS: QuickLookup[] = [
   },
 ];
 
-const featureOn = (features: Record<string, boolean | undefined>, objectKey: string): boolean => {
-  const f = OBJECT_FEATURE[objectKey];
-  return f === undefined || f === null || features[f] === true;
-};
+const featureOn = (features: Record<string, boolean | undefined>, objectKey: string): boolean => featureAllowsSource(features, objectKey);
 
 function visibleSources(perms: PermissionSet, features: Record<string, boolean | undefined>) {
   return Object.entries(LIST_SOURCES).filter(([key, src]) => canViewWorkcenter(perms, src.relatedWorkcenter) && featureOn(features, key));
