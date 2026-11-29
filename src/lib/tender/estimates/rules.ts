@@ -621,7 +621,8 @@ const hasPhrase = (hay: readonly string[], phrase: readonly string[]): boolean =
 
 /**
  * The template a BOQ line most likely belongs to, from the template's own keywords, name and trade against the line's words, and a
- * small lift for a template that declares the line's unit. Null when nothing fits well enough or two fit equally: nothing is preselected.
+ * small lift for a template that declares the line's unit. On equal scores the longer matched keyword phrase wins ("soil replacement"
+ * over "soil"). Null when nothing fits well enough or two still fit equally: nothing is preselected.
  */
 export function suggestTemplate(templates: readonly TemplateHint[], text: string | null | undefined, boqUnit: string | null | undefined): string | null {
   const hay = wordsOf(text);
@@ -629,14 +630,20 @@ export function suggestTemplate(templates: readonly TemplateHint[], text: string
   const unit = canonUnit(boqUnit);
   const scored = templates.map((t) => {
     let score = 0;
-    for (const k of new Set((t.keywords ?? []).map((x) => wordsOf(x).join(" ")).filter(Boolean))) if (hasPhrase(hay, k.split(" "))) score += k.split(" ").length * 2;
+    let longest = 0;
+    for (const k of new Set((t.keywords ?? []).map((x) => wordsOf(x).join(" ")).filter(Boolean))) {
+      const phrase = k.split(" ");
+      if (!hasPhrase(hay, phrase)) continue;
+      score += phrase.length * 2;
+      longest = Math.max(longest, phrase.length);
+    }
     for (const w of new Set(wordsOf(t.name))) if (w.length >= 4 && !NAME_NOISE.has(w) && hay.includes(w)) score += 1;
     for (const w of new Set(wordsOf(t.trade))) if (w.length >= 4 && !NAME_NOISE.has(w) && hay.includes(w)) score += 1;
     if (score > 0 && declaredInput((t.inputs ?? []).filter((i) => i.type === "number"), unit)) score += 2;
-    return { id: t.id, score };
-  }).filter((x) => x.score >= 2).sort((a, b) => b.score - a.score);
+    return { id: t.id, score, longest };
+  }).filter((x) => x.score >= 2).sort((a, b) => b.score - a.score || b.longest - a.longest);
   if (scored.length === 0) return null;
-  if (scored.length > 1 && scored[1].score === scored[0].score) return null;
+  if (scored.length > 1 && scored[1].score === scored[0].score && scored[1].longest === scored[0].longest) return null;
   return scored[0].id;
 }
 
