@@ -94,6 +94,15 @@ export function rfqRefOf(l: Pick<RowLike, "price_source" | "price_source_ref">):
   return m ? m[1] : null;
 }
 
+/**
+ * The deal a past-bid price names: the business reference its stored text starts with ("OPP-0037", "OPP-0037 · ARB-3", "OPP-0044 ARB-3").
+ * Null when the text starts with anything else (a deal that had no reference was stored by its title).
+ */
+export function pastDealRefOf(ref: string | null | undefined): string | null {
+  const m = /^([A-Za-z]{2,10}-\d{1,10})(?=$|[\s·])/.exec((ref ?? "").trim());
+  return m ? m[1] : null;
+}
+
 export type EstimateLinkLike = { boq_id: string; estimate_ref: string | null; estimate_name: string; stale?: boolean; waiting?: boolean; broken?: boolean };
 
 /** The estimates that price a row: the deal's links first; a rate set from an estimate with no link left still names it from its reference. */

@@ -412,6 +412,22 @@ describe("price sources and the validity rule", () => {
     expect(boqByItem("A.1")).toMatchObject({ price_source: "past_project", unit_cost: null, markup_pct: null });
   });
 
+  it("past bids come with the id of their deal, looked up by reference in THIS workspace only, also for a reference only stored on the row", async () => {
+    const deals = async () => ((await cands("A.1")) as unknown as { past_deals: Record<string, string> }).past_deals;
+    state.db.rows("opportunity_lines").push({ id: "wl1", tenant_id: T1, opportunity_id: WON1, description: "Excavation, ordinary", rate: 21, product_id: null });
+    state.db.rows("tender_boq_lines").push({ id: "wb1", tenant_id: T1, opportunity_id: WON1, line_id: "wl1", cost_code: "31 23 16", item_key: "n:1", row_no: 1 });
+    // Another workspace's deal carries the same reference: it is never the answer.
+    state.db.rows("opportunities").find((o) => o.id === WON_T2)!.ref = "OPP-9";
+    expect(await deals()).toEqual({ "OPP-9": WON1 });
+    // No longer offered as a candidate (the deal was reopened), but the row still names it: the stored text alone resolves.
+    Object.assign(boqByItem("A.1"), { price_source: "past_project", price_source_ref: "OPP-9 · ARB-2025-77" });
+    state.db.rows("opportunities").find((o) => o.id === WON1)!.outcome = "open";
+    expect(await deals()).toEqual({ "OPP-9": WON1 });
+    // A deal that is gone stays plain text.
+    state.db.rows("opportunities").find((o) => o.id === WON1)!.ref = "OPP-900";
+    expect(await deals()).toEqual({});
+  });
+
   it("an open deal is never a past project, and neither is this one", async () => {
     state.db.rows("opportunities").find((o) => o.id === WON1)!.outcome = "open";
     state.db.rows("opportunity_lines").push({ id: "wl1", tenant_id: T1, opportunity_id: WON1, description: "Excavation, ordinary", rate: 21, product_id: null });

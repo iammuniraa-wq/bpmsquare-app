@@ -16,7 +16,7 @@ import { pricesLockText } from "../closedPrices";
 import { BOQ_LIMITS, DETAILS_MAX, detectColumns, dropConflictingColumns, detectLayout, extractLines, multilineText, planColumns, sameLayout, type BoqLine, type ClientData, type ColumnMap, type ColumnPlan, type HeaderInfo, type ParsedBoq, type SkippedRow } from "./parse";
 import { diffBoq, relinkPlan, type BoqDiff, type ExistingLine } from "./diff";
 import { defaultMarkupPct, isStale, pickAuto, priceValidityDays, rateFor, refuseCandidate, staleText, type Candidate, type PriceSource } from "./price";
-import { manualCostPlan, manualSourceRef } from "./table";
+import { manualCostPlan, manualSourceRef, pastDealRefOf } from "./table";
 import { candidatesFor, loadPriceContext, type SourceLine } from "./sources";
 import { loadWorkbook, sheetNames, sheetToGrid } from "./workbook";
 import { buildAnswerSheet, writePricedWorkbook, type AnswerRow, type PricedRow, type TermsText } from "./write";
@@ -583,7 +583,27 @@ const sourceLine = (x: LineBundle): SourceLine => ({ description: x.line.descrip
 
 export type CandidateView = Candidate & { stale: boolean; stale_text: string | null };
 
-export async function candidatesForLine(r: BoqRequest, boqLineId: string): Promise<{ ok: true; candidates: CandidateView[]; validity_days: number; today: string } | ({ ok: false } & Failure)> {
+/**
+ * The deals the past-bid references of a line lead to, as business reference -> deal id, so the price card can open them. The
+ * references are text (stored on the line, or built for a candidate); each is looked up by ref in THIS workspace only, and a
+ * reference that matches no deal, or more than one, is left out and stays plain text.
+ */
+async function pastDealIds(r: BoqRequest, refs: (string | null | undefined)[]): Promise<Record<string, string>> {
+  const wanted = [...new Set(refs.map(pastDealRefOf).filter((x): x is string => !!x))].slice(0, 20);
+  if (wanted.length === 0) return {};
+  const { data, error } = await r.admin.from("opportunities").select("id, ref").eq("tenant_id", r.tenantId).in("ref", wanted);
+  if (error) return {};
+  const out: Record<string, string> = {};
+  const twice = new Set<string>();
+  for (const o of (data ?? []) as { id: string; ref: string | null }[]) {
+    if (!o.ref) continue;
+    if (o.ref in out) twice.add(o.ref); else out[o.ref] = o.id;
+  }
+  for (const ref of twice) delete out[ref];
+  return out;
+}
+
+export async function candidatesForLine(r: BoqRequest, boqLineId: string): Promise<{ ok: true; candidates: CandidateView[]; validity_days: number; today: string; past_deals: Record<string, string> } | ({ ok: false } & Failure)> {
   const b = await bundles(r, boqLineId);
   if (!b || b.items.length === 0) return { ok: false, status: 404, error: "Line not found" };
   const [config, today] = [await loadConfig(r.admin, r.tenantId), await tenantToday(r.tenantId)];
@@ -593,7 +613,9 @@ export async function candidatesForLine(r: BoqRequest, boqLineId: string): Promi
     const stale = isStale(c.source, c.as_of, today, validity);
     return { ...c, stale, stale_text: stale ? staleText(c.as_of, today) : null };
   });
-  return { ok: true, candidates, validity_days: validity, today };
+  const used = b.items[0].boq;
+  const past_deals = await pastDealIds(r, [used.price_source === "past_project" ? used.price_source_ref : null, ...candidates.filter((c) => c.source === "past_project").map((c) => c.ref)]);
+  return { ok: true, candidates, validity_days: validity, today, past_deals };
 }
 
 export type PriceBody = { source: PriceSource; ref?: string | null; markup_pct?: number | null; accept_stale?: boolean; rate?: number | null; cost?: number | null };

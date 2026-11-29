@@ -9,6 +9,9 @@ import { SourceCell, sourceHref, type BoqRow } from "./BoqRows";
 import { SourceBar, SourceCard } from "./boq/SourceChip";
 import { mixPartText, sourceChip, sourceGroupOf, sourceMix, type SourceGroup } from "@/lib/tender/boq/origin";
 import CostingTab from "./CostingTab";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { pastDealRefOf } from "@/lib/tender/boq/table";
 
 const costing = (boq: CostingData["boq"]): string => {
   const d: CostingData = {
@@ -131,6 +134,39 @@ describe("the card behind the chip", () => {
     expect(out).not.toContain("Cost / unit");
     expect(out).not.toContain("Use a different price");
     expect(out).not.toContain("boq.source_link");
+  });
+
+  it("a past bid whose deal is known is a link to that deal's Bill of quantities, in a new tab: the reference and each other past bid", () => {
+    const cands = [
+      { source: "past_project", ref: "OPP-0029 · E2E-WBS-001", label: "OPP-0029 · E2E-WBS-001 (same cost code)", price: 100, kind: "sell" as const, as_of: "2026-10-01" },
+      { source: "past_project", ref: "OPP-0027", label: "OPP-0027 (same description)", price: 96.5, kind: "sell" as const, as_of: "2026-06-12" },
+      { source: "past_project", ref: "OPP-0026 · GONE", label: "OPP-0026 · GONE (same description)", price: 90, kind: "sell" as const, as_of: "2026-05-01" },
+    ];
+    const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"; const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2";
+    const out = card(row(), { cands, pastDeals: { "OPP-0029": A, "OPP-0027": B } });
+    expect(out).toMatch(new RegExp(`<a href="/pipeline/${A}\\?tab=boq" target="_blank" rel="noopener"[^>]*aria-label="Open OPP-0029 in a new tab"[^>]*>OPP-0029 · E2E-WBS-001</a>`));
+    expect(out).toMatch(new RegExp(`<li><a href="/pipeline/${B}\\?tab=boq" target="_blank"[^>]*>OPP-0027</a>`));
+    // A deal that no longer exists is plain text.
+    expect(out).toContain("<li><span>OPP-0026 · GONE</span>");
+    // Nothing known (an older response, a deal stored by its title): text, as before.
+    expect(card(row(), { cands })).not.toContain("<a ");
+    expect(card(row(), { cands, pastDeals: { "OPP-0029": "not-an-id" } })).not.toContain("<a ");
+    // Only a past bid is linked this way: a supplier reference that happens to look like a deal reference is not.
+    expect(card(row({ price_source: "boq_rate", price_source_ref: "OPP-0029 rates.xlsx" }), { pastDeals: { "OPP-0029": A } })).not.toContain("/pipeline/");
+  });
+
+  it("reads the deal reference a past-bid text starts with, in every form it was stored", () => {
+    for (const [text, ref] of [["OPP-0037", "OPP-0037"], ["OPP-0037 · KAM-22/104", "OPP-0037"], ["OPP-0044 ARB-3", "OPP-0044"], [" TND-441 · x", "TND-441"], ["Valves for Plant 4", null], ["OPP-0037x", null], ["", null], [null, null]] as const) {
+      expect(pastDealRefOf(text), String(text)).toBe(ref);
+    }
+  });
+
+  it("the selling-rate warning sits on the amber tint with the amber ink, so it reads in a dark look too", () => {
+    const css = readFileSync(path.join(__dirname, "boq/SourceChip.module.css"), "utf8");
+    expect(css).toMatch(/\.note\[data-kind="sell"\] \{[^}]*background: var\(--amberbg\); color: var\(--amberink\);/);
+    expect(css).toMatch(/\.dealLink \{ color: var\(--accent\)/);
+    expect(css).toMatch(/@media \(pointer: coarse\) \{\s*\.dealLink \{[^}]*min-height: 44px/);
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
   });
 
   it("before the candidates are read it shows what the row stores", () => {

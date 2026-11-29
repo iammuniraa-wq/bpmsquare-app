@@ -7,7 +7,8 @@ import Button from "@/components/ui/Button";
 import { isSheetMode, placePopover } from "@/lib/infoTip";
 import { PRICE_KIND_TIP, PRICE_SOURCE_LABEL, type PriceSource } from "@/lib/tender/boq/price";
 import { SOURCE_GROUP_NAME, mixPartText, sourceChip, sourceMix, whyOf, type SourceChipView, type SourceGroup } from "@/lib/tender/boq/origin";
-import { rfqRefOf, sourceView, type EstimateLinkLike } from "@/lib/tender/boq/table";
+import { pastDealRefOf, rfqRefOf, sourceView, type EstimateLinkLike } from "@/lib/tender/boq/table";
+import { ROUTES } from "@/lib/constants";
 import s from "./SourceChip.module.css";
 
 // Where a BOQ price came from, without making the row tall: one chip on the row (icon, short reference, a tone for cost or rate only),
@@ -40,6 +41,16 @@ export function sourceHref(row: Pick<SourceRow, "id" | "price_source" | "price_s
   return null;
 }
 
+/** Business reference -> deal id of the past bids a line names (GET boq/candidates looks them up in the caller's workspace). */
+export type PastDeals = Readonly<Record<string, string>>;
+
+/** The page of the deal a past-bid reference names, on its Bill of quantities; null when the deal is not known (deleted, or never had a reference). */
+export function pastDealHref(ref: string | null | undefined, deals: PastDeals | null | undefined): string | null {
+  const key = pastDealRefOf(ref);
+  const id = key && deals && Object.prototype.hasOwnProperty.call(deals, key) ? deals[key] : null;
+  return id && /^[0-9a-f-]{36}$/i.test(id) ? `${ROUTES.pipelineDetail(id)}?tab=boq` : null;
+}
+
 function ChipFace({ v }: { v: SourceChipView }) {
   const Icon = ICON[v.icon];
   return (
@@ -51,11 +62,14 @@ function ChipFace({ v }: { v: SourceChipView }) {
 }
 
 /** The card behind the chip. `cands` are the line's candidate prices once they are read (null = not read). */
-export function SourceCard({ row, links = [], cands = null, onChoose }: { row: SourceRow; links?: readonly SourceLink[]; cands?: readonly SourceCandidate[] | null; onChoose?: () => void }) {
+export function SourceCard({ row, links = [], cands = null, pastDeals = null, onChoose }: { row: SourceRow; links?: readonly SourceLink[]; cands?: readonly SourceCandidate[] | null; pastDeals?: PastDeals | null; onChoose?: () => void }) {
   const chip = sourceChip(row);
   if (!chip || !row.price_source) return null;
   const v = sourceView(row);
   const href = sourceHref(row, links);
+  // A past bid opens in a new browser tab, so the person keeps their place on this BOQ.
+  const pastHref = row.price_source === "past_project" ? pastDealHref(row.price_source_ref, pastDeals) : null;
+  const dealLink = (to: string, text: string) => <a href={to} target="_blank" rel="noopener" className={s.dealLink} data-guide="boq.source.past_link" aria-label={`Open ${pastDealRefOf(text) ?? text} in a new tab`}>{text}</a>;
   const used = cands?.find((x) => x.source === row.price_source && x.ref === row.price_source_ref);
   const why = used ? whyOf(used.label) : null;
   const others = row.price_source === "past_project" ? (cands ?? []).filter((x) => x.source === "past_project" && x.ref !== row.price_source_ref) : [];
@@ -66,7 +80,7 @@ export function SourceCard({ row, links = [], cands = null, onChoose }: { row: S
         <span className={s.tag} data-kind={chip.kind}>{chip.kind === "cost" ? "Cost" : "Rate only"}</span>
       </div>
       <dl className={s.facts}>
-        {v.detail && (<><dt>Reference</dt><dd>{href ? <a href={href} data-guide="boq.source_link">{v.detail}</a> : v.detail}</dd></>)}
+        {v.detail && (<><dt>Reference</dt><dd>{pastHref ? dealLink(pastHref, v.detail) : href ? <a href={href} data-guide="boq.source_link">{v.detail}</a> : v.detail}</dd></>)}
         {v.was && (<><dt>Replaced</dt><dd>{v.was}</dd></>)}
         {why && (<><dt>Matched on</dt><dd>{why}</dd></>)}
         <dt>Price dated</dt><dd>{dateText(row.price_as_of)}{row.stale && row.stale_text ? ` · ${row.stale_text}${row.stale_accepted ? ", accepted" : ""}` : ""}</dd>
@@ -78,7 +92,7 @@ export function SourceCard({ row, links = [], cands = null, onChoose }: { row: S
         <div data-guide="boq.source.others">
           <div className={s.sub}>Other past bids ({others.length})</div>
           <ul className={s.others}>
-            {others.map((o) => <li key={o.ref}><span>{o.ref}</span><span>{dateText(o.as_of)}</span><span>{money(o.price)}</span></li>)}
+            {others.map((o) => { const to = pastDealHref(o.ref, pastDeals); return <li key={o.ref}>{to ? dealLink(to, o.ref) : <span>{o.ref}</span>}<span>{dateText(o.as_of)}</span><span>{money(o.price)}</span></li>; })}
           </ul>
         </div>
       )}
@@ -104,6 +118,7 @@ export function SourceChip({ row, links = [], base, onChoose, interactive = true
   const [sheet, setSheet] = useState(false);
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   const [cands, setCands] = useState<SourceCandidate[] | null>(null);
+  const [pastDeals, setPastDeals] = useState<PastDeals | null>(null);
 
   const close = useCallback((refocus = false) => { setOpen(false); setAt(null); if (refocus) btn.current?.focus(); }, []);
   const place = useCallback(() => {
@@ -134,7 +149,11 @@ export function SourceChip({ row, links = [], base, onChoose, interactive = true
     let live = true;
     fetch(`${base}/candidates?line=${row.id}`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => { if (live) setCands(Array.isArray(j?.candidates) ? (j.candidates as SourceCandidate[]) : []); })
+      .then((j) => {
+        if (!live) return;
+        setPastDeals(j?.past_deals && typeof j.past_deals === "object" ? (j.past_deals as PastDeals) : null);
+        setCands(Array.isArray(j?.candidates) ? (j.candidates as SourceCandidate[]) : []);
+      })
       .catch(() => { if (live) setCands([]); });
     return () => { live = false; };
   }, [wanted, base, row.id]);
@@ -142,7 +161,7 @@ export function SourceChip({ row, links = [], base, onChoose, interactive = true
   if (!chip) return <span className={s.none}>Not priced</span>;
   if (!interactive) return <span className={s.chip} data-kind={chip.kind} data-price-kind={chip.kind} title={chip.full}><ChipFace v={chip} /></span>;
 
-  const card = <SourceCard row={row} links={links} cands={cands} onChoose={onChoose ? () => { close(); onChoose(); } : undefined} />;
+  const card = <SourceCard row={row} links={links} cands={cands} pastDeals={pastDeals} onChoose={onChoose ? () => { close(); onChoose(); } : undefined} />;
   if (initialOpen) return <>{card}</>;
   function toggle(e: React.MouseEvent) {
     e.stopPropagation();
