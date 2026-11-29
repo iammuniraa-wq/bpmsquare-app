@@ -140,7 +140,7 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
   const altKey = t ? alternativesInput(t.inputs)?.key : undefined;
   // The picture: the trade's own model, else the massing drawn from the inputs. The model and the visuals keep their identity
   // while their content is unchanged, so picking a colour repaints the 3D view without rebuilding it.
-  const pictureNow = useMemo(() => pictureFor(t, shown.model, params, shown.lines), [t, shown.model, shown.lines, params]);
+  const pictureNow = useMemo(() => pictureFor(t, shown.model, params, shown.lines, p.init.customer), [t, shown.model, shown.lines, params, p.init.customer]);
   const stableModel = useStable(pictureNow.model, sameModel);
   const picture = useMemo(() => (stableModel ? { ...pictureNow, model: stableModel } : pictureNow), [pictureNow, stableModel]);
   const fenceView = useMemo(() => (t && picture.kind === "fence" ? fenceViewOf(picture.model, t.inputs, params) : null), [t, picture, params]);

@@ -16,7 +16,9 @@ export function pictureFor(
   t: (Pick<WorkspaceTemplate, "geometry" | "inputs" | "visual"> & Partial<Pick<WorkspaceTemplate, "rates">>) | null,
   bespoke: GeometryModel | null,
   params: Readonly<Record<string, unknown>>,
-  lines: readonly WorkspaceLine[]
+  lines: readonly WorkspaceLine[],
+  /** What the estimate is for, in words (its name): a site with several parts opens on the part the words clearly name. */
+  hint?: string
 ): Picture {
   if (!t) return NONE;
   if (t.geometry && getGeometry(t.geometry)) {
@@ -32,6 +34,7 @@ export function pictureFor(
     const site = layoutEarthworks({
       values: params, soil: soilKindOf(chosen?.key ?? params.soil_type, chosen?.value),
       swell: t.rates?.find((r) => r.key === "spoil_swell")?.value, lineCodes: lines.map((l) => l.code).filter((c): c is string => !!c),
+      hint,
       ...(hasPlantWorks(keys) ? { extras: (v: Readonly<Record<string, unknown>>) => plantWorks(v, { rollWidthM: roll }) } : {}),
     });
     if (site.pieces.length > 0) return { kind: previewKindFor(null, true), model: site, lines: [...lines] };

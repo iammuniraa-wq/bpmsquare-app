@@ -45,14 +45,38 @@ export function changedPart(from: GeometryModel, to: GeometryModel): string | nu
  * Which captions show: on a site with several parts the whole view keeps only the main figure of each part, and a part in focus
  * shows all of its own and none of the others, so the captions never bury the picture.
  */
-export function labelShown(l: { quiet: boolean; part: string | null }, parts: number, focus: string | null): boolean {
-  if (parts <= 1) return true;
-  return focus ? l.part === focus : !l.quiet;
+export function labelShown(l: { quiet: boolean; part: string | null; name?: boolean }, parts: number, focus: string | null): boolean {
+  if (parts <= 1) return !l.name;
+  return focus ? l.part === focus && !l.name : !!l.name;
+}
+
+export type Rect = { x: number; y: number; w: number; h: number };
+
+/**
+ * Captions never pile up: taken in order of importance, a caption shows only when its rectangle (screen pixels, with a small gap)
+ * is clear of every caption already shown and lies inside the view.
+ */
+export function placeRects(rects: readonly (Rect | null)[], view: { w: number; h: number }, gap = 6): boolean[] {
+  const shown: Rect[] = [];
+  return rects.map((r) => {
+    if (!r) return false;
+    if (r.x < 0 || r.y < 0 || r.x + r.w > view.w || r.y + r.h > view.h) return false;
+    const hit = shown.some((s) => r.x < s.x + s.w + gap && s.x < r.x + r.w + gap && r.y < s.y + s.h + gap && s.y < r.y + r.h + gap);
+    if (!hit) shown.push(r);
+    return !hit;
+  });
+}
+
+/** How far back a camera stands to hold a sphere of radius `r` in view, for its vertical field of view and the shape of the view. */
+export function fitDistance(r: number, fovDeg: number, aspect: number): number {
+  const half = (fovDeg * Math.PI) / 360;
+  const narrow = Math.min(half, Math.atan(Math.tan(half) * Math.max(0.2, aspect)));
+  return (r / Math.sin(narrow)) * 1.08;
 }
 
 /** Where the camera looks to show one part. */
-export function partView(p: ScenePart, minDist: number): { target: [number, number, number]; dist: number } {
-  return { target: [p.center[0], p.center[1], p.center[2]], dist: Math.max(minDist, p.radius * 3.8) };
+export function partView(p: ScenePart, minDist: number, fovDeg = 38, aspect = 1.6): { target: [number, number, number]; dist: number } {
+  return { target: [p.center[0], p.center[1], p.center[2]], dist: Math.max(minDist, fitDistance(p.radius, fovDeg, aspect)) };
 }
 
 const MAX_GRID_LINES = 90;
@@ -76,7 +100,7 @@ export function gridLines(site: SceneSite): number[] {
   return out;
 }
 
-export type LabelSprite = { sprite: THREE.Sprite; aspect: number; quiet: boolean; step: number; part: string | null };
+export type LabelSprite = { sprite: THREE.Sprite; aspect: number; quiet: boolean; step: number; part: string | null; name: boolean };
 
 const LABEL_PX = 26;
 const QUIET_PX = 19;
@@ -118,7 +142,7 @@ export function createLabelSprite(text: string, quiet: boolean): LabelSprite {
   sprite.center.set(0.5, 0);
   sprite.renderOrder = 20;
   sprite.raycast = () => {};
-  return { sprite, aspect: w / h, quiet, step: 0, part: null };
+  return { sprite, aspect: w / h, quiet, step: 0, part: null, name: false };
 }
 
 export function disposeLabel(l: LabelSprite): void {
@@ -127,6 +151,8 @@ export function disposeLabel(l: LabelSprite): void {
 }
 
 /** The sprite scale that keeps a caption the same pixel height whatever the zoom (sizeAttenuation is off). */
+export const labelPx = (l: Pick<LabelSprite, "aspect" | "quiet">): [number, number] => { const h = l.quiet ? QUIET_PX : LABEL_PX; return [h * l.aspect, h]; };
+
 export function labelScale(l: Pick<LabelSprite, "aspect" | "quiet">, hostHeightPx: number, fovDeg: number): [number, number] {
   const px = l.quiet ? QUIET_PX : LABEL_PX;
   const s = (2 * Math.tan((fovDeg * Math.PI) / 360) * px) / Math.max(120, hostHeightPx);

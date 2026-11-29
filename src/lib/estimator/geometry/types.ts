@@ -48,7 +48,7 @@ export type Piece = {
 };
 
 /** A short caption standing in the scene (a live figure: a volume, a distance). `quiet` draws it smaller. */
-export type SceneLabel = { text: string; at: Vec3; step?: number; quiet?: boolean; /** The ScenePart it belongs to. */ part?: string };
+export type SceneLabel = { text: string; at: Vec3; step?: number; quiet?: boolean; /** The ScenePart it belongs to. */ part?: string; /** The name of a part: shown on the whole site instead of its figures. */ name?: boolean };
 
 /** A part of a live picture a person works on: the inputs that drive it, its pieces, and where the camera looks to show it. */
 export type ScenePart = { key: string; label: string; inputs: string[]; marks: string[]; center: Vec3; radius: number };
@@ -97,6 +97,8 @@ export type GeometryModel = {
   parts?: ScenePart[];
   /** The raw input values a live picture was drawn from, so the scene can tell which part a change belongs to. */
   drawn_from?: Record<string, string | number | boolean>;
+  /** The part to open on (the estimate was made for a BOQ line that is clearly that part); absent = the whole site. */
+  open_part?: string;
 };
 
 export type GeometryResult = { ok: true; model: GeometryModel } | { ok: false; error: string };

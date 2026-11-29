@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { hasPlantWorks, plantWorks } from "./plantWorks";
 import { pictureFor } from "@/components/estimator/workspace/picture";
-import { changedPart, labelShown } from "@/components/estimator/viewer/liveScene";
+import { changedPart, fitDistance, labelShown, partView, placeRects } from "@/components/estimator/viewer/liveScene";
+import { partForText } from "./earthworks";
 import { WASTEWATER_PLANT_STARTER } from "../starterTemplatesWastewater";
 import { EXCAVATION_STARTER } from "../starterTemplatesCivil";
 
@@ -76,11 +77,46 @@ describe("plant works beside the pit", () => {
     expect(changedPart(base, pic({ hdpe_area_m2: 9000 }))).toBe("hdpe");
     expect(changedPart(base, pic({ tanks_n: 12 }))).toBe("testing");
     expect(changedPart(base, pic({ exc_m3: 9000 }))).toBe("earthworks");
+    // The whole site shows only the names of its parts; a part in focus shows its own figures and nothing else.
     expect(labelShown({ quiet: true, part: "hdpe" }, 7, null)).toBe(false);
-    expect(labelShown({ quiet: false, part: "hdpe" }, 7, null)).toBe(true);
+    expect(labelShown({ quiet: false, part: "hdpe" }, 7, null)).toBe(false);
+    expect(labelShown({ quiet: false, part: "hdpe", name: true }, 7, null)).toBe(true);
     expect(labelShown({ quiet: true, part: "hdpe" }, 7, "hdpe")).toBe(true);
+    expect(labelShown({ quiet: false, part: "hdpe", name: true }, 7, "hdpe")).toBe(false);
     expect(labelShown({ quiet: false, part: "testing" }, 7, "hdpe")).toBe(false);
     expect(labelShown({ quiet: true, part: "earthworks" }, 1, null)).toBe(true);
+    const names = base.labels!.filter((l) => l.name).map((l) => l.text);
+    expect(names).toEqual(["Earthworks", "Soil replacement", "HDPE liner", "Tank testing", "Concrete structures", "Waterproofing", "Geotextile"]);
+  });
+
+  it("an estimate named after a BOQ line opens on the part the name clearly means", () => {
+    const keys = pic().parts!.map((p) => p.key);
+    expect(partForText("A1005 Soil replacement below structures", keys)).toBe("soil_replacement");
+    expect(partForText("C1005 HDPE membrane 2.0 mm", keys)).toBe("hdpe");
+    expect(partForText("Water tightness test of tanks", keys)).toBe("testing");
+    expect(partForText("A1002 Excavation in any material", keys)).toBe("earthworks");
+    expect(partForText("Waterproofing membrane to tank walls", keys)).toBe("waterproofing");
+    expect(partForText("Excavation and soil replacement", keys)).toBeNull();
+    expect(partForText("Wastewater plant civil package", keys)).toBeNull();
+    expect(partForText(undefined, keys)).toBeNull();
+    expect(partForText("HDPE liner", ["earthworks"])).toBeNull();
+    const withHint = (hint: string) => pictureFor(tpl, null, defaults, [], hint).model!;
+    expect(withHint("C1005 HDPE membrane 2.0 mm").open_part).toBe("hdpe");
+    expect(withHint("Plant civil works").open_part).toBeUndefined();
+  });
+
+  it("captions never overlap and a part always fits the view", () => {
+    const view = { w: 800, h: 500 };
+    const a = { x: 100, y: 100, w: 200, h: 26 };
+    expect(placeRects([a, { x: 250, y: 110, w: 150, h: 26 }, { x: 100, y: 140, w: 200, h: 26 }, null, { x: 700, y: 100, w: 200, h: 26 }], view)).toEqual([true, false, true, false, false]);
+    for (const aspect of [0.6, 1, 1.6, 2.4]) for (const r of [10, 60, 150]) {
+      const d = fitDistance(r, 38, aspect);
+      const half = (38 * Math.PI) / 360;
+      // The sphere of the part subtends less than the narrower half-angle of the view.
+      expect(Math.asin(r / d)).toBeLessThan(Math.min(half, Math.atan(Math.tan(half) * aspect)));
+    }
+    const big = pic({ hdpe_area_m2: 12000, tanks_n: 20, test_m3: 1500 });
+    for (const p of big.parts!) expect(partView(p, 14, 38, 1.6).dist).toBeGreaterThan(p.radius * 3);
   });
 
   it("zero and huge values stay sane", () => {

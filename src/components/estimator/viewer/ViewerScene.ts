@@ -18,7 +18,8 @@ import * as THREE from "three";
 import type { GeometryModel, Piece } from "@/lib/estimator/geometry";
 import { getGeometry } from "@/lib/estimator/geometry";
 import type { DesignSlot, SceneSite } from "@/lib/estimator/geometry/types";
-import { blendModels, createLabelSprite, disposeLabel, gridLines, labelScale, labelShown, partView, changedPart } from "./liveScene";
+import { blendModels, createLabelSprite, disposeLabel, fitDistance, gridLines, labelPx, labelScale, labelShown, partView, placeRects, changedPart } from "./liveScene";
+import type { Rect } from "./liveScene";
 import type { LabelSprite } from "./liveScene";
 import { CHAINLINK_FENCE_KEY } from "@/lib/estimator/geometry/chainlinkFence";
 import { slotValue } from "@/lib/estimator/geometry/pieceSlots";
@@ -116,7 +117,10 @@ export class ViewerScene {
   closeUpAvailable = false;
   /** What the two-way view button says: [when close up, when on the whole]. A site with several parts names them. */
   get closeUpWords(): [string, string] | null {
-    return this.shown?.site ? ["See the whole site", "Back to the part"] : null;
+    const parts = this.shown?.site ? this.shown.parts ?? [] : [];
+    if (parts.length === 0) return null;
+    const next = parts.find((p) => p.key === this.lastPart) ?? parts[0];
+    return ["See the whole site", `Go to ${next.label}`];
   }
   private closeView: { target: [number, number, number]; dist: number } | null = null;
   private wholeView: { target: [number, number, number]; dist: number } = { target: [0, 1, 0], dist: 30 };
@@ -143,6 +147,7 @@ export class ViewerScene {
   private grid: THREE.LineSegments | null = null;
   private gridMat: THREE.LineBasicMaterial | null = null;
   private relight = false;
+  private labelTmp = new THREE.Vector3();
   private focus: ReadonlySet<string> = new Set();
   private focusKey: string | null = null;
   private lastPart: string | null = null;
@@ -242,6 +247,24 @@ export class ViewerScene {
     this.focus = new Set();
     this.focusKey = null;
     this.build(model, keepView);
+    // An estimate made for one part of the site opens on that part, with no glide; anything else opens on the whole.
+    const open = !keepView && (model.parts?.length ?? 0) > 1 ? model.parts!.find((p) => p.key === model.open_part) : undefined;
+    if (open) {
+      this.focus = new Set(open.marks);
+      this.focusKey = open.key;
+      this.lastPart = open.key;
+      const v = this.viewOf(open);
+      this.closeView = v;
+      this.target = [...v.target] as [number, number, number];
+      this.orbit = { ...this.orbit, dist: v.dist, maxDist: Math.max(this.orbit.maxDist, v.dist * 3.5) };
+      this.paint();
+      this.applyVisibility();
+    }
+    if (model.live) this.opts.onFocus?.(!!open);
+  }
+
+  private viewOf(p: NonNullable<GeometryModel["parts"]>[number]): { target: [number, number, number]; dist: number } {
+    return partView(p, this.shown?.view_min_dist ?? 14, this.camera.fov, this.camera.aspect);
   }
 
   /** Keep the person's view, but glide to the part being changed, or back out when the model has left the view or shrunk to a dot. */
@@ -254,7 +277,7 @@ export class ViewerScene {
       this.focusKey = p.key;
       this.lastPart = p.key;
       this.applyVisibility();
-      view = partView(p, model.view_min_dist ?? 14);
+      view = this.viewOf(p);
       this.closeView = view;
       this.paint();
       this.opts.onFocus?.(true);
@@ -301,7 +324,9 @@ export class ViewerScene {
     const site = model.site ?? null;
     if (!(site && keepView)) this.target = [0, site ? 0 : maxY / 2, 0];
     // A fence is a long thin shape: frame it tight so the whole run just fits the view.
-    const dist = Math.max(model.view_min_dist ?? 30, desert ? (model.w + model.d) * FENCE_FIT_FACTOR + maxY : (model.w + model.d) * 1.25 + maxY * 0.5);
+    let dist = Math.max(model.view_min_dist ?? 30, desert ? (model.w + model.d) * FENCE_FIT_FACTOR + maxY : (model.w + model.d) * 1.25 + maxY * 0.5);
+    // A site is framed by its reach and the shape of the view, so the whole of it shows on a wide screen and on a phone.
+    if (site) dist = Math.max(model.view_min_dist ?? 14, fitDistance(site.reach * 0.66, this.camera.fov, this.camera.aspect));
     const maxDist = dist * 3.5;
     this.wholeView = { target: [0, site ? 0 : maxY / 2, 0], dist };
     if (!site) this.closeView = null;
@@ -310,7 +335,7 @@ export class ViewerScene {
       if (at) this.closeView = { target: [at.pos[0], 1.1, at.pos[2]], dist: CLOSE_UP_DIST_M };
     }
     this.closeUpAvailable = site ? (model.parts?.length ?? 0) > 1 : this.closeView !== null;
-    if (site && !this.closeView && model.parts?.[0]) this.closeView = partView(model.parts[0], model.view_min_dist ?? 14);
+    if (site && !this.closeView && model.parts?.[0]) this.closeView = this.viewOf(model.parts[0]);
     this.orbit = keepView
       ? { ...this.orbit, maxDist: Math.max(this.orbit.maxDist, maxDist) }
       : { ...this.orbit, dist, minDist: 8, maxDist };
@@ -386,7 +411,7 @@ export class ViewerScene {
 
     const live = new Set<string>();
     for (const lb of model.labels ?? []) {
-      const key = (lb.quiet ? "q|" : "n|") + lb.text;
+      const key = (lb.quiet ? "q|" : "n|") + (lb.name ? "name|" : "") + lb.text;
       if (live.has(key)) continue;
       live.add(key);
       let sp = this.labelCache.get(key);
@@ -394,11 +419,30 @@ export class ViewerScene {
       sp.sprite.position.set(lb.at[0], lb.at[1], lb.at[2]);
       sp.step = lb.step ?? 0;
       sp.part = lb.part ?? null;
+      sp.name = !!lb.name;
       this.labels.push(sp);
       this.root.add(sp.sprite);
     }
     for (const [key, sp] of this.labelCache) if (!live.has(key)) { disposeLabel(sp); this.labelCache.delete(key); }
     this.sizeLabels();
+  }
+
+  /** Which captions show from this camera: the ones for the view (whole site or a part), most important first, none overlapping. */
+  private placeLabels(): void {
+    if (this.labels.length === 0) return;
+    const w = this.host.clientWidth;
+    const h = this.host.clientHeight;
+    const parts = this.shown?.parts?.length ?? 0;
+    this.camera.updateMatrixWorld();
+    const rects: (Rect | null)[] = this.labels.map((sp) => {
+      if (sp.step > this.step || !labelShown(sp, parts, this.focusKey)) return null;
+      const v = this.labelTmp.copy(sp.sprite.position).project(this.camera);
+      if (v.z < -1 || v.z > 1) return null;
+      const [lw, lh] = labelPx(sp);
+      return { x: ((v.x + 1) / 2) * w - lw / 2, y: ((1 - v.y) / 2) * h - lh, w: lw, h: lh };
+    });
+    const show = placeRects(rects, { w, h });
+    this.labels.forEach((sp, i) => { sp.sprite.visible = show[i]; });
   }
 
   private sizeLabels(): void {
@@ -644,7 +688,7 @@ export class ViewerScene {
     const v = closeUp && this.closeView ? this.closeView : this.wholeView;
     if (this.shown?.live) {
       if (!closeUp) { this.focus = new Set(); this.focusKey = null; this.paint(); }
-      else if (this.focus.size === 0) { const p = this.shown.parts?.find((x) => x.key === this.lastPart) ?? this.shown.parts?.[0]; if (p) { this.focus = new Set(p.marks); this.focusKey = p.key; this.closeView = partView(p, this.shown.view_min_dist ?? 14); this.paint(); } }
+      else if (this.focus.size === 0) { const p = this.shown.parts?.find((x) => x.key === this.lastPart) ?? this.shown.parts?.[0]; if (p) { this.focus = new Set(p.marks); this.focusKey = p.key; this.closeView = this.viewOf(p); this.paint(); } }
       this.applyVisibility();
       this.glideTo(v);
       return;
@@ -673,6 +717,7 @@ export class ViewerScene {
     for (const e of this.entries.values()) e.group.visible = e.piece.step <= this.step && !this.cutAway(e.piece);
     const parts = this.shown?.parts?.length ?? 0;
     for (const sp of this.labels) sp.sprite.visible = sp.step <= this.step && labelShown(sp, parts, this.focusKey);
+    this.dirty = true;
     this.shadowDirty = true;
   }
 
@@ -735,6 +780,7 @@ export class ViewerScene {
     this.camera.lookAt(this.target[0], this.target[1], this.target[2]);
     if (this.sky) { this.sky.position.copy(this.camera.position); this.sky.scale.setScalar(this.skyRadius); }
     if (this.shadowDirty) { this.renderer.shadowMap.needsUpdate = true; this.shadowDirty = false; }
+    this.placeLabels();
     this.renderer.render(this.scene, this.camera);
   };
 }

@@ -162,14 +162,22 @@ export default function BuildingViewer({
 
   return (
     <div>
-      <div className="bpm-t-help" style={{ marginBottom: 8, display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
-        <span>
-          <b style={{ color: "var(--ink)" }}>{model.pieces.length} pieces</b>
-          {families.length > 0 ? `: ${families.map((f) => `${f.n} × ${f.label.toLowerCase()}`).join(", ")}` : ""}
+      {/* One line, never wrapping: the Quantities button of the wide layout sits just under it and must not cover text. */}
+      <div className="bpm-t-help est-model-head" style={{ marginBottom: 8, display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>
+        <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+          title={model.live ? undefined : `${model.pieces.length} pieces${families.length > 0 ? `: ${families.map((f) => `${f.n} × ${f.label.toLowerCase()}`).join(", ")}` : ""}`}>
+          {model.live ? <b style={{ color: "var(--ink)" }}>Drawn live from the inputs</b> : (
+            <>
+              <b style={{ color: "var(--ink)" }}>{model.pieces.length} pieces</b>
+              {families.length > 0 ? `: ${families.map((f) => `${f.n} × ${f.label.toLowerCase()}`).join(", ")}` : ""}
+            </>
+          )}
         </span>
         <InfoTip label="the model">
           {model.illustrative
-            ? "A sketch drawn to scale from the sizes you entered. It shows the shape of the job, not exact pieces."
+            ? model.live
+              ? "Volumes, areas and counts are your figures, drawn to scale. Shapes and proportions are indicative."
+              : "A sketch drawn to scale from the sizes you entered. It shows the shape of the job, not exact pieces."
             : "Each piece is a bill-of-materials item, generated from the inputs. Drag to turn it; Ctrl + scroll, pinch or the + and − buttons zoom."}
         </InfoTip>
       </div>

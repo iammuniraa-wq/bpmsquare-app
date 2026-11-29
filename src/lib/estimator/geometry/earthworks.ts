@@ -93,6 +93,24 @@ export function earthFigures(values: Readonly<Record<string, unknown>>, swell?: 
   };
 }
 
+const PART_WORDS: readonly { key: string; re: RegExp }[] = [
+  { key: "soil_replacement", re: /soil\s+replac|replacement\s+(of\s+)?(soil|fill)|replace\w*\s+(poor|unsuitable|soft)|unsuitable\s+(soil|material)/i },
+  { key: "waterproofing", re: /water\s*-?proof|tanking/i },
+  { key: "hdpe", re: /hdpe|geo\s*-?membrane|\bliner\b|lining\s+membrane/i },
+  { key: "geotextile", re: /geo\s*-?textile/i },
+  { key: "testing", re: /water\s*-?tight|leak\w*\s+test|tank\w*\s+test|test\w*\s+(of\s+)?(the\s+)?tank|hydro\w*\s*-?test|\btest(ing|s)?\b/i },
+  { key: "concrete", re: /concrete|reinforc|formwork|blinding|rebar/i },
+  { key: "earthworks", re: /excavat|earth\s*-?works?|\bbackfill|cart\w*\s+away|disposal\s+of\s+(surplus|spoil)/i },
+];
+
+/** The one part a text clearly names, among the parts the picture has. Two parts named, or none, gives null: the whole site opens. */
+export function partForText(text: string | null | undefined, partKeys: readonly string[]): string | null {
+  if (!text) return null;
+  const hits = PART_WORDS.filter((w) => partKeys.includes(w.key) && w.re.test(text)).map((w) => w.key);
+  // "HDPE membrane" also reads as a membrane; the liner wins only when waterproofing is not named.
+  return hits.length === 1 ? hits[0] : null;
+}
+
 /** A figure as a label shows it: thousands separated, at most one decimal. */
 export const fig = (n: number): string => n.toLocaleString("en-GB", { maximumFractionDigits: n < 100 ? 1 : 0 });
 
@@ -136,6 +154,8 @@ export type EarthArgs = {
   lineCodes?: readonly string[];
   /** More works drawn in a row behind the pit (the wastewater plant items); given the z of the row's front edge. */
   extras?: (values: Readonly<Record<string, unknown>>) => EarthGroup[];
+  /** Words that say what the estimate is for (its name, taken from the BOQ line): the part they clearly name opens in view. */
+  hint?: string;
 };
 
 /** No volume to excavate gives a model with no pieces, which the caller reads as "draw the usual picture instead". */
@@ -248,8 +268,9 @@ export function layoutEarthworks(a: EarthArgs): GeometryModel {
     minZ = Math.min(minZ, -s.r);
   }
 
-  labels.push({ text: `Excavate ${fig(f.exc)} m³ · ${soil}`, at: [0, 2.2, -hz], step: 0 });
-  if (f.backfill > 0) labels.push({ text: `Put back ${fig(f.backfill)} m³`, at: [0, fillTop + 1.2, hz * 0.25], step: 3 });
+  // Captions are listed by importance: when two would overlap on screen the later one gives way.
+  labels.unshift({ text: `Excavate ${fig(f.exc)} m³ · ${soil}`, at: [0, 2.2, -hz], step: 0 });
+  if (f.backfill > 0) labels.splice(1, 0, { text: `Put back ${fig(f.backfill)} m³`, at: [0, fillTop + 1.2, hz * 0.25], step: 3 });
 
   const earthReach = Math.max(maxX, -minX, maxZ, -minZ);
   const earthCount = drafts.length;
@@ -276,7 +297,6 @@ export function layoutEarthworks(a: EarthArgs): GeometryModel {
 
   const reach = Math.max(maxX, -minX, maxZ, -minZ);
   const grid = reach > 600 ? 100 : reach > 120 ? 50 : 10;
-  labels.push({ text: `Grid ${grid} m · pit shape indicative`, at: [minX - 4, 0.4, maxZ + 6], step: 0, quiet: true });
 
   const counts: Record<string, number> = {};
   const pieces: Piece[] = drafts.map((d) => {
@@ -296,11 +316,15 @@ export function layoutEarthworks(a: EarthArgs): GeometryModel {
     })),
   ];
   for (const l of labels) if (!l.part) l.part = "earthworks";
+  // On a site with several parts the whole view names the parts; a part's figures show when it is the one in view.
+  if (parts.length > 1) for (const p of parts) labels.push({ text: p.label, at: [p.center[0], 2.5, p.center[2]], step: 0, part: p.key, name: true });
+  const open = parts.length > 1 ? partForText(a.hint, parts.map((p) => p.key)) : null;
   const drawn: Record<string, string | number | boolean> = { soil };
   for (const [k, v] of Object.entries(a.values)) if (typeof v === "number" || typeof v === "string" || typeof v === "boolean") drawn[k] = v;
 
   return {
     ...base, pieces, w: r3(reach * VIEW_FIT), d: r3(reach * VIEW_FIT), labels, parts, drawn_from: drawn,
+    ...(open ? { open_part: open } : {}),
     site: { ground: GROUND[soil], hole: [r3(top.l), r3(top.w)], depth: r3(pit.depth), grid_m: grid, reach: r3(reach) },
     inputs: { exc_m3: f.exc, backfill_m3: f.backfill, import_fill_m3: f.importFill, dump_km: f.dumpKm, surplus_m3: r3(f.surplus) },
   };
