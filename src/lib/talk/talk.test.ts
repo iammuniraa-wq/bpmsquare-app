@@ -8,7 +8,7 @@ import { tipTextProblems } from "@/lib/infoTip";
 import { LIST_SOURCES } from "@/lib/api/listSources";
 import { filterRows, parseListQuery } from "@/lib/api/query";
 import TalkAnswer, { TALK_TIP } from "@/components/talk/TalkAnswer";
-import { analyze, lastMonths, MAX_GROUPS, NONE_KEY } from "./analyze";
+import { analyze, focusOf, lastMonths, MAX_GROUPS, NONE_KEY } from "./analyze";
 import { featureAllowsSource } from "./access";
 import { applyCosts, lineCost } from "./cost";
 import { buildExplore, explorableQuery, EXPLORE_MAX_ROWS } from "./explore";
@@ -116,6 +116,30 @@ describe("the figures", () => {
   });
 });
 
+describe("the answer leads with what was asked", () => {
+  it("reads the subject from the question", () => {
+    expect(focusOf("What margin do we have on our tenders?")).toBe("margin");
+    expect(focusOf("Which clients give us the most tender value?")).toBe("client");
+    expect(focusOf("How have wins moved month by month?")).toBe("time");
+    expect(focusOf("How are our tenders doing?")).toBeNull();
+  });
+
+  it("opens a client question on the leading client", () => {
+    expect(analyze(explore(), {}, SAR, PALETTE, "client").headline).toBe("Harbor leads with SAR 3.5K, 54% of the value, followed by Tihama with SAR 3.0K.");
+  });
+
+  it("opens a margin question on the margin, with how much of the value has a cost", () => {
+    const e = applyCosts(explore(), "tender", [{ id: "a", opportunity_id: "1", line_id: "La", unit_cost: 8, removed_in_revision: false }], [{ id: "La", qty: 10, rate: 10, amount: 100 }]);
+    expect(analyze(e, {}, SAR, PALETTE, "margin").headline).toBe("Margin is 20%, SAR 20 on SAR 100 of tenders with a recorded cost. That is 2% of the value.");
+    expect(analyze(explore(), {}, SAR, PALETTE, "margin").headline).toBe("SAR 4.0K won and SAR 2.0K open, across 5 tenders.");
+  });
+
+  it("says when a tender's stage and result disagree", () => {
+    const e = buildExplore("tenders", [tender("1"), tender("9", { stage: "awarded", outcome: "dropped" })], "2026-11-30")!;
+    expect(analyze(e, {}, SAR, PALETTE).insights[0].text).toMatch(/^OPP-9: the stage and the result disagree/);
+  });
+});
+
 describe("cost and margin", () => {
   const boq = (id: string, opp: string, unit: number | null, over: Record<string, unknown> = {}) => ({ id, opportunity_id: opp, line_id: `L${id}`, unit_cost: unit, removed_in_revision: false, ...over });
   const deal = (id: string, qty: number, amount: number, rate = 1) => ({ id: `L${id}`, qty, rate, amount });
@@ -186,7 +210,7 @@ describe("the gates and the way back", () => {
   it("opens with questions only about lists the person may query", () => {
     expect(talkStarters(() => false)).toEqual(["How is my business doing?"]);
     expect(talkStarters((k) => k === "cases")).toEqual(["How are our service cases doing?", "How is my business doing?"]);
-    expect(talkStarters(() => true)).toContain("What margin do we have on our tenders?");
+    expect(talkStarters(() => true)).toEqual(["How are our tenders doing?", "Which clients give us the most tender value?", "What margin do we have on our tenders?"]);
   });
 
   it("checks a saved report's query before keeping it", () => {

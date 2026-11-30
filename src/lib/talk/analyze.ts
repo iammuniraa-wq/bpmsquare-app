@@ -13,6 +13,17 @@ const SMALL_SAMPLE = 5;
 
 export type TalkFilters = Record<string, string>;
 
+/** What the question was about: the answer leads with it. */
+export type TalkFocus = "margin" | "client" | "time" | null;
+
+export function focusOf(question: string): TalkFocus {
+  const q = question.toLowerCase();
+  if (/margin|profit|\bcost/.test(q)) return "margin";
+  if (/\bclients?\b|customers?\b|accounts?\b/.test(q)) return "client";
+  if (/month|trend|over time|this year|last year|quarter/.test(q)) return "time";
+  return null;
+}
+
 export type Item = { key: string; label: string; count: number; value: number; color: string | null; other?: boolean };
 export type Breakdown = { dim: string; title: string; items: Item[]; donutOk: boolean };
 export type Months = { title: string; series: { key: string; label: string }[]; rows: { month: string; label: string; values: number[] }[]; dated: number; total: number };
@@ -48,6 +59,7 @@ export type Answer = {
   followUps: string[];
   definitions: string[];
   analysed: number;
+  focus: TalkFocus;
 };
 
 const sum = (rows: readonly TalkRecord[]) => rows.reduce((s, r) => s + (r.v ?? 0), 0);
@@ -196,7 +208,7 @@ function followUps(explore: Explore, rows: readonly TalkRecord[]): string[] {
   return [];
 }
 
-export function analyze(explore: Explore, filters: TalkFilters, cur: CurrencyDef, palette: readonly string[]): Answer {
+export function analyze(explore: Explore, filters: TalkFilters, cur: CurrencyDef, palette: readonly string[], focus: TalkFocus = null): Answer {
   const model = talkModel(explore.object)!;
   const rows = applyFilters(explore.records, filters);
   const total = sum(rows);
@@ -233,7 +245,7 @@ export function analyze(explore: Explore, filters: TalkFilters, cur: CurrencyDef
   else if (explore.object === "tender_boq_lines") {
     const source = dims.find((d) => d.dim === "source")?.items.filter((i) => i.key !== NONE_KEY && !i.other).sort((a, b) => b.value - a.value)[0];
     headline = `${full(total)} across ${plural(rows.length, model)}${explore.parentRef ? ` of ${explore.parentRef}` : ""}.`;
-    if (margin && margin.pct !== null) headline += ` Margin is ${margin.pct}% on the ${margin.coveredPct}% of the amount that has a cost.`;
+    if (margin && margin.pct !== null) headline += margin.coveredPct >= 100 ? ` Margin is ${margin.pct}%, and all of it has a recorded cost.` : ` Margin is ${margin.pct}% on the ${margin.coveredPct}% of the amount that has a cost.`;
     else if (source && total > 0) headline += ` ${pct(source.value, total)}% of the amount is priced from ${source.label}.`;
   } else if (model.outcomePath && metric === "value") headline = `${money(sum(won))} won and ${money(sum(open))} open, across ${plural(rows.length, model)}.`;
   else if (metric === "value") headline = `${money(total)} across ${plural(rows.length, model)}.`;
@@ -242,7 +254,27 @@ export function analyze(explore: Explore, filters: TalkFilters, cur: CurrencyDef
     headline = `${plural(rows.length, model)}${top && rows.length > 1 ? `, most of them ${top.label} (${top.count})` : ""}.`;
   }
 
+  // The question's own subject opens the answer, when the rows can speak to it.
+  if (rows.length > 0 && focus === "margin" && margin && margin.pct !== null) {
+    headline = `Margin is ${margin.pct}%, ${money(margin.margin)} on ${money(margin.covered)} of ${model.many} with a recorded cost. ${margin.coveredPct >= 100 ? "All of the value has a cost." : `That is ${margin.coveredPct}% of the value.`}`;
+  } else if (rows.length > 0 && focus === "client") {
+    const size = (i: Item) => (metric === "value" ? i.value : i.count);
+    const whole = metric === "value" ? total : rows.length;
+    const ranked = [...(dims.find((d) => d.dim === "client")?.items ?? [])].filter((i) => !i.other && i.key !== NONE_KEY && size(i) > 0).sort((a, b) => size(b) - size(a));
+    const say = (i: Item) => (metric === "value" ? money(i.value) : plural(i.count, model));
+    if (ranked.length > 0 && whole > 0) {
+      headline = `${ranked[0].label} leads with ${say(ranked[0])}, ${pct(size(ranked[0]), whole)}% of ${metric === "value" ? "the value" : `the ${model.many}`}${ranked[1] ? `, followed by ${ranked[1].label} with ${say(ranked[1])}` : ""}.`;
+    }
+  }
+
   const insights: Insight[] = [];
+  // A tender can sit at a closed stage while its result says otherwise; the stage chart and the won figures would then disagree.
+  if (explore.object === "tenders") {
+    const odd = rows.filter((r) => (r.d.stage === "awarded" && r.outcome !== "won") || (r.d.stage === "bid_lost" && r.outcome !== "lost"));
+    if (odd.length > 0) {
+      insights.push({ tone: "warn", text: `${odd.map((r) => r.ref ?? r.title).slice(0, 3).join(", ")}${odd.length > 3 ? ` and ${odd.length - 3} more` : ""}: the stage and the result disagree. Won, lost and win rate use the result; the stage chart uses the stage.` });
+    }
+  }
   const clientDim = dims.find((d) => d.dim === "client");
   if (clientDim && rows.length > 1) {
     const size = (i: Item) => (metric === "value" ? i.value : i.count);
@@ -279,7 +311,7 @@ export function analyze(explore: Explore, filters: TalkFilters, cur: CurrencyDef
   return {
     headline, metric, metricLabel: metric === "value" ? model.measure!.label : `Number of ${model.many}`,
     kpis, breakdowns, months, pivot: pivotOf(explore, rows, model, metric), margin, largest, insights,
-    followUps: followUps(explore, rows),
+    followUps: followUps(explore, rows), focus,
     definitions: [
       ...model.definitions,
       ...(metric === "value" ? [`Amounts are added in the workspace currency, ${cur.code}. A record kept in another currency is not converted.`] : []),

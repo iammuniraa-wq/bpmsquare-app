@@ -13,8 +13,8 @@ export function talkStarters(may: (object: string) => boolean): string[] {
     ["quotations", "Quotes by status this year"],
     ["invoices", "Total outstanding invoice value"],
   ];
+  // A tender workspace opens on its tenders only: the questions that get a full answer.
+  if (may("tenders")) return all.filter(([object]) => object === "tenders").map(([, q]) => q);
   const out = all.filter(([object]) => may(object)).map(([, q]) => q);
-  // A tender workspace asks about tenders, not the plain pipeline underneath them.
-  const shown = may("tenders") ? out.filter((q) => q !== "How is our pipeline doing?") : out;
-  return [...shown.slice(0, 4), "How is my business doing?"];
+  return [...out.slice(0, 4), "How is my business doing?"];
 }

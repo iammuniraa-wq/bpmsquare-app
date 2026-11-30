@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import InfoTip from "@/components/ui/InfoTip";
 import { formatMoney, formatMoneyCompact, type CurrencyDef } from "@/lib/currency";
 import { tenderDesk } from "@/lib/theme";
-import { analyze, NONE_KEY, valueLabel, type Answer, type Breakdown, type Item, type Margin, type Months, type Pivot, type TalkFilters } from "@/lib/talk/analyze";
+import { analyze, focusOf, NONE_KEY, valueLabel, type Answer, type Breakdown, type Item, type Margin, type Months, type Pivot, type TalkFilters } from "@/lib/talk/analyze";
 import type { Explore } from "@/lib/talk/explore";
 import { talkModel } from "@/lib/talk/model";
 import s from "./talk.module.css";
@@ -246,8 +246,21 @@ function Icon({ warn }: { warn: boolean }) {
   );
 }
 
-export default function TalkAnswer({ explore, interpretation, cur, onAsk, busy = false }: {
+type Group = "margin" | "breakdowns" | "months" | "pivot" | "largest";
+const ORDER: Record<string, Group[]> = {
+  none: ["breakdowns", "months", "margin", "pivot", "largest"],
+  margin: ["margin", "breakdowns", "months", "pivot", "largest"],
+  client: ["breakdowns", "pivot", "largest", "margin", "months"],
+  time: ["months", "breakdowns", "pivot", "margin", "largest"],
+};
+export const panelOrder = (focus: Answer["focus"]): Group[] => ORDER[focus ?? "none"];
+/** A question about clients opens on the client chart. */
+const orderedBreakdowns = (a: Answer): Breakdown[] => (a.focus === "client" ? [...a.breakdowns].sort((x, y) => Number(y.dim === "client") - Number(x.dim === "client")) : a.breakdowns);
+
+export default function TalkAnswer({ explore, question = "", interpretation, cur, onAsk, busy = false }: {
   explore: Explore;
+  /** The question as asked: the answer leads with its subject. */
+  question?: string;
   /** What the question was read as: the filters the server applied, in words. */
   interpretation: string;
   cur: CurrencyDef;
@@ -255,7 +268,7 @@ export default function TalkAnswer({ explore, interpretation, cur, onAsk, busy =
   busy?: boolean;
 }) {
   const [filters, setFilters] = useState<TalkFilters>({});
-  const answer = analyze(explore, filters, cur, PALETTE);
+  const answer = analyze(explore, filters, cur, PALETTE, focusOf(question));
   const model = talkModel(explore.object)!;
   const fmt = fmtFor(answer.metric, cur);
   const money = fmtFor("value", cur);
@@ -281,23 +294,27 @@ export default function TalkAnswer({ explore, interpretation, cur, onAsk, busy =
         {answer.kpis.map((k) => <div key={k.label} className={s.kpi} data-tone={k.tone}><span>{k.label}</span><b>{k.value}</b><em>{k.note}</em></div>)}
       </div>
       <div className={s.panels}>
-        {margin && margin.pct !== null && <BridgePanel m={margin} money={money} />}
-        {margin?.groups && <MarginGroupsPanel g={margin.groups} money={money} onPick={pick} />}
-        {answer.breakdowns.map((b) => <BreakdownPanel key={b.dim} b={b} metric={answer.metric} metricLabel={answer.metricLabel} fmt={fmt} onPick={(key) => pick(b.dim, key)} />)}
-        {answer.months && <MonthsPanel m={answer.months} fmt={fmt} />}
-        {answer.pivot && <PivotPanel p={answer.pivot} fmt={fmt} hasRate={!!model.outcomePath} onPick={pick} />}
-        {margin && margin.records.length > 0 && (
-          <section className={`${s.panel} ${s.wide}`} aria-label="Thinnest margins">
-            <div className={s.panelHead}><h3>Thinnest margins, {model.many} with a cost</h3></div>
-            <Table head={["Reference", "Name", "Costed price", "Cost", "Margin", "Margin %"]} rows={margin.records.map((r) => [r.ref ?? "–", <span key={r.id} className={s.wrap}>{r.title}</span>, money.long(r.covered), money.long(r.cost), money.long(r.margin), `${r.pct}%`])} />
-          </section>
-        )}
-        {answer.largest.length > 1 && (
-          <section className={`${s.panel} ${s.wide}`} aria-label={`Largest ${model.many}`}>
-            <div className={s.panelHead}><h3>Largest {model.many}</h3></div>
-            <Table head={["Reference", "Name", answer.metricLabel]} rows={answer.largest.map((r) => [r.ref ?? "–", <span key={r.id} className={s.wrap}>{r.title}</span>, money.long(r.value)])} />
-          </section>
-        )}
+        {panelOrder(answer.focus).map((group) => (
+          <Fragment key={group}>
+            {group === "margin" && margin && margin.pct !== null && <BridgePanel m={margin} money={money} />}
+            {group === "margin" && margin?.groups && <MarginGroupsPanel g={margin.groups} money={money} onPick={pick} />}
+            {group === "margin" && margin && margin.records.length > 0 && (
+              <section className={`${s.panel} ${s.wide}`} aria-label="Thinnest margins">
+                <div className={s.panelHead}><h3>Thinnest margins, {model.many} with a cost</h3></div>
+                <Table head={["Reference", "Name", "Costed price", "Cost", "Margin", "Margin %"]} rows={margin.records.map((r) => [r.ref ?? "–", <span key={r.id} className={s.wrap}>{r.title}</span>, money.long(r.covered), money.long(r.cost), money.long(r.margin), `${r.pct}%`])} />
+              </section>
+            )}
+            {group === "breakdowns" && orderedBreakdowns(answer).map((b) => <BreakdownPanel key={b.dim} b={b} metric={answer.metric} metricLabel={answer.metricLabel} fmt={fmt} onPick={(key) => pick(b.dim, key)} />)}
+            {group === "months" && answer.months && <MonthsPanel m={answer.months} fmt={fmt} />}
+            {group === "pivot" && answer.pivot && <PivotPanel p={answer.pivot} fmt={fmt} hasRate={!!model.outcomePath} onPick={pick} />}
+            {group === "largest" && answer.largest.length > 1 && (
+              <section className={`${s.panel} ${s.wide}`} aria-label={`Largest ${model.many}`}>
+                <div className={s.panelHead}><h3>Largest {model.many}</h3></div>
+                <Table head={["Reference", "Name", answer.metricLabel]} rows={answer.largest.map((r) => [r.ref ?? "–", <span key={r.id} className={s.wrap}>{r.title}</span>, money.long(r.value)])} />
+              </section>
+            )}
+          </Fragment>
+        ))}
       </div>
       {answer.insights.length > 0 && (
         <ul className={s.insights} aria-label="What stands out">

@@ -17,10 +17,18 @@ type Turn = { id: number; question: string } & (
   | { state: "asking" }
   | { state: "full"; payload: Payload; explore: Explore }
   | { state: "chart"; payload: Payload }
-  | { state: "many"; summary: string | null; reports: Payload[] }
+  | { state: "many"; reports: Payload[] }
   | { state: "note"; tone: "ask" | "declined" | "error"; text: string }
 );
 type Saved = { id: string; title: string; question: string };
+
+/** A chart with nothing in it is left out of a several-chart answer. */
+export function hasSomething(r: ReportPayload): boolean {
+  const n = normalizeReport(r);
+  if (n.chartType === "stat") return !!n.statValue;
+  if (n.chartType === "bar" || n.chartType === "line") return (n.series ?? []).some((p) => p.value !== 0);
+  return (n.tableRows ?? []).length > 0;
+}
 
 export default function TalkThread({ canSave, starters }: { canSave: boolean; starters: string[] }) {
   const cur = useCurrency();
@@ -68,7 +76,10 @@ export default function TalkThread({ canSave, starters }: { canSave: boolean; st
       const j = await res.json().catch(() => ({}));
       if (j.status === "needs_clarification") settle(id, { id, question: sent, state: "note", tone: "ask", text: j.clarifying_question });
       else if (j.status === "declined") settle(id, { id, question, state: "note", tone: "declined", text: j.reason });
-      else if (j.status === "insights") settle(id, { id, question, state: "many", summary: typeof j.summary === "string" ? j.summary : null, reports: Array.isArray(j.reports) ? j.reports : [] });
+      else if (j.status === "insights") {
+        const reports = (Array.isArray(j.reports) ? (j.reports as Payload[]) : []).filter(hasSomething);
+        settle(id, reports.length ? { id, question, state: "many", reports } : { id, question, state: "note", tone: "declined", text: "There is not enough data to chart that yet. Ask about one thing, for example your tenders." });
+      }
       else if (!res.ok) settle(id, { id, question, state: "note", tone: "error", text: j.error ?? "Could not answer that. Try again." });
       else if (j.explore) settle(id, { id, question, state: "full", payload: j as Payload, explore: j.explore as Explore });
       else settle(id, { id, question, state: "chart", payload: j as Payload });
@@ -111,7 +122,7 @@ export default function TalkThread({ canSave, starters }: { canSave: boolean; st
           {t.state === "note" && <div className={s.note} data-tone={t.tone} role={t.tone === "error" ? "alert" : "status"}>{t.text}</div>}
           {t.state === "full" && (
             <div className={s.card}>
-              <TalkAnswer explore={t.explore} interpretation={t.payload.interpretation ?? ""} cur={cur} onAsk={(q) => void ask(q)} busy={busy} />
+              <TalkAnswer explore={t.explore} question={t.question} interpretation={t.payload.interpretation ?? ""} cur={cur} onAsk={(q) => void ask(q)} busy={busy} />
               {canSave && <SaveButton payload={t.payload} onSaved={loadSaved} />}
             </div>
           )}
@@ -123,7 +134,6 @@ export default function TalkThread({ canSave, starters }: { canSave: boolean; st
           )}
           {t.state === "many" && (
             <div className={s.stack}>
-              {t.summary && <div className={s.card}><b>Summary</b><p className={s.summary}>{t.summary}</p></div>}
               <div className={s.many}>
                 {t.reports.map((r, k) => (
                   <div key={k} className={s.card}>
