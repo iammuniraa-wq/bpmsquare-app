@@ -130,10 +130,10 @@ export function parseSubmit(body: unknown, versionNo: number): { ok: true; value
 }
 
 /** Why a bid cannot be submitted now, or null. */
-export function submitProblem(args: { stage: string; outcome: string; lineCount: number }): string | null {
+export function submitProblem(args: { stage: string; outcome: string; lineCount: number; technicalOnly?: boolean }): string | null {
   if (args.outcome !== "open") return "This tender is closed";
   if (!BID_SUBMIT_STAGES.includes(args.stage)) return args.stage === "submitted" ? "This bid is already submitted. Use Revise bid to make a new version" : "A bid is submitted from Estimating or Clarifications";
-  if (args.lineCount === 0) return "Add lines to the deal before submitting a bid";
+  if (args.lineCount === 0 && !args.technicalOnly) return "Add lines to the deal before submitting a bid";
   return null;
 }
 

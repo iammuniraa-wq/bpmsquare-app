@@ -53,6 +53,8 @@ async function bidState(req: TenderDealRequest) {
   const { versions } = await listBidVersions(admin, tenantId, opp.id);
   const latest = versions[0] ?? null;
   if (!latest) return null;
+  // A version with no lines is a technical-only bid: there is no total to compare or to quote.
+  if (latest.line_count === 0) return { latest, changed: false };
   const now = await currentSnapshot(admin, tenantId, opp.id);
   return { latest, changed: Math.abs(now.total - latest.total) >= 0.005 };
 }
@@ -67,7 +69,7 @@ async function loadBidDraft(req: TenderDealRequest, contact: DealContact): Promi
   const total = formatMoney(state.latest.total, cur, { minimumFractionDigits: cur.decimals, maximumFractionDigits: cur.decimals });
   const draft = bidEmailDraft({
     reference: tender.tender_no ?? opp.ref ?? null, title: opp.title, contactName: contact.name, versionNo: state.latest.version_no,
-    totalText: state.changed ? null : total, senderName: names.get(userId) ?? null, companyName: tenant?.name ?? "",
+    totalText: state.changed || state.latest.line_count === 0 ? null : total, senderName: names.get(userId) ?? null, companyName: tenant?.name ?? "",
   });
   return { version_no: state.latest.version_no, ...draft, changed_since: state.changed };
 }

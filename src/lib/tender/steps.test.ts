@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { tipTextProblems } from "@/lib/infoTip";
 import { STEP_LABEL, STEP_ORDER, tenderSteps, type StepFacts } from "./steps";
+import type { SubmissionCheck, SubmitIssue } from "./technical/rules";
 import { TENDER_TIPS } from "./tips";
 
 const facts = (over: Partial<StepFacts> = {}): StepFacts => ({
@@ -153,5 +154,54 @@ describe("the path does not claim work that is not done", () => {
 
   it("a no-bid carries no notes", () => {
     expect(out({ stage: "no_bid", outcome: "dropped", boqLines: 10, unpriced: 4 }).steps.every((s) => s.note === undefined)).toBe(true);
+  });
+});
+
+describe("the kind of bid", () => {
+  const check = (codes: SubmitIssue["code"][] = [], over: Partial<SubmissionCheck> = {}): SubmissionCheck => ({
+    applies: true, blockers: codes.map((code) => ({ code, title: code, detail: "" })), warnings: [], overridden: false, blocked: codes.length > 0, ...over,
+  });
+  const only = (over: Partial<StepFacts> = {}, c: SubmissionCheck | null = check()) => out({ hasBoq: false, boqLines: 0, technical: { ask: "technical", check: c }, ...over });
+  const both = (over: Partial<StepFacts> = {}, c: SubmissionCheck | null = check()) => out({ technical: { ask: "both", check: c }, ...over });
+
+  it("without a technical part the path is exactly as before", () => {
+    for (const over of [{}, { unpriced: 2 }, { hasBoq: false, boqLines: 0 }, { stage: "bid_no_bid" }, { stage: "submitted", bids: 1 }]) {
+      expect(out({ ...over, technical: null })).toEqual(out(over));
+    }
+  });
+
+  it("a technical-only bid has no BOQ or costing step and asks for neither", () => {
+    const o = only();
+    expect(o.steps.map((s) => s.id)).toEqual(["received", "decision", "bid", "submitted", "outcome"]);
+    expect(o.current).toBe("bid");
+    for (const stage of ["received", "bid_no_bid", "estimating", "submitted", "awarded", "bid_lost", "no_bid"]) {
+      const s = only({ stage, unpriced: 4 });
+      const said = JSON.stringify([s.next, s.checklist, s.steps]);
+      expect(said, stage).not.toMatch(/BOQ|boq|[Cc]ost|priced/);
+    }
+    expect(only({ stage: "bid_no_bid", approvedGo: true }).next).toMatchObject({ title: "Next: prepare the technical bid", primary: { kind: "tab", tab: "technical", guide: "tender.next.technical" } });
+    expect(only({ stage: "no_bid", outcome: "dropped" }).steps.map((s) => s.state)).toEqual(["done", "done", "skipped", "skipped", "skipped"]);
+  });
+
+  it("an open requirement sends a person to the Technical bid, and an unchecked file to Submission", () => {
+    const open = only({}, check(["mandatory_open", "files_unchecked"]));
+    expect(open.next).toMatchObject({ title: "Next: finish the technical bid", primary: { tab: "technical" }, secondary: { tab: "bid" } });
+    expect(open.checklist.slice(-2)).toEqual([{ label: "Mandatory requirements ready", done: false }, { label: "Attached files checked for prices", done: false }]);
+    expect(only({}, check(["files_unchecked"])).next).toMatchObject({ title: "Next: check the attached files", primary: { tab: "bid", label: "Open the Submission tab" } });
+    expect(only().next).toMatchObject({ title: "Next: submit the bid", primary: { tab: "bid", label: "Open the Submission tab" } });
+    expect(only({}, check(["mandatory_open"], { overridden: true, blocked: false })).next.detail).toBe("Sending is allowed with blockers still open.");
+  });
+
+  it("technical and commercial keeps BOQ and costing and adds the technical checks before sending", () => {
+    expect(both().steps.map((s) => s.id)).toEqual([...STEP_ORDER]);
+    expect(both({ unpriced: 3 }).current).toBe("costing");
+    expect(both().checklist.map((c) => c.label)).toEqual(["Approved go decision", "Bid guarantee submitted", "Every line priced", "Mandatory requirements ready", "Attached files checked for prices"]);
+    expect(both().next).toMatchObject({ title: "Next: submit the bid", detail: "10 lines priced, total 0.", primary: { label: "Open the Submission tab" } });
+    expect(both({}, check(["no_requirements"])).next).toMatchObject({ title: "Next: finish the technical bid", primary: { tab: "technical" } });
+  });
+
+  it("claims nothing about the checks before the technical bid is read", () => {
+    expect(only({}, null).checklist.map((c) => c.label)).toEqual(["Approved go decision", "Bid guarantee submitted"]);
+    expect(only({}, null).next.title).toBe("Next: submit the bid");
   });
 });

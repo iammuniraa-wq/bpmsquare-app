@@ -57,6 +57,8 @@ export type ScreenManifest = {
 /** The hand-written half: verbs and tasks added to a generated manifest of the same id. */
 export type ScreenOverlay = {
   id: string;
+  /** The whole overlay belongs to this module: with it off, the screen is exactly the generated one. */
+  requiresFeature?: string;
   purpose?: string;
   tabs?: ScreenTab[];
   controls?: Control[];

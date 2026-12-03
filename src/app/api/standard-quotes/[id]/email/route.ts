@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requireTenantUser, getAuthUser } from "@/lib/supabase-server";
+import { requireTenantUser, getAuthUser, createAdminSupabase } from "@/lib/supabase-server";
+import { technicalSubmitProblem } from "@/lib/tender/technical/gate";
 import { getStandardQuoteLive } from "@/lib/data/live";
 import { getTenant, tenantHasFeature } from "@/lib/tenant";
 import { formatMoney, resolveCurrency } from "@/lib/currency";
@@ -36,6 +37,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const { data: quoteRow } = await supabase.from("standard_quotes").select("*").eq("id", id).eq("tenant_id", tenantId).maybeSingle();
   if (!quoteRow) return NextResponse.json({ error: "Quote not found" }, { status: 404 });
+  // A quote of a tender is part of its bid: it waits for the technical bid like every other send of it.
+  const dealId = (quoteRow as { opportunity_id?: string | null }).opportunity_id;
+  if (dealId) {
+    const technical = await technicalSubmitProblem(createAdminSupabase(), tenantId, dealId);
+    if (technical) return NextResponse.json({ error: technical }, { status: 409 });
+  }
   // With revisions on, what the customer receives is an issued revision, never a working copy.
   const { data: cfgRow } = await supabase.from("tenants").select("config").eq("id", tenantId).maybeSingle();
   if (revisionsActive(cfgRow?.config as Parameters<typeof revisionsActive>[0], quoteRow) && (quoteRow as { revision_state?: string | null }).revision_state !== "issued") {

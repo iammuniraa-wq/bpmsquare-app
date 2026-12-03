@@ -834,6 +834,9 @@ export type TenantFeatures = {
   // files, questions, decisions). Internal workspace members only (design section 10). Platform-admin-only, default OFF;
   // needs gcc_tender.
   deal_room: boolean;
+  // Technical bid on a tender (docs/design/technical-bid.md, migration 0264): the kind of bid, bid breakdown, requirements,
+  // schedule and internal review, two-envelope submission. Platform-admin-only, default OFF, missing = false; needs gcc_tender.
+  technical_bid: boolean;
   // Contract projects, slice 5a of the same design (docs/design/gcc-tender-deals.md section 15): the project a won tender becomes, with
   // its cost budget by resource type and cost code, numbered revisions with a reason, a manager-approved baseline and an Excel
   // handover stand-in. Not the Workforce "Projects". Platform-admin-only, default OFF; needs gcc_tender. With it off there is no

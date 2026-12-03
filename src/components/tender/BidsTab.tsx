@@ -32,7 +32,7 @@ const SUBMIT_FOCUS = '[data-guide="tender.bid.form"] textarea, [data-guide="tend
 const SHOWN_VERSIONS = 5;
 const SHOWN_LINES = 8;
 
-export default function BidsTab({ opportunityId, data: pageData, stage, outcome, fmt, fmtRate = fmt, onError, onNotice, onChanged, onOpenInteractions, checks, quotes = [], canMakeQuote = false, startSignal = 0, initialCompare = null, initialSubmitOpen = false }: {
+export default function BidsTab({ opportunityId, data: pageData, stage, outcome, fmt, fmtRate = fmt, onError, onNotice, onChanged, onOpenInteractions, checks, quotes = [], canMakeQuote = false, startSignal = 0, initialCompare = null, initialSubmitOpen = false, technicalOnly = false }: {
   opportunityId: string;
   data: BidsData;
   stage: string;
@@ -60,6 +60,8 @@ export default function BidsTab({ opportunityId, data: pageData, stage, outcome,
   /** Lets a server render (and its test) show a finished comparison. The page never passes it. */
   initialCompare?: { from: number; to: number; diff: BidDiff } | null;
   initialSubmitOpen?: boolean;
+  /** A technical-only bid: no totals, no priced documents and no bid e-mail, which would attach the priced BOQ. */
+  technicalOnly?: boolean;
 }) {
   // The versions follow a submit at once (reloaded from the bids endpoint); the working total is always the page's own.
   const [loaded, setLoaded] = useState({ versions: pageData.versions, pending: pageData.pending });
@@ -92,7 +94,7 @@ export default function BidsTab({ opportunityId, data: pageData, stage, outcome,
   // Estimating only when that form is submitted (the deal's own stage rules decide), so there is no extra press and no half-way state.
   const canRevise = data.canEdit && !data.pending && open && !!latest && BID_REVISE_STAGES.includes(stage);
   const canOpenForm = canSubmit || canRevise;
-  const canEmail = data.canEdit && !sends.pending;
+  const canEmail = data.canEdit && !sends.pending && !technicalOnly;
   const notSent = !!latest && !sends.pending && !sends.rows.some((r) => Date.parse(r.sent_at) >= Date.parse(latest.submitted_at));
 
   const [from, setFrom] = useState(String(versions[1]?.version_no ?? ""));
@@ -113,15 +115,15 @@ export default function BidsTab({ opportunityId, data: pageData, stage, outcome,
     if (fromLines === undefined || checkDays === undefined) return null;
     let next = { unpriced: fromLines as number | null, stale: null as number | null, days: checkDays };
     try {
-      const res = await fetch(`/api/opportunities/${opportunityId}/boq`);
-      const j = res.ok ? await res.json().catch(() => null) : null;
+      const res = technicalOnly ? null : await fetch(`/api/opportunities/${opportunityId}/boq`);
+      const j = res?.ok ? await res.json().catch(() => null) : null;
       if (j?.source && j.totals) {
         next = { unpriced: Number(j.totals.unpriced ?? 0), stale: Number(j.totals.stale ?? 0), days: Number(j.validity_days) > 0 ? Number(j.validity_days) : checkDays };
       }
     } catch { /* the saved lines answer for the unpriced count */ }
     setFacts(next);
     return next;
-  }, [opportunityId, fromLines, checkDays]);
+  }, [opportunityId, fromLines, checkDays, technicalOnly]);
   useEffect(() => { void readFacts(); }, [readFacts]);
 
   const readiness = checks && facts ? submitWarnings({ unpriced: facts.unpriced, stale: facts.stale, priceValidityDays: facts.days, approvedGo: checks.approvedGo, guarantee: checks.guarantee }) : [];
@@ -157,7 +159,7 @@ export default function BidsTab({ opportunityId, data: pageData, stage, outcome,
       setAskSubmit(false); setReason(""); setNote("");
       if (j.stage_error) onError(`Version ${j.version_no} was saved, but the tender could not be moved to Submitted: ${j.stage_error}`);
       else onNotice(`Bid version ${j.version_no} submitted. It has not been sent to the client.`);
-      if (!sends.pending) setEmailing(true);
+      if (!sends.pending && !technicalOnly) setEmailing(true);
       await reloadAfterSave<{ versions?: BidsData["versions"]; pending?: boolean }>(bidsUrl(opportunityId), (fresh) => {
         const next = mergeBids(data, fresh);
         setLoaded({ versions: next.versions, pending: next.pending });
@@ -195,10 +197,11 @@ export default function BidsTab({ opportunityId, data: pageData, stage, outcome,
     } finally { setCmpBusy(false); }
   }
 
-  const summary = data.pending ? "Needs a database update" : latest ? `Version ${latest.version_no} · ${fmt(latest.total)} · ${fmtStamp(latest.submitted_at)}` : "No bid submitted yet";
+  const money = (n: number) => (technicalOnly ? "" : ` · ${fmt(n)}`);
+  const summary = data.pending ? "Needs a database update" : latest ? `Version ${latest.version_no}${money(latest.total)} · ${fmtStamp(latest.submitted_at)}` : "No bid submitted yet";
   const workingVsLast = latest ? data.working_total - latest.total : null;
   // Something to submit: no version yet, or the lines total moved since the last one. Otherwise "Ready to submit" would be misleading.
-  const toSubmit = !latest || Math.abs(data.working_total - latest.total) >= 0.005;
+  const toSubmit = !latest || (!technicalOnly && Math.abs(data.working_total - latest.total) >= 0.005);
   const vsPrevious = versions.length >= 2 ? versions[0].total - versions[1].total : null;
   const shown = showAll ? versions : versions.slice(0, SHOWN_VERSIONS);
 
@@ -208,12 +211,12 @@ export default function BidsTab({ opportunityId, data: pageData, stage, outcome,
         {data.pending && <div role="alert" data-guide="tender.bids.pending" style={{ fontSize: 13, color: "var(--amberink)" }}>Bid versions need a database update (migration 0225). Ask your administrator to apply it.</div>}
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         {checks && open && !data.pending && !askSubmit && (toSubmit ? <ReadinessLine warnings={readiness} /> : latest && <SubmittedLine versionNo={latest.version_no} notSent={notSent} onEmail={canEmail ? () => setEmailing(true) : undefined} />)}
-        <StatStrip guide="tender.bids.summary">
+        {!technicalOnly && <StatStrip guide="tender.bids.summary">
           <StatTile tone="info" label="Lines total now" info={TENDER_TIPS.bidWorking} value={fmt(data.working_total)} sub={workingVsLast === null ? null : workingVsLast === 0 ? "same as the last version" : `${workingVsLast > 0 ? "+" : "-"}${fmt(Math.abs(workingVsLast))} since version ${latest?.version_no}`} />
           <StatTile tone="info" label="Last submitted" value={latest ? fmt(latest.total) : "—"} sub={latest ? `Version ${latest.version_no} · ${latest.line_count} line${latest.line_count === 1 ? "" : "s"}` : "Nothing submitted"} />
           <StatTile tone="context" label="Bids submitted" value={String(versions.length)} sub={latest ? `latest is version ${latest.version_no}` : "none yet"} />
           {versions.length >= 2 && <StatTile tone={toneForDelta(vsPrevious, "warn")} label="Vs previous bid" value={deltaText(vsPrevious ?? 0, null, fmt)} sub={vsPrevious === 0 ? "unchanged" : (vsPrevious ?? 0) > 0 ? "higher than version " + versions[1].version_no : "lower than version " + versions[1].version_no} />}
-        </StatStrip>
+        </StatStrip>}
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
           {canSubmit && !canRevise && !askSubmit && (
             <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
@@ -233,8 +236,8 @@ export default function BidsTab({ opportunityId, data: pageData, stage, outcome,
         </div>
         {canOpenForm && askSubmit && (
           <div role="group" aria-label={`Submit version ${nextNo}`} data-guide="tender.bid.form" style={{ display: "flex", flexDirection: "column", gap: 10, border: `1px solid ${c.line}`, borderRadius: 10, padding: 12 }}>
-            <div style={{ fontWeight: 700, fontSize: 13.5, color: c.ink, display: "flex", alignItems: "center", gap: 4 }}>Submit version {nextNo} · {fmt(data.working_total)}<InfoTip label="Submit bid">{TENDER_TIPS.bidSubmit}</InfoTip></div>
-            {nextNo > 1 && !toSubmit && <div role="status" data-guide="tender.bid.same_total" style={{ fontSize: 12.5, color: "var(--amberink)" }}>Same total as version {latest?.version_no}. Change the lines first if the price moved.</div>}
+            <div style={{ fontWeight: 700, fontSize: 13.5, color: c.ink, display: "flex", alignItems: "center", gap: 4 }}>Submit version {nextNo}{money(data.working_total)}<InfoTip label="Submit bid">{TENDER_TIPS.bidSubmit}</InfoTip></div>
+            {nextNo > 1 && !toSubmit && !technicalOnly && <div role="status" data-guide="tender.bid.same_total" style={{ fontSize: 12.5, color: "var(--amberink)" }}>Same total as version {latest?.version_no}. Change the lines first if the price moved.</div>}
             {nextNo > 1 && (
               <Field label="Why is the bid revised?" required info={TENDER_TIPS.bidReason} guide="tender.bid.reason">
                 <Textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={BID_LIMITS.reasonMax} style={{ minHeight: 64 }} />
@@ -252,15 +255,15 @@ export default function BidsTab({ opportunityId, data: pageData, stage, outcome,
 
       <SettingsSection id="tender.bids.versions" title="Versions" summary={versions.length === 0 ? "None yet" : `${versions.length} submitted`} defaultOpen={versions.length > 0}>
         {versions.length === 0 ? (
-          <div style={{ fontSize: 13, color: c.hint }}>No bid has been submitted. Price the lines, then submit the first version.</div>
+          <div style={{ fontSize: 13, color: c.hint }}>{technicalOnly ? "No bid has been submitted yet." : "No bid has been submitted. Price the lines, then submit the first version."}</div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {shown.map((v) => (
               <div key={v.id} data-guide="tender.bid.version" style={{ border: `1px solid ${c.line}`, borderRadius: 8, padding: "9px 12px", fontSize: 13 }}>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "baseline" }}>
                   <span style={{ fontWeight: 700, color: c.ink }}>Version {v.version_no}</span>
-                  <span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{fmt(v.total)}</span>
-                  <span style={{ fontSize: 12, color: c.hint }}>{v.line_count} line{v.line_count === 1 ? "" : "s"}</span>
+                  {!technicalOnly && <span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{fmt(v.total)}</span>}
+                  {!technicalOnly && <span style={{ fontSize: 12, color: c.hint }}>{v.line_count} line{v.line_count === 1 ? "" : "s"}</span>}
                   <span style={{ marginLeft: "auto", fontSize: 12, color: c.hint }}>{[v.submitted_by_name, fmtStamp(v.submitted_at)].filter(Boolean).join(" · ")}</span>
                 </div>
                 {v.revision_reason && <div style={{ marginTop: 3, color: c.muted, wordBreak: "break-word" }}>Why revised: {v.revision_reason}</div>}
@@ -274,7 +277,7 @@ export default function BidsTab({ opportunityId, data: pageData, stage, outcome,
         )}
       </SettingsSection>
 
-      {versions.length >= 2 && (
+      {!technicalOnly && versions.length >= 2 && (
         <SettingsSection id="tender.bids.compare" title="Compare versions" info={TENDER_TIPS.bidCompare} summary={cmp ? `Version ${cmp.from} to ${cmp.to}` : "Pick two versions"} defaultOpen>
           <div className="fg2">
             <Field label="From" guide="tender.bid.compare_from">
@@ -294,11 +297,11 @@ export default function BidsTab({ opportunityId, data: pageData, stage, outcome,
       )}
 
       {/* In a card like its neighbours: loose on the page it read as floating between two sections. */}
-      <div data-guide="tender.payment_terms.card" style={{ background: "var(--panel)", border: `1px solid ${c.line}`, borderRadius: 12, padding: "10px 16px" }}>
+      {!technicalOnly && <div data-guide="tender.payment_terms.card" style={{ background: "var(--panel)", border: `1px solid ${c.line}`, borderRadius: 12, padding: "10px 16px" }}>
         <PaymentTermsPicker opportunityId={opportunityId} canEdit={data.canEdit} />
-      </div>
-      <BidDocuments opportunityId={opportunityId} versions={versions} quotes={quotes} canMakeQuote={canMakeQuote} canSend={canEmail} fmt={fmt} onError={onError} onNotice={onNotice} onChanged={onChanged} onEmail={() => setEmailing(true)} />
-      <SentToClient opportunityId={opportunityId} sends={sends} versions={versions} canEdit={data.canEdit} onRecorded={() => { void reloadSends(); onChanged?.(); }} onError={onError} onNotice={onNotice} onOpenInteractions={onOpenInteractions} />
+      </div>}
+      {!technicalOnly && <BidDocuments opportunityId={opportunityId} versions={versions} quotes={quotes} canMakeQuote={canMakeQuote} canSend={canEmail} fmt={fmt} onError={onError} onNotice={onNotice} onChanged={onChanged} onEmail={() => setEmailing(true)} />}
+      <SentToClient technicalOnly={technicalOnly} opportunityId={opportunityId} sends={sends} versions={versions} canEdit={data.canEdit} onRecorded={() => { void reloadSends(); onChanged?.(); }} onError={onError} onNotice={onNotice} onOpenInteractions={onOpenInteractions} />
       {emailing && (
         <TenderEmailPanel
           opportunityId={opportunityId} start="bid" onClose={() => setEmailing(false)}

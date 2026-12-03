@@ -13,7 +13,8 @@ import { redactText } from "@/lib/middleware/redact";
 import { loadOpportunityLines } from "@/lib/sales/opportunityServer";
 import { decidersFor, proposalProblem, stageGuard } from "@/lib/tender/approval";
 import { loadApprovals, loadApprovers, standingDecision } from "@/lib/tender/approvalServer";
-import { BID_LIMITS, submitProblem } from "@/lib/tender/bids/rules";
+import { BID_LIMITS, buildSnapshot, submitProblem } from "@/lib/tender/bids/rules";
+import { isTechnicalOnly } from "@/lib/tender/technical/gate";
 import { currentSnapshot, latestVersionNo } from "@/lib/tender/bids/server";
 import { buildBoqState, boqRequestFor } from "@/lib/tender/boq/server";
 import { buildMatchState } from "@/lib/tender/boq/matchServer";
@@ -183,8 +184,9 @@ async function unpricedFromLines(env: Env): Promise<number> {
 async function planSubmitBid(env: Env, input: VerbInput): Promise<Plan> {
   const latest = await latestVersionNo(env.admin, env.tenantId, env.dealId);
   if (latest.pending) return no("Bid versions need a database update that has not been applied in this workspace.");
-  const snap = await currentSnapshot(env.admin, env.tenantId, env.dealId);
-  const problem = submitProblem({ stage: str(env.deal.stage), outcome: str(env.deal.outcome), lineCount: snap.line_count });
+  const technicalOnly = await isTechnicalOnly(env.admin, env.tenantId, env.dealId);
+  const snap = technicalOnly ? buildSnapshot([]) : await currentSnapshot(env.admin, env.tenantId, env.dealId);
+  const problem = submitProblem({ stage: str(env.deal.stage), outcome: str(env.deal.outcome), lineCount: snap.line_count, technicalOnly });
   if (problem) return no(`${problem}.`, "Tell the person in one line");
   const standing = await standingDecision(env.admin, env.tenantId, env.dealId);
   const stageProblem = standing.available ? stageGuard({ from: str(env.deal.stage), to: "submitted", effective: standing.effective }) : null;

@@ -118,6 +118,14 @@ export const FEATURE_DEPENDENCIES: FeatureDependency[] = [
     why: "A project made from an accepted quote needs nothing else. Buy-out, the tender's costs and WBS, and the approvers chosen for tenders need the tender edition.",
   },
   {
+    key: "technical_bid", needs: "gcc_tender", strength: "hard",
+    why: "The technical bid is the requirements, breakdown and submission of one tender deal, so it exists only inside GCC tender deals.",
+  },
+  {
+    key: "technical_bid", needs: "ai_assistant", strength: "partial",
+    why: "Reading the client's documents with AI needs the AI assistant and counts against its allowance; everything else works without it.",
+  },
+  {
     key: "rate_worksheet", needs: "gcc_tender", strength: "hard",
     why: "A rate worksheet prices one BOQ line of a tender deal, so it exists only inside GCC tender deals (and needs the Project Estimator, which holds it).",
   },
@@ -146,7 +154,7 @@ export const FEATURE_DEPENDENCIES: FeatureDependency[] = [
 /** The settings-menu group each module reads under in the tenant editor. */
 export const FEATURE_GROUP: Partial<Record<Key, SettingsGroupId>> = {
   // Sales
-  accounts: "sales", contacts: "sales", quotations: "sales", standard_quotes: "sales", sales_orders: "sales", einvoicing_ksa: "sales", gcc_tender: "sales", deal_room: "sales", contract_projects: "sales", rate_worksheet: "sales", quote_lines_dw: "sales",
+  accounts: "sales", contacts: "sales", quotations: "sales", standard_quotes: "sales", sales_orders: "sales", einvoicing_ksa: "sales", gcc_tender: "sales", deal_room: "sales", technical_bid: "sales", contract_projects: "sales", rate_worksheet: "sales", quote_lines_dw: "sales",
   pipeline: "sales", leads: "sales", invoices: "sales", partners: "sales", marketing: "sales", rfq: "sales", inbox: "sales",
   products: "sales", suppliers: "sales", purchasing: "sales", pricing_engine: "sales", pricing_engine_quotes: "sales",
   coverage_model: "sales", fence_projects: "sales", estimator: "sales", marketing_scoring: "marketing", process_studio: "sales", newsletter_studio: "marketing", buying_signals: "marketing", marketing_forms: "marketing", abm: "marketing", journeys: "marketing", whatsapp_marketing: "marketing", marketing_attribution: "marketing", marketing_events: "marketing",

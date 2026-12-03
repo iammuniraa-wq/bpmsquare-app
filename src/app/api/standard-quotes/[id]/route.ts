@@ -11,6 +11,7 @@ import { derivePricingFlags, withPricingColumns, insertLinesTolerant, verifiedPr
 import { parsePrintOptions, isDefaultPrintOptions } from "@/lib/sales/printOptions";
 import { emitQuoteSent, emitQuoteStatusChanged, emitQuoteOutcome, emitQuoteAccepted } from "@/lib/events/emitters";
 import { closeOpportunityAsWon } from "@/lib/sales/closeDeal";
+import { technicalSubmitProblem } from "@/lib/tender/technical/gate";
 import { outcomeForStatus } from "@/lib/middleware/types";
 import { scheduleQuoteDispatch } from "@/lib/middleware/schedule";
 import type { TenantFeatures } from "@/lib/constants";
@@ -103,6 +104,15 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .select("description, qty, rate, amount")
     .eq("standard_quote_id", id)
     .order("sl_no");
+
+  // "Mark as sent" on a quote of a tender is a send of its bid. The deal is the one the quote is on now, or the one this save links.
+  if (body.status === "sent" && before.status !== "sent") {
+    for (const dealId of new Set([before.opportunity_id, body.opportunity_id])) {
+      if (typeof dealId !== "string" || !dealId) continue;
+      const technical = await technicalSubmitProblem(createAdminSupabase(), tenantId, dealId);
+      if (technical) return NextResponse.json({ error: technical }, { status: 409 });
+    }
+  }
 
   const allowed = ["contact_id", "valid_until", "terms", "notes", "status", "template_id", "intro_text"];
   const patch: Record<string, unknown> = {};

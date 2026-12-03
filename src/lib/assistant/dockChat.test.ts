@@ -1,5 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DOCK_CHAT_KEY, clearDockChats } from "./dockChat";
+import { DOCK_CHAT_KEY, clearDockChats, mayLink } from "./dockChat";
+
+describe("links in the dock", () => {
+  it("stay off for web text, and for a bid answer and everything after it", () => {
+    const chat = [{}, { bidText: false }, { bidText: true }, {}, { bidText: false }];
+    expect(chat.map((_, i) => mayLink(chat, i))).toEqual([true, true, false, false, false]);
+    expect(mayLink([{ web: [] }], 0)).toBe(false);
+    expect(mayLink([{ fromWeb: true }], 0)).toBe(false);
+    expect(mayLink([{ fromWeb: true }, {}], 1)).toBe(true);
+  });
+});
 
 function memoryStorage(): Storage {
   const m = new Map<string, string>();

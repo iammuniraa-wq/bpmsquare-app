@@ -24,7 +24,7 @@ export function sendsSummary(rows: readonly { sent_at: string }[]): string {
   return `${count} ${count === 1 ? "send" : "sends"} · last ${fmtDay(last)}`;
 }
 
-export default function SentToClient({ opportunityId, sends, versions, canEdit, onRecorded, onError, onNotice, onOpenInteractions }: {
+export default function SentToClient({ opportunityId, sends, versions, canEdit, onRecorded, onError, onNotice, onOpenInteractions, technicalOnly = false }: {
   opportunityId: string;
   sends: SendsData;
   versions: readonly BidVersionSummary[];
@@ -35,6 +35,8 @@ export default function SentToClient({ opportunityId, sends, versions, canEdit, 
   onNotice: (message: string) => void;
   /** Opens the Interactions tab, where every send is listed. Absent: no link. */
   onOpenInteractions?: () => void;
+  /** A technical-only bid has no priced BOQ to record as sent. */
+  technicalOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -52,15 +54,15 @@ export default function SentToClient({ opportunityId, sends, versions, canEdit, 
           <Button variant="secondary" size="sm" style={{ minHeight: 44 }} data-guide="tender.bid.record_send" onClick={() => setOpen(true)}>+ Record a send</Button>
         )}
       </div>
-      {open && <RecordSend opportunityId={opportunityId} versions={versions} onClose={() => setOpen(false)} onDone={() => { setOpen(false); onNotice("Recorded. It is listed on the Interactions tab"); onRecorded(); }} onError={onError} />}
+      {open && <RecordSend technicalOnly={technicalOnly} opportunityId={opportunityId} versions={versions} onClose={() => setOpen(false)} onDone={() => { setOpen(false); onNotice("Recorded. It is listed on the Interactions tab"); onRecorded(); }} onError={onError} />}
     </div>
   );
 }
 
-function RecordSend({ opportunityId, versions, onClose, onDone, onError }: {
-  opportunityId: string; versions: readonly BidVersionSummary[]; onClose: () => void; onDone: () => void; onError: (message: string) => void;
+function RecordSend({ opportunityId, versions, onClose, onDone, onError, technicalOnly }: {
+  technicalOnly: boolean; opportunityId: string; versions: readonly BidVersionSummary[]; onClose: () => void; onDone: () => void; onError: (message: string) => void;
 }) {
-  const [document, setDocument] = useState<SendDocument>("priced_boq");
+  const [document, setDocument] = useState<SendDocument>(technicalOnly ? "answer_sheet" : "priced_boq");
   const [channel, setChannel] = useState<SendChannel>("portal");
   const [to, setTo] = useState("");
   const [version, setVersion] = useState("");
@@ -95,7 +97,7 @@ function RecordSend({ opportunityId, versions, onClose, onDone, onError }: {
         {error && <div role="alert" style={{ background: "var(--err-bg)", border: "1px solid var(--err-line)", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, color: "var(--err-ink)" }}>{error}</div>}
         <Field label="Document" guide="tender.bid.record_document">
           <Select value={document} onChange={(e) => setDocument(e.target.value as SendDocument)} style={{ minHeight: 44 }}>
-            {SEND_DOCUMENTS.map((d) => <option key={d} value={d}>{SEND_DOCUMENT_LABEL[d]}</option>)}
+            {SEND_DOCUMENTS.filter((d) => !technicalOnly || d !== "priced_boq").map((d) => <option key={d} value={d}>{SEND_DOCUMENT_LABEL[d]}</option>)}
           </Select>
         </Field>
         <Field label="How" guide="tender.bid.record_channel">

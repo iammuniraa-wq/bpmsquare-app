@@ -14,6 +14,7 @@ import { STANDARD_QUOTE_LINES_SPEC } from "./standardQuoteLinesSchema";
 import { SALES_ORDER_LINES_SPEC } from "./salesOrderLinesSchema";
 import { TENDER_BOQ_LINES_SPEC } from "./tenderBoqLinesSchema";
 import { TENDER_WBS_ITEMS_SPEC } from "./tenderWbsItemsSchema";
+import { TENDER_BID_ACTIONS_SPEC, TENDER_BID_REGISTER_SPEC, TENDER_REQUIREMENTS_SPEC, TENDER_SCHEDULE_ACTIVITIES_SPEC } from "./tenderTechnicalSchema";
 import { EMPLOYEES_SPEC } from "./employeesSchema";
 import type { ImportObjectId, ObjectSpec } from "./types";
 
@@ -22,7 +23,7 @@ import type { ImportObjectId, ObjectSpec } from "./types";
 
 const API = join(__dirname, "..", "..", "app", "api");
 const ids = DW_OBJECT_IDS;
-const STATIC: ObjectSpec[] = [USERS_SPEC, QUOTE_LINES_SPEC, EMPLOYEES_SPEC, PRODUCT_BOM_LINES_SPEC, CONSENTS_SPEC, STANDARD_QUOTE_LINES_SPEC, SALES_ORDER_LINES_SPEC, TENDER_BOQ_LINES_SPEC, TENDER_WBS_ITEMS_SPEC];
+const STATIC: ObjectSpec[] = [USERS_SPEC, QUOTE_LINES_SPEC, EMPLOYEES_SPEC, PRODUCT_BOM_LINES_SPEC, CONSENTS_SPEC, STANDARD_QUOTE_LINES_SPEC, SALES_ORDER_LINES_SPEC, TENDER_BOQ_LINES_SPEC, TENDER_WBS_ITEMS_SPEC, TENDER_REQUIREMENTS_SPEC, TENDER_BID_ACTIONS_SPEC, TENDER_SCHEDULE_ACTIVITIES_SPEC, TENDER_BID_REGISTER_SPEC];
 const staticById = new Map(STATIC.map((s) => [s.id, s]));
 
 describe("the catalog covers every object once, in a real group", () => {
@@ -151,8 +152,11 @@ describe("module ownership", () => {
 });
 
 // The filter page.tsx used before the catalog: OBJECT_ORDER, the two hard-coded special cases and featureForObject.
+// The technical-bid objects came later: they need the tender edition and the Pipeline on top of their own module.
+const TECHNICAL: ImportObjectId[] = ["tender_requirements", "tender_bid_actions", "tender_schedule_activities", "tender_bid_register"];
 const LEGACY_ORDER: ImportObjectId[] = [
   "accounts", "contacts", "assets", "suppliers", "products", "product_bom_lines", "wfm_projects", "opportunities", "rfqs", "estimates", "abm_programs", "abm_targets", "abm_members", "quotes", "quote_lines", "standard_quotes", "standard_quote_lines", "sales_orders", "sales_order_lines", "tender_boq_lines", "tender_wbs_items",
+  "tender_requirements", "tender_bid_actions", "tender_schedule_activities", "tender_bid_register",
   "cases", "work_orders", "invoices", "purchase_orders", "inventory",
   "users", "employees", "consents",
 ];
@@ -161,6 +165,7 @@ function legacyOwned(features: Partial<Record<string, boolean>>): ImportObjectId
     const key = featureForObject(id);
     if (id === "consents" && features.marketing !== true) return false;
     if ((id === "tender_boq_lines" || id === "tender_wbs_items") && features.pipeline !== true) return false;
+    if (TECHNICAL.includes(id) && (features.pipeline !== true || features.gcc_tender !== true)) return false;
     return key === null || features[key] === true;
   });
 }
@@ -178,6 +183,8 @@ describe("the list a workspace sees is the one it saw before the catalog", () =>
     ["marketing without the consent flag", { marketing: true, accounts: true }],
     ["consent flag without marketing", { marketing_scoring: true, accounts: true }],
     ["gcc_tender without pipeline", { gcc_tender: true }],
+    ["technical bid without the tender edition", { technical_bid: true, pipeline: true }],
+    ["technical bid in the tender edition", { technical_bid: true, gcc_tender: true, pipeline: true }],
     ...keys.map((k): [string, Partial<Record<string, boolean>>] => [`only ${k}`, { [k]: true }]),
     ...keys.map((k): [string, Partial<Record<string, boolean>>] => [`all but ${k}`, Object.fromEntries(keys.filter((x) => x !== k).map((x) => [x, true]))]),
   ];
@@ -186,9 +193,16 @@ describe("the list a workspace sees is the one it saw before the catalog", () =>
     expect(new Set(ownedObjectIds(features, featureForObject))).toEqual(want);
   });
 
-  it("lists the same 29 objects the page listed, no more", () => {
+  it("lists the 29 objects the page listed plus the four of the technical bid, no more", () => {
     expect([...ids].sort()).toEqual([...LEGACY_ORDER].sort());
-    expect(ids).toHaveLength(29);
+    expect(ids).toHaveLength(33);
+  });
+
+  it("the technical-bid objects belong to technical_bid and need the Pipeline and the tender edition", () => {
+    for (const id of TECHNICAL) {
+      expect(featureForObject(id), id).toBe("technical_bid");
+      expect(DW_CATALOG[id], id).toMatchObject({ group: "sales", parent: "opportunities", alsoNeeds: ["pipeline", "gcc_tender"] });
+    }
   });
 
   it("tender BOQ lines and WBS items need the Pipeline as well as the tender edition, consents need Marketing as well as their own flag", () => {

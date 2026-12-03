@@ -193,7 +193,7 @@ describe("Send by email and Sent to client (KAMCO feedback slice 5)", () => {
 
   it("a submitted or revised bid opens the email screen, so the person sees the email before anything goes", () => {
     const src = read("src/components/tender/BidsTab.tsx");
-    expect(src).toMatch(/It has not been sent to the client[\s\S]{0,120}if \(!sends\.pending\) setEmailing\(true\);/);
+    expect(src).toMatch(/It has not been sent to the client[\s\S]{0,120}if \(!sends\.pending && !technicalOnly\) setEmailing\(true\);/);
     expect(src).toMatch(/<TenderEmailPanel\s+opportunityId=\{opportunityId\} start="bid"/);
   });
 

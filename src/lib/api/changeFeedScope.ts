@@ -34,6 +34,9 @@ const SCOPE_FOR_TYPE: Record<string, string> = {
   tender_boq_lines: "tenders",
   // The tender's WBS (0243). Its edits are logged on the tender as "WBS <code> ..." (no cost in any of them); these two are for a direct log on the rows.
   tender_wbs_items: "tenders", tender_wbs_line_parts: "tenders",
+  // The technical bid (0264). Its edits are logged on the tender; these lines are for a direct log on the rows.
+  tender_bid_setup: "tenders", tender_requirements: "tenders", tender_bid_files: "tenders", tender_bid_actions: "tenders",
+  tender_schedule_activities: "tenders", tender_bid_register: "tenders",
   // Contract projects (0226): budget totals and margin are internal cost, so the explicit "contract_projects" scope, never the wildcard.
   contract_projects: "contract_projects",
   wfm_projects: "projects",
@@ -52,11 +55,17 @@ const SCOPE_FOR_TYPE: Record<string, string> = {
 const INTERNAL_FIELDS: Record<string, ReadonlySet<string>> = {
   products: new Set(["cost_price"]),
   product: new Set(["cost_price"]),
+  // The internal register of a technical bid (0264): its amount is a cost allowance; storage details of a document are not for outside.
+  tender_bid_register: new Set(["amount"]),
+  tender_bid_files: new Set(["storage_path", "sha256"]),
+  tender_requirements: new Set(["answer_note"]),
+  tender_bid_setup: new Set(["override_reason"]),
 };
 
-/** Fields of a type that are internal by their NAME: a BOQ row's typed unit cost is logged as "BOQ cost <item>", and "BOQ price all" carries the markup. */
+/** Fields of a type that are internal by their NAME: a BOQ row's typed unit cost is logged as "BOQ cost <item>", "BOQ price all" carries
+ *  the markup, and "register_amount..." is the cost allowance of a technical bid's internal register. */
 const INTERNAL_FIELD_PREFIXES: Record<string, readonly string[]> = {
-  opportunity_tenders: ["BOQ cost ", "BOQ price all"],
+  opportunity_tenders: ["BOQ cost ", "BOQ price all", "register_amount"],
 };
 
 export function scopeForChangeType(objectType: string): string | null {
@@ -85,6 +94,14 @@ export function changeTypeFilter(scopes: ApiScopes): ChangeTypeFilter {
   return { kind: "only", types: MAPPED_CHANGE_TYPES.filter((t) => canReadChangeType(scopes, t)) };
 }
 
+/** A technical bid logs its override reason and a requirement's answer text on the tender for the people in the app. Neither is in any API
+ *  select, so the feed says that it changed and not what it says. */
+function isFreeTextOnTender(objectType: string, field: string): boolean {
+  if (objectType !== "opportunity_tenders") return false;
+  if (field === "submission block overridden" || field === "submission override removed") return true;
+  return field.startsWith('requirement "') && field.endsWith(" answer note");
+}
+
 export function stripInternalChangeFields(objectType: string, changes: unknown): unknown {
   const internal = INTERNAL_FIELDS[objectType];
   const prefixes = INTERNAL_FIELD_PREFIXES[objectType];
@@ -100,9 +117,10 @@ export function stripInternalChangeFields(objectType: string, changes: unknown):
  *  backstop for an older or hand-written row: whatever the stored value, an outbound feed shows "[redacted]". */
 export function redactChangeEntries(objectType: string, changes: unknown): unknown {
   const pii = PII_FIELDS[objectType] ?? PII_FIELDS[`${objectType}s`];
-  if (!pii || !Array.isArray(changes)) return changes;
+  if ((!pii && objectType !== "opportunity_tenders") || !Array.isArray(changes)) return changes;
   return (changes as ChangeEntry[]).map((c) => {
-    if (!c || typeof c !== "object" || !pii.has(String(c.field)) || c.redacted === true) return c;
+    if (!c || typeof c !== "object" || c.redacted === true) return c;
+    if (!pii?.has(String(c.field)) && !isFreeTextOnTender(objectType, String(c.field))) return c;
     return { ...c, from: c.from ? "[redacted]" : null, to: c.to ? "[redacted]" : null, redacted: true };
   });
 }

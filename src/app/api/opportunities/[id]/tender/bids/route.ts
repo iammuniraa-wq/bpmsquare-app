@@ -5,10 +5,12 @@ import { stageGuard } from "@/lib/tender/approval";
 import { standingDecision } from "@/lib/tender/approvalServer";
 import { isMissingSchema } from "@/lib/tender/server";
 import { openTenderDealRequest, PENDING_BIDS } from "@/lib/tender/dealAccess";
-import { parseSubmit, submitProblem } from "@/lib/tender/bids/rules";
+import { buildSnapshot, parseSubmit, submitProblem } from "@/lib/tender/bids/rules";
 import { currentSnapshot, latestVersionNo, listBidVersions } from "@/lib/tender/bids/server";
 import { buildCurrentCost, saveCostSnapshot, type SaveCostResult } from "@/lib/tender/bids/costServer";
 import { saveVersionTerms } from "@/lib/contractProjects/paymentTermsServer";
+import { technicalSubmitProblem } from "@/lib/tender/technical/gate";
+import { isTechnicalOnly } from "@/lib/tender/technical/gate";
 
 // GET  /api/opportunities/[id]/tender/bids  -- the versions of a tender deal's bid, newest first, without their lines.
 // POST /api/opportunities/[id]/tender/bids  { revision_reason?, note? } -- "Submit bid": snapshot the deal's lines as the next
@@ -39,8 +41,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (latest.pending) return NextResponse.json({ error: PENDING_BIDS }, { status: 503 });
   const versionNo = latest.no + 1;
 
-  const snap = await currentSnapshot(admin, tenantId, id);
-  const problem = submitProblem({ stage: opp.stage, outcome: opp.outcome, lineCount: snap.line_count });
+  // A technical-only bid records no lines and no money, whatever the deal's lines hold.
+  const technicalOnly = await isTechnicalOnly(admin, tenantId, id);
+  const snap = technicalOnly ? buildSnapshot([]) : await currentSnapshot(admin, tenantId, id);
+  const problem = submitProblem({ stage: opp.stage, outcome: opp.outcome, lineCount: snap.line_count, technicalOnly });
   if (problem) return NextResponse.json({ error: problem }, { status: 409 });
   const parsed = parseSubmit(body, versionNo);
   if (!parsed.ok) return NextResponse.json({ error: parsed.error, code: parsed.code }, { status: 422 });
@@ -50,6 +54,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const standing = await standingDecision(admin, tenantId, id);
   const stageProblem = standing.available ? stageGuard({ from: opp.stage, to: "submitted", effective: standing.effective }) : null;
   if (stageProblem) return NextResponse.json({ error: stageProblem }, { status: 409 });
+  // A technical bid with a standing blocker may not go (docs/design/technical-bid.md); null for every other tender.
+  const technical = await technicalSubmitProblem(admin, tenantId, id);
+  if (technical) return NextResponse.json({ error: technical }, { status: 409 });
 
   const cost = await buildCurrentCost(admin, tenantId, id, snap);
   const { data, error } = await admin.from("tender_bid_versions").insert({
@@ -81,7 +88,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     tenantId, objectType: "opportunity_tenders", objectId: id, objectLabel: `${opp.ref ?? ""} ${opp.title}`.trim(), action: "update",
     actorId: user?.id ?? userId, actorEmail: user?.email,
     changes: [
-      { field: "bid submitted", from: latest.no > 0 ? `version ${latest.no}` : null, to: `version ${versionNo} · ${opp.currency ?? ""} ${snap.total}`.replace("  ", " ") },
+      { field: "bid submitted", from: latest.no > 0 ? `version ${latest.no}` : null, to: technicalOnly ? `version ${versionNo} · technical only` : `version ${versionNo} · ${opp.currency ?? ""} ${snap.total}`.replace("  ", " ") },
       ...(parsed.value.revision_reason ? [{ field: "bid revision reason", from: null, to: parsed.value.revision_reason }] : []),
     ],
   });

@@ -1,6 +1,7 @@
 import { DEFAULT_TENDER_STAGES } from "@/lib/constants";
 import { PRICE_SOURCE_LABEL } from "@/lib/tender/boq/price";
 import { TENDER_PORTAL_LABEL } from "@/lib/tender/rules";
+import { ACTION_KIND_LABEL, ACTION_STATUS_LABEL, REQUIREMENT_STATUSES, REQUIREMENT_STATUS_LABEL } from "@/lib/tender/technical/types";
 
 // Talk to data's semantic layer (docs/design/talk-to-data-v2.md). PURE and client-safe. For each object that gets a full answer it says,
 // once, what the money is, what it can be broken down by, which date means what and how a figure is defined. The model never reads
@@ -106,6 +107,40 @@ export const TALK_MODELS: Record<string, TalkModel> = {
       "The price source says where the rate came from.",
       MARGIN_RULE,
     ],
+  },
+  // Counted, never summed: points are marks, not money.
+  tender_requirements: {
+    one: "requirement", many: "requirements", titlePath: "title", refPath: "tender_ref",
+    measure: null,
+    dimensions: [
+      { key: "status", path: "status", label: "Status", labels: REQUIREMENT_STATUS_LABEL as Record<string, string>, order: REQUIREMENT_STATUSES },
+      { key: "department", path: "department", label: "Department" },
+      { key: "owner", path: "owner_name", label: "Owner" },
+      { key: "mandatory", path: "mandatory", label: "Mandatory", labels: { true: "Mandatory", false: "Not mandatory" } },
+      { key: "tender", path: "tender_ref", label: "Tender" },
+    ],
+    time: { path: "due_date", label: "due date" },
+    outcomePath: null,
+    pivot: ["department", "status"],
+    singleParentPath: null,
+    definitions: ["Each requirement counts once. Points are marks, not money.", "Months use the due date. A requirement with no due date is not in the monthly chart."],
+  },
+  tender_actions: {
+    one: "action", many: "actions", titlePath: "title", refPath: "tender_ref",
+    measure: null,
+    dimensions: [
+      { key: "status", path: "status", label: "Status", labels: ACTION_STATUS_LABEL as Record<string, string>, order: ["suggested", "open", "done"] },
+      { key: "kind", path: "kind", label: "Kind", labels: ACTION_KIND_LABEL as Record<string, string> },
+      { key: "department", path: "department", label: "Department" },
+      { key: "owner", path: "owner_name", label: "Owner" },
+      { key: "tender", path: "tender_ref", label: "Tender" },
+    ],
+    time: { path: "due_date", label: "due date" },
+    outcomePath: null,
+    pivot: ["department", "status"],
+    singleParentPath: null,
+    exclude: { path: "status", value: "dismissed" },
+    definitions: ["Each line of a bid breakdown counts once. Dismissed lines are left out. Suggested means nobody has accepted it yet.", "Months use the due date. A line with no due date is not in the monthly chart."],
   },
   cases: {
     one: "case", many: "cases", titlePath: "equipment_label", refPath: "ref",

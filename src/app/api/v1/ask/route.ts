@@ -1,6 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { authorizeApi, jsonError, jsonValidationError, readJsonBody, optionsResponse, jsonOk, RW_METHODS } from "../_auth";
 import { LIST_SOURCES } from "@/lib/api/listSources";
+import { createAdminSupabase } from "@/lib/supabase-server";
+import { technicalBidOn } from "@/lib/tender/technical/apiRows";
 import { parseListQuery, applyListQuery } from "@/lib/api/query";
 import { baseQueryProperties, compiledQueryToSearchParams, type CompiledQueryInput } from "@/lib/ai/nlCompile";
 
@@ -15,6 +17,8 @@ import { baseQueryProperties, compiledQueryToSearchParams, type CompiledQueryInp
 // There is no model-authored SQL, no model-chosen tenant, and no write path.
 
 export const maxDuration = 30;
+
+const TECHNICAL_BID_SOURCE_KEYS: readonly string[] = ["tender_requirements", "tender_actions", "tender_documents", "tender_schedule", "tender_register"];
 
 function askTool(fields: { path: string; type: string; searchable?: boolean }[]): Anthropic.Tool {
   return {
@@ -48,8 +52,12 @@ export async function POST(req: Request) {
   // project_hours rides on the "projects" scope (it is the projects' hours),
   // with the person redacted unless the key also holds "employees" -- the
   // same rule /api/v1/project-hours applies.
-  const auth = await authorizeApi(req, object === "project_hours" ? "projects" : object === "tender_boq_lines" ? "tenders" : object);
+  // The technical-bid lists ride on the explicit "tenders" scope for the same reason the BOQ lines do: a "*" key never reaches them.
+  const bidSource = TECHNICAL_BID_SOURCE_KEYS.includes(object);
+  const auth = await authorizeApi(req, bidSource ? "tenders" : object === "project_hours" ? "projects" : object === "tender_boq_lines" ? "tenders" : object);
   if ("error" in auth) return auth.error;
+  // "tenders" only proves the tender edition, so the module these lists belong to is asked here, as on the v1 endpoints.
+  if (bidSource && !(await technicalBidOn(createAdminSupabase(), auth.tenantId))) return jsonError(404, "Not found");
   const peopleAllowed = object !== "project_hours" || auth.scopes.objects.includes("employees");
   const fields = peopleAllowed ? src.fields : src.fields.filter((f) => !f.path.startsWith("employee."));
 

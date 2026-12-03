@@ -7,6 +7,10 @@ import { PROJECT_HOURS_FIELDS, loadProjectHoursRows } from "@/lib/wfm/projectHou
 import { loadEstimatesForApi } from "@/lib/estimator/apiRows";
 import { TENDER_BOQ_LINE_FIELDS, boqApiContext, loadBoqRowsForApi } from "@/lib/tender/boq/apiRows";
 import { listTenders } from "@/lib/tender/server";
+import {
+  TENDER_ACTION_FIELDS, TENDER_DOCUMENT_FIELDS, TENDER_REGISTER_FIELDS, TENDER_REQUIREMENT_FIELDS, TENDER_SCHEDULE_FIELDS,
+  loadActionRowsForApi, loadDocumentRowsForApi, loadRegisterRowsForApi, loadRequirementRowsForApi, loadScheduleRowsForApi,
+} from "@/lib/tender/technical/apiRows";
 import { fetchAllRows } from "@/lib/import/server";
 import { loadStandardQuotesForApi } from "@/lib/api/standardQuoteRows";
 import { loadSalesOrdersForApi } from "@/lib/api/salesOrderRows";
@@ -734,6 +738,43 @@ export const LIST_SOURCES: Record<string, ListSource> = {
       }
       return out;
     },
+  },
+  // The technical bid (0264). Asked with the "tenders" scope, never the wildcard (api/v1/ask). All five read only through the shared
+  // loaders in tender/technical/apiRows.ts, which name every column and answer nothing for a workspace without the module.
+  tender_requirements: {
+    label: "Tender requirements (technical bid)",
+    description: "What the client asks the bidder to show on a tender, one row per requirement: title, points, mandatory, department, owner, due date, status (todo, doing, ready) and whether it is late.",
+    relatedWorkcenter: "pipeline",
+    fields: TENDER_REQUIREMENT_FIELDS,
+    load: (tenantId) => loadRequirementRowsForApi(createAdminSupabase(), tenantId),
+  },
+  tender_actions: {
+    label: "Tender breakdown actions",
+    description: "What was found in a tender's documents or added by a person: key facts, requirements, tasks, contract points, risks, questions and procurement, with status (suggested means not accepted yet, open, done, dismissed), owner and due date.",
+    relatedWorkcenter: "pipeline",
+    fields: TENDER_ACTION_FIELDS,
+    load: (tenantId) => loadActionRowsForApi(createAdminSupabase(), tenantId),
+  },
+  tender_documents: {
+    label: "Tender documents",
+    description: "The documents on a tender, one row per file: client or answer file, name, type, change request number, size, pages and whether it has been read. Details only, never the file itself.",
+    relatedWorkcenter: "pipeline",
+    fields: TENDER_DOCUMENT_FIELDS,
+    load: (tenantId) => loadDocumentRowsForApi(createAdminSupabase(), tenantId),
+  },
+  tender_schedule: {
+    label: "Tender schedule",
+    description: "The schedule behind a tender, one row per activity: start week, number of weeks, people, man-hours and equipment.",
+    relatedWorkcenter: "pipeline",
+    fields: TENDER_SCHEDULE_FIELDS,
+    load: (tenantId) => loadScheduleRowsForApi(createAdminSupabase(), tenantId),
+  },
+  tender_register: {
+    label: "Tender internal review and risks",
+    description: "Department reviews, vendor deviations and risks of a tender: status, how it is covered, likelihood, impact and owner. Amounts are internal and not available here.",
+    relatedWorkcenter: "pipeline",
+    fields: TENDER_REGISTER_FIELDS,
+    load: (tenantId) => loadRegisterRowsForApi(createAdminSupabase(), tenantId),
   },
   projects: {
     label: "Projects (workforce, project costing)",

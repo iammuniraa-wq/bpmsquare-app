@@ -58,6 +58,11 @@ export const REGISTRY_OBJECT_TYPE: Record<ImportObjectId, string | null> = {
   tender_boq_lines: null,
   // Static spec (tenderWbsItemsSchema.ts), like tender_boq_lines.
   tender_wbs_items: null,
+  // Static specs (tenderTechnicalSchema.ts), the technical bid of a tender.
+  tender_requirements: null,
+  tender_bid_actions: null,
+  tender_schedule_activities: null,
+  tender_bid_register: null,
 };
 
 export type ReferenceFieldDef = {
@@ -245,6 +250,11 @@ const OBJECT_META: Record<ImportObjectId, { label: string; icon: string; descrip
   tender_boq_lines: { label: "Tender BOQ lines", icon: "≣", description: "", dependsOn: ["opportunities"] },
   // Never read -- tender_wbs_items is null in REGISTRY_OBJECT_TYPE (static spec).
   tender_wbs_items: { label: "Tender WBS items", icon: "▤", description: "", dependsOn: ["opportunities"] },
+  // Never read -- the four technical-bid objects are null in REGISTRY_OBJECT_TYPE (static specs).
+  tender_requirements: { label: "Tender requirements", icon: "☑", description: "", dependsOn: ["opportunities"] },
+  tender_bid_actions: { label: "Tender bid actions", icon: "✓", description: "", dependsOn: ["opportunities"] },
+  tender_schedule_activities: { label: "Tender schedule activities", icon: "▤", description: "", dependsOn: ["opportunities"] },
+  tender_bid_register: { label: "Tender internal review", icon: "⚑", description: "", dependsOn: ["opportunities"] },
   abm_members: { label: "ABM buying groups", icon: "☰", description: "People and their role in a target account's buying group, for one program. Private notes are not included.", dependsOn: ["abm_targets", "contacts"] },
   wfm_projects: { label: "Projects (workforce)", icon: "▦", description: "Project costing — projects and sub-projects that worked hours are attributed to. Import parents before children.", dependsOn: [] },
   users: { label: "Users", icon: "◍", description: "Invite team members and assign roles — each person receives an email invite", dependsOn: [] },

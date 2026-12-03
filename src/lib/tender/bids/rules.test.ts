@@ -132,6 +132,9 @@ describe("submitting", () => {
     expect(submitProblem({ stage: "received", outcome: "open", lineCount: 3 })).toMatch(/Estimating or Clarifications/);
     expect(submitProblem({ stage: "estimating", outcome: "lost", lineCount: 3 })).toMatch(/closed/);
     expect(submitProblem({ stage: "estimating", outcome: "open", lineCount: 0 })).toMatch(/lines/);
+    // A technical-only bid has no priced lines to ask for; every other rule still applies.
+    expect(submitProblem({ stage: "estimating", outcome: "open", lineCount: 0, technicalOnly: true })).toBeNull();
+    expect(submitProblem({ stage: "estimating", outcome: "lost", lineCount: 0, technicalOnly: true })).toMatch(/closed/);
   });
 });
 

@@ -4,7 +4,7 @@
 // is open, so no "Submit bid" or "Fix" button ever leads nowhere.
 
 export const ADAPT_TAB_IDS = {
-  tender_tabs: ["boq", "costing", "bid", "interactions", "room", "competitors"],
+  tender_tabs: ["breakdown", "boq", "costing", "technical", "bid", "interactions", "room", "competitors"],
   contract_project_tabs: ["budget", "wbs", "buyout", "variations", "invoicing", "revisions", "handover", "activity"],
 } as const;
 

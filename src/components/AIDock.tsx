@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AI_DOCK_ASK_EVENT, type DockAskDetail } from "@/lib/analysis/dockAsk";
 import { consentReplyOf } from "@/lib/assistant/consentReply";
-import { DOCK_CHAT_KEY } from "@/lib/assistant/dockChat";
+import { DOCK_CHAT_KEY, mayLink } from "@/lib/assistant/dockChat";
 import { usePathname, useRouter } from "next/navigation";
 import { c } from "@/lib/theme";
 import { useIsNextgen3Layer, useTenant, useTenantFeature } from "@/lib/tenant-context";
@@ -61,6 +61,8 @@ type Msg = {
   clarify?: { object: string; name: string; state: CreateDetailsState };
   /** The card on this message holds values from the web lookup: it counts as web-derived for the assistant's action tools. */
   fromWeb?: boolean;
+  /** The answer quoted a tender's technical bid (client documents): no links in it, and it goes back to the server marked `doc`. */
+  bidText?: boolean;
   /** A company analysis, drawn as a card from its fields. */
   analysis?: DockAnalysis;
   /** A company report, drawn as a card from its fields. */
@@ -337,6 +339,7 @@ ${m.competitors.digest}` : m.analysis ? `${m.text}
 ${m.analysis.digest}` : m.companyReport ? `${m.text}
 ${m.companyReport.digest}` : m.text,
         ...(m.from === "bot" && (m.web || m.analysis?.webDerived || m.companyReport || m.fromWeb) ? { web: true } : {}),
+        ...(m.from === "bot" && m.bidText ? { doc: true } : {}),
       }));
     if (!resume) {
       setMessages((prev) => [
@@ -393,7 +396,7 @@ ${m.companyReport.digest}` : m.text,
         const supplierCheck: DockSupplierCheck | undefined = json.supplierCheck?.result && typeof json.supplierCheck.supplierId === "string" ? json.supplierCheck : undefined;
         const web: WebSource[] | undefined = Array.isArray(json.web?.sources) && json.web.sources.length ? json.web.sources : undefined;
         const reply: GuideReply | undefined = json.guide && Array.isArray(json.guide.steps) ? json.guide : undefined;
-        setMessages((prev) => [...prev, { from: "bot", text: json.answer, report: json.report as ReportPayload | undefined, cards, guide: reply, consent, web, analysis, companyReport, price, competitors, supplierCheck, clarify, fromWeb: json.fromWeb === true, confirm: json.card as ConfirmCard | undefined }]);
+        setMessages((prev) => [...prev, { from: "bot", text: json.answer, report: json.report as ReportPayload | undefined, cards, guide: reply, consent, web, analysis, companyReport, price, competitors, supplierCheck, clarify, fromWeb: json.fromWeb === true, bidText: json.bidText === true, confirm: json.card as ConfirmCard | undefined }]);
         if (reply) startGuide(reply);
         if (json.autoFollow && cards?.length === 1) go(cards[0].href);
       } else {
@@ -442,6 +445,7 @@ ${m.companyReport.digest}` : m.text,
       role: m.from === "me" ? "user" : "assistant",
       text: m.price ? `${m.text}\n${priceDigest(m.price)}` : m.analysis ? `${m.text}\n${m.analysis.digest}` : m.companyReport ? `${m.text}\n${m.companyReport.digest}` : m.text,
       ...(m.from === "bot" && (m.web || m.analysis?.webDerived || m.companyReport || m.fromWeb) ? { web: true } : {}),
+      ...(m.from === "bot" && m.bidText ? { doc: true } : {}),
     }));
     setBusy(true);
     setSearching(true);
@@ -682,7 +686,7 @@ ${m.companyReport.digest}` : m.text,
                   }}
                 >
                   {/* The assistant's text is markdown (lists, bold); what the person typed is shown as typed. */}
-                  {m.from === "bot" ? <Markdown text={m.text} links={!m.web && !m.fromWeb} /> : <span style={{ whiteSpace: "pre-wrap" }}>{m.text}</span>}
+                  {m.from === "bot" ? <Markdown text={m.text} links={mayLink(messages, i)} /> : <span style={{ whiteSpace: "pre-wrap" }}>{m.text}</span>}
                 </div>}
                 {m.cards?.map((card) => (
                   <button

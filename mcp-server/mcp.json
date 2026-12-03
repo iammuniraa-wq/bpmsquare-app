@@ -1,6 +1,6 @@
 {
   "name": "bpmsquare",
-  "version": "1.21.0",
+  "version": "1.22.0",
   "description": "BPMSquare MCP server — read access to a workspace's business data (accounts, contacts, quotations, cases, invoices, inventory and more) through the BPMSquare REST API. Generic across every tenant; nothing here is specific to one workspace.",
   "api_base": "https://<your-tenant-domain>/api/v1",
   "auth": {
@@ -876,6 +876,229 @@
             "minimum": 1,
             "maximum": 200,
             "description": "Rows per page, max 200"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_tender_requirements",
+      "description": "The requirements of one tender's technical bid, one row each and paged: title, points, mandatory, department, owner name, due date, status (todo, doing, ready), late, and the source reference and page. Needs an API key explicitly scoped to \"tenders\" and the technical bid module.",
+      "method": "GET",
+      "path": "/api/v1/tenders/{id}/requirements",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Deal UUID of the tender"
+          },
+          "filter": {
+            "type": "string",
+            "description": "field:op:value triples joined by ';', e.g. status:eq:todo;mandatory:eq:true"
+          },
+          "search": {
+            "type": "string",
+            "description": "Text to find in a requirement"
+          },
+          "sort": {
+            "type": "string",
+            "description": "Comma list, leading - is descending, e.g. due_date"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Page number"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "Rows per page, max 200"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_tender_bid_actions",
+      "description": "The bid breakdown of one tender, one row per line and paged: kind (fact, requirement, task, contract, risk, question, procurement), title, detail, status (suggested means nobody has accepted it yet, open, done, dismissed), department, owner name, due date and late. Text quoted from the client's documents is not returned. Needs an API key explicitly scoped to \"tenders\" and the technical bid module.",
+      "method": "GET",
+      "path": "/api/v1/tenders/{id}/bid-actions",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Deal UUID of the tender"
+          },
+          "filter": {
+            "type": "string",
+            "description": "field:op:value triples joined by ';', e.g. status:eq:open;kind:eq:risk"
+          },
+          "search": {
+            "type": "string",
+            "description": "Text to find in a title or detail"
+          },
+          "sort": {
+            "type": "string",
+            "description": "Comma list, leading - is descending, e.g. due_date"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Page number"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "Rows per page, max 200"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_tender_bid_documents",
+      "description": "The documents of one tender's bid, details only and paged: client or answer file, name, type, change request number, mime type, size, pages and reading state. No download link, storage location, file hash or summary is returned. Needs an API key explicitly scoped to \"tenders\" and the technical bid module.",
+      "method": "GET",
+      "path": "/api/v1/tenders/{id}/bid-documents",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Deal UUID of the tender"
+          },
+          "filter": {
+            "type": "string",
+            "description": "field:op:value triples joined by ';', e.g. kind:eq:client;state:eq:failed"
+          },
+          "search": {
+            "type": "string",
+            "description": "Text to find in a file name"
+          },
+          "sort": {
+            "type": "string",
+            "description": "Comma list, leading - is descending, e.g. -created_at"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Page number"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "Rows per page, max 200"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_tender_bid_schedule",
+      "description": "The bid schedule of one tender, one row per activity and paged: name, start week, weeks, people, man-hours, equipment and where the row came from. Needs an API key explicitly scoped to \"tenders\" and the technical bid module.",
+      "method": "GET",
+      "path": "/api/v1/tenders/{id}/bid-schedule",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Deal UUID of the tender"
+          },
+          "filter": {
+            "type": "string",
+            "description": "field:op:value triples joined by ';', e.g. start_week:lte:4"
+          },
+          "search": {
+            "type": "string",
+            "description": "Text to find in an activity or its equipment"
+          },
+          "sort": {
+            "type": "string",
+            "description": "Comma list, leading - is descending, e.g. start_week"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Page number"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "Rows per page, max 200"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_tender_bid_reviews",
+      "description": "The internal review register of one tender's bid, one row per entry and paged: kind (review, deviation, risk), title, department, status, how it is covered, likelihood, impact and owner name. Amounts are never returned. Needs an API key explicitly scoped to \"tenders\" and the technical bid module.",
+      "method": "GET",
+      "path": "/api/v1/tenders/{id}/bid-reviews",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Deal UUID of the tender"
+          },
+          "filter": {
+            "type": "string",
+            "description": "field:op:value triples joined by ';', e.g. kind:eq:risk;likelihood:eq:high"
+          },
+          "search": {
+            "type": "string",
+            "description": "Text to find in an entry"
+          },
+          "sort": {
+            "type": "string",
+            "description": "Comma list, leading - is descending, e.g. kind"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Page number"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "Rows per page, max 200"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_tender_bid_readiness",
+      "description": "Where one tender's technical bid stands: the kind of bid, technical result, requirement and point counts (ready, late, mandatory still open) and what blocks or warns about the submission. The reason written to override a block is not returned. Needs an API key explicitly scoped to \"tenders\" and the technical bid module.",
+      "method": "GET",
+      "path": "/api/v1/tenders/{id}/bid-readiness",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Deal UUID of the tender"
           }
         }
       }

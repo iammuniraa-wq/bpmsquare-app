@@ -63,8 +63,8 @@ export function parseHistory(body: unknown, question: string): ChatTurn[] {
   const history: ChatTurn[] = rawHistory
     .filter((t: { role?: string; text?: string }) => (t?.role === "user" || t?.role === "assistant") && typeof t?.text === "string" && t.text.trim())
     .slice(-12)
-    .map((t: { role: "user" | "assistant"; text: string; web?: unknown }) => ({
-      role: t.role, text: t.text.slice(0, 4000), ...(t.role === "assistant" && t.web === true ? { web: true } : {}),
+    .map((t: { role: "user" | "assistant"; text: string; web?: unknown; doc?: unknown }) => ({
+      role: t.role, text: t.text.slice(0, 4000), ...(t.role === "assistant" && t.web === true ? { web: true } : {}), ...(t.role === "assistant" && t.doc === true ? { doc: true } : {}),
     }));
   if (history.length === 0 || history[history.length - 1].text !== question || history[history.length - 1].role !== "user") {
     history.push({ role: "user", text: question });

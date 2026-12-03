@@ -4,6 +4,7 @@
 // jump to the tab where the work is done; this file only decides which, so the screen never branches on a stage itself.
 
 import { tenderPrimary, type PrimaryFacts, type TenderPrimaryKey } from "./headerAction";
+import type { SubmissionCheck } from "./technical/rules";
 import type { TenderTabId } from "./tabs";
 import type { TenderTipKey } from "./tips";
 import type { BoqFilter } from "./boq/table";
@@ -11,6 +12,13 @@ import type { BoqFilter } from "./boq/table";
 export type StepId = "received" | "decision" | "boq" | "costing" | "bid" | "submitted" | "outcome";
 export const STEP_ORDER: readonly StepId[] = ["received", "decision", "boq", "costing", "bid", "submitted", "outcome"];
 export const STEP_LABEL: Record<StepId, string> = { received: "Received", decision: "Decision", boq: "BOQ", costing: "Costing", bid: "Bid", submitted: "Submitted", outcome: "Won or lost" };
+
+/** The technical part of a bid. Given only when the module is on and the chosen kind has one; absent, the path is as it always was. */
+export type TechnicalStepFacts = {
+  ask: "technical" | "both";
+  /** What stands in the way of sending the technical bid; null while it has not been read. */
+  check: SubmissionCheck | null;
+};
 
 export type StepFacts = PrimaryFacts & {
   hasBoq: boolean;
@@ -28,6 +36,7 @@ export type StepFacts = PrimaryFacts & {
   guaranteeSubmitted?: boolean;
   /** The priced total of the BOQ, shown in the Bid step. */
   boqAmount?: number;
+  technical?: TechnicalStepFacts | null;
 };
 
 export type StepState = "done" | "partial" | "current" | "todo" | "skipped";
@@ -42,11 +51,12 @@ export type NextStep = {
 };
 export type Checklist = { label: string; done: boolean }[];
 
-export function currentStep(f: Pick<StepFacts, "stage" | "hasBoq" | "unpriced">): StepId {
+export function currentStep(f: Pick<StepFacts, "stage" | "hasBoq" | "unpriced" | "technical">): StepId {
   switch (f.stage) {
     case "received": return "received";
     case "bid_no_bid": return "decision";
-    case "estimating": return !f.hasBoq ? "boq" : f.unpriced > 0 ? "costing" : "bid";
+    // A technical-only bid has no bill of quantities and no costing: estimating is preparing the bid.
+    case "estimating": return f.technical?.ask === "technical" ? "bid" : !f.hasBoq ? "boq" : f.unpriced > 0 ? "costing" : "bid";
     case "submitted":
     case "clarifications": return "submitted";
     case "awarded":
@@ -58,12 +68,33 @@ export function currentStep(f: Pick<StepFacts, "stage" | "hasBoq" | "unpriced">)
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
+const openTechnical: TabJump = { tab: "technical", label: "Open the Technical bid", guide: "tender.next.technical" };
+const REQUIREMENT_BLOCKERS: readonly string[] = ["no_requirements", "mandatory_open"];
+
+/** The technical bid's two checks before sending, from the same rule every sending route enforces. */
+function technicalChecks(check: SubmissionCheck | null | undefined): Checklist {
+  if (!check) return [];
+  const stands = (codes: readonly string[]) => check.blockers.some((b) => codes.includes(b.code));
+  return [{ label: "Mandatory requirements ready", done: !stands(REQUIREMENT_BLOCKERS) }, { label: "Attached files checked for prices", done: !stands(["files_unchecked"]) }];
+}
+
+/** The Next row while a blocker stops the technical bid: requirements are worked on in its own tab, the file price check on Submission. */
+function technicalBlocked(check: SubmissionCheck): NextStep {
+  const detail = `${check.blockers.map((b) => b.title).join(". ")}.`;
+  const submission: TabJump = { tab: "bid", label: "Open the Submission tab", guide: "tender.next.bid" };
+  return check.blockers.some((b) => REQUIREMENT_BLOCKERS.includes(b.code))
+    ? { title: "Next: finish the technical bid", detail, tipKey: "nextStep", primary: { kind: "tab", ...openTechnical }, secondary: submission }
+    : { title: "Next: check the attached files", detail, tipKey: "nextStep", primary: { kind: "tab", ...submission } };
+}
+
 export function tenderSteps(f: StepFacts, fmt: (n: number) => string = (n) => String(n)): { steps: StepRow[]; current: StepId; next: NextStep; checklist: Checklist } {
   const current = currentStep(f);
-  const at = STEP_ORDER.indexOf(current);
+  const technicalOnly = f.technical?.ask === "technical";
+  const order = technicalOnly ? STEP_ORDER.filter((id) => id !== "boq" && id !== "costing") : STEP_ORDER;
+  const at = order.indexOf(current);
   const noBid = f.stage === "no_bid";
-  const unpricedLines = f.hasBoq ? f.unpriced : 0;
-  const steps = STEP_ORDER.map((id, i): StepRow => {
+  const unpricedLines = f.hasBoq && !technicalOnly ? f.unpriced : 0;
+  const steps = order.map((id, i): StepRow => {
     let state: StepState = i < at ? "done" : i === at ? "current" : "todo";
     let note: string | undefined;
     if (id === "costing" && unpricedLines > 0 && i <= at) {
@@ -76,7 +107,7 @@ export function tenderSteps(f: StepFacts, fmt: (n: number) => string = (n) => St
     }
     // The outcome step is the end of the path: once it is reached it is done, it has no "next".
     if (id === "outcome" && current === "outcome") state = "done";
-    if (noBid && i > STEP_ORDER.indexOf("decision")) { state = "skipped"; note = undefined; }
+    if (noBid && i > order.indexOf("decision")) { state = "skipped"; note = undefined; }
     if (noBid && id === "decision") state = "done";
     return note ? { id, state, note } : { id, state };
   });
@@ -98,7 +129,9 @@ export function tenderSteps(f: StepFacts, fmt: (n: number) => string = (n) => St
       checklist = [{ label: "Client tender number, issuer and bid end date filled", done: filled }, { label: "Bid decision proposed", done: proposed }];
       break;
     case "decision":
-      next = approved
+      next = approved && technicalOnly
+        ? { title: "Next: prepare the technical bid", detail: "The go is approved. Work through what the client asks you to show.", tipKey: "nextStep", primary: { kind: "tab", ...openTechnical } }
+        : approved
         ? { title: "Next: upload the client's BOQ", detail: "The go is approved. Upload the client's Excel to start pricing.", tipKey: "boqTab", primary: { kind: "tab", ...uploadBoq } }
         : f.proposalPending === true
           ? { title: "Next: get the bid decision approved", detail: "A proposal is waiting for an approver.", tipKey: "decision", primary: headerPrimary }
@@ -119,11 +152,25 @@ export function tenderSteps(f: StepFacts, fmt: (n: number) => string = (n) => St
       };
       checklist = [{ label: "Every line has a cost", done: f.unpriced === 0 }, { label: "No stale price", done: f.stale === 0 }];
       break;
-    case "bid":
-      // Submitting happens on the Bid tab only: the button here opens that tab at its Submit button.
-      next = { title: "Next: submit the bid", detail: `${f.boqLines} ${plural(f.boqLines, "line", "lines")} priced, total ${fmt(f.boqAmount ?? 0)}.`, tipKey: "bidSubmit", primary: { kind: "tab", tab: "bid", label: "Open the Bid tab", guide: "tender.next.bid" } };
-      checklist = [{ label: "Approved go decision", done: approved }, { label: "Bid guarantee submitted", done: f.guaranteeSubmitted === true }, { label: "Every line priced", done: f.hasBoq && f.unpriced === 0 }];
+    case "bid": {
+      // Submitting happens on the Bid tab only: the button here opens that tab at its Submit button. With a technical part the tab is
+      // called Submission.
+      const check = f.technical?.check;
+      const tabName = f.technical ? "Submission" : "Bid";
+      const submit = { kind: "tab", tab: "bid", label: `Open the ${tabName} tab`, guide: "tender.next.bid" } as const;
+      next = check?.blocked
+        ? technicalBlocked(check)
+        : technicalOnly
+          ? { title: "Next: submit the bid", detail: check?.overridden ? "Sending is allowed with blockers still open." : check ? "The technical bid has no blocker." : "Submitting is on the Submission tab.", tipKey: "nextStep", primary: submit }
+          : { title: "Next: submit the bid", detail: `${f.boqLines} ${plural(f.boqLines, "line", "lines")} priced, total ${fmt(f.boqAmount ?? 0)}.`, tipKey: "bidSubmit", primary: submit };
+      checklist = [
+        { label: "Approved go decision", done: approved },
+        { label: "Bid guarantee submitted", done: f.guaranteeSubmitted === true },
+        ...(technicalOnly ? [] : [{ label: "Every line priced", done: f.hasBoq && f.unpriced === 0 }]),
+        ...technicalChecks(check),
+      ];
       break;
+    }
     case "submitted":
       next = { title: "Next: record the outcome", detail: "When the issuer answers, record how the tender ended.", tipKey: "outcomeRecord", primary: headerPrimary };
       checklist = [{ label: "Outcome recorded", done: false }];

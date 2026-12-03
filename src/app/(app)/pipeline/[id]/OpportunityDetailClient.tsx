@@ -60,16 +60,26 @@ import WhoWonPicker from "@/components/tender/competitors/WhoWonPicker";
 import CostingTab from "@/components/tender/CostingTab";
 import type { ContractProjectInfo } from "@/components/contractProjects/ContractProjectBanner";
 import { editorUom } from "@/lib/sales/uom";
+import { bidShowsTab, hasTechnical, submissionCheck } from "@/lib/tender/technical/rules";
+import { watchRefusedSends } from "./refusedSend";
+import type { BidSetup, TechnicalWorkspace } from "@/lib/tender/technical/types";
+import { useBidWorkspace } from "@/components/tender/technical/useBidWorkspace";
+import BidOverview from "@/components/tender/technical/BidOverview";
+import BreakdownTab from "@/components/tender/technical/BreakdownTab";
+import TechnicalBidTab from "@/components/tender/technical/TechnicalBidTab";
+import SubmissionPanel from "@/components/tender/technical/SubmissionPanel";
+import { bidTabLabel, type BidFocus } from "@/components/tender/technical/view";
 
 // The deal page (§4.5): the record-page look (header with one primary step and
 // the "..." menu, facts, tabs) built client-side, because the Lines editor and
 // the header form keep unsaved state across tab switches -- so the tabs here
 // are state, mirrored into ?tab= with replaceState (no remount, Back is not spammed). A standard deal: Overview · Lines · Quotes · Related · Activity.
-// A TENDER deal (docs/design/gcc-tender-deals.md section 26): Overview · Bill of quantities · Costing · Bid · Room · Competitors, a
+// A TENDER deal (docs/design/gcc-tender-deals.md section 26): Overview · Bill of quantities · Costing · Bid · Room · Competitors (plus Bid
+// breakdown and Technical bid with the technical_bid module), a
 // primary header button that follows the stage, and History in the "..." menu (a side panel, a bottom sheet on a phone).
 
 type Member = { user_id: string; name: string | null; email: string | null };
-type Tab = "overview" | "room" | "competitors" | "boq" | "costing" | "lines" | "bid" | "interactions" | "quotes" | "related" | "activity";
+type Tab = "overview" | "breakdown" | "room" | "competitors" | "boq" | "costing" | "technical" | "lines" | "bid" | "interactions" | "quotes" | "related" | "activity";
 
 /** A tender deal's extras (GCC tender deals): its tender block and what the countdown needs. Absent for every other deal. */
 export type TenderTabData = {
@@ -90,6 +100,11 @@ export type TenderTabData = {
   /** The Interactions tab (email with the client). Absent = no tab. */
   interactions?: { canEdit: boolean } | null;
   outcome?: OutcomeData | null;
+  /**
+   * The technical bid (technical_bid module): the kind of bid as the page read it. Absent = the module is off, and nothing about it is
+   * drawn or requested. `workspace` lets a server render show the screens; the page never passes it.
+   */
+  technical?: { setup: BidSetup | null; pending: boolean; isAdmin: boolean; workspace?: TechnicalWorkspace } | null;
   /** The Costing tab (estimates and RFQs). Set only when the caller may view Estimates or RFQs in a workspace that has either module; absent = no tab. */
   costing?: { canEdit: boolean } | null;
   /** null while migration 0221 is pending. */ approval: ApprovalView | null; accounts: { id: string; name: string }[]; nowIso: string; timezone: string;
@@ -152,11 +167,21 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
   const router = useRouter();
   const { confirm } = useFeel();
   const [pending, startTransition] = useTransition();
-  // A tender has six tabs and no others (lib/tender/tabs.ts): an old ?tab= value or a remembered state that names a tab that is gone
+  // The technical bid: one workspace shared by the Overview block and its tabs. Without the module nothing is requested.
+  const technical = tender?.technical ?? null;
+  const bidStore = useBidWorkspace(opp.id, !!technical && !technical.pending, technical?.workspace);
+  const bidSetup = !technical ? null : bidStore.data ? (bidStore.data.pending ? null : bidStore.data.setup) : technical.setup;
+  const [bidFocus, setBidFocus] = useState<(BidFocus & { n: number }) | null>(null);
+  const bidAsks = useRef(0);
+
+  // A tender has these tabs and no others (lib/tender/tabs.ts): an old ?tab= value or a remembered state that names a tab that is gone
   // (lines, estimates, related, bids, quotes, activity, tender) lands on the nearest one, and "activity" opens History.
-  const tenderTabs: TenderTabId[] = tender
-    ? ["overview", "boq", ...(tender.costing ? ["costing" as const] : []), ...(tender.bids ? ["bid" as const] : []), ...(tender.interactions ? ["interactions" as const] : []), ...(tender.room ? ["room" as const] : []), "competitors"]
+  const possibleTabs: TenderTabId[] = tender
+    ? ["overview", ...(technical ? ["breakdown" as const] : []), "boq", ...(tender.costing ? ["costing" as const] : []), ...(technical ? ["technical" as const] : []), ...(tender.bids ? ["bid" as const] : []), ...(tender.interactions ? ["interactions" as const] : []), ...(tender.room ? ["room" as const] : []), "competitors"]
     : [];
+  /** The kind of bid hides tabs; without the module nothing is hidden. */
+  const kindShows = (id: string) => !technical || bidShowsTab(id, bidSetup);
+  const tenderTabs = possibleTabs.filter(kindShows);
   const resolved = tender ? resolveTenderTab(initialTab, tenderTabs) : null;
   const startTab: Tab | undefined = tender ? resolved!.tab : (initialTab as string | undefined) === "tender" ? "overview" : (initialTab as Tab | undefined);
   const [tab, setTabState] = useState<Tab>(startTab ?? (tender ? "overview" : initialLines.length === 0 && quotes.length === 0 ? "overview" : "lines"));
@@ -182,11 +207,25 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
   }
   function openTab(next: Tab) {
     setTab(next);
+    setBidFocus(null);
     if (next !== "boq") setBoqRequest(undefined);
+  }
+  /** A button on a bid screen leads to the place that deals with it. */
+  function goBid(to: BidFocus) {
+    if (to.tab === "boq") {
+      if (to.unpriced) { boqAsks.current += 1; setBoqRequest({ filter: "unpriced", n: boqAsks.current }); }
+      setBidFocus(null);
+      setTab("boq");
+      return;
+    }
+    openTab(to.tab);
+    bidAsks.current += 1;
+    setBidFocus({ ...to, n: bidAsks.current });
   }
   const tabsRef = useRef<HTMLDivElement>(null);
   const shownTab = useRef<Tab>(tab);
   const [error, setError] = useState("");
+  const errorRef = useRef<HTMLDivElement>(null);
   const [notice, setNotice] = useState("");
   const [roomUnread, setRoomUnread] = useState(tender?.room?.unread ?? 0);
   const [narrow, setNarrow] = useState(false);
@@ -393,6 +432,15 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
     else if (key === "record_outcome") markWon();
     else if (key === "create_project") createContractProject();
   }
+  // The kind of bid shapes the path across the top: no BOQ or costing for a technical-only tender, and the technical bid's own checks
+  // before sending. Without the module, or before a kind is chosen, nothing is passed and the path is unchanged.
+  const bidData = bidStore.data && !bidStore.data.pending ? bidStore.data : null;
+  const technicalSteps = technical && bidSetup && bidSetup.ask !== "commercial"
+    ? {
+        ask: bidSetup.ask,
+        check: bidData?.setup ? submissionCheck({ setup: bidData.setup, requirements: bidData.requirements, files: bidData.files, actions: bidData.actions }) : null,
+      }
+    : null;
   // The path across the top (lib/tender/steps.ts) decides whether the stage's button leads the Next row or follows a jump to a tab.
   const stepsNow = tender
     ? tenderSteps({
@@ -404,6 +452,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
         decisionStanding: approvalNow?.standing?.decision ?? null, closingAt: tender.view.closing_at, projectId: contractProject?.existing?.id ?? null,
         detailsFilled: !!(tender.view.tender_no && tender.view.issuer_name && tender.view.closing_at),
         guaranteeSubmitted: tender.view.bond_status === "submitted" || tender.view.bond_status === "released",
+        technical: technicalSteps,
       }, inr)
     : null;
   const headerLeads = stepsNow?.next.primary?.kind === "header";
@@ -419,16 +468,22 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
         ? <Button variant="primary" onClick={markWon}>Mark won</Button>
         : null;
 
-  const tabs: { id: Tab; label: string; count?: number }[] = tender
+  const allTenderTabs: { id: Tab; label: string; count?: number }[] = tender
     ? [
         { id: "overview", label: "Overview" },
+        ...(technical ? [{ id: "breakdown" as Tab, label: "Bid breakdown" }] : []),
         { id: "boq", label: "Bill of quantities" },
         ...(tender.costing ? [{ id: "costing" as Tab, label: "Costing" }] : []),
-        ...(tender.bids ? [{ id: "bid" as Tab, label: "Bid", count: tender.bids.versions.length }] : []),
+        ...(technical ? [{ id: "technical" as Tab, label: "Technical bid" }] : []),
+        ...(tender.bids ? [{ id: "bid" as Tab, label: bidTabLabel(bidSetup), count: tender.bids.versions.length }] : []),
         ...(tender.interactions ? [{ id: "interactions" as Tab, label: "Interactions" }] : []),
         ...(tender.room ? [{ id: "room" as Tab, label: "Room", count: tab === "room" ? 0 : roomUnread }] : []),
         { id: "competitors", label: "Competitors" },
       ]
+    : [];
+  // A tab the kind of bid hides still shows while it is open, so a button that leads there never leads nowhere.
+  const tabs: { id: Tab; label: string; count?: number }[] = tender
+    ? allTenderTabs.filter((t) => t.id === tab || kindShows(t.id))
     : [
         { id: "overview", label: "Overview" },
         { id: "lines", label: linesDirty ? "Lines •" : "Lines", count: lineCount },
@@ -436,6 +491,15 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
         ...(related ? [{ id: "related" as Tab, label: "Related" }] : []),
         { id: "activity", label: "Activity" },
       ];
+
+  // With envelopes above the bid content, a refused send (the server's 409) would be out of sight: bring the message into view.
+  const envelopes = !!technical && hasTechnical(bidSetup);
+  useEffect(() => {
+    if (error && envelopes && tab === "bid") errorRef.current?.scrollIntoView({ block: "center" });
+  }, [error, envelopes, tab]);
+  // A refused send re-reads the technical bid, so the envelopes show what stands in the way now.
+  const reloadBid = bidStore.reload;
+  useEffect(() => (envelopes ? watchRefusedSends(window, opp.id, () => void reloadBid()) : undefined), [envelopes, opp.id, reloadBid]);
 
   const outcomeLabel = closed ? `${opp.outcome}${opp.loss_reason ? ` (${LOSS_REASON_LABEL[opp.loss_reason]})` : ""}` : null;
 
@@ -542,7 +606,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
 
       {externalLine}
 
-      {error && <div role="alert" style={{ background: "var(--err-bg)", border: "1px solid var(--err-line)", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, color: "var(--err-ink)", marginBottom: 10 }}>{error}</div>}
+      {error && <div ref={errorRef} role="alert" style={{ background: "var(--err-bg)", border: "1px solid var(--err-line)", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, color: "var(--err-ink)", marginBottom: 10 }}>{error}</div>}
       {notice && <div role="status" style={{ background: "var(--tealbg)", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, color: "var(--tealink)", marginBottom: 10 }}>{notice}</div>}
 
       {adaptOpen && tender?.adapt?.canAdapt && <AdaptTabsPanel object="tender_tabs" tabs={tabs} hidden={tender.adapt.hidden} onClose={() => setAdaptOpen(false)} />}
@@ -571,12 +635,38 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
       {tab === "competitors" && tender && <CompetitorsTab opportunityId={opp.id} canEdit={tender.boqEdit !== false} onError={setError} onNotice={setNotice} onChanged={() => router.refresh()} />}
       {tab === "boq" && tender && <BoqTab opportunityId={opp.id} canEdit={tender.boqEdit !== false} onError={setError} onNotice={setNotice} onLinesChanged={() => router.refresh()} onFacts={setBoqFacts} onOpenCosting={tender.costing ? () => openTab("costing") : undefined} dealLines={initialLines} dealLinesVersion={linesVersion} filterRequest={boqRequest} initialOpenRow={initialOpenRow} />}
       {tab === "costing" && tender?.costing && <CostingTab opportunityId={opp.id} canEdit={tender.costing.canEdit} onError={setError} onNotice={setNotice} onChanged={() => router.refresh()} onOpenBoq={(filter) => { boqAsks.current += 1; setBoqRequest(filter ? { filter, n: boqAsks.current } : undefined); setTab("boq"); }} />}
+      {tab === "overview" && tender && technical && (
+        <BidOverview
+          opportunityId={opp.id} store={bidStore} pending={technical.pending} availableTabs={possibleTabs} today={todayKey}
+          closingDay={tender.view.closing_at ? new Date(tender.view.closing_at).toLocaleDateString("en-CA", { timeZone: tender.timezone }) : null}
+          onGo={goBid} onSaved={() => router.refresh()}
+        />
+      )}
+      {tab === "breakdown" && tender && technical && (
+        <BreakdownTab opportunityId={opp.id} store={bidStore} pending={technical.pending} today={todayKey} mayAllowAi={technical.isAdmin || opp.owner_id === currentUserId} focus={bidFocus} onNotice={setNotice} />
+      )}
+      {tab === "technical" && tender && technical && (
+        <TechnicalBidTab opportunityId={opp.id} store={bidStore} pending={technical.pending} currentUserId={currentUserId} today={todayKey} focus={bidFocus} />
+      )}
+      {tab === "bid" && tender && technical && (
+        <SubmissionPanel
+          opportunityId={opp.id} store={bidStore} pending={technical.pending} mayOverride={technical.isAdmin || opp.owner_id === currentUserId} today={todayKey} onGo={goBid}
+          commercial={{
+            hasBoq: boqNow.hasBoq, lines: boqNow.lines, unpriced: boqNow.unpriced, approvedGo: approvalNow ? approvalNow.standing?.decision === "go" : null,
+            guarantee: {
+              recorded: guaranteeRecorded({ bid_bond_amount: tender.view.bid_bond_amount ?? null, bid_bond_expiry: tender.view.bid_bond_expiry ?? null, bond_status: tender.view.bond_status ?? "held" }),
+              submitted: tender.view.bond_status === "submitted" || tender.view.bond_status === "released",
+            },
+          }}
+        />
+      )}
+
       {tab === "overview" && tender && (
         <TenderOverview
           opportunityId={opp.id} tender={tender.view} approval={approvalNow} accounts={tender.accounts} members={members} contacts={contacts}
           currentUserId={currentUserId} nowIso={tender.nowIso} timezone={tender.timezone} finished={!tenderLive} sourceEmail={sourceEmail}
           deal={{ ref: opp.ref ?? null, title: opp.title, description: opp.description ?? "", contact_id: opp.contact_id ?? "", owner_id: opp.owner_id ?? "", source: opp.source ?? "direct", team: (opp.team ?? []) as { user_id: string; role: string }[], created_at: opp.created_at, closed_at: opp.closed_at ?? null }}
-          outcome={tender.outcome ?? null} overdue={overdue} onOpenHistory={() => setHistoryOpen(true)} fmt={inr} unpricedLines={unpricedLines} canEdit={tender.boqEdit !== false}
+          outcome={tender.outcome ?? null} overdue={overdue} onOpenHistory={() => setHistoryOpen(true)} fmt={inr} unpricedLines={technicalSteps?.ask === "technical" ? 0 : unpricedLines} noBoq={technicalSteps?.ask === "technical"} canEdit={tender.boqEdit !== false}
           onError={setError} onNotice={setNotice}
         />
       )}
@@ -652,11 +742,11 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
       )}
 
       {tab === "bid" && tender?.bids && (
-        <BidsTab opportunityId={opp.id} data={{ ...tender.bids, working_total: linesTotal }} stage={opp.stage} outcome={opp.outcome} fmt={inr} fmtRate={rate2} onError={setError} onNotice={setNotice} onChanged={() => router.refresh()}
+        <BidsTab technicalOnly={bidSetup?.ask === "technical"} opportunityId={opp.id} data={{ ...tender.bids, working_total: linesTotal }} stage={opp.stage} outcome={opp.outcome} fmt={inr} fmtRate={rate2} onError={setError} onNotice={setNotice} onChanged={() => router.refresh()}
           onOpenInteractions={tender.interactions ? () => openTab("interactions") : undefined}
           quotes={quotes} canMakeQuote={standardQuotesEnabled && tender.boqEdit !== false} startSignal={bidStart}
           checks={{
-            priceValidityDays: priceValidityDays ?? 180, unpricedFromLines: unpricedLines,
+            priceValidityDays: priceValidityDays ?? 180, unpricedFromLines: bidSetup?.ask === "technical" ? 0 : unpricedLines,
             approvedGo: approvalNow ? approvalNow.standing?.decision === "go" : null,
             guarantee: { amount: tender.view.bid_bond_amount ?? null, expiry: tender.view.bid_bond_expiry ?? null, status: tender.view.bond_status ?? "held" },
           }} />

@@ -2,6 +2,7 @@ import { NextResponse, NextRequest } from "next/server";
 import { openTenderDealRequest } from "@/lib/tender/dealAccess";
 import { parseCompose } from "@/lib/tender/interactions/rules";
 import { loadInteractions, previewClientMessage, sendClientMessage } from "@/lib/tender/interactions/server";
+import { technicalSubmitProblem } from "@/lib/tender/technical/gate";
 
 // GET  /api/opportunities/[id]/tender/interactions -- the timeline of email with the client on this tender, newest first (the source
 //   email, mail the Inbox filed under the tender, documents sent to the client, emails written here).
@@ -31,6 +32,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const shown = await previewClientMessage(gate.req, parsed.value);
     if (!shown.ok) return NextResponse.json({ error: shown.error }, { status: shown.status });
     return NextResponse.json({ ok: true, preview: shown.preview }, { headers: { "Cache-Control": "private, no-store" } });
+  }
+  // An email that carries the bid is a send of the bid; an email without documents is ordinary correspondence.
+  if (parsed.value.documents.length > 0) {
+    const technical = await technicalSubmitProblem(gate.req.admin, gate.req.tenantId, id);
+    if (technical) return NextResponse.json({ error: technical }, { status: 409 });
   }
   const sent = await sendClientMessage(gate.req, parsed.value);
   if (!sent.ok) return NextResponse.json({ error: sent.error }, { status: sent.status });

@@ -33,6 +33,7 @@ import { rfqLineStatuses } from "@/lib/rfq/server";
 import { loadProjectBySource } from "@/lib/contractProjects/server";
 import { loadHiddenTabs } from "@/lib/adaptTabsServer";
 import { buildBoqState } from "@/lib/tender/boq/server";
+import { loadSetup } from "@/lib/tender/technical/gate";
 import QuoteProjectAction from "@/components/contractProjects/QuoteProjectAction";
 
 export default async function OpportunityDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ tab?: string; boqfilter?: string; row?: string }> }) {
@@ -106,7 +107,11 @@ export default async function OpportunityDetailPage({ params, searchParams }: { 
     } : null;
     const watch = await watchForDeal(admin, supabase, { tenantId, userId, role: role === "admin" ? "admin" : "member", dealId: id, features: tenant?.features });
     const adapt = { hidden: await loadHiddenTabs(supabase, tenantId, "tender_tabs"), canAdapt: role === "admin" };
-    tenderTab = { adapt, watch, view, approval, boqEdit, boq, bids, interactions: { canEdit: boqEdit }, calls, outcome, costing: costingTab, room: room ? { pending: room.pending, unread: room.unread, isAdmin: role === "admin" } : null, accounts: (allAccounts ?? []) as { id: string; name: string }[], nowIso: new Date().toISOString(), timezone };
+    // The technical bid (migration 0264): only with the module, so a workspace without it queries nothing extra. The kind of bid decides
+    // which tabs the first render shows.
+    const bidSetup = tenant?.features?.technical_bid === true ? await loadSetup(admin, tenantId, id) : null;
+    const technical = bidSetup ? { setup: bidSetup.setup, pending: bidSetup.pending, isAdmin: role === "admin" } : null;
+    tenderTab = { technical, adapt, watch, view, approval, boqEdit, boq, bids, interactions: { canEdit: boqEdit }, calls, outcome, costing: costingTab, room: room ? { pending: room.pending, unread: room.unread, isAdmin: role === "admin" } : null, accounts: (allAccounts ?? []) as { id: string; name: string }[], nowIso: new Date().toISOString(), timezone };
   }
 
   // Contract projects (slice 5a): only for a tender, and only in a workspace with the module (otherwise no query at all).

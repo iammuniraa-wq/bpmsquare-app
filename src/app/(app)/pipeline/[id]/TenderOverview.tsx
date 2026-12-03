@@ -42,7 +42,7 @@ const money = (amount: number | null, currency: string | null) =>
  */
 export default function TenderOverview({
   opportunityId, deal, tender, approval, accounts, members, contacts, currentUserId, nowIso, timezone, finished, sourceEmail,
-  outcome, overdue, unpricedLines, canEdit, fmt, onError, onNotice, onOpenHistory,
+  outcome, overdue, unpricedLines, noBoq = false, canEdit, fmt, onError, onNotice, onOpenHistory,
 }: {
   opportunityId: string;
   deal: { ref: string | null; title: string; description: string; contact_id: string; owner_id: string; source: string; team: { user_id: string; role: string }[]; created_at: string; closed_at: string | null };
@@ -64,6 +64,8 @@ export default function TenderOverview({
   onOpenHistory?: () => void;
   /** Saved lines still without a price (the lines are already on the page, so this costs no query). */
   unpricedLines: number;
+  /** A technical-only bid has no bill of quantities, so Open work says nothing about prices. */
+  noBoq?: boolean;
   /** The caller may change the deal (edit access to the Pipeline); the server decides anyway. */
   canEdit: boolean;
   fmt?: (n: number) => string;
@@ -260,9 +262,11 @@ export default function TenderOverview({
                   <InfoTip label="Overdue next steps">{TENDER_TIPS.callOverdue}</InfoTip>
                 </span>
               )}
-              <span data-guide="tender.unpriced" style={{ border: "1px solid var(--line)", ...needs(unpricedLines), display: "inline-flex", alignItems: "center", padding: "0 12px", borderRadius: 8, fontSize: 13, fontWeight: 600 }}>
-                {unpricedLines} line{unpricedLines === 1 ? "" : "s"} without a price
-              </span>
+              {!noBoq && (
+                <span data-guide="tender.unpriced" style={{ border: "1px solid var(--line)", ...needs(unpricedLines), display: "inline-flex", alignItems: "center", padding: "0 12px", borderRadius: 8, fontSize: 13, fontWeight: 600 }}>
+                  {unpricedLines} line{unpricedLines === 1 ? "" : "s"} without a price
+                </span>
+              )}
               {openTotal === 0 && <span style={{ fontSize: 12.5, color: c.hint }}>Nothing is waiting for you.</span>}
             </div>
           </SettingsSection>

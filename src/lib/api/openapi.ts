@@ -135,6 +135,21 @@ export function buildOpenApiSpec(): Record<string, unknown> {
     },
   };
 
+  // The technical bid of a tender (needs the technical_bid module). Readiness is one object; the others are lists.
+  const bidPath = (summary: string, list: boolean) => ({
+    parameters: [{ in: "path", name: "id", required: true, schema: { type: "string", format: "uuid" } }],
+    get: {
+      summary, tags: ["tenders"], ...(list ? { parameters: QUERY_PARAMS } : {}),
+      responses: { ...(list ? listResponse() : { "200": { description: "OK" }, "401": { description: "Missing/invalid tenant API key" } }), "404": { description: "Not a tender of your tenant, or no technical bid in your workspace" } },
+    },
+  });
+  paths["/tenders/{id}/requirements"] = bidPath("A tender's requirements: points, mandatory, owner name, due date, status and late", true);
+  paths["/tenders/{id}/bid-actions"] = bidPath("A tender's bid breakdown: facts, tasks, contract points, risks and questions", true);
+  paths["/tenders/{id}/bid-documents"] = bidPath("The documents on a tender's bid, details only (no download link or storage location)", true);
+  paths["/tenders/{id}/bid-schedule"] = bidPath("A tender's bid schedule: weeks, people, man-hours and equipment", true);
+  paths["/tenders/{id}/bid-reviews"] = bidPath("Internal reviews, vendor deviations and risks of a bid (no amounts)", true);
+  paths["/tenders/{id}/bid-readiness"] = bidPath("Where a tender's technical bid stands and what blocks its submission", false);
+
   // Cross-cutting endpoints without an entity schema: the change feed and the
   // natural-language query. Added explicitly so the spec is complete.
   paths["/changes"] = {

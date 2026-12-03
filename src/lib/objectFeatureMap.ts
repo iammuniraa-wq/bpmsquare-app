@@ -111,6 +111,18 @@ export const OBJECT_FEATURE: Record<string, keyof TenantFeatures | null> = {
   tender_bid_sends: "gcc_tender",
   // Emails written to the client from a tender (0241): private correspondence, service role only, no policy; in-app routes only.
   tender_client_messages: "gcc_tender",
+  // The technical bid of a tender (0264): setup, requirements, files, breakdown actions, schedule and the internal register. A module of
+  // its own (needs gcc_tender). The second block is the list-source spellings.
+  tender_bid_setup: "technical_bid",
+  tender_requirements: "technical_bid",
+  tender_bid_files: "technical_bid",
+  tender_bid_actions: "technical_bid",
+  tender_schedule_activities: "technical_bid",
+  tender_bid_register: "technical_bid",
+  tender_actions: "technical_bid",
+  tender_documents: "technical_bid",
+  tender_schedule: "technical_bid",
+  tender_register: "technical_bid",
   // The Deal Room (0222): internal only, behind its own platform-admin flag.
   deal_rooms: "deal_room",
   deal_room_members: "deal_room",

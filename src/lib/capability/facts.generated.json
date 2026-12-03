@@ -237,6 +237,10 @@
       "comment": "The Deal Room (slice 2 of the same design): one internal room per tender deal where colleagues discuss the bid (messages, files, questions, decisions)."
     },
     {
+      "key": "technical_bid",
+      "comment": "Technical bid on a tender (docs/design/technical-bid.md, migration 0264): the kind of bid, bid breakdown, requirements, schedule and internal review, two-envelope submission."
+    },
+    {
       "key": "contract_projects",
       "comment": "Contract projects, slice 5a of the same design (docs/design/gcc-tender-deals.md section 15): the project a won tender becomes, with its cost budget by resource type and cost code, numbered revisions with a reason, a mana"
     },
@@ -296,7 +300,7 @@
     }
   ],
   "mcp": {
-    "version": "1.21.0",
+    "version": "1.22.0",
     "tools": [
       {
         "name": "list_accounts",
@@ -449,6 +453,30 @@
       {
         "name": "get_tender_wbs",
         "description": "The WBS (work breakdown structure) of one tender, one row per item in tree order and paged: code, name, parent, level (up to three), the owner's name, the number of BOQ lines, shared (split) lines and priced lines and th"
+      },
+      {
+        "name": "get_tender_requirements",
+        "description": "The requirements of one tender's technical bid, one row each and paged: title, points, mandatory, department, owner name, due date, status (todo, doing, ready), late, and the source reference and page."
+      },
+      {
+        "name": "get_tender_bid_actions",
+        "description": "The bid breakdown of one tender, one row per line and paged: kind (fact, requirement, task, contract, risk, question, procurement), title, detail, status (suggested means nobody has accepted it yet, open, done, dismissed"
+      },
+      {
+        "name": "get_tender_bid_documents",
+        "description": "The documents of one tender's bid, details only and paged: client or answer file, name, type, change request number, mime type, size, pages and reading state."
+      },
+      {
+        "name": "get_tender_bid_schedule",
+        "description": "The bid schedule of one tender, one row per activity and paged: name, start week, weeks, people, man-hours, equipment and where the row came from."
+      },
+      {
+        "name": "get_tender_bid_reviews",
+        "description": "The internal review register of one tender's bid, one row per entry and paged: kind (review, deviation, risk), title, department, status, how it is covered, likelihood, impact and owner name."
+      },
+      {
+        "name": "get_tender_bid_readiness",
+        "description": "Where one tender's technical bid stands: the kind of bid, technical result, requirement and point counts (ready, late, mandatory still open) and what blocks or warns about the submission."
       }
     ]
   },
@@ -1004,6 +1032,21 @@
       "plain": "Your vendors, with contacts and the products they supply.",
       "rules": [
         "In a workspace with the tender edition, Groups holds a client's approved supplier list: a name, the client account it belongs to (one list per client) and its suppliers; an inactive or empty list limits nothing."
+      ]
+    },
+    "technical_bid": {
+      "status": "experimental",
+      "plain": "The technical bid on a tender. The team says what the client asks for (technical, commercial or both), lists the requirements with owners and due dates, splits the client's documents into work, and checks the technical envelope before it is sent.",
+      "rules": [
+        "It exists only inside GCC tender deals and needs that module; with it switched on, a tender where nobody has chosen the kind of bid behaves as before.",
+        "A simple bid shows requirements and submission; a complex one adds the bid breakdown, schedule and resources and internal review.",
+        "AI reading of the client's documents is off for each tender until the deal owner or a workspace admin allows it, needs the AI assistant and counts against its monthly allowance. It only suggests; a person accepts.",
+        "Drawings, pictures and files that are too big are listed but not read, and a file that cannot be read is shown as such.",
+        "Sending a technical bid is blocked while a mandatory requirement is open or attached files were not checked for prices, unless the deal owner or a workspace admin records why.",
+        "Reading from outside is through a key that names tenders: requirements, bid actions, document details, schedule, reviews and readiness. The files themselves and internal amounts are never given out.",
+        "There is no assembled technical bid PDF, no zip expansion or scanning of images, no automatic comparison of change requests, no Primavera file import and no per-type template yet.",
+        "There is no screen to set up custom fields, and nothing from it appears in global search, record comments or analytics tiles.",
+        "The flag is set by a platform admin; a workspace without it sees nothing new."
       ]
     },
     "technicians": {

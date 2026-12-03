@@ -13,6 +13,7 @@ import { STANDARD_QUOTE_LINES_SPEC } from "@/lib/import/standardQuoteLinesSchema
 import { SALES_ORDER_LINES_SPEC } from "@/lib/import/salesOrderLinesSchema";
 import { TENDER_BOQ_LINES_SPEC } from "@/lib/import/tenderBoqLinesSchema";
 import { TENDER_WBS_ITEMS_SPEC } from "@/lib/import/tenderWbsItemsSchema";
+import { TENDER_TECHNICAL_IDS, TENDER_TECHNICAL_SPECS } from "@/lib/import/tenderTechnicalSchema";
 import { EMPLOYEES_SPEC, buildEmployeesSpec } from "@/lib/import/employeesSchema";
 import { requireWorkcenterView } from "@/lib/permissions";
 import { featureForObject } from "@/lib/objectFeatures";
@@ -34,7 +35,10 @@ const STATIC_SPECS: Partial<Record<ImportObjectId, ObjectSpec>> = {
   sales_order_lines: SALES_ORDER_LINES_SPEC,
   tender_boq_lines: TENDER_BOQ_LINES_SPEC,
   tender_wbs_items: TENDER_WBS_ITEMS_SPEC,
+  ...TENDER_TECHNICAL_SPECS,
 };
+
+const isTechnicalBid = (id: ImportObjectId) => (TENDER_TECHNICAL_IDS as readonly ImportObjectId[]).includes(id);
 
 export default async function DataWorkbenchPage() {
   await requireWorkcenterView("data_workbench");
@@ -49,6 +53,11 @@ export default async function DataWorkbenchPage() {
   if (objectOrder.includes("tender_wbs_items")) {
     const probe = await supabase.from("tender_wbs_items").select("id").eq("tenant_id", tenantId).limit(1);
     if (probe.error && (probe.error.code === "42P01" || probe.error.code === "PGRST205")) objectOrder = objectOrder.filter((id) => id !== "tender_wbs_items");
+  }
+  // The same for the technical bid: migration 0264 creates its tables together, so one probe answers for all four objects.
+  if (objectOrder.some(isTechnicalBid)) {
+    const probe = await supabase.from("tender_bid_setup").select("opportunity_id").eq("tenant_id", tenantId).limit(1);
+    if (probe.error && (probe.error.code === "42P01" || probe.error.code === "PGRST205")) objectOrder = objectOrder.filter((id) => !isTechnicalBid(id));
   }
 
   // Catalog order, not alphabetical: the picker groups by module and nests lines under their parent.
@@ -73,7 +82,8 @@ export default async function DataWorkbenchPage() {
   const objects: DwObject[] = specs.map((spec) => ({ spec, catalog: DW_CATALOG[spec.id] }));
   // Never listed (bpmsquarecore 3b), only named when a link or a search asks for one the workspace has not switched on.
   const owned = new Set<ImportObjectId>(objectOrder);
-  const unowned = DW_OBJECT_IDS.filter((id) => !owned.has(id)).map((id) => ({ id, label: STATIC_SPECS[id]?.label ?? defaultObjectLabel(id) }));
+  // The technical bid is not even named while it is off.
+  const unowned = DW_OBJECT_IDS.filter((id) => !owned.has(id) && !isTechnicalBid(id)).map((id) => ({ id, label: STATIC_SPECS[id]?.label ?? defaultObjectLabel(id) }));
 
   return (
     <>

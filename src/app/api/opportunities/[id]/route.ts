@@ -10,6 +10,7 @@ import { emitOpportunityStageChanged, emitOpportunityClosed, emitOpportunityUpda
 import { stagesForDeal } from "@/lib/tender/rules";
 import { tenderForDeal } from "@/lib/tender/server";
 import { stageGuard } from "@/lib/tender/approval";
+import { technicalSubmitProblem } from "@/lib/tender/technical/gate";
 import { standingDecision } from "@/lib/tender/approvalServer";
 import { recordWinnerByName, standingWinnerName } from "@/lib/tender/competitors/server";
 
@@ -121,6 +122,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       const standing = await standingDecision(admin, tenantId, id);
       const problem = standing.available ? stageGuard({ from: before.stage, to: stage, effective: standing.effective }) : null;
       if (problem) return NextResponse.json({ error: problem }, { status: 409 });
+      // Moving the deal to Submitted by hand is marking the bid as sent: the technical bid must allow it.
+      if (stage === "submitted") {
+        const technical = await technicalSubmitProblem(admin, tenantId, id);
+        if (technical) return NextResponse.json({ error: technical }, { status: 409 });
+      }
       // A lost tender names who won (slice 4): the competitor is on the body or already on the deal.
       const who = "competitor" in patch ? patch.competitor : before.competitor;
       // A competitor marked as the winner on the Competitors tab counts as much as a typed name.

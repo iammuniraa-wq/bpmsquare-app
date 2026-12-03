@@ -71,6 +71,22 @@ export const DW_CATALOG: Record<ImportObjectId, DwCatalogEntry> = {
     label: "Tender WBS items", group: "sales", parent: "opportunities", modes: ALL, keywords: ["wbs", "work breakdown", "work breakdown structure", "tender wbs"], alsoNeeds: ["pipeline"],
     note: "Adds items to an existing tender's WBS or edits them. Which BOQ lines sit in an item is the WBS code on Tender BOQ lines.",
   },
+  tender_requirements: {
+    label: "Tender requirements", group: "sales", parent: "opportunities", modes: ALL, keywords: ["technical bid requirements", "evaluation criteria", "compliance matrix"], alsoNeeds: ["pipeline", "gcc_tender"],
+    note: "Import skips a title already on the tender. No e-mail is sent to owners.",
+  },
+  tender_bid_actions: {
+    label: "Tender bid actions", group: "sales", parent: "opportunities", modes: ALL, keywords: ["bid breakdown", "key facts", "bid tasks"], alsoNeeds: ["pipeline", "gcc_tender"],
+    note: "For complex bids. Requirements are added with Tender requirements; no e-mail is sent to owners.",
+  },
+  tender_schedule_activities: {
+    label: "Tender schedule activities", group: "sales", parent: "opportunities", modes: ALL, keywords: ["bid schedule", "programme", "manpower plan"], alsoNeeds: ["pipeline", "gcc_tender"],
+    note: "For complex technical bids. Weeks are counted from the start of the work, week 1 first.",
+  },
+  tender_bid_register: {
+    label: "Tender internal review", group: "sales", parent: "opportunities", modes: ALL, keywords: ["internal register", "risk register", "deviations", "department reviews"], alsoNeeds: ["pipeline", "gcc_tender"],
+    note: "Internal only, for complex technical bids. The file carries cost allowances: do not pass it on to the client.",
+  },
   rfqs: {
     label: "RFQs", group: "sales", modes: ["export", "update"], keywords: ["request for quotation", "suppliers", "rfq"],
     note: "Export with real IDs, then update header fields in bulk.",
