@@ -7,7 +7,7 @@ import { tenantHasFeature } from "@/lib/tenant";
 import { resolvePermissions } from "@/lib/permissions";
 import { DEFAULT_WFM_CONFIG, ROUTES, type TenantConfig, type TenantFeatures, type WfmConfig } from "@/lib/constants";
 import type { WfmEmployee, PresenceKind, PunchState } from "./types";
-import { deriveState } from "./types";
+import { deriveState, isSessionStart } from "./types";
 import { computeDayHours, shiftDayKey, workSessions, type DayHours } from "./hours";
 import { makeShiftResolver, type RosterLike, type ShiftLike } from "./effectiveShift";
 import { inRangeOrFilter, obsoleteLabel } from "./obsolete";
@@ -172,6 +172,7 @@ const getWfmConfigCached = cache(async (tenantId: string): Promise<WfmConfig> =>
     break_alert: { ...DEFAULT_WFM_CONFIG.break_alert, ...(stored.break_alert ?? {}) },
     holiday_week_alert: { ...DEFAULT_WFM_CONFIG.holiday_week_alert, ...(stored.holiday_week_alert ?? {}) },
     saturday_rule: { ...DEFAULT_WFM_CONFIG.saturday_rule, ...(stored.saturday_rule ?? {}) },
+    standard_hours: { ...DEFAULT_WFM_CONFIG.standard_hours, ...(stored.standard_hours ?? {}) },
     type_rules: stored.type_rules && typeof stored.type_rules === "object" ? stored.type_rules : {},
     // An empty/absent list means "never configured" -- fall back to the seed
     // pair rather than leaving a tenant with no selectable employment type.
@@ -402,7 +403,7 @@ export type WfmLiveBoardSnapshot = {
 };
 
 function stateFromLastKind(kind: PresenceKind | null): PunchState {
-  if (kind === "check_in" || kind === "break_end") return "in";
+  if (kind === "break_end" || (kind !== null && isSessionStart(kind))) return "in";
   if (kind === "break_start") return "break";
   return "out";
 }
@@ -491,7 +492,7 @@ export async function getWfmLiveBoardSnapshot(
     );
     const lastKind = (empEvents[empEvents.length - 1]?.kind as PresenceKind) ?? null;
     const state = stateFromLastKind(lastKind);
-    const firstIn = empEvents.find((e) => e.kind === "check_in") ?? null;
+    const firstIn = empEvents.find((e) => isSessionStart(e.kind as PresenceKind)) ?? null;
     // From the sessions, not a reversed scan of the raw events -- see the
     // same fix in monthlySummary. A check-out closing a session that began on
     // an earlier day sits in today's bucket, and a raw scan reports it as
@@ -516,7 +517,7 @@ export async function getWfmLiveBoardSnapshot(
           expected.grace_minutes * 60 * 1000
       );
       if (firstIn) {
-        late = new Date(firstIn.ts).getTime() > graceEnd.getTime();
+        late = firstIn.kind === "check_in" && new Date(firstIn.ts).getTime() > graceEnd.getTime();
       } else if (now.getTime() > graceEnd.getTime()) {
         absent = true;
       }

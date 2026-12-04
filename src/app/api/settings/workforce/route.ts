@@ -131,6 +131,17 @@ export async function PUT(request: NextRequest) {
   if (typeof body.payroll_by_location === "boolean") {
     next.payroll_by_location = body.payroll_by_location;
   }
+  // Quarter hours, and anything that is not a usable figure is stored as null (= the shift length), never clamped: a
+  // silently "fixed" value would change every person's Actual Hrs to a figure nobody typed.
+  if (body.standard_hours && typeof body.standard_hours === "object") {
+    const incoming = body.standard_hours as { weekday?: unknown; saturday?: unknown };
+    const hours = (v: unknown): number | null =>
+      typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 24 ? Math.round(v * 4) / 4 : null;
+    next.standard_hours = { weekday: hours(incoming.weekday), saturday: hours(incoming.saturday) };
+  }
+  if (typeof body.timesheet_min_minutes === "number" && isFinite(body.timesheet_min_minutes) && body.timesheet_min_minutes >= 0) {
+    next.timesheet_min_minutes = Math.min(1440, Math.round(body.timesheet_min_minutes));
+  }
   if (body.punch_types && typeof body.punch_types === "object") {
     const incoming = body.punch_types as Partial<WfmConfig["punch_types"]>;
     const punchTypes: Partial<WfmConfig["punch_types"]> = {};

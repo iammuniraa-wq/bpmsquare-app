@@ -5,7 +5,7 @@ import { trace } from "@/lib/trace";
 import { getWfmConfig, dateKeyInTz } from "./server";
 import { makeShiftResolver, type RosterLike, type ShiftLike } from "./effectiveShift";
 import { computeDayHours, shiftDayKey, workSessions, overnightTail, type BreakSegment, type WorkSession } from "./hours";
-import type { PresenceKind } from "./types";
+import { isSessionStart, type PresenceKind } from "./types";
 import { paidWithinMonthlyAllowance } from "./leaveRules";
 import { isSecondSaturday } from "./saturdayRule";
 import { leaveRuleFor, rulesFor } from "./typeRules";
@@ -486,7 +486,7 @@ async function buildSummaries(
       const hours = computeDayHours(evs, endRef);
       const sessions = workSessions(evs, endRef);
       const breaks = sessions.flatMap((s) => s.breaks);
-      const firstIn = dayEvents.find((e) => e.kind === "check_in") ?? null;
+      const firstIn = dayEvents.find((e) => isSessionStart(e.kind)) ?? null;
       // Taken from the SESSIONS, not from the raw event list.
       //
       // A check-out that closes a session opened on an earlier day lands in
@@ -526,7 +526,11 @@ async function buildSummaries(
         // Compare local wall-clock time-of-day strings (minutes-of-day)
         // rather than doing UTC offset arithmetic -- avoids DST/offset
         // edge cases entirely.
-        if (firstIn) {
+        // A field or trip start has no fixed start time to be late against (the punch route sends no late alert for
+        // one either), so it counts as present and is never a late mark.
+        if (firstIn && firstIn.kind !== "check_in") {
+          late = false;
+        } else if (firstIn) {
           const inLocal = hhmmIn(config.timezone).format(new Date(firstIn.ts));
           const [gh, gm] = dayShift.start_time.slice(0, 5).split(":").map(Number);
           const graceMinutesOfDay = gh * 60 + gm + dayShift.grace_minutes;
@@ -556,6 +560,8 @@ async function buildSummaries(
         date,
         todayKey,
         punches: dayEvents.length,
+        weekday: weekdayOf(date),
+        standardHours: config.standard_hours,
       });
 
       return {

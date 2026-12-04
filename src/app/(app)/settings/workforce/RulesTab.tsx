@@ -54,6 +54,11 @@ export default function RulesTab({ cfg, savedCodes, shifts, onChange, facts = NO
     onChange({ week_off_days: cfg.week_off_days.includes(d) ? cfg.week_off_days.filter((x) => x !== d) : [...cfg.week_off_days, d].sort() });
   const punch = (key: keyof WfmConfig["punch_types"], v: boolean) => onChange({ punch_types: { ...cfg.punch_types, [key]: v } });
   const sat = cfg.saturday_rule ?? { enabled: false, short_shift_id: null };
+  const std = cfg.standard_hours ?? { weekday: null, saturday: null };
+  const setStd = (key: "weekday" | "saturday", raw: string) => {
+    const n = parseFloat(raw);
+    onChange({ standard_hours: { ...std, [key]: Number.isFinite(n) && n > 0 ? Math.min(24, n) : null } });
+  };
 
   const setTypeLabel = (i: number, label: string) =>
     onChange({
@@ -94,6 +99,17 @@ export default function RulesTab({ cfg, savedCodes, shifts, onChange, facts = NO
           <SwitchRow label="Take breaks off worked hours" info={T.deductBreaks} checked={cfg.deduct_breaks} onChange={(deduct_breaks) => onChange({ deduct_breaks })} />
           <SwitchRow label="Report by location" info={T.payrollByLocation} checked={cfg.payroll_by_location === true} onChange={(payroll_by_location) => onChange({ payroll_by_location })} />
         </div>
+
+        <Field label="Standard hours, weekday" info={T.standardHours}>
+          <Input type="number" min={0} max={24} step="0.25" placeholder="Shift length" value={std.weekday ?? ""} onChange={(e) => setStd("weekday", e.target.value)} />
+        </Field>
+        <Field label="Standard hours, Saturday" info={T.standardHours}>
+          <Input type="number" min={0} max={24} step="0.25" placeholder="Shift length" value={std.saturday ?? ""} onChange={(e) => setStd("saturday", e.target.value)} />
+        </Field>
+
+        <Field label="Timesheet: ignore under (minutes)" info={T.timesheetMinimum}>
+          <Input type="number" min={0} step="1" value={cfg.timesheet_min_minutes ?? 0} onChange={(e) => onChange({ timesheet_min_minutes: Math.max(0, parseInt(e.target.value) || 0) })} />
+        </Field>
 
         <Field label="Extra punch types" info={T.punchTypes} htmlFor="wf-punch" style={{ gridColumn: "1 / -1" }}>
           <div id="wf-punch" role="group" aria-label="Extra punch types" style={{ display: "flex", flexWrap: "wrap", gap: "2px 20px" }}>
