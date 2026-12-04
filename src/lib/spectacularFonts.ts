@@ -1,4 +1,4 @@
-import { Archivo, IBM_Plex_Sans } from "next/font/google";
+import localFont from "next/font/local";
 
 /**
  * Spectacular's type system (owner request 2026-09-22: "the font doesn't look
@@ -23,23 +23,26 @@ import { Archivo, IBM_Plex_Sans } from "next/font/google";
  * scoped to [data-nova="true"]. Every other theme keeps the system stack, so
  * no client's screens change and nobody else pays the download.
  *
- * next/font self-hosts both at build time — no request to Google at runtime,
- * no layout shift from a late webfont, and nothing for a CSP to allow.
+ * Both are served from the repo (latin, variable, SIL OFL), as Inter is: the
+ * google loader failed builds intermittently, so neither the build nor the
+ * running app asks Google for anything.
  */
-export const specDisplay = Archivo({
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
+export const specDisplay = localFont({
+  src: [{ path: "./fonts/archivo-latin-variable.woff2", weight: "500 700", style: "normal" }],
   variable: "--font-spec-display",
   display: "swap",
 });
 
-export const specBody = IBM_Plex_Sans({
-  subsets: ["latin"],
-  // 550/650 are not real Plex weights; the app asks for them in places
-  // (fontWeight: 650 in the nav, 550 on chips) and a browser rounds to the
-  // nearest available, so 600 and 700 both have to be here or those land on
-  // 400 and look unstyled.
-  weight: ["400", "500", "600", "700"],
+export const specBody = localFont({
+  src: [{
+    path: "./fonts/ibm-plex-sans-latin-variable.woff2",
+    // 550/650 are not real Plex weights; the app asks for them in places
+    // (fontWeight: 650 in the nav, 550 on chips) and a browser rounds to the
+    // nearest available, so 600 and 700 both have to be here or those land on
+    // 400 and look unstyled.
+    weight: "400 700",
+    style: "normal",
+  }],
   variable: "--font-spec-body",
   display: "swap",
 });
