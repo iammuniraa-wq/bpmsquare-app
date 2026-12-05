@@ -9,6 +9,7 @@ import { ATTACHMENT_BUCKET } from "./server";
 import { LINK_TABLE } from "./links";
 import { expiryOnConversion, summarise } from "./rules";
 import { OBJECT_LABEL, type CreateType, type InboxChannel, type LinkObjectType } from "./types";
+import { isOwnStoragePath } from "@/lib/storagePath";
 
 // Create from this email. The record is made by the object's OWN create route (so every validation, foreign-id check,
 // master reference, change-history entry and event the "New" form triggers applies unchanged); this module then:
@@ -79,7 +80,9 @@ export async function copyAttachmentsToRecord(admin: SupabaseClient, args: {
   const files = (data ?? []) as AttRow[];
   let copied = 0;
   for (const f of files) {
-    const ext = f.ext ?? "bin";
+    // Both ends stay inside this workspace's folder, whatever the row says.
+    if (!isOwnStoragePath(f.storage_path, tenantId)) continue;
+    const ext = /^[a-z0-9]{1,10}$/i.test(f.ext ?? "") ? f.ext! : "bin";
     if (objectType === "standard_quotes") {
       const to = `${tenantId}/${objectId}/${randomUUID()}.${ext}`;
       if (!(await copyObject(admin, ATTACHMENT_BUCKET, f.storage_path, COPY_BUCKET_QUOTES, to, f.mime_type))) continue;

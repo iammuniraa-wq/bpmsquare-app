@@ -46,7 +46,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) return NextResponse.json({ error: "That doesn't look like a valid email address." }, { status: 400 });
 
   const pdf = await printUrlToPdf(new URL(`/sales-orders/${id}/print`, new URL(req.url).origin).toString(), { cookie: req.headers.get("cookie") ?? "" });
-  if (!pdf.ok) return NextResponse.json({ error: "Failed to generate the order PDF" }, { status: 502 });
+  if (!pdf.ok) return NextResponse.json({ error: pdf.status === 503 ? pdf.error : "Failed to generate the order PDF" }, { status: pdf.status === 503 ? 503 : 502 });
 
   const companyName = tenant.name || "our team";
   const currency = CURRENCIES[isCurrencyCode(order.currency) ? order.currency : DEFAULT_CURRENCY];

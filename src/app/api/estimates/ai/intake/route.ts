@@ -7,6 +7,7 @@ import { measureAttachment } from "@/lib/estimator/drawing/run";
 import { loadIntakeFiles, type LoadedFiles } from "@/lib/estimator/intakeFiles/load";
 import { classifyFile, DXF_SKIP_REASON, skipReason } from "@/lib/estimator/intakeFiles/kinds";
 import { ATTACHMENT_BUCKET, inboxAccess, loadAttachments, loadEmailForViewer } from "@/lib/inbox/server";
+import { isOwnStoragePath } from "@/lib/storagePath";
 
 // POST { template_id, text, email_id?, attachment_ids? } -- read a pasted brief or email (and, optionally, the files the
 // person ticked on that Inbox message) against the chosen template and PROPOSE a value for each input, each marked
@@ -66,6 +67,7 @@ export async function POST(req: NextRequest) {
           admin: ctx.admin, tenantId,
           canSeeEmail: async (id) => !!(await loadEmailForViewer(ctx, id)),
           download: async (path) => {
+            if (!isOwnStoragePath(path, tenantId)) return null;
             const { data, error } = await ctx.admin.storage.from(ATTACHMENT_BUCKET).download(path);
             return error || !data ? null : new Uint8Array(await data.arrayBuffer());
           },

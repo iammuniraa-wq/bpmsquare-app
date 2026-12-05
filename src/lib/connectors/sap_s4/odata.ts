@@ -25,6 +25,13 @@ export class SapError extends Error {
   }
 }
 
+/** The caller's time is up: nothing is wrong with SAP's answer, the rest is read on a later run. */
+export class SapDeadlineError extends SapError {
+  constructor() {
+    super("Stopped at this run's time limit before SAP answered.", 0);
+  }
+}
+
 export type SapScenario = (typeof SAP_SCENARIO)[keyof typeof SAP_SCENARIO] | null;
 
 const scenarioWords = (s: SapScenario): string => (s ? (s.id ? `scenario ${s.id} (${s.name})` : `the service ${s.name}`) : "the scenario this API belongs to");
@@ -65,6 +72,8 @@ export type SapClientOptions = {
   fetch?: FetchLike;
   timeoutMs?: number;
   maxRetries?: number;
+  /** Epoch ms: no request, retry or Retry-After wait goes past it (a scheduled run's turn). */
+  deadline?: number;
   maxBodyBytes?: number;
   sleep?: (ms: number) => Promise<void>;
   scenario?: SapScenario;
@@ -94,9 +103,15 @@ export class SapClient {
     const maxRetries = method === "GET" ? this.opts.maxRetries ?? 3 : 0;
     const url = this.url(path, init.query);
     if (new URL(url).origin !== this.origin) throw new SapError("Refused to call another address.", 400);
+    const timeoutMs = this.opts.timeoutMs ?? 30_000;
+    const deadline = this.opts.deadline ?? Infinity;
+    const wait = async (ms: number) => { if (Date.now() + ms >= deadline) throw new SapDeadlineError(); await sleep(ms); };
     for (let attempt = 0; ; attempt++) {
+      const left = deadline - Date.now();
+      // A write is never cut short: one that is aborted may still have been applied, so it only starts with its full time.
+      if (left <= 0 || (method === "POST" && left < timeoutMs)) throw new SapDeadlineError();
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), this.opts.timeoutMs ?? 30_000);
+      const timer = setTimeout(() => ctrl.abort(), Math.min(timeoutMs, left));
       let res: Response;
       let text: string;
       try {
@@ -112,14 +127,15 @@ export class SapClient {
         if (e instanceof BodyTooLargeError) throw new SapError("SAP answered with more data than one request may carry. Narrow the scope or the page size.", 0);
         // An address the guard refused (private network, not https, too many redirects) will not get better by asking again.
         const refused = /private or internal network|must use https|valid URL|redirected|could not be resolved/i.test((e as Error).message ?? "");
-        if (!refused && attempt < maxRetries) { await sleep(Math.min(30_000, 500 * 2 ** attempt)); continue; }
+        if (method === "GET" && Date.now() >= deadline) throw new SapDeadlineError();
+        if (!refused && attempt < maxRetries) { await wait(Math.min(30_000, 500 * 2 ** attempt)); continue; }
         const word = this.opts.hostWord ?? "SAP";
         const msg = (e as Error).name === "AbortError" ? `${word} did not answer in time.` : `Could not reach ${word}: ${(e as Error).message}`;
         throw new SapError(msg.slice(0, 500), 0);
       }
       clearTimeout(timer);
       if ((res.status === 429 || res.status === 503 || res.status === 504) && attempt < maxRetries) {
-        await sleep(retryDelayMs(res.headers.get("retry-after"), attempt));
+        await wait(retryDelayMs(res.headers.get("retry-after"), attempt));
         continue;
       }
       let json: unknown = null;

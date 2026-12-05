@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requireTenantUser, createAdminSupabase, getAuthUser } from "@/lib/supabase-server";
 import { tenantHasFeature } from "@/lib/tenant";
 import { logChange, diffLineItems, type LineSnapshot } from "@/lib/changeLog";
+import { isOwnStoragePath } from "@/lib/storagePath";
 import { computeStandardQuoteTotals } from "@/lib/standardQuoteTotals";
 import { derivePricingFlags, withPricingColumns, insertLinesTolerant, resolveLineIdsAndSelection, writeHeaderTolerant } from "@/lib/pricing/quoteLineFlags";
 import { parseSpreadsheetBuffer, isSpreadsheetName } from "@/lib/sales/spreadsheetServer";
@@ -48,7 +49,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const { data: att } = await admin.from("standard_quote_attachments").select("id, file_name, storage_path")
     .eq("id", attId).eq("standard_quote_id", id).eq("tenant_id", tenantId).maybeSingle();
-  if (!att) return NextResponse.json({ error: "Attachment not found" }, { status: 404 });
+  // The stored path must sit under this tenant's own quote folder, whatever the row says.
+  if (!att || !isOwnStoragePath(att.storage_path, tenantId, id)) return NextResponse.json({ error: "Attachment not found" }, { status: 404 });
   if (!isSpreadsheetName(att.file_name)) return NextResponse.json({ error: "Only an .xlsx or .csv attachment can become line items" }, { status: 400 });
 
   const { data: blob, error: dlErr } = await admin.storage.from("quote-attachments").download(att.storage_path);

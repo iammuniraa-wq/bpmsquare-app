@@ -5,6 +5,7 @@ import { parseSpreadsheetBuffer } from "@/lib/sales/spreadsheetServer";
 import { ATTACHMENT_BUCKET } from "./server";
 import type { RfqAttachment, RfqLine } from "./types";
 import type { ResponseInput } from "./rules";
+import { isOwnStoragePath } from "@/lib/storagePath";
 
 // Read a supplier's reply -- their own quotation PDF, a spreadsheet, a photo
 // of a printed quote, or just the email text -- and PROPOSE prices against
@@ -81,7 +82,7 @@ export async function extractSupplierReply(admin: SupabaseClient, args: {
   const skipped: string[] = [];
   for (const a of args.attachments.slice(0, 5)) {
     // Only files stored under THIS rfq's folder are ever read.
-    if (!a.path.startsWith(`${args.tenantId}/rfq/${args.rfqId}/`)) continue;
+    if (!isOwnStoragePath(a.path, args.tenantId, "rfq", args.rfqId)) continue;
     const buf = await download(admin, a.path);
     if (!buf) { skipped.push(a.filename); continue; }
     if (a.content_type === "application/pdf") {

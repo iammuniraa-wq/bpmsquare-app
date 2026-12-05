@@ -158,7 +158,11 @@ export async function requireWfmSupervisorPage(): Promise<void> {
 const getWfmConfigCached = cache(async (tenantId: string): Promise<WfmConfig> => {
   const admin = createAdminSupabase();
   const { data } = await admin.from("tenants").select("config").eq("id", tenantId).maybeSingle();
-  const stored = ((data?.config as TenantConfig | null)?.wfm ?? {}) as Partial<WfmConfig>;
+  return withWfmDefaults(data?.config as TenantConfig | null | undefined);
+});
+
+function withWfmDefaults(config: TenantConfig | null | undefined): WfmConfig {
+  const stored = (config?.wfm ?? {}) as Partial<WfmConfig>;
   return {
     ...DEFAULT_WFM_CONFIG,
     ...stored,
@@ -181,7 +185,14 @@ const getWfmConfigCached = cache(async (tenantId: string): Promise<WfmConfig> =>
         ? stored.employment_types
         : DEFAULT_WFM_CONFIG.employment_types,
   };
-});
+}
+
+/** For jobs that delete, bill or send: a failed read throws, so the workspace is skipped instead of run on defaults. */
+export async function readWfmConfigStrict(admin: SupabaseClient, tenantId: string): Promise<WfmConfig> {
+  const { data, error } = await admin.from("tenants").select("config").eq("id", tenantId).maybeSingle();
+  if (error || !data) throw new Error(`could not read the workforce settings: ${error?.message ?? "workspace not found"}`);
+  return withWfmDefaults(data.config as TenantConfig | null);
+}
 
 /** Tenant WFM config with defaults filled in. Request-cached on tenantId --
  * the `supabase` arg is kept for call-site compatibility but ignored, so the

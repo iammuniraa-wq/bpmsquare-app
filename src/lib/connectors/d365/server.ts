@@ -10,7 +10,7 @@ import { recordConnectorRun } from "@/lib/middleware/messages";
 import { loadInbound } from "@/lib/middleware/mapping/engineServer";
 import { recordUnknownInbound } from "@/lib/middleware/mapping/valueListStore";
 import { isMappingDoc } from "@/lib/middleware/mappingDoc";
-import { D365Client, D365Error } from "./odata";
+import { D365Client, D365Error, D365DeadlineError } from "./odata";
 import { buildClientAssertion, certDerFromPem, tokenUrl, validDirectory } from "./jwt";
 import { entityConfig, apiBase, resourceFor, allowedHost, sovereignHost } from "./catalog";
 import { buildSelection, describeSelection, type RunSelection } from "./selection";
@@ -169,11 +169,12 @@ export async function exchangeAuthCode(admin: SupabaseClient, tenantId: string, 
   await saveCreds(admin, tenantId, { access_token: tok.access_token!, refresh_token: tok.refresh_token, expires_at: String(Date.now() + (tok.expires_in ?? 3600) * 1000) });
 }
 
-export async function clientFor(admin: SupabaseClient, tenantId: string, cfg: D365Config, creds: Creds): Promise<D365Client> {
+export async function clientFor(admin: SupabaseClient, tenantId: string, cfg: D365Config, creds: Creds, deadline?: number): Promise<D365Client> {
   const base = apiBase(cfg);
   const url = await assertSafeHttpsUrl(base);
   if (!allowedHost(cfg, url.hostname)) throw new D365Error("Environment URL isn't a Dynamics 365 address.", 400);
   return new D365Client(base, () => authHeaderFor(admin, tenantId, cfg, creds), {
+    deadline,
     onUnauthorized: async () => { delete creds.access_token; delete creds.expires_at; },
   });
 }
@@ -317,6 +318,7 @@ const toRecord = (table: string, values: Record<string, string | number | null>,
  */
 export async function runPull(admin: SupabaseClient, tenantId: string, key: Exclude<D365EntityKey, "fence_projects">, opts: {
   trigger: "manual" | "schedule"; userId: string | null; full?: boolean; /** epoch ms after which no new row is started */ deadline?: number; /** rows per run (tests lower it) */ maxRows?: number;
+  /** epoch ms past which the ERP is not asked or waited for */ hardDeadline?: number;
   /** Read only these records (filters and/or ids). Such a run never moves the incremental position. */
   select?: RunSelection;
 }): Promise<PullResult> {
@@ -375,7 +377,7 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
     // A filtered run is a one-off look at some records: it neither starts from the incremental
     // position nor leaves a new one, or the records it skipped would never be read by the next run.
     const startMark: string | null = opts.full || filtered ? null : await lastWatermark(admin, tenantId, key);
-    const client = await clientFor(admin, tenantId, cfg, creds);
+    const client = await clientFor(admin, tenantId, cfg, creds, opts.hardDeadline);
     const q = foCompanyQuery(cfg);
     const entityFilter = [ec.filter, q.filter].filter(Boolean).map((f) => `(${f})`).join(" and ") || undefined;
     const baseFilter = [entityFilter, builtScope.filter ? `(${builtScope.filter})` : undefined].filter(Boolean).join(" and ") || undefined;
@@ -421,95 +423,101 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
         yield* client.list(entitySet, { select: columns, filter: f, orderby, maxRows: maxRows - counts.read, extraQuery: q.extraQuery });
       }
     }
-    for await (const row of readAll()) {
-      if (Date.now() > deadline) { stoppedEarly = true; break; }
-      counts.read++;
-      const m = mapPullRow(key, ecRun, row, cfg.product, inbound?.transform);
-      const mod = modifiedMode ? normalizeModified(row[ec.modified_field!]) : null;
-      if (mod) {
-        firstSeen ??= mod;
-        if (!maxSeen || mod > maxSeen) maxSeen = mod;
-      }
-      // A row this run could not apply keeps the watermark from moving past
-      // it, so it is read again instead of waiting for it to change.
-      const hold = () => { if (mod && firstHold === null) firstHold = mod; };
-      if ("error" in m) { counts.skipped++; if (issues.length < 25) issues.push(`Skipped a row: ${m.error}`); continue; }
-      if (keysetMode) lastId = m.rawId;
-      const values: Record<string, string | number | null> = { ...m.values };
-      if (key === "contacts" || key === "projects") {
-        const accId = m.accountExternalId ? accountLookupKeys(m.area, m.accountExternalId).map((k) => accountOf.get(k)).find(Boolean) : undefined;
-        if (key === "contacts" && !accId) { hold(); counts.skipped++; if (issues.length < 25) issues.push(`${m.values.name}: its customer hasn't been synced yet — sync Customers first`); continue; }
-        if (accId) (values as Record<string, unknown>).account_id = accId;
-      }
-      const hash = fingerprint(values);
-      let link = linkOf.get(m.externalId);
-      try {
-        if (!link && m.externalId !== m.rawId && !legacyClaimed.has(m.rawId)) {
-          const old = linkOf.get(m.rawId);
-          if (old) {
-            legacyClaimed.add(m.rawId);
-            const { error: rekeyErr } = await admin.from("connector_links").update({ external_id: m.externalId })
-              .eq("tenant_id", tenantId).eq("connector_id", CONNECTOR_ID).eq("entity", key).eq("external_id", m.rawId);
-            if (rekeyErr) {
-              link = old;
-            } else {
-              linkOf.delete(m.rawId);
-              link = { ...old, external_id: m.externalId };
-              linkOf.set(m.externalId, link);
+    try {
+      for await (const row of readAll()) {
+        if (Date.now() > deadline) { stoppedEarly = true; break; }
+        counts.read++;
+        const m = mapPullRow(key, ecRun, row, cfg.product, inbound?.transform);
+        const mod = modifiedMode ? normalizeModified(row[ec.modified_field!]) : null;
+        if (mod) {
+          firstSeen ??= mod;
+          if (!maxSeen || mod > maxSeen) maxSeen = mod;
+        }
+        // A row this run could not apply keeps the watermark from moving past
+        // it, so it is read again instead of waiting for it to change.
+        const hold = () => { if (mod && firstHold === null) firstHold = mod; };
+        if ("error" in m) { counts.skipped++; if (issues.length < 25) issues.push(`Skipped a row: ${m.error}`); continue; }
+        if (keysetMode) lastId = m.rawId;
+        const values: Record<string, string | number | null> = { ...m.values };
+        if (key === "contacts" || key === "projects") {
+          const accId = m.accountExternalId ? accountLookupKeys(m.area, m.accountExternalId).map((k) => accountOf.get(k)).find(Boolean) : undefined;
+          if (key === "contacts" && !accId) { hold(); counts.skipped++; if (issues.length < 25) issues.push(`${m.values.name}: its customer hasn't been synced yet — sync Customers first`); continue; }
+          if (accId) (values as Record<string, unknown>).account_id = accId;
+        }
+        const hash = fingerprint(values);
+        let link = linkOf.get(m.externalId);
+        try {
+          if (!link && m.externalId !== m.rawId && !legacyClaimed.has(m.rawId)) {
+            const old = linkOf.get(m.rawId);
+            if (old) {
+              legacyClaimed.add(m.rawId);
+              const { error: rekeyErr } = await admin.from("connector_links").update({ external_id: m.externalId })
+                .eq("tenant_id", tenantId).eq("connector_id", CONNECTOR_ID).eq("entity", key).eq("external_id", m.rawId);
+              if (rekeyErr) {
+                link = old;
+              } else {
+                linkOf.delete(m.rawId);
+                link = { ...old, external_id: m.externalId };
+                linkOf.set(m.externalId, link);
+              }
             }
           }
-        }
-        if (link) {
-          seenLinked++;
-          if (link.content_hash === hash) { counts.unchanged++; continue; }
-          const rec = toRecord(target.table, values, false);
-          const { data: upd, error } = await admin.from(target.table).update(rec).eq("id", link.object_id).eq("tenant_id", tenantId).select("id");
-          if (error) throw error;
-          if (!upd?.length) {
-            // The BPMSquare record was deleted since: forget the link so the
-            // next run creates it again rather than failing forever.
-            await admin.from("connector_links").delete().eq("tenant_id", tenantId).eq("connector_id", CONNECTOR_ID).eq("entity", key).eq("external_id", link.external_id);
-            linkOf.delete(link.external_id);
-            hold();
-            counts.skipped++;
-            continue;
+          if (link) {
+            seenLinked++;
+            if (link.content_hash === hash) { counts.unchanged++; continue; }
+            const rec = toRecord(target.table, values, false);
+            const { data: upd, error } = await admin.from(target.table).update(rec).eq("id", link.object_id).eq("tenant_id", tenantId).select("id");
+            if (error) throw error;
+            if (!upd?.length) {
+              // The BPMSquare record was deleted since: forget the link so the
+              // next run creates it again rather than failing forever.
+              await admin.from("connector_links").delete().eq("tenant_id", tenantId).eq("connector_id", CONNECTOR_ID).eq("entity", key).eq("external_id", link.external_id);
+              linkOf.delete(link.external_id);
+              hold();
+              counts.skipped++;
+              continue;
+            }
+            await admin.from("connector_links").update({ content_hash: hash, synced_at: new Date().toISOString(), external_key: m.externalKey })
+              .eq("tenant_id", tenantId).eq("connector_id", CONNECTOR_ID).eq("entity", key).eq("external_id", link.external_id);
+            link.content_hash = hash;
+            counts.updated++;
+            if (target.table === "contacts" && typeof values.email === "string") await stampContactEmailHash(admin, tenantId, link.object_id, values.email);
+            changeRows.push({ tenantId, objectType: target.table, objectId: link.object_id, objectLabel: String(values.name ?? ""), action: "update", actorId: opts.userId, actorEmail: null, changes: [{ field: "synced from Dynamics 365", from: null, to: m.externalKey ?? m.externalId }] });
+          } else {
+            const rec = { tenant_id: tenantId, ...toRecord(target.table, values, true) };
+            const ins = REF_TABLES.has(target.table)
+              ? await insertWithMasterRef<{ id: string }>(admin, target.table as MasterRefTable, tenantId, rec, "id")
+              : await admin.from(target.table).insert(rec).select("id").single();
+            if (ins.error || !ins.data) throw ins.error ?? new Error("insert failed");
+            const id = (ins.data as { id: string }).id;
+            const { error: linkErr } = await admin.from("connector_links").insert({
+              tenant_id: tenantId, connector_id: CONNECTOR_ID, entity: key, object_type: target.table, object_id: id,
+              external_id: m.externalId, external_key: m.externalKey, direction: "pull", content_hash: hash,
+            });
+            if (linkErr) {
+              // A record without its link would be created again by every run.
+              // Take it back out (a concurrent run that won the race keeps its
+              // own record and link) and report the row as failed.
+              const { error: undoErr } = await admin.from(target.table).delete().eq("id", id).eq("tenant_id", tenantId);
+              if (undoErr) throw new Error(`could not link the new record (${linkErr.message}) and could not remove it (${undoErr.message}) — remove the duplicate by hand`);
+              throw new Error(`could not link the new record (${linkErr.message}); it was removed and will be retried`);
+            }
+            linkOf.set(m.externalId, { external_id: m.externalId, object_id: id, content_hash: hash });
+            counts.created++;
+            if (target.table === "contacts" && typeof values.email === "string") await stampContactEmailHash(admin, tenantId, id, values.email);
+            changeRows.push({ tenantId, objectType: target.table, objectId: id, objectLabel: String(values.name ?? ""), action: "create", actorId: opts.userId, actorEmail: null, changes: [{ field: "created from Dynamics 365", from: null, to: m.externalKey ?? m.externalId }] });
           }
-          await admin.from("connector_links").update({ content_hash: hash, synced_at: new Date().toISOString(), external_key: m.externalKey })
-            .eq("tenant_id", tenantId).eq("connector_id", CONNECTOR_ID).eq("entity", key).eq("external_id", link.external_id);
-          link.content_hash = hash;
-          counts.updated++;
-          if (target.table === "contacts" && typeof values.email === "string") await stampContactEmailHash(admin, tenantId, link.object_id, values.email);
-          changeRows.push({ tenantId, objectType: target.table, objectId: link.object_id, objectLabel: String(values.name ?? ""), action: "update", actorId: opts.userId, actorEmail: null, changes: [{ field: "synced from Dynamics 365", from: null, to: m.externalKey ?? m.externalId }] });
-        } else {
-          const rec = { tenant_id: tenantId, ...toRecord(target.table, values, true) };
-          const ins = REF_TABLES.has(target.table)
-            ? await insertWithMasterRef<{ id: string }>(admin, target.table as MasterRefTable, tenantId, rec, "id")
-            : await admin.from(target.table).insert(rec).select("id").single();
-          if (ins.error || !ins.data) throw ins.error ?? new Error("insert failed");
-          const id = (ins.data as { id: string }).id;
-          const { error: linkErr } = await admin.from("connector_links").insert({
-            tenant_id: tenantId, connector_id: CONNECTOR_ID, entity: key, object_type: target.table, object_id: id,
-            external_id: m.externalId, external_key: m.externalKey, direction: "pull", content_hash: hash,
-          });
-          if (linkErr) {
-            // A record without its link would be created again by every run.
-            // Take it back out (a concurrent run that won the race keeps its
-            // own record and link) and report the row as failed.
-            const { error: undoErr } = await admin.from(target.table).delete().eq("id", id).eq("tenant_id", tenantId);
-            if (undoErr) throw new Error(`could not link the new record (${linkErr.message}) and could not remove it (${undoErr.message}) — remove the duplicate by hand`);
-            throw new Error(`could not link the new record (${linkErr.message}); it was removed and will be retried`);
-          }
-          linkOf.set(m.externalId, { external_id: m.externalId, object_id: id, content_hash: hash });
-          counts.created++;
-          if (target.table === "contacts" && typeof values.email === "string") await stampContactEmailHash(admin, tenantId, id, values.email);
-          changeRows.push({ tenantId, objectType: target.table, objectId: id, objectLabel: String(values.name ?? ""), action: "create", actorId: opts.userId, actorEmail: null, changes: [{ field: "created from Dynamics 365", from: null, to: m.externalKey ?? m.externalId }] });
+        } catch (e) {
+          hold();
+          counts.failed++;
+          if (issues.length < 25) issues.push(`${m.values.name ?? m.externalId}: ${(e as { message?: string }).message ?? "failed"}`);
         }
-      } catch (e) {
-        hold();
-        counts.failed++;
-        if (issues.length < 25) issues.push(`${m.values.name ?? m.externalId}: ${(e as { message?: string }).message ?? "failed"}`);
+        if (changeRows.length >= 200) await logChangeBatch(admin, changeRows.splice(0));
       }
-      if (changeRows.length >= 200) await logChangeBatch(admin, changeRows.splice(0));
+    } catch (e) {
+      // Time ran out while the next page was being fetched: what was read is kept and the position saved.
+      if (!(e instanceof D365DeadlineError) || counts.read === 0) throw e;
+      stoppedEarly = true;
     }
     if (changeRows.length) await logChangeBatch(admin, changeRows);
     if (inbound?.unknown.length) {
@@ -572,7 +580,7 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
  * account came from Dynamics. Idempotent through connector_links: a fence
  * project is pushed at most once; re-pushing is a deliberate "unlink" away.
  */
-export async function runPushFenceProjects(admin: SupabaseClient, tenantId: string, opts: { trigger: "manual" | "schedule"; userId: string | null; ids?: string[]; statuses?: string[]; deadline?: number }): Promise<{ runId: string | null; counts: RunCounts; issues: string[]; error: string | null }> {
+export async function runPushFenceProjects(admin: SupabaseClient, tenantId: string, opts: { trigger: "manual" | "schedule"; userId: string | null; ids?: string[]; statuses?: string[]; deadline?: number; hardDeadline?: number }): Promise<{ runId: string | null; counts: RunCounts; issues: string[]; error: string | null }> {
   const deadline = opts.deadline ?? Date.now() + RUN_BUDGET_MS;
   const counts: RunCounts = { read: 0, created: 0, updated: 0, unchanged: 0, skipped: 0, failed: 0 };
   const issues: string[] = [];
@@ -601,7 +609,7 @@ export async function runPushFenceProjects(admin: SupabaseClient, tenantId: stri
     const already = new Set(pushed.map((p) => p.object_id));
     const accLinks = await fetchLinks<{ object_id: string; external_id: string }>(admin, tenantId, "customers", "object_id, external_id");
     const extAccount = new Map(accLinks.map((l) => [l.object_id, l.external_id]));
-    const client = await clientFor(admin, tenantId, cfg, creds);
+    const client = await clientFor(admin, tenantId, cfg, creds, opts.hardDeadline);
     const changeRows: ChangeLogEntryParams[] = [];
 
     for (const p of (projects ?? []) as { id: string; ref: string | null; name: string; status: string; total_length_m: number; layout: string; account_id: string | null }[]) {
@@ -641,6 +649,8 @@ export async function runPushFenceProjects(admin: SupabaseClient, tenantId: stri
         counts.created++;
         changeRows.push({ tenantId, objectType: "fence_projects", objectId: p.id, objectLabel: p.ref ?? p.name, action: "update", actorId: opts.userId, actorEmail: null, changes: [{ field: "pushed to Dynamics 365", from: null, to: String(extId) }] });
       } catch (e) {
+        // A write is refused before it is sent when the time is too short, so nothing was created.
+        if (e instanceof D365DeadlineError) { counts.read--; issues.push("Stopped at this run's time limit — the next run continues from here."); break; }
         counts.failed++;
         issues.push(`${p.name}: ${(e as Error).message}`);
       }

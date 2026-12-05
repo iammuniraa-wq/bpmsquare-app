@@ -184,6 +184,9 @@ async function streamToBuffer(stream: NodeJS.ReadableStream, limit: number): Pro
 
 /** How long one mailbox may hold a poller. The pollers read many workspaces' mailboxes in turn, so a slow one must give way. */
 export const MAILBOX_TIME_MS = 90_000;
+/** How many bytes of mail one run holds in memory, all messages together. Above the 25 MB most mail servers accept for one
+ *  message, so a message only loses an attachment when it alone is larger than this. */
+export const MAILBOX_RUN_BYTES = 40 * 1024 * 1024;
 
 /**
  * New messages since `lastUid` whose subject passes `wanted` (cheap envelope
@@ -198,6 +201,8 @@ export async function fetchNewMail(mb: Mailbox, state: { uidValidity: bigint | n
   firstRunDays: number;
   /** Defaults to MAILBOX_TIME_MS: past it no further message is started, and at one and a half times it the connection is cut. */
   timeLimitMs?: number;
+  /** Defaults to MAILBOX_RUN_BYTES: the run stops before the message that would pass it, which is read next time. */
+  maxRunBytes?: number;
 }): Promise<{ uidValidity: bigint; lastUid: number; messages: FetchedMail[]; skipped: string[] }> {
   await assertPublicHost(mb.imap.host);
   const client = imapClient({
@@ -212,6 +217,8 @@ export async function fetchNewMail(mb: Mailbox, state: { uidValidity: bigint | n
   const skipped: string[] = [];
   const limit = opts.timeLimitMs ?? MAILBOX_TIME_MS;
   const stopAt = Date.now() + limit;
+  const maxBytes = opts.maxRunBytes ?? MAILBOX_RUN_BYTES;
+  let held = 0;
   const cutOff = setTimeout(() => client.close(), limit * 1.5);
   try {
     await client.connect();
@@ -237,8 +244,10 @@ export async function fetchNewMail(mb: Mailbox, state: { uidValidity: bigint | n
       uids.sort((a, b) => a - b);
       let lastUid = fresh ? 0 : state.lastUid;
       // Oldest first, bounded: anything past the cap is picked up next run.
-      for (const [i, uid] of uids.slice(0, opts.maxMessages * 4).entries()) {
+      run: for (const [i, uid] of uids.slice(0, opts.maxMessages * 4).entries()) {
         if (i > 0 && Date.now() > stopAt) break; // the rest next run
+        // Where the next run starts if this message has to wait for it.
+        const before = lastUid;
         lastUid = Math.max(lastUid, uid);
         try {
           const msg = await client.fetchOne(String(uid), { envelope: true, bodyStructure: true, headers: FETCHED_HEADERS }, { uid: true });
@@ -252,6 +261,9 @@ export async function fetchNewMail(mb: Mailbox, state: { uidValidity: bigint | n
 
           const parts: { text?: string; html?: string; files: { part: string; filename: string; type: string; size: number }[] } = { files: [] };
           if (msg.bodyStructure) walk(msg.bodyStructure as unknown as BodyNode, parts);
+          const files = parts.files.slice(0, 10).filter((f) => f.size <= opts.maxAttachmentBytes * 1.4); // base64 size on the wire
+          // Judged first on the sizes the server declares, so a message that will not fit is not downloaded at all.
+          if (messages.length && held + files.reduce((sum, f) => sum + f.size * 0.7, 0) > maxBytes) { lastUid = before; break; }
           // A part the server will not hand over is left out and noted; the message itself still arrives.
           const read = async (part: string, limit: number, what: string) => {
             try {
@@ -266,11 +278,21 @@ export async function fetchNewMail(mb: Mailbox, state: { uidValidity: bigint | n
           const text = parts.text ? ((await read(parts.text, 512 * 1024, "text"))?.toString("utf8") ?? "") : "";
           const html = parts.html ? ((await read(parts.html, 1024 * 1024, "html"))?.toString("utf8") ?? null) : null;
           const attachments: FetchedAttachment[] = [];
-          for (const f of parts.files.slice(0, 10)) {
-            if (f.size > opts.maxAttachmentBytes * 1.4) continue; // base64 size on the wire
+          let size = text.length + (html?.length ?? 0);
+          for (const f of files) {
             const buf = await read(f.part, opts.maxAttachmentBytes, `file ${f.filename}`);
-            if (buf) attachments.push({ filename: f.filename, contentType: f.type || "application/octet-stream", content: buf });
+            if (!buf) continue;
+            if (held + size + buf.length > maxBytes) {
+              // The declared sizes were short: the whole message waits for the next run.
+              if (messages.length) { lastUid = before; break run; }
+              // Alone it is already too large, and waiting would stop the mailbox here for good.
+              skipped.push(`uid ${uid} file ${f.filename}: left out, the message is too large to read in one go`);
+              continue;
+            }
+            size += buf.length;
+            attachments.push({ filename: f.filename, contentType: f.type || "application/octet-stream", content: buf });
           }
+          held += size;
           const from = msg.envelope.from?.[0]?.address ?? null;
           messages.push({
             uid,

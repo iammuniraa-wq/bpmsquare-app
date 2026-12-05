@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase-server";
-import { getWfmConfig } from "@/lib/wfm/server";
+import { cronSecretOk } from "@/lib/cronSecret";
+import { runPerTenant } from "@/lib/cron/perTenant";
+import { readWfmConfigStrict } from "@/lib/wfm/server";
 import { shiftDayKey, workSessions } from "@/lib/wfm/hours";
 import { openBreakMinutes, breakAlertBody } from "@/lib/wfm/breakAlert";
 import { claimAlert, releaseAlert } from "@/lib/wfm/employeeAlerts";
@@ -56,8 +58,7 @@ export const maxDuration = 60;
 const LOOKBACK_HOURS = 36;
 
 export async function GET(request: NextRequest) {
-  const auth = request.headers.get("authorization");
-  if (!process.env.CRON_SECRET || auth !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!cronSecretOk(request.headers.get("authorization"), process.env.CRON_SECRET)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   if (!pushConfigured()) {
@@ -75,136 +76,147 @@ export async function GET(request: NextRequest) {
   const now = new Date();
   const results: { tenant: string; alerted: number; breaks: number }[] = [];
 
-  for (const tenant of tenants ?? []) {
-    const config = await getWfmConfig(admin, tenant.id as string);
-    const longDay = config.long_day_alert;
-    const breakCfg = config.break_alert;
-    const longDayOn = !!longDay?.enabled && longDay.after_hours > 0;
-    const breakOn = !!breakCfg?.enabled && breakCfg.after_minutes > 0;
-    // Either alert alone is reason enough to load this tenant's day.
-    if (!longDayOn && !breakOn) continue;
+  const { outcomes, notStarted } = await runPerTenant(tenants ?? [], {
+    job: "wfm-hours-alert",
+    idOf: (t) => t.id as string,
+    admin,
+    budgetMs: 50_000,
+    tenantMs: 20_000,
+    run: async (tenant, { deadline }) => {
+      const config = await readWfmConfigStrict(admin, tenant.id as string);
+      const longDay = config.long_day_alert;
+      const breakCfg = config.break_alert;
+      const longDayOn = !!longDay?.enabled && longDay.after_hours > 0;
+      const breakOn = !!breakCfg?.enabled && breakCfg.after_minutes > 0;
+      // Either alert alone is reason enough to load this tenant's day.
+      if (!longDayOn && !breakOn) return;
 
-    const thresholdMinutes = (longDay?.after_hours ?? 0) * 60;
+      const thresholdMinutes = (longDay?.after_hours ?? 0) * 60;
 
-    const [{ data: employees }, { data: shifts }, { data: events }] = await Promise.all([
-      readAllPages((lo, hi) => admin
-        .from("employees")
-        .select("id, first_name, last_name, shift_id")
-        .eq("tenant_id", tenant.id)
-        .eq("status", "active").order("id", { ascending: true }).range(lo, hi)),
-      admin.from("wfm_shifts").select("id, start_time, crosses_midnight").eq("tenant_id", tenant.id),
-      readAllPages((lo, hi) => admin
-        .from("wfm_presence_events")
-        .select("employee_id, kind, ts")
-        .eq("tenant_id", tenant.id)
-        .is("superseded_by", null)
-        .gte("ts", new Date(now.getTime() - LOOKBACK_HOURS * 3600_000).toISOString())
-        .order("ts", { ascending: true }).order("id", { ascending: true }).range(lo, hi)),
-    ]);
+      const [{ data: employees, error: empErr }, { data: shifts, error: shiftErr }, { data: events, error: evErr }] = await Promise.all([
+        readAllPages((lo, hi) => admin
+          .from("employees")
+          .select("id, first_name, last_name, shift_id")
+          .eq("tenant_id", tenant.id)
+          .eq("status", "active").order("id", { ascending: true }).range(lo, hi)),
+        admin.from("wfm_shifts").select("id, start_time, crosses_midnight").eq("tenant_id", tenant.id),
+        readAllPages((lo, hi) => admin
+          .from("wfm_presence_events")
+          .select("employee_id, kind, ts")
+          .eq("tenant_id", tenant.id)
+          .is("superseded_by", null)
+          .gte("ts", new Date(now.getTime() - LOOKBACK_HOURS * 3600_000).toISOString())
+          .order("ts", { ascending: true }).order("id", { ascending: true }).range(lo, hi)),
+      ]);
 
-    const shiftById = new Map((shifts ?? []).map((s) => [s.id as string, s]));
-    const byEmployee = new Map<string, { kind: PresenceKind; ts: string }[]>();
-    for (const e of events ?? []) {
-      const id = e.employee_id as string;
-      byEmployee.set(id, [...(byEmployee.get(id) ?? []), { kind: e.kind as PresenceKind, ts: e.ts as string }]);
-    }
+      const readErr = empErr ?? shiftErr ?? evErr;
+      if (readErr) throw new Error(readErr.message);
 
-    let alerted = 0;
-    let breakAlerted = 0;
+      const shiftById = new Map((shifts ?? []).map((s) => [s.id as string, s]));
+      const byEmployee = new Map<string, { kind: PresenceKind; ts: string }[]>();
+      for (const e of events ?? []) {
+        const id = e.employee_id as string;
+        byEmployee.set(id, [...(byEmployee.get(id) ?? []), { kind: e.kind as PresenceKind, ts: e.ts as string }]);
+      }
 
-    for (const emp of employees ?? []) {
-      const evs = byEmployee.get(emp.id as string);
-      if (!evs || evs.length === 0) continue;
+      let alerted = 0;
+      let breakAlerted = 0;
 
-      const shift = emp.shift_id ? shiftById.get(emp.shift_id as string) : null;
-      const dayKey = shiftDayKey(now, config.timezone, shift ?? null);
-      const today = evs.filter((e) => shiftDayKey(new Date(e.ts), config.timezone, shift ?? null) === dayKey);
-      if (today.length === 0) continue;
+      for (const emp of employees ?? []) {
+        if (Date.now() > deadline) break; // the next run, in 15 minutes, carries on
+        const evs = byEmployee.get(emp.id as string);
+        if (!evs || evs.length === 0) continue;
 
-      // ── Break overrun ───────────────────────────────────────────────────
-      // Checked before the long-day guards below and independently of them:
-      // an overlong break can happen an hour into a shift, nowhere near the
-      // worked-hours threshold. openBreakMinutes returns null unless a break
-      // is genuinely still open, so a normal closed break never fires.
-      // One per employee per shift-day, like the long-day alert -- a second
-      // long break the same day is deliberately not a second buzz.
-      if (breakOn) {
-        const onBreak = openBreakMinutes(today, now);
-        if (onBreak !== null && onBreak >= breakCfg.after_minutes) {
-          const claimed = await claimAlert(admin, tenant.id as string, emp.id as string, "break_overrun", dayKey);
-          if (claimed) {
-            const sent = await sendToEmployee(admin, tenant.id as string, emp.id as string, {
-              title: "You're still on break",
-              body: breakAlertBody(onBreak, breakCfg.message),
-              url: "/wfm/me",
-              tag: `break-${dayKey}`,
-            });
-            if (sent > 0) breakAlerted += 1;
-            else await releaseAlert(admin, tenant.id as string, emp.id as string, "break_overrun", dayKey);
+        const shift = emp.shift_id ? shiftById.get(emp.shift_id as string) : null;
+        const dayKey = shiftDayKey(now, config.timezone, shift ?? null);
+        const today = evs.filter((e) => shiftDayKey(new Date(e.ts), config.timezone, shift ?? null) === dayKey);
+        if (today.length === 0) continue;
+
+        // ── Break overrun ───────────────────────────────────────────────────
+        // Checked before the long-day guards below and independently of them:
+        // an overlong break can happen an hour into a shift, nowhere near the
+        // worked-hours threshold. openBreakMinutes returns null unless a break
+        // is genuinely still open, so a normal closed break never fires.
+        // One per employee per shift-day, like the long-day alert -- a second
+        // long break the same day is deliberately not a second buzz.
+        if (breakOn) {
+          const onBreak = openBreakMinutes(today, now);
+          if (onBreak !== null && onBreak >= breakCfg.after_minutes) {
+            const claimed = await claimAlert(admin, tenant.id as string, emp.id as string, "break_overrun", dayKey);
+            if (claimed) {
+              const sent = await sendToEmployee(admin, tenant.id as string, emp.id as string, {
+                title: "You're still on break",
+                body: breakAlertBody(onBreak, breakCfg.message),
+                url: "/wfm/me",
+                tag: `break-${dayKey}`,
+              });
+              if (sent > 0) breakAlerted += 1;
+              else await releaseAlert(admin, tenant.id as string, emp.id as string, "break_overrun", dayKey);
+            }
           }
+        }
+
+        if (!longDayOn) continue;
+
+        // Still on the clock? A closed day, or one that ended on an OT punch,
+        // is not something to interrupt.
+        const last = today[today.length - 1];
+        if (last.kind === "check_out" || last.kind === "mobile_work_end" || last.kind === "business_trip_end") continue;
+        if (last.kind === "ot_in" || last.kind === "ot_out") continue;
+
+        const sessions = workSessions(today, now);
+        if (sessions.length === 0) continue;
+        const gross = sessions.reduce((t, s) => t + s.gross_minutes, 0);
+        const breaks = sessions.reduce((t, s) => t + s.break_minutes, 0);
+        const worked = config.deduct_breaks ? gross - breaks : gross;
+        if (worked < thresholdMinutes) continue;
+
+        // The unique index on (tenant_id, employee_id, day_key) is what actually
+        // guarantees one alert per day -- claiming the row BEFORE sending means
+        // two overlapping cron runs can't both push.
+        const { error: claimErr } = await admin
+          .from("wfm_hours_alerts")
+          .insert({
+            tenant_id: tenant.id,
+            employee_id: emp.id,
+            day_key: dayKey,
+            worked_minutes: Math.round(worked),
+          });
+        if (claimErr) continue; // 23505 = already told them today
+
+        const h = Math.floor(worked / 60);
+        const m = Math.round(worked % 60);
+        const sent = await sendToEmployee(admin, tenant.id as string, emp.id as string, {
+          title: "Time to punch out",
+          body: `You have worked ${h}h ${String(m).padStart(2, "0")}m today. Please punch out when you finish.`,
+          url: "/wfm/me",
+          tag: `long-day-${dayKey}`,
+        });
+        if (sent > 0) {
+          alerted += 1;
+        } else {
+          // Nothing actually reached a device -- most commonly, this employee
+          // has never opened /wfm/me and tapped "Turn on" for push yet (a push
+          // subscription only exists after that explicit tap; a browser will
+          // not let the server prompt for it). The claim above already marked
+          // this shift-day "alerted" even though zero notifications went out --
+          // release it so the NEXT run (15 minutes later) tries again, instead
+          // of this employee silently never being told for the rest of the day
+          // even if they enable push five minutes from now.
+          await admin
+            .from("wfm_hours_alerts")
+            .delete()
+            .eq("tenant_id", tenant.id)
+            .eq("employee_id", emp.id)
+            .eq("day_key", dayKey);
         }
       }
 
-      if (!longDayOn) continue;
-
-      // Still on the clock? A closed day, or one that ended on an OT punch,
-      // is not something to interrupt.
-      const last = today[today.length - 1];
-      if (last.kind === "check_out" || last.kind === "mobile_work_end" || last.kind === "business_trip_end") continue;
-      if (last.kind === "ot_in" || last.kind === "ot_out") continue;
-
-      const sessions = workSessions(today, now);
-      if (sessions.length === 0) continue;
-      const gross = sessions.reduce((t, s) => t + s.gross_minutes, 0);
-      const breaks = sessions.reduce((t, s) => t + s.break_minutes, 0);
-      const worked = config.deduct_breaks ? gross - breaks : gross;
-      if (worked < thresholdMinutes) continue;
-
-      // The unique index on (tenant_id, employee_id, day_key) is what actually
-      // guarantees one alert per day -- claiming the row BEFORE sending means
-      // two overlapping cron runs can't both push.
-      const { error: claimErr } = await admin
-        .from("wfm_hours_alerts")
-        .insert({
-          tenant_id: tenant.id,
-          employee_id: emp.id,
-          day_key: dayKey,
-          worked_minutes: Math.round(worked),
-        });
-      if (claimErr) continue; // 23505 = already told them today
-
-      const h = Math.floor(worked / 60);
-      const m = Math.round(worked % 60);
-      const sent = await sendToEmployee(admin, tenant.id as string, emp.id as string, {
-        title: "Time to punch out",
-        body: `You have worked ${h}h ${String(m).padStart(2, "0")}m today. Please punch out when you finish.`,
-        url: "/wfm/me",
-        tag: `long-day-${dayKey}`,
-      });
-      if (sent > 0) {
-        alerted += 1;
-      } else {
-        // Nothing actually reached a device -- most commonly, this employee
-        // has never opened /wfm/me and tapped "Turn on" for push yet (a push
-        // subscription only exists after that explicit tap; a browser will
-        // not let the server prompt for it). The claim above already marked
-        // this shift-day "alerted" even though zero notifications went out --
-        // release it so the NEXT run (15 minutes later) tries again, instead
-        // of this employee silently never being told for the rest of the day
-        // even if they enable push five minutes from now.
-        await admin
-          .from("wfm_hours_alerts")
-          .delete()
-          .eq("tenant_id", tenant.id)
-          .eq("employee_id", emp.id)
-          .eq("day_key", dayKey);
+      if (alerted > 0 || breakAlerted > 0) {
+        results.push({ tenant: tenant.slug as string, alerted, breaks: breakAlerted });
       }
-    }
+    },
+  });
 
-    if (alerted > 0 || breakAlerted > 0) {
-      results.push({ tenant: tenant.slug as string, alerted, breaks: breakAlerted });
-    }
-  }
-
-  return NextResponse.json({ ok: true, results });
+  return NextResponse.json({ ok: true, results, failed: outcomes.filter((o) => !o.ok), notStarted });
 }

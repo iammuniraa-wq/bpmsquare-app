@@ -7,7 +7,7 @@ import { refreshedJustNow } from "@/lib/salesOrders/erpDocs";
 import { FOLLOW_UP_BATCH, hasSentOrdersTo, pickFollowUpOrders } from "@/lib/salesOrders/erpFollowUp";
 import { PENDING_MESSAGE, applyOrder, mirrorDocuments, ordersSchemaReady, stampChecked, type ApplyResult, type DocumentsResult, type LinkRow, type WriteCtx } from "@/lib/salesOrders/erpOrderWrite";
 import { entityConfig } from "./catalog";
-import { D365Error, type D365Client } from "./odata";
+import { D365DeadlineError, D365Error, type D365Client } from "./odata";
 import { modifiedSinceFilter, nextModifiedWatermark, normalizeModified } from "./mapping";
 import { buildSelection, describeSelection, type RunSelection } from "./selection";
 import {
@@ -51,8 +51,8 @@ async function readLines(client: D365Client, externalId: string): Promise<Return
   return out.sort((a, b) => a.lineNo - b.lineNo);
 }
 
-async function contextFor(admin: SupabaseClient, tenantId: string, cfg: D365Config, creds: Record<string, string>, config: unknown): Promise<Ctx> {
-  const client = await clientFor(admin, tenantId, cfg, creds);
+async function contextFor(admin: SupabaseClient, tenantId: string, cfg: D365Config, creds: Record<string, string>, config: unknown, hardDeadline?: number): Promise<Ctx> {
+  const client = await clientFor(admin, tenantId, cfg, creds, hardDeadline);
   const cur = (config as { currency?: unknown } | null)?.currency;
   return {
     admin, tenantId, client, cfg, connectorId: CONNECTOR_ID, erpWord: "Dynamics 365", fallbackCurrency: typeof cur === "string" && /^[A-Za-z]{3}$/.test(cur) ? cur.toUpperCase() : "USD",
@@ -115,7 +115,7 @@ async function* readOrders(client: D365Client, entitySet: string, filters: (stri
 
 /** Pull Dynamics 365 Sales orders into Sales Orders. Same run lifecycle as the other entities (lock, watermark, counts, Monitor line). */
 export async function runPullSalesOrders(admin: SupabaseClient, tenantId: string, opts: {
-  trigger: "manual" | "schedule"; userId: string | null; full?: boolean; deadline?: number; maxRows?: number; select?: RunSelection;
+  trigger: "manual" | "schedule"; userId: string | null; full?: boolean; deadline?: number; maxRows?: number; select?: RunSelection; hardDeadline?: number;
 }): Promise<PullResult> {
   const deadline = opts.deadline ?? Date.now() + RUN_BUDGET_MS;
   const maxRows = opts.maxRows ?? MAX_ROWS_PER_RUN;
@@ -149,7 +149,7 @@ export async function runPullSalesOrders(admin: SupabaseClient, tenantId: string
   try {
     const startMark = opts.full || filtered ? null : await lastWatermark(admin, tenantId, "sales_orders");
     const startIso = startMark && /^\d{4}-/.test(startMark) ? startMark : null;
-    const ctx = await contextFor(admin, tenantId, cfg, creds, t?.config);
+    const ctx = await contextFor(admin, tenantId, cfg, creds, t?.config, opts.hardDeadline);
     const modField = ec.modified_field && /^[A-Za-z_][A-Za-z0-9_]*$/.test(ec.modified_field) ? ec.modified_field : "modifiedon";
     const filters = planned ? planned.filters : [modifiedSinceFilter(modField, startIso, ec.filter)];
     const links = await fetchLinks<LinkRow>(admin, tenantId, "sales_orders", "external_id, object_id, content_hash");
@@ -159,24 +159,31 @@ export async function runPullSalesOrders(admin: SupabaseClient, tenantId: string
     let firstHold: string | null = null;
     const withLines = { value: true };
 
-    for await (const row of readOrders(ctx.client, ec.entity_set, filters, planned ? undefined : `${modField} asc`, maxRows, withLines, () => counts.read)) {
-      if (Date.now() > deadline) { stoppedEarly = true; break; }
-      counts.read++;
-      const mod = normalizeModified(row[modField]);
-      if (mod) { firstSeen ??= mod; if (!maxSeen || mod > maxSeen) maxSeen = mod; }
-      const hold = () => { if (mod && firstHold === null) firstHold = mod; };
-      const m = mapOrderRow(row);
-      if ("error" in m) { counts.skipped++; if (issues.length < 25) issues.push(`Skipped an order: ${m.error}`); continue; }
-      try {
-        const r = await applyOrder(ctx, m, linkOf.get(m.externalId));
-        if (r.result === "skipped") { hold(); counts.skipped++; continue; }
-        counts[r.result]++;
-        if (r.link) linkOf.set(m.externalId, r.link);
-      } catch (e) {
-        hold();
-        counts.failed++;
-        if (issues.length < 25) issues.push(`Sales order ${m.number}: ${(e as { message?: string }).message ?? "failed"}`);
+    try {
+      for await (const row of readOrders(ctx.client, ec.entity_set, filters, planned ? undefined : `${modField} asc`, maxRows, withLines, () => counts.read)) {
+        if (Date.now() > deadline) { stoppedEarly = true; break; }
+        counts.read++;
+        const mod = normalizeModified(row[modField]);
+        if (mod) { firstSeen ??= mod; if (!maxSeen || mod > maxSeen) maxSeen = mod; }
+        const hold = () => { if (mod && firstHold === null) firstHold = mod; };
+        const m = mapOrderRow(row);
+        if ("error" in m) { counts.skipped++; if (issues.length < 25) issues.push(`Skipped an order: ${m.error}`); continue; }
+        try {
+          const r = await applyOrder(ctx, m, linkOf.get(m.externalId));
+          if (r.result === "skipped") { hold(); counts.skipped++; continue; }
+          counts[r.result]++;
+          if (r.link) linkOf.set(m.externalId, r.link);
+        } catch (e) {
+          hold();
+          if (e instanceof D365DeadlineError) { stoppedEarly = true; break; }
+          counts.failed++;
+          if (issues.length < 25) issues.push(`Sales order ${m.number}: ${(e as { message?: string }).message ?? "failed"}`);
+        }
       }
+    } catch (e) {
+      // Time ran out while the next page was being fetched: what was read is kept and the position saved.
+      if (!(e instanceof D365DeadlineError) || counts.read === 0) throw e;
+      stoppedEarly = true;
     }
 
     const capHit = counts.read >= maxRows;
@@ -223,7 +230,7 @@ export type RefreshOpts = {
   /** Ignore the 10-second window (the follow-up job never needs it). */
   skipThrottle?: boolean;
   /** Re-use a connection a batch has already opened. */
-  prepared?: { cfg: D365Config; creds: Record<string, string>; config: unknown; mw: boolean };
+  prepared?: { cfg: D365Config; creds: Record<string, string>; config: unknown; mw: boolean; hardDeadline?: number };
 };
 
 /**
@@ -266,7 +273,7 @@ export async function refreshOrderDocuments(admin: SupabaseClient, tenantId: str
   };
 
   try {
-    const ctx = await contextFor(admin, tenantId, prepared.cfg, prepared.creds, prepared.config);
+    const ctx = await contextFor(admin, tenantId, prepared.cfg, prepared.creds, prepared.config, prepared.hardDeadline);
     let header: ApplyResult["result"] | null = null;
     if (opts.withHeader) {
       let row: unknown;
@@ -301,7 +308,7 @@ export async function refreshOrderDocuments(admin: SupabaseClient, tenantId: str
  * workspace, least recently checked first, nothing started after the deadline. A completed order whose invoices are all
  * paid or cancelled drops out for good.
  */
-export async function followUpOrders(admin: SupabaseClient, tenantId: string, opts: { deadline: number; batch?: number; nowMs?: number }): Promise<{ checked: number; failed: number; skipped: string | null }> {
+export async function followUpOrders(admin: SupabaseClient, tenantId: string, opts: { deadline: number; batch?: number; nowMs?: number; hardDeadline?: number }): Promise<{ checked: number; failed: number; skipped: string | null }> {
   const out = { checked: 0, failed: 0, skipped: null as string | null };
   const loaded = await loadD365(admin, tenantId);
   if (!loaded || loaded.cfg.product !== "dataverse") return { ...out, skipped: "not Dataverse" };
@@ -316,7 +323,7 @@ export async function followUpOrders(admin: SupabaseClient, tenantId: string, op
   if ("skipped" in picked) return { ...out, skipped: picked.skipped };
   if (picked.ids.length === 0) return out;
 
-  const prepared = { cfg: loaded.cfg, creds: loaded.creds, config: t?.config, mw: features.integration_middleware === true };
+  const prepared = { cfg: loaded.cfg, creds: loaded.creds, config: t?.config, mw: features.integration_middleware === true, hardDeadline: opts.hardDeadline };
   for (const id of picked.ids) {
     if (Date.now() > opts.deadline) break;
     const r = await refreshOrderDocuments(admin, tenantId, id, { withHeader: !pullOn, trigger: "schedule", skipThrottle: true, prepared });

@@ -5,6 +5,8 @@ import { tenantHasFeature } from "@/lib/tenant";
 import { DEFAULT_WFM_CONFIG, type TenantConfig, type WfmConfig, type WfmCostingConfig, type WfmTypeRules } from "@/lib/constants";
 import { dateKeyInTz } from "@/lib/wfm/server";
 import { cleanTypeEntry, diffTypeRules } from "@/lib/wfm/typeRules";
+import { MAX_RETENTION_DAYS } from "@/lib/wfm/retention";
+import { isTimeZone } from "@/lib/timeZone";
 import { diffForLog, logChange, type ChangeEntry } from "@/lib/changeLog";
 
 // GET /api/settings/workforce — tenant WFM config with defaults filled in.
@@ -74,14 +76,18 @@ export async function PUT(request: NextRequest) {
   if (!body) return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
 
   const next: Partial<WfmConfig> = {};
-  if (typeof body.timezone === "string" && body.timezone.trim()) next.timezone = body.timezone.trim();
+  if (typeof body.timezone === "string" && body.timezone.trim()) {
+    // Scheduled jobs and timesheets format dates in this zone: a name that does not exist must never be saved.
+    if (!isTimeZone(body.timezone.trim())) return NextResponse.json({ error: "Unknown time zone" }, { status: 422 });
+    next.timezone = body.timezone.trim();
+  }
   if (typeof body.deduct_breaks === "boolean") next.deduct_breaks = body.deduct_breaks;
   if (typeof body.leave_carry_forward === "boolean") next.leave_carry_forward = body.leave_carry_forward;
   if (typeof body.late_marks_per_half_day === "number" && body.late_marks_per_half_day > 0) {
     next.late_marks_per_half_day = Math.round(body.late_marks_per_half_day);
   }
   if (typeof body.selfie_retention_days === "number" && body.selfie_retention_days > 0) {
-    next.selfie_retention_days = Math.round(body.selfie_retention_days);
+    next.selfie_retention_days = Math.min(MAX_RETENTION_DAYS, Math.max(1, Math.round(body.selfie_retention_days)));
   }
   if (typeof body.face_verification_mode === "string" && FACE_MODES.includes(body.face_verification_mode)) {
     next.face_verification_mode = body.face_verification_mode as WfmConfig["face_verification_mode"];

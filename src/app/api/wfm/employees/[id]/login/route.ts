@@ -4,6 +4,7 @@ import { requireWfm, getWfmConfig } from "@/lib/wfm/server";
 import {
   employeeSyntheticEmail, isEmployeeSyntheticEmail, suggestUsername, normalizeUsername,
 } from "@/lib/wfm/employeeLogin";
+import { credentialRefusal, type CredentialRefusal } from "@/lib/accountOwnership";
 
 // POST /api/wfm/employees/[id]/login — create or reset an employee's
 // self-service PORTAL login by a generated User ID (client decision
@@ -14,6 +15,12 @@ import {
 // the User ID on the employee so the admin can see/hand it out. Only a
 // supervisor/admin, and only when the tenant runs User-ID login (login_mode
 // "code").
+const REFUSED: Record<CredentialRefusal, string> = {
+  platform_admin: "This login's password can't be changed from a workspace. Unlink it and create a fresh login instead.",
+  other_workspace: "This login is also used in another workspace, so its password can't be changed here. Unlink it and create a fresh login instead.",
+  unknown: "Could not check this login. Try again.",
+};
+
 async function usernameTaken(
   admin: ReturnType<typeof createAdminSupabase>,
   tenantId: string,
@@ -115,38 +122,24 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     .maybeSingle();
 
   if (existingLink) {
+    // Applies to User ID logins too: an account linked here may belong to another workspace's employee.
+    const refusal = await credentialRefusal(admin, tenantId, existingLink.user_id);
+    if (refusal) return NextResponse.json({ error: REFUSED[refusal] }, { status: 409 });
     const { data: userRes } = await admin.auth.admin.getUserById(existingLink.user_id);
     const currentEmail = userRes?.user?.email ?? null;
-    if (!isEmployeeSyntheticEmail(currentEmail)) {
+    if (!isEmployeeSyntheticEmail(currentEmail) && body?.convert !== true) {
       // An EMAIL login. Converting it to a User ID login rewrites the auth
       // account's email to the synthetic address -- after which the old email
       // no longer signs in. That's exactly what a User-ID tenant wants for its
-      // employees, but it must be (a) explicitly confirmed by the admin
-      // (convert: true), and (b) refused when the auth account also belongs to
-      // ANOTHER tenant -- it's a platform-wide account, and rewriting its email
-      // would break that person's login everywhere else.
-      const { data: otherMemberships } = await admin
-        .from("tenant_users")
-        .select("tenant_id")
-        .eq("user_id", existingLink.user_id)
-        .neq("tenant_id", tenantId)
-        .limit(1);
-      if (otherMemberships && otherMemberships.length > 0) {
-        return NextResponse.json(
-          { error: "This login is also used in another workspace, so it can't be converted to a User ID. Unlink it and create a fresh login instead." },
-          { status: 409 }
-        );
-      }
-      if (body?.convert !== true) {
-        return NextResponse.json(
-          {
-            needs_convert: true,
-            current_email: currentEmail,
-            error: `This employee currently signs in with ${currentEmail}. Converting gives them a User ID login instead — the email will no longer sign in.`,
-          },
-          { status: 409 }
-        );
-      }
+      // employees, but it must be explicitly confirmed (convert: true).
+      return NextResponse.json(
+        {
+          needs_convert: true,
+          current_email: currentEmail,
+          error: `This employee currently signs in with ${currentEmail}. Converting gives them a User ID login instead — the email will no longer sign in.`,
+        },
+        { status: 409 }
+      );
     }
     const update: { password: string; email?: string; email_confirm?: boolean } = { password };
     if (currentEmail !== synthEmail) { update.email = synthEmail; update.email_confirm = true; }
@@ -165,9 +158,23 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const result = await findOrCreateUserForInvite(admin, synthEmail, {
     password,
     inviteData: { tenant_id: tenantId, full_name: displayName },
+    syntheticTenantId: tenantId,
   });
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: 400 });
   const { userId } = result;
+
+  // The account at this workspace's own User ID address already exists. Its old password is replaced by the one the admin
+  // just chose, so nobody who knew the earlier one can sign in as this employee.
+  if (!result.isNew) {
+    const refusal = await credentialRefusal(admin, tenantId, userId);
+    if (refusal) return NextResponse.json({ error: REFUSED[refusal] }, { status: 409 });
+    const { data: held } = await admin.from("tenant_users").select("employee_id").eq("tenant_id", tenantId).eq("user_id", userId).maybeSingle();
+    if (held?.employee_id && held.employee_id !== employeeId) {
+      return NextResponse.json({ error: "That User ID is already taken — choose another." }, { status: 409 });
+    }
+    const { error: pwErr } = await admin.auth.admin.updateUserById(userId, { password, email_confirm: true });
+    if (pwErr) return NextResponse.json({ error: pwErr.message }, { status: 500 });
+  }
 
   // Supervisors get an admin membership, matching the business-users flow
   // (KAN-17): "whatever admin can do, supervisor can do as well".

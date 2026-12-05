@@ -2,6 +2,7 @@ import "server-only";
 import type { PdfDesign, TenantConfig, TenantEntity } from "@/lib/constants";
 import type { Tenant } from "@/lib/tenant";
 import { fetchPublic } from "@/lib/net/safeHost";
+import { readBoundedBytes } from "@/lib/net/readBounded";
 import { sanitizePdfDesign } from "./design";
 import { ARIMO_400_B64, ARIMO_700_B64 } from "./fontData";
 import { resolvePdfFrame, revisionText, type FrameFonts, type PdfFrame } from "./frame";
@@ -29,8 +30,8 @@ export async function logoDataUri(url: string | null | undefined): Promise<strin
     if (!res.ok) return null;
     const type = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
     if (!LOGO_TYPES.has(type)) return null;
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length === 0 || buf.length > MAX_LOGO_BYTES) return null;
+    const buf = await readBoundedBytes(res, MAX_LOGO_BYTES);
+    if (buf.length === 0) return null;
     return `data:${type};base64,${buf.toString("base64")}`;
   } catch {
     return null;

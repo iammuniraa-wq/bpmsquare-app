@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireTenantUser } from "@/lib/supabase-server";
-import { PdfNavigationError, renderPdf } from "@/lib/pdf/renderPdf";
+import { PdfBusyError, PdfNavigationError, renderPdf } from "@/lib/pdf/renderPdf";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -118,6 +118,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       },
     });
   } catch (e: unknown) {
+    if (e instanceof PdfBusyError) return NextResponse.json({ error: e.message }, { status: 503, headers: { "Retry-After": "60" } });
     console.error("[quotes/pdf POST] render failed", e);
     const detail = e instanceof Error ? e.message : String(e);
     return NextResponse.json({ error: `PDF generation failed: ${detail}` }, { status: 500 });
@@ -160,6 +161,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       },
     });
   } catch (e: unknown) {
+    if (e instanceof PdfBusyError) return NextResponse.json({ error: e.message }, { status: 503, headers: { "Retry-After": "60" } });
     if (e instanceof PdfNavigationError) return NextResponse.json({ error: "Failed to render quote for PDF" }, { status: 502 });
     console.error("[quotes/pdf] render failed", e);
     const detail = e instanceof Error ? e.message : String(e);

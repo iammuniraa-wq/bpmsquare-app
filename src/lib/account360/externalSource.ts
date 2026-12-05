@@ -1,6 +1,7 @@
 import "server-only";
 import { assertSafeHttpsUrl, BLOCKED_HOST_MESSAGE } from "@/lib/net/safeHost";
 import { unsealSecret } from "@/lib/encryption";
+import { BodyTooLargeError, readBounded } from "@/lib/net/readBounded";
 import type { Account360SourceDef } from "@/lib/constants";
 import type { Account360Card } from "./types";
 
@@ -92,9 +93,9 @@ export async function loadExternalCard(
 
   let body: unknown;
   try {
-    body = await res.json();
-  } catch {
-    return { ...card, error: "Source did not return JSON" };
+    body = JSON.parse(await readBounded(res, 1024 * 1024));
+  } catch (e) {
+    return { ...card, error: e instanceof BodyTooLargeError ? "Source returned more than 1 MB" : "Source did not return JSON" };
   }
 
   const root = source.root_path ? readPath(body, source.root_path) : body;

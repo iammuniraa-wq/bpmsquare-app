@@ -13,17 +13,11 @@ export async function GET(request: NextRequest) {
   if (!cronSecretOk(request.headers.get("authorization"), process.env.CRON_SECRET)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const admin = createAdminSupabase();
-  // A backlog drains over a few passes in one run, each bounded.
-  let emails = 0;
-  let files = 0;
-  let pending = false;
-  for (let i = 0; i < 5; i++) {
-    const r = await purgeExpired(admin);
-    emails += r.emails;
-    files += r.files;
-    pending = pending || !!r.pending;
-    if (r.emails === 0) break;
+  try {
+    // One pass over the workspaces, each with its own turn; a bigger backlog drains on the following days.
+    const r = await purgeExpired(createAdminSupabase());
+    return NextResponse.json({ ok: true, emails: r.emails, files: r.files, ...(r.pending ? { pending_migration: true } : {}) });
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }
-  return NextResponse.json({ ok: true, emails, files, ...(pending ? { pending_migration: true } : {}) });
 }

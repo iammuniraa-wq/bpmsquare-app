@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase-server";
-import { getWfmConfig } from "@/lib/wfm/server";
+import { cronSecretOk } from "@/lib/cronSecret";
+import { runPerTenant } from "@/lib/cron/perTenant";
+import { readWfmConfigStrict } from "@/lib/wfm/server";
 import { generateSaturdayRoster } from "@/lib/wfm/saturdayRosterServer";
 
 
@@ -11,7 +13,7 @@ import { generateSaturdayRoster } from "@/lib/wfm/saturdayRosterServer";
 // export, stopped at 60. The glob matches directories, not source files. A
 // hung request holds a Fluid instance other requests are sharing, so this
 // bounds the blast radius as much as the bill.
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 // GET /api/wfm/cron/saturday-roster — Vercel cron (vercel.json), 25th of
 // each month: materializes NEXT month's alternate-Saturday roster/holiday
@@ -21,8 +23,7 @@ export const maxDuration = 60;
 // (api/wfm/saturday-roster/generate) calls the exact same generator, so a
 // missed or early run is never a special case -- both are idempotent.
 export async function GET(request: NextRequest) {
-  const auth = request.headers.get("authorization");
-  if (!process.env.CRON_SECRET || auth !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!cronSecretOk(request.headers.get("authorization"), process.env.CRON_SECRET)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -37,15 +38,22 @@ export async function GET(request: NextRequest) {
   const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString().slice(0, 7);
   const results: { tenant: string; month: string; holiday_created: boolean; roster_rows_created: number }[] = [];
 
-  for (const tenant of tenants ?? []) {
-    const config = await getWfmConfig(admin, tenant.id as string);
-    if (!config.saturday_rule.enabled || !config.saturday_rule.short_shift_id) continue;
+  const { outcomes, notStarted } = await runPerTenant(tenants ?? [], {
+    job: "wfm-saturday-roster",
+    idOf: (t) => t.id as string,
+    admin,
+    budgetMs: 100_000,
+    tenantMs: 30_000,
+    run: async (tenant) => {
+      const config = await readWfmConfigStrict(admin, tenant.id as string);
+      if (!config.saturday_rule.enabled || !config.saturday_rule.short_shift_id) return;
 
-    const r = await generateSaturdayRoster(
-      admin, tenant.id as string, nextMonth, config.timezone, config.saturday_rule.short_shift_id
-    );
-    results.push({ tenant: tenant.slug as string, month: r.month, holiday_created: r.holiday_created, roster_rows_created: r.roster_rows_created });
-  }
+      const r = await generateSaturdayRoster(
+        admin, tenant.id as string, nextMonth, config.timezone, config.saturday_rule.short_shift_id
+      );
+      results.push({ tenant: tenant.slug as string, month: r.month, holiday_created: r.holiday_created, roster_rows_created: r.roster_rows_created });
+    },
+  });
 
-  return NextResponse.json({ ok: true, results });
+  return NextResponse.json({ ok: true, results, failed: outcomes.filter((o) => !o.ok), notStarted });
 }

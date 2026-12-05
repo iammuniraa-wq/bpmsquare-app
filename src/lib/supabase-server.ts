@@ -8,6 +8,7 @@ import {
   SUPABASE_COOKIE_OPTIONS, PATHNAME_HEADER,
 } from "./constants";
 import { trace } from "./trace";
+import { syntheticTenantId } from "./accountOwnership";
 
 // The only API route a must-change-password login is allowed to call --
 // everything else is blocked by requireTenantUser() below until the flag
@@ -60,11 +61,23 @@ export function createAdminSupabase() {
 export async function findOrCreateUserForInvite(
   admin: ReturnType<typeof createAdminSupabase>,
   email: string,
-  opts: { password?: string; inviteData?: Record<string, unknown>; redirectTo?: string }
+  opts: { password?: string; inviteData?: Record<string, unknown>; redirectTo?: string; syntheticTenantId?: string }
 ): Promise<{ userId: string; isNew: boolean } | { error: string }> {
-  const { data: existing } = await admin.auth.admin.listUsers();
-  const existingUser = existing?.users?.find((u) => u.email === email);
-  if (existingUser) return { userId: existingUser.id, isNew: false };
+  const wanted = email.trim().toLowerCase();
+  // A User ID address belongs to one workspace: only that workspace's own User ID flow (which says so) may use it, so it
+  // can neither be linked into another workspace nor claimed there in advance.
+  const home = syntheticTenantId(wanted);
+  if (home !== null && home !== opts.syntheticTenantId?.toLowerCase()) {
+    return { error: "That address is a User ID login and can't be added by e-mail." };
+  }
+  // Every page: the first one holds only part of the platform's accounts.
+  for (let page = 1; ; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) return { error: "Could not check for an existing account. Try again." };
+    const found = data?.users?.find((u) => u.email?.toLowerCase() === wanted);
+    if (found) return { userId: found.id, isNew: false };
+    if (!data?.users || data.users.length < 1000) break;
+  }
 
   if (opts.password) {
     const { data: created, error } = await admin.auth.admin.createUser({
