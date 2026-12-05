@@ -1,6 +1,6 @@
 import "server-only";
 import nodemailer from "nodemailer";
-import { ImapFlow } from "imapflow";
+import { closeImap, imapClient } from "./imapClient";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getDecryptedCredentials } from "@/lib/connectors/server";
 import { assertPublicHost } from "@/lib/net/safeHost";
@@ -182,6 +182,9 @@ async function streamToBuffer(stream: NodeJS.ReadableStream, limit: number): Pro
   return Buffer.concat(chunks);
 }
 
+/** How long one mailbox may hold a poller. The pollers read many workspaces' mailboxes in turn, so a slow one must give way. */
+export const MAILBOX_TIME_MS = 90_000;
+
 /**
  * New messages since `lastUid` whose subject passes `wanted` (cheap envelope
  * check first, so unrelated mail is never downloaded). First run (lastUid 0
@@ -193,9 +196,11 @@ export async function fetchNewMail(mb: Mailbox, state: { uidValidity: bigint | n
   maxMessages: number;
   maxAttachmentBytes: number;
   firstRunDays: number;
+  /** Defaults to MAILBOX_TIME_MS: past it no further message is started, and at one and a half times it the connection is cut. */
+  timeLimitMs?: number;
 }): Promise<{ uidValidity: bigint; lastUid: number; messages: FetchedMail[]; skipped: string[] }> {
   await assertPublicHost(mb.imap.host);
-  const client = new ImapFlow({
+  const client = imapClient({
     host: mb.imap.host,
     port: mb.imap.port,
     secure: mb.imap.secure,
@@ -205,8 +210,11 @@ export async function fetchNewMail(mb: Mailbox, state: { uidValidity: bigint | n
   });
   const messages: FetchedMail[] = [];
   const skipped: string[] = [];
-  await client.connect();
+  const limit = opts.timeLimitMs ?? MAILBOX_TIME_MS;
+  const stopAt = Date.now() + limit;
+  const cutOff = setTimeout(() => client.close(), limit * 1.5);
   try {
+    await client.connect();
     const lock = await client.getMailboxLock("INBOX");
     try {
       const box = client.mailbox as unknown as { uidValidity: bigint; uidNext: number };
@@ -229,7 +237,8 @@ export async function fetchNewMail(mb: Mailbox, state: { uidValidity: bigint | n
       uids.sort((a, b) => a - b);
       let lastUid = fresh ? 0 : state.lastUid;
       // Oldest first, bounded: anything past the cap is picked up next run.
-      for (const uid of uids.slice(0, opts.maxMessages * 4)) {
+      for (const [i, uid] of uids.slice(0, opts.maxMessages * 4).entries()) {
+        if (i > 0 && Date.now() > stopAt) break; // the rest next run
         lastUid = Math.max(lastUid, uid);
         try {
           const msg = await client.fetchOne(String(uid), { envelope: true, bodyStructure: true, headers: FETCHED_HEADERS }, { uid: true });
@@ -288,7 +297,8 @@ export async function fetchNewMail(mb: Mailbox, state: { uidValidity: bigint | n
       lock.release();
     }
   } finally {
-    try { await client.logout(); } catch { /* best-effort */ }
+    clearTimeout(cutOff);
+    await closeImap(client);
   }
 }
 
@@ -308,9 +318,12 @@ export async function testMailbox(mb: Mailbox): Promise<{ ok: true } | { ok: fal
       auth: { user: mb.user, pass: mb.pass }, connectionTimeout: 15_000,
     });
     await transporter.verify();
-    const client = new ImapFlow({ host: mb.imap.host, port: mb.imap.port, secure: mb.imap.secure, auth: { user: mb.user, pass: mb.pass }, logger: false });
-    await client.connect();
-    await client.logout();
+    const client = imapClient({ host: mb.imap.host, port: mb.imap.port, secure: mb.imap.secure, auth: { user: mb.user, pass: mb.pass }, logger: false });
+    try {
+      await client.connect();
+    } finally {
+      await closeImap(client);
+    }
     return { ok: true };
   } catch (e) {
     return { ok: false, error: (e as Error).message || "Could not log in" };

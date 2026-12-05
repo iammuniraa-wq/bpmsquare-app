@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import nodemailer from "nodemailer";
-import { ImapFlow } from "imapflow";
+import { closeImap, imapClient } from "@/lib/mail/imapClient";
 import { getDecryptedCredentials } from "./server";
 
 // Threading a quote email into the customer's original inbound conversation,
@@ -44,7 +44,7 @@ export async function findOriginalMessage(
   fromAddress: string,
   subjectHint: string
 ): Promise<{ messageId: string; subject: string } | null> {
-  const client = new ImapFlow({
+  const client = imapClient({
     host: "imap.gmail.com",
     port: 993,
     secure: true,
@@ -74,7 +74,7 @@ export async function findOriginalMessage(
     console.error("[gmailReply] IMAP search failed", e);
     return null;
   } finally {
-    try { await client.logout(); } catch { /* best-effort */ }
+    await closeImap(client);
   }
 }
 
