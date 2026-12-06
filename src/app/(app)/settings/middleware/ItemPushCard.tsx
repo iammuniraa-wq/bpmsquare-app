@@ -38,6 +38,7 @@ export function ItemPushCard({ connected }: { connected: boolean }) {
   };
 
   const rows = check && check.ok ? check.result.rows : [];
+  const nothingToSend = !!check && check.ok && rows.length === 0;
   const showRoute = rows.some((r) => r.route !== "none");
   const failed = sent && sent.ok ? sent.result.steps.filter((x) => x.status === "failed" || x.status === "changed") : [];
 
@@ -54,7 +55,7 @@ export function ItemPushCard({ connected }: { connected: boolean }) {
         )}
         <div className={`${s.row} bpm-tap`}>
           <Button onClick={() => void run("check")} loading={busy === "check"} disabled={!projectId || !!busy || !connected}>Check</Button>
-          <Button variant="primary" onClick={() => void run("send")} loading={busy === "send"} disabled={!projectId || !!busy || !connected}>Send</Button>
+          <Button variant={check && check.ok && rows.length > 0 ? "primary" : undefined} onClick={() => void run("send")} loading={busy === "send"} disabled={!projectId || !!busy || !connected || nothingToSend}>Send</Button>
         </div>
         {problem != null && <ProblemNotice error={problem} />}
 
@@ -62,6 +63,7 @@ export function ItemPushCard({ connected }: { connected: boolean }) {
         {check && check.ok && (
           <>
             <Notice tone={check.result.ok ? "ok" : "warn"}>{check.result.headline}</Notice>
+            {nothingToSend && <Notice tone="info">This project has no items yet. Release a drawing with an element schedule, then create the items on the project's Items and BOM tab.</Notice>}
             <ul className={s.stack} style={{ gap: 6, listStyle: "none", margin: 0, padding: 0 }} aria-label="Items checked">
               {(all ? rows : rows.slice(0, SHOWN)).map((r) => (
                 <li key={r.product_id} className={s.stack} style={{ gap: 2 }}>

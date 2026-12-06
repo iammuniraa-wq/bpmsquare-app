@@ -85,7 +85,14 @@ export default function ElementItemsPanel({ projectId }: { projectId: string }) 
 
   if (state.kind === "loading") return <div role="status" style={{ fontSize: 13, color: c.hint }}>Reading the released drawings…</div>;
   if (state.kind === "off") {
-    return <EmptyState title={state.reason === "no_drawings" ? "No released elements yet" : "Items and BOM is not available"} text={state.message} />;
+    const noDrawings = state.reason === "no_drawings";
+    return (
+      <EmptyState
+        title={noDrawings ? "No released elements yet" : "Items and BOM is not available"}
+        text={noDrawings ? `${state.message} Release a drawing that carries an element schedule, then come back here.` : state.message}
+        action={noDrawings ? <Button variant="primary" href={ROUTES.drawings} style={{ minHeight: 44 }}>Open Drawings</Button> : undefined}
+      />
+    );
   }
   const d = state.data;
   const todo = d.counts.create + d.counts.update;

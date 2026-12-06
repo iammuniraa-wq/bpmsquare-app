@@ -15,11 +15,11 @@ import { ESTIMATE_TIPS } from "@/lib/tender/estimates/tips";
 
 export type MissingEstimate = { id: string; ref: string | null; name: string; count: number; origin_label: string; lines: ComposerLine[] };
 
-export default function MissingRfqButton({ opportunityId, estimateId, lines, originLabel, label = "Raise RFQ for missing costs", showTip = true, guideId = "tender.estimate.rfq", onCreated }: {
+export default function MissingRfqButton({ opportunityId, estimateId, lines, originLabel, label = "Raise RFQ for missing costs", titlePrefix = "Costs missing in", showTip = true, guideId = "tender.estimate.rfq", onCreated }: {
   opportunityId: string; estimateId: string;
   /** Given by a page that already has them; otherwise fetched. */
   lines?: ComposerLine[]; originLabel?: string;
-  label?: string; showTip?: boolean; guideId?: string;
+  label?: string; /** Start of the RFQ title; the origin label follows. */ titlePrefix?: string; showTip?: boolean; guideId?: string;
   /** When given, the person stays on this screen after the RFQ is made (the caller reloads); otherwise the new RFQ opens. */
   onCreated?: () => void;
 }) {
@@ -42,7 +42,7 @@ export default function MissingRfqButton({ opportunityId, estimateId, lines, ori
         origin={{ type: "estimate", id: estimateId }}
         originLabel={labelText}
         lines={rows}
-        title={`Costs missing in ${labelText}`}
+        title={`${titlePrefix} ${labelText}`}
         label={rows.length > 0 ? `${label} (${rows.length})` : label}
         supplierTypeFilter
         supplierSource={tenderSupplierSource(opportunityId)}
