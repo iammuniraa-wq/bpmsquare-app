@@ -17,7 +17,7 @@ import { buildSelection, describeSelection, type RunSelection } from "./selectio
 import { SCOPE_CHANGED_LINE, buildScopeFilter, hasScope, scopeWords } from "./scope";
 import {
   mapPullRow, fingerprint, buildPushBody, modifiedSinceFilter, odataString, buildTargetRecord, normalizeModified, nextModifiedWatermark,
-  formatCursor, parseCursor, keysetFilter, accountLookupKeys, selectFields, scopedExternalId, splitExternalId, withDataArea,
+  formatCursor, parseCursor, keysetFilter, accountLookupKeys, selectFields, scopedExternalId, splitExternalId, withDataArea, itemTypeFromGroup,
 } from "./mapping";
 import {
   D365_AUTH_FOR_PRODUCT, D365_ENTITY_TARGET,
@@ -480,6 +480,10 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
         if ("error" in m) { counts.skipped++; if (issues.length < 25) issues.push(`Skipped a row: ${m.error}`); continue; }
         if (keysetMode) lastId = m.rawId;
         const values: Record<string, string | number | null> = { ...m.values };
+        if (key === "products" && cfg.product === "fo") {
+          const t = itemTypeFromGroup(values.category);
+          if (t) values.item_type = t;
+        }
         if (key === "contacts" || key === "projects") {
           const accId = m.accountExternalId ? [...accountLookupKeys(m.area, m.accountExternalId), `party|${m.accountExternalId.toLowerCase()}`].map((k) => accountOf.get(k)).find(Boolean) : undefined;
           if (key === "contacts" && !accId) { hold(); counts.skipped++; if (issues.length < 25) issues.push(`${m.values.name}: its customer hasn't been synced yet — sync Customers first`); continue; }
