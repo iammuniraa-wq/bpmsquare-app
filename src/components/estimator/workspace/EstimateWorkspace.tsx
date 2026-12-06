@@ -36,6 +36,9 @@ import { useEstimateDraft } from "./useEstimateDraft";
 import type { DraftInit } from "./useEstimateDraft";
 import { useLivePreview } from "./useLivePreview";
 import { sameModel, useStable } from "./stable";
+import HeadlineStrip from "@/components/estimator/scenarios/HeadlineStrip";
+import type { ScenarioHost } from "@/components/estimator/scenarios/ScenarioLab";
+import { hasScenarioTab } from "@/lib/estimator/scenarioView";
 import type { ShownData, WorkspaceTemplate } from "./types";
 import type { PriceView } from "@/lib/estimator/preview";
 import type { ScheduleQty } from "@/lib/estimator/compute";
@@ -73,7 +76,7 @@ export type WorkspaceProps = {
   /** Arrived from "start from the customer's email": the AI chooses the template when the email is read. */
   emailFirst?: boolean;
   /** The internal sections under the page, given the figures being shown. */
-  renderInternal?: (shown: ShownData, template: WorkspaceTemplate | null) => React.ReactNode;
+  renderInternal?: (shown: ShownData, template: WorkspaceTemplate | null, scenarios: ScenarioHost | null) => React.ReactNode;
   /**
    * The record's tabs: the strip to draw above the page, and whether the working page itself (inputs, model, price) is the tab on show.
    * While another tab is open the working page is hidden, not unmounted, so nothing typed or pasted is lost by looking at another tab.
@@ -167,6 +170,17 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
       : view.problems[0] ?? null;
   const issue = live.issues[0]?.message ?? act.issues[0]?.message;
   const tabs = p.tabs?.(t);
+  const marginNum = draft.margin.trim() === "" ? 0 : Number(draft.margin);
+  const scenarioUnitCosts = carriedUnitCosts(saved, params);
+  const scenarioSchedule = saved?.schedule;
+  const { setValue: setDraftValue, setMargin: setDraftMargin } = draft;
+  const scenarios = useMemo<ScenarioHost | null>(() => (!t ? null : {
+    params, margin: Number.isFinite(marginNum) ? marginNum : 0, vatPct: p.vatPct, unitCosts: scenarioUnitCosts, schedule: scenarioSchedule, canApply: editable,
+    apply: (values, margin) => {
+      for (const [k, v] of Object.entries(values)) setDraftValue(k, v);
+      if (margin !== null) setDraftMargin(margin);
+    },
+  }), [t, params, marginNum, p.vatPct, scenarioUnitCosts, scenarioSchedule, editable, setDraftValue, setDraftMargin]);
   const mainHidden = !!tabs && !tabs.main;
 
   return (
@@ -210,6 +224,7 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
         {locked && <div className="est-note" role="status">This estimate has a quote, so it is locked. To revise it, make a copy from the ⋯ menu.</div>}
         {!t && <Card padding={16}><div className="bpm-t-help">This estimate&apos;s template was deleted, so its inputs can&apos;t be shown or recalculated. Its lines and totals are kept as they were.</div></Card>}
 
+        {t && hasScenarioTab(t) && !blank && <HeadlineStrip shown={shown} />}
         <div className="est-grid">
           {t && (
             <div id="about" style={{ scrollMarginTop: 80, minWidth: 0 }}>
@@ -256,7 +271,7 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
           <CustomerPreview view={saved.view} options={options} money={money} customer={draft.customer || ""} quote={saved.quote} strip={t?.customer_visible ? customerStrip(strip) : null} />
         )}
         </div>
-        {p.renderInternal?.(shown, t)}
+        {p.renderInternal?.(shown, t, scenarios)}
       </div>
     </EstimateFocusContext.Provider>
   );

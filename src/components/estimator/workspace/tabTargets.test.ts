@@ -6,6 +6,10 @@ describe("the estimate's tabs", () => {
     expect(estimateTabs({ schedule: true, saved: true }).map((t) => t.label)).toEqual(["Estimate", "Materials", "Schedule & risk", "Details & activity"]);
     expect(estimateTabs({ schedule: false, saved: true }).map((t) => t.id)).toEqual(["estimate", "materials", "activity"]);
   });
+  it("Scenarios joins them only for a template that has them (precast), after Materials", () => {
+    expect(estimateTabs({ schedule: true, saved: true, scenarios: true }).map((t) => t.id)).toEqual(["estimate", "materials", "scenarios", "schedule", "activity"]);
+    expect(estimateTabs({ schedule: true, saved: true }).some((t) => t.id === "scenarios")).toBe(false);
+  });
   it("a new estimate shows the saved-only tabs disabled, with the reason behind an i", () => {
     const tabs = estimateTabs({ schedule: true, saved: false, needsSaveTip: "Available once the estimate is saved." });
     expect(tabs.filter((t) => t.disabled).map((t) => t.id)).toEqual(["materials", "activity"]);

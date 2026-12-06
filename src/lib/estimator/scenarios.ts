@@ -16,6 +16,7 @@ import { computeEstimate } from "./compute";
 import type { ComputedLine, ScheduleQty } from "./compute";
 import { isBasisLine, isCheckLine, measuresOf } from "./basis";
 import { priceForCost, quotedPrice } from "./quoteLines";
+import { rangedRates } from "./simulation";
 import type { EstimateTemplateBody, TemplateInput } from "./types";
 
 export type ScenarioValue = number | string | boolean;
@@ -226,7 +227,10 @@ export function buildLevers(template: EstimateTemplateBody, params: Record<strin
       values: vals.map((v) => ({ value: v, label: `${v}${i.unit ? ` ${i.unit}` : ""}` })),
     });
   }
-  for (const r of template.rates) {
+  // A template that names the rates its prices swing on (a risk range) offers those only, so the list is not every consumption figure and
+  // table cell; one that names none offers them all.
+  const ranged = rangedRates(template.rates);
+  for (const r of ranged.length > 0 ? ranged : template.rates) {
     if (!(r.value > 0)) continue;
     levers.push({
       id: `rate:${r.key}`, kind: "rate", key: r.key, label: `${r.label} price`, unit: "%", editor: "percent",

@@ -179,3 +179,15 @@ describe("scenarios on the PCBS slab estimate", () => {
     expect(runScenarios(b, defsForLever(lever, [10], b.params, 15))).toEqual(res);
   });
 });
+
+describe("the scenario levers of the PCBS templates", () => {
+  it("offer the rates that swing the price (those with a range), not every consumption figure or table cell", () => {
+    for (const t of [HC, EL]) {
+      const ids = buildLevers(t, {}, 15).filter((l) => l.kind === "rate").map((l) => l.key);
+      expect(ids).toContain("cement_cost_t");
+      expect(ids).not.toContain("mix_cement_t_m3");
+      expect(ids).not.toContain("hc_conc_265");
+      expect(ids.length).toBeLessThan(20);
+    }
+  });
+});

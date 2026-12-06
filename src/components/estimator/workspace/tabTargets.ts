@@ -1,23 +1,25 @@
 import type { TabDef } from "@/components/ui/Tabs";
 
 /** The estimate record's tabs, in their order. "estimate" is the working page (inputs, model, price) and the default. */
-export const ESTIMATE_TAB_IDS = ["estimate", "materials", "schedule", "activity"] as const;
+export const ESTIMATE_TAB_IDS = ["estimate", "materials", "scenarios", "schedule", "activity"] as const;
 export type EstimateTabId = (typeof ESTIMATE_TAB_IDS)[number];
 
 export const ESTIMATE_TAB_LABEL: Record<EstimateTabId, string> = {
   estimate: "Estimate",
   materials: "Materials",
+  scenarios: "Scenarios",
   schedule: "Schedule & risk",
   activity: "Details & activity",
 };
 
 /**
- * The strip for an estimate. "Schedule & risk" exists only when the template has a schedule or a risk run (hasScheduleRiskTab). A new estimate has nothing saved yet,
+ * The strip for an estimate. "Scenarios" exists only for a template that declares a Basis group (precast, hollow core). "Schedule & risk" exists only when the template has a schedule or a risk run (hasScheduleRiskTab). A new estimate has nothing saved yet,
  * so the two tabs that belong to a saved record (`needsSave`) are shown but cannot be chosen, with the reason behind their "i".
  */
-export function estimateTabs(opts: { schedule: boolean; saved: boolean; needsSaveTip?: string }): TabDef[] {
+export function estimateTabs(opts: { schedule: boolean; saved: boolean; needsSaveTip?: string; scenarios?: boolean }): TabDef[] {
   return ESTIMATE_TAB_IDS
     .filter((id) => id !== "schedule" || opts.schedule)
+    .filter((id) => id !== "scenarios" || opts.scenarios === true)
     .map((id) => {
       const locked = !opts.saved && (id === "materials" || id === "activity");
       return { id, label: ESTIMATE_TAB_LABEL[id], guide: `estimate.tab.${id}`, ...(locked ? { disabled: true, info: opts.needsSaveTip } : {}) };

@@ -236,6 +236,6 @@ describe("Basis and Checks lines (precast templates)", () => {
     ];
     expect(buildBomRows(lines, { include: "all" })).toHaveLength(computed.length);
     expect(buildBomRows(lines).some((r) => r.description === "Slabs (nr)" || r.description === "Span above table")).toBe(false);
-    expect(buildWbsRows(lines).some((r) => r.description === "Slabs (nr)")).toBe(false);
+    expect(buildWbsRows(lines).some((r) => r.name === "Slabs (nr)")).toBe(false);
   });
 });

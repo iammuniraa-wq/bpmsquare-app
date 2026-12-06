@@ -18,6 +18,8 @@ import { toBomGroups } from "./bomView";
 import BomTab from "./BomTab";
 import DetailsCard from "./DetailsCard";
 import ExportBar from "./ExportBar";
+import ScenarioLab from "@/components/estimator/scenarios/ScenarioLab";
+import { hasScenarioTab } from "@/lib/estimator/scenarioView";
 
 export type EstimateScreenProps = {
   estimate: Estimate;
@@ -49,6 +51,7 @@ export type EstimateScreenProps = {
  *
  *   Estimate            the working page: inputs, the model, the price with the one breakdown; "How the price is built" closed under it
  *   Materials           the bill of materials, and the files for the ERP (closed until opened)
+ *   Scenarios           precast templates only: the estimate side by side with other ways of doing it, nothing saved
  *   Schedule & risk     for a template with a build schedule, or with rates the risk run can move
  *   Details & activity  status, notes, custom fields, the timeline and the change history
  *
@@ -58,7 +61,8 @@ export type EstimateScreenProps = {
 export default function EstimateScreen(p: EstimateScreenProps) {
   const { estimate: e, template } = p;
   const schedule = hasScheduleRiskTab(template);
-  const tabs = useMemo(() => estimateTabs({ schedule, saved: true }), [schedule]);
+  const scenarioTab = hasScenarioTab(template);
+  const tabs = useMemo(() => estimateTabs({ schedule, saved: true, scenarios: scenarioTab }), [schedule, scenarioTab]);
   const [tab, setTab] = useUrlTab(ESTIMATE_TAB_IDS);
   const active = tabs.some((t) => t.id === tab) ? tab : "estimate";
   const target = useMemo(() => tabTarget(p.tab), [p.tab]);
@@ -96,7 +100,7 @@ export default function EstimateScreen(p: EstimateScreenProps) {
       initialHighlight={p.line ?? null}
       tabs={() => ({ strip: <Tabs tabs={tabs} value={active} onChange={setTab} label="Estimate sections" />, main: active === "estimate" })}
       onShowMain={() => setTab("estimate")}
-      renderInternal={(shown) => (
+      renderInternal={(shown, tpl, scenarios) => (
         <>
           {active === "estimate" && (
             <PriceBuiltFold shown={shown} fold={{ open: priceOpen, onToggle: setPriceOpen }} estimateId={e.id} canReview={p.canEdit} />
@@ -113,6 +117,7 @@ export default function EstimateScreen(p: EstimateScreenProps) {
               </Collapsible>
             </>
           )}
+          {active === "scenarios" && tpl && scenarios && <ScenarioLab template={tpl} host={scenarios} onUsed={() => setTab("estimate")} />}
           {active === "schedule" && <ScheduleRiskPanel shown={shown} rules={template?.rules ?? []} rates={template?.rates ?? []} geometry={template?.geometry}
               record={{ id: e.id, canEdit: p.canEdit, locked, hasQuote: !!p.quote || !!e.standard_quote_id }} />}
           {active === "activity" && (

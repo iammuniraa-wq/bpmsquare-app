@@ -79,8 +79,12 @@ describe("scenarios", () => {
 
 describe("levers", () => {
   const levers = buildLevers(T, base.params, 20);
-  it("offers choices first, then numbers, then rates, then the margin", () => {
-    expect(levers.map((l) => l.id)).toEqual(["input:thk", "input:n", "input:km", "rate:cement", "rate:haul", "margin"]);
+  it("offers choices first, then numbers, then the rates that have a range, then the margin", () => {
+    expect(levers.map((l) => l.id)).toEqual(["input:thk", "input:n", "input:km", "rate:cement", "margin"]);
+  });
+  it("offers every rate when the template names none as a risk", () => {
+    const noRange: EstimateTemplateBody = { ...T, rates: T.rates.map(({ low: _l, high: _h, ...r }) => (void _l, void _h, r)) };
+    expect(buildLevers(noRange, base.params, 20).filter((l) => l.kind === "rate").map((l) => l.id)).toEqual(["rate:cement", "rate:haul"]);
   });
   it("uses the template's own suggested values, else half, one and a half and twice the current value", () => {
     expect(levers.find((l) => l.id === "input:n")!.values.map((v) => v.value)).toEqual([5, 20]);
