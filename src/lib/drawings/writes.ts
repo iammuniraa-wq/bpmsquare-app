@@ -148,7 +148,7 @@ export async function finalizeUpload(ctx: DrawingCtx, drawing: DrawingRow, rev: 
   }
   const problem = uploadRequestProblem(name, head.size);
   if (problem) { await ctx.admin.storage.from(DRAWING_BUCKET_NAME).remove([path]); return fail(422, problem); }
-  const previous = rev.file_path && rev.file_path !== path ? rev.file_path : null;
+  const previous = rev.file_path && rev.file_path !== path && pathBelongsTo(rev.file_path, ctx.tenantId, drawing.id, rev.id) ? rev.file_path : null;
   const { data, error } = await ctx.admin.from("drawing_revisions").update({ file_path: path, file_name: name.slice(0, 200), file_type: sniff.type, file_size: head.size, file_sha256: sha })
     .eq("id", rev.id).eq("drawing_id", drawing.id).eq("tenant_id", ctx.tenantId).eq("status", "draft").select(REVISION_COLS).single();
   if (error || !data) return fail(error ? 500 : 409, error?.message ?? "The revision is no longer a draft");
@@ -234,6 +234,7 @@ export async function releaseRevision(ctx: DrawingCtx, drawing: DrawingRow, rev:
   const decision = releaseDecision({ type, revision: rev, userId: ctx.userId, role: ctx.role });
   if (!decision.ok) return fail(decision.status, decision.error);
   if (rev.file_path && rev.file_sha256) {
+    if (!pathBelongsTo(rev.file_path, ctx.tenantId, drawing.id, rev.id)) return fail(409, "The stored file is not where this revision keeps its files");
     const now = await hashOfObject(ctx.admin, rev.file_path);
     if (!now.ok) return fail(502, "The stored file could not be checked just now. Try again in a moment");
     if (now.sha256 !== rev.file_sha256) return fail(409, "The stored file no longer matches the fingerprint taken at upload. It cannot be released");
@@ -262,7 +263,7 @@ export async function deleteDraftRevision(ctx: DrawingCtx, drawing: DrawingRow, 
   if (rev.status !== "draft" || rev.submitted_at) return fail(409, "Only a draft that was never submitted can be deleted");
   const { rows } = await loadRevisions(ctx.admin, ctx.tenantId, drawing.id);
   if (rows.length <= 1) return fail(409, "A drawing keeps at least its first revision. Delete the drawing instead");
-  if (rev.file_path) await ctx.admin.storage.from(DRAWING_BUCKET_NAME).remove([rev.file_path]);
+  if (rev.file_path && pathBelongsTo(rev.file_path, ctx.tenantId, drawing.id, rev.id)) await ctx.admin.storage.from(DRAWING_BUCKET_NAME).remove([rev.file_path]);
   const { error } = await ctx.admin.from("drawing_revisions").delete().eq("id", rev.id).eq("drawing_id", drawing.id).eq("tenant_id", ctx.tenantId).eq("status", "draft");
   if (error) return fail(500, error.message);
   await logDrawing(ctx, drawing, "update", [{ field: "Draft deleted", from: `Revision ${rev.rev_label}`, to: null }]);
@@ -273,7 +274,7 @@ export async function deleteDraftRevision(ctx: DrawingCtx, drawing: DrawingRow, 
 export async function deleteDrawing(ctx: DrawingCtx, drawing: DrawingRow): Promise<Out<unknown>> {
   const { rows } = await loadRevisions(ctx.admin, ctx.tenantId, drawing.id);
   if (rows.some((r) => r.status !== "draft" || r.submitted_at)) return fail(409, "This drawing has been submitted or released, so it cannot be deleted. Archive it instead");
-  const paths = rows.map((r) => r.file_path).filter((p): p is string => !!p);
+  const paths = rows.filter((r) => !!r.file_path && pathBelongsTo(r.file_path, ctx.tenantId, drawing.id, r.id)).map((r) => r.file_path as string);
   if (paths.length) await ctx.admin.storage.from(DRAWING_BUCKET_NAME).remove(paths);
   const { error } = await ctx.admin.from("drawings").delete().eq("id", drawing.id).eq("tenant_id", ctx.tenantId);
   if (error) return fail(500, error.message);

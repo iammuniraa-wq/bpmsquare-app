@@ -1,3 +1,4 @@
+import { isOwnStoragePath } from "@/lib/storagePath";
 import { SITE_LIMITS, type SiteConfig } from "./types";
 
 // Evidence files of a site expense or receipt (photos, a finger signature, a forwarded PDF), pure: what a file really is, decided from its
@@ -33,7 +34,7 @@ export function evidenceProblem(file: { name: string; size: number }, bytes: Uin
 export const evidencePath = (tenantId: string, objectType: string, objectId: string, fileId: string, ext: string): string => `${tenantId}/${objectType}/${objectId}/${fileId}.${ext}`;
 
 /** Does this storage path belong to this workspace? Every signed link checks it first. */
-export const pathBelongsTo = (tenantId: string, path: string): boolean => path.startsWith(`${tenantId}/`) && !path.includes("..");
+export const pathBelongsTo = (tenantId: string, path: string): boolean => isOwnStoragePath(path, tenantId);
 
 const posNum = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
 

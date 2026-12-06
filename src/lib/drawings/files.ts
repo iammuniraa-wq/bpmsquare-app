@@ -1,3 +1,4 @@
+import { isOwnStoragePath } from "@/lib/storagePath";
 // What may be stored in the private `drawing-files` bucket, and how a path is built (docs/design/pcbs-drawing-register.md section 3).
 // Pure. The stored type is decided by what the bytes ARE (a sniff of the first bytes), never by the name the browser gave or the
 // type it declared: the 2026-07-25 stored-XSS lesson. SVG and HTML are never accepted, whatever they are called.
@@ -48,7 +49,7 @@ export function filePath(tenantId: string, drawingId: string, revisionId: string
 }
 
 export function pathBelongsTo(path: string, tenantId: string, drawingId: string, revisionId: string): boolean {
-  return path.startsWith(`${tenantId}/${drawingId}/${revisionId}/`) && !path.includes("..");
+  return isOwnStoragePath(path, tenantId, drawingId, revisionId);
 }
 
 /** A request to upload (before any bytes move): the name's extension and the size. */

@@ -1,3 +1,4 @@
+import { safeXlsx } from "@/lib/files/officeGuard";
 import type { NewElement } from "./types";
 
 // Route B of the design (docs/design/pcbs-drawing-register.md section 6): the elements a revision declares are read from a FILE a person
@@ -157,7 +158,7 @@ export async function readGrid(name: string, bytes: Uint8Array, sheet?: string):
     if (!lower.endsWith(".xlsx")) return { ok: false, error: "A schedule is an Excel (.xlsx) or CSV file" };
     const { default: ExcelJS } = await import("exceljs");
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(Buffer.from(bytes) as unknown as ArrayBuffer);
+    await wb.xlsx.load(safeXlsx(bytes, "values") as unknown as ArrayBuffer);
     const sheets = wb.worksheets.map((w) => w.name);
     const ws = (sheet ? wb.worksheets.find((w) => w.name === sheet) : undefined) ?? wb.worksheets.find((w) => w.actualRowCount > 0);
     if (!ws) return { ok: false, error: "The workbook has no data" };

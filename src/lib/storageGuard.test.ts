@@ -25,6 +25,11 @@ const CALLS: Record<string, { calls: number; how: string }> = {
   "lib/rfq/extract.ts": { calls: 1, how: "checked" },
   "lib/tender/boq/server.ts": { calls: 3, how: "checked" },
   "lib/tender/roomServer.ts": { calls: 5, how: "checked" },
+  "lib/drawings/server.ts": { calls: 1, how: "checked" },
+  "lib/drawings/storage.ts": { calls: 1, how: "checked" },
+  "lib/drawings/writes.ts": { calls: 6, how: "checked" },
+  "lib/site/server.ts": { calls: 3, how: "checked" },
+  "components/drawings/api.ts": { calls: 1, how: "browser upload to a signed URL the server issued for a path it chose; the bucket has no policy" },
   "lib/wfm/faceEnrollment.ts": { calls: 1, how: "checked" },
   "app/api/wfm/cron/retention/route.ts": { calls: 1, how: "own check: isOwnSelfiePath (lib/wfm/retention.ts)" },
   "lib/inbox/purge.ts": { calls: 1, how: "own check: ownsPath; the table has no member policy" },
@@ -45,7 +50,8 @@ function storageFiles(): Map<string, { calls: number; unbound: number; source: s
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) { walk(p); continue; }
-      if (!/\.(ts|tsx)$/.test(e.name) || /\.test\.|testFakeDb/.test(e.name)) continue;
+      // Files under a "testing" folder are in-memory fakes of storage, never the real client.
+      if (!/\.(ts|tsx)$/.test(e.name) || /\.test\.|testFakeDb/.test(e.name) || /[\/]testing[\/]/.test(p)) continue;
       const source = readFileSync(p, "utf8");
       const buckets = source.match(/\.storage\s*\.from\(/g)?.length ?? 0;
       if (buckets === 0) continue;
