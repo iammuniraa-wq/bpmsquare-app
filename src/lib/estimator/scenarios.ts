@@ -216,6 +216,9 @@ export function buildLevers(template: EstimateTemplateBody, params: Record<strin
       });
     }
   }
+  // Several groups can carry the same label ("Number" for wall panels, columns, beams): name the group so the list is not five "Number".
+  const labelCount = new Map<string, number>();
+  for (const i of template.inputs) if (i.type === "number") labelCount.set(i.label, (labelCount.get(i.label) ?? 0) + 1);
   for (const i of template.inputs) {
     if (i.type !== "number") continue;
     const cur = num(params[i.key]) ?? (typeof i.default === "number" ? i.default : null);
@@ -223,7 +226,7 @@ export function buildLevers(template: EstimateTemplateBody, params: Record<strin
     const vals = numberValues(i, cur);
     if (vals.length === 0) continue;
     levers.push({
-      id: `input:${i.key}`, kind: "input", key: i.key, label: i.label, ...(i.unit ? { unit: i.unit } : {}), editor: "number",
+      id: `input:${i.key}`, kind: "input", key: i.key, label: (labelCount.get(i.label) ?? 0) > 1 && i.section ? `${i.section}: ${i.label}` : i.label, ...(i.unit ? { unit: i.unit } : {}), editor: "number",
       values: vals.map((v) => ({ value: v, label: `${v}${i.unit ? ` ${i.unit}` : ""}` })),
     });
   }
