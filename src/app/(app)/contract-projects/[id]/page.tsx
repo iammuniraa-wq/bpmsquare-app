@@ -31,6 +31,9 @@ import { canSeeProjectFinance } from "@/lib/projectFinance/access";
 import { getProjectFinance, resolveFinanceAccess } from "@/lib/projectFinance/server";
 import ForecastSection from "@/components/projectFinance/ForecastSection";
 import HealthCard from "@/components/projectFinance/HealthCard";
+import ElementItemsPanel from "@/components/contractProjects/ElementItemsPanel";
+import { getExtension } from "@/extensions/registry";
+import { resolveConfig } from "@/lib/elementItems/config";
 
 /** The record page of a contract project: Overview (the visual summary), Budget, WBS, Buy-out (tender-made projects), Variations, Invoicing, Revisions, Handover, Activity. */
 export default async function ContractProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; revision?: string }> }) {
@@ -72,6 +75,10 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
   const health = financeAccess && financeVisible && (!tab || tab === "overview")
     ? await getProjectFinance({ admin: req.admin, tenantId, userId, access: financeAccess, features: tenant?.features, project: p })
     : null;
+  // Items and BOM (released drawing elements -> items): the tab exists only for a workspace that owns the drawing register, may open it, and has
+  // element rules (its own saved set, or its extension's starting set). Anyone else sees no tab.
+  const itemsTab = tenant?.features?.drawing_register === true && canViewWorkcenter(perms, "drawing_register")
+    && !!resolveConfig(tenant?.config?.element_items, (await getExtension(tenant?.slug ?? null)).elementItemDefaults?.() ?? null).config;
   // What the WBS holds, one line: "WBS 6 items · 14 lines · 2 unassigned" (a project made from a tender took it over).
   const wbsLine = view.packages.length > 0 ? `WBS ${wbsSummary(view)}` : null;
   const qo = view.quoteOrigin;
@@ -126,6 +133,7 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
             />
           ) : <div style={{ fontSize: 13, color: "var(--hint)" }}>There is no budget yet, so there are no lines to group.</div>,
         },
+        ...(itemsTab ? [{ id: "items", label: "Items and BOM", content: <ElementItemsPanel projectId={p.id} /> }] : []),
         ...(buyoutOn ? [{ id: "buyout", label: "Buy-out", content: <BuyoutSection projectId={p.id} currency={p.currency} canEdit={view.canEdit && p.status !== "closed"} /> }] : []),
         // Site receipt and Site expenses (0258, 0259): behind their own platform-admin flags, so a workspace without them sees no tab.
         ...(features?.site_receipts === true ? [{ id: "site-receipts", label: "Receipts", content: <ProjectSiteReceipts projectId={p.id} /> }] : []),

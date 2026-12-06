@@ -19,6 +19,7 @@ export const DRAWING_TIPS = {
   file: "PDF, DXF, DWG, IFC, Excel, CSV, PNG or JPG, up to 50 MB. SVG and HTML files are never accepted.",
   fingerprint: "A fingerprint of the file is taken when it is uploaded and checked again when the revision is released.",
   elements: "The quantities this revision declares, read from a schedule exported from the model. They are the basis of the comparison.",
+  aiRead: "The AI proposes the elements from a PDF, a photo or a table. You check every row before it is loaded; nothing is stored until you press Load.",
   schedule: "An Excel or CSV schedule with a column for the element code (Mark) and, ideally, count, volume and weight.",
   perPiece: "Volume, area, length and weight are per piece. Totals multiply by the number of pieces.",
   units: "The file did not state the unit of these columns. Check them before loading, because a wrong unit changes every quantity.",

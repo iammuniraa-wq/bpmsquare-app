@@ -26,6 +26,11 @@ type Preview = {
   count: number; skipped: number; warnings: { row?: number; message: string }[]; sample: Partial<ElementRow>[];
 };
 
+type AiPreview = {
+  count: number; elements: Partial<ElementRow>[]; warnings: { row?: number; message: string }[]; notes: string; low_confidence: number; dropped: number;
+  skipped: { name: string; reason: string }[]; file_name: string;
+};
+
 export default function ElementsPanel({ drawingId, revisions, canEdit, isAdmin }: { drawingId: string; revisions: RevisionView[]; canEdit: boolean; isAdmin: boolean }) {
   const router = useRouter();
   const feel = useFeel();
@@ -44,6 +49,10 @@ export default function ElementsPanel({ drawingId, revisions, canEdit, isAdmin }
   const [error, setError] = useState("");
   const [shown, setShown] = useState(100);
   const input = useRef<HTMLInputElement>(null);
+  const aiInput = useRef<HTMLInputElement>(null);
+  const [ai, setAi] = useState<AiPreview | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState("");
 
   const load = useCallback(async () => {
     if (!revId) return;
@@ -76,6 +85,34 @@ export default function ElementsPanel({ drawingId, revisions, canEdit, isAdmin }
         router.refresh();
       }
     } finally { setBusy(false); }
+  }
+
+  async function aiRead(files: File[]) {
+    setAiBusy(true); setAiError(""); setAi(null);
+    const form = new FormData();
+    for (const f of files) form.append("files", f);
+    try {
+      const res = await fetch(`/api/drawings/${drawingId}/revisions/${revId}/elements/ai`, { method: "POST", body: form });
+      const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok) setAiError(typeof json.error === "string" ? json.error : "The file could not be read");
+      else setAi(json as unknown as AiPreview);
+    } catch { setAiError("Network error. Try again."); }
+    setAiBusy(false);
+  }
+
+  async function aiLoad() {
+    if (!ai) return;
+    setAiBusy(true); setAiError("");
+    try {
+      const res = await fetch(`/api/drawings/${drawingId}/revisions/${revId}/elements/ai`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ elements: ai.elements, file_name: ai.file_name }) });
+      const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok) { setAiError(typeof json.error === "string" ? json.error : "The elements could not be loaded"); setAiBusy(false); return; }
+      feel.toast({ text: `${json.count as number} elements loaded`, tone: "success" });
+      setAi(null);
+      await load();
+      router.refresh();
+    } catch { setAiError("Network error. Try again."); }
+    setAiBusy(false);
   }
 
   if (!rev) return <EmptyState title="No revision yet" text="Start a revision first, then load its element schedule." />;
@@ -158,6 +195,34 @@ export default function ElementsPanel({ drawingId, revisions, canEdit, isAdmin }
                 </ul>
               )}
               <ElementTable rows={preview.sample as ElementRow[]} caption="First rows that would be loaded" />
+            </div>
+          )}
+        </Card>
+      )}
+
+      {isDraft && (
+        <Card title="Read from a drawing or PDF" info={DRAWING_TIPS.aiRead} padding={14}>
+          <input ref={aiInput} type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.xlsx,.docx" hidden data-guide="drawings.ai_input"
+            onChange={(e) => { const fs = Array.from(e.target.files ?? []); e.target.value = ""; if (fs.length) void aiRead(fs); }} />
+          <div className={s.actions}>
+            <Button size="sm" onClick={() => aiInput.current?.click()} loading={aiBusy && !ai} data-guide="drawings.ai_pick">Choose files to read</Button>
+          </div>
+          {aiError && <div role="alert" className={s.alert} style={{ marginTop: 10 }}>{aiError}</div>}
+          {ai && (
+            <div style={{ marginTop: 12, display: "grid", gap: 12 }}>
+              <div className={s.actions}>
+                <Button size="sm" variant="primary" disabled={aiBusy || ai.count === 0} loading={aiBusy} onClick={() => void aiLoad()} data-guide="drawings.ai_load">Load {ai.count} elements</Button>
+                <span className={s.quiet} style={{ fontSize: 12.5 }}>{ai.low_confidence > 0 ? `${ai.low_confidence} read with low confidence. ` : ""}{ai.dropped > 0 ? `${ai.dropped} rows left out. ` : ""}</span>
+              </div>
+              {ai.notes && <div className={s.quiet} style={{ fontSize: 12.5 }}>{ai.notes}</div>}
+              {ai.skipped.map((k) => <div key={k.name} role="alert" className={s.alert}>{k.name}: {k.reason}</div>)}
+              {ai.warnings.length > 0 && (
+                <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: "var(--amberink)" }}>
+                  {ai.warnings.slice(0, 6).map((w, i) => <li key={i}>{w.message}</li>)}
+                  {ai.warnings.length > 6 && <li>and {ai.warnings.length - 6} more</li>}
+                </ul>
+              )}
+              <ElementTable rows={ai.elements.slice(0, 20)} caption={ai.count > 20 ? `First 20 of ${ai.count} rows that would be loaded` : "Rows that would be loaded"} />
             </div>
           )}
         </Card>
