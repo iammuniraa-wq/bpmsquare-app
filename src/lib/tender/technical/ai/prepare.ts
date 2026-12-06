@@ -5,6 +5,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { cleanName, docxToText } from "@/lib/estimator/intakeFiles/convert";
 import { countPdfPages, isEncryptedPdf, looksLikePdf } from "@/lib/estimator/intakeFiles/pdf";
+import { safeXlsx } from "@/lib/files/officeGuard";
 import { NOTE, READ_LIMITS } from "./limits";
 
 export type DocKind = "pdf" | "docx" | "xlsx" | "text" | "drawing" | "legacy" | "archive" | "slides" | "unknown";
@@ -94,7 +95,7 @@ const cellText = (v: unknown): string => {
 export async function workbookText(bytes: Uint8Array): Promise<{ text: string; truncated: boolean }> {
   const { default: ExcelJS } = await import("exceljs");
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(Buffer.from(bytes) as unknown as ArrayBuffer);
+  await wb.xlsx.load(safeXlsx(bytes, "values") as unknown as ArrayBuffer);
   let truncated = wb.worksheets.length > READ_LIMITS.maxSheets;
   const budget = READ_LIMITS.chunkChars * READ_LIMITS.maxChunks;
   const parts: string[] = [];

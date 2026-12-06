@@ -274,7 +274,7 @@ describe("credential tables are not member-writable (audit 2026-10-21)", () => {
   // Tenant isolation 2026-12-05: a row that names a stored file steers what the server does with the service role.
   const PATH_TABLES = [
     "standard_quote_attachments", "sales_order_attachments", "case_photos", "rfq_messages", "inbound_email_attachments", "record_files",
-    "deal_room_files", "tender_boq_sources", "wfm_presence_events", "wfm_face_enrollments",
+    "deal_room_files", "tender_boq_sources", "wfm_presence_events", "wfm_face_enrollments", "tender_bid_files",
   ];
 
   it.each(PATH_TABLES)("%s holds a storage path: no member write policy", (table) => {

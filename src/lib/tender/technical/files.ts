@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { safeFileName } from "@/lib/inbox/rules";
+import { isOwnStoragePath } from "@/lib/storagePath";
 import type { TenderDealRequest } from "@/lib/tender/dealAccess";
 import { logBidChange, PENDING_TECHNICAL } from "./gate";
 import { bidExtOf, checkedMime, listedNote, servedInline } from "./filetypes";
@@ -16,7 +17,7 @@ import { BID_BUCKET, BID_LIMITS, type BidFile } from "./types";
 const STORED_COLUMNS = `${FILE_COLUMNS}, storage_path`;
 type StoredFile = BidFile & { storage_path: string };
 
-const pathOwned = (req: TenderDealRequest, path: string) => path.startsWith(`${req.tenantId}/${req.opp.id}/`) && !path.includes("..");
+const pathOwned = (req: TenderDealRequest, path: string) => isOwnStoragePath(path, req.tenantId, req.opp.id);
 const extOfPath = (path: string) => path.slice(path.lastIndexOf(".") + 1);
 const view = (row: StoredFile): BidFile => {
   const { storage_path: _path, ...file } = row;
@@ -74,8 +75,7 @@ export async function completeFile(req: TenderDealRequest, id: string): Promise<
   if (row.state !== "uploading") return { ok: true, file: view(row) };
   if (!pathOwned(req, row.storage_path)) return fail(404, "File not found");
 
-  const bucket = req.admin.storage.from(BID_BUCKET);
-  const { data: blob, error } = await bucket.download(row.storage_path);
+  const { data: blob, error } = await req.admin.storage.from(BID_BUCKET).download(row.storage_path);
   if (error || !blob) return fail(409, "The file has not arrived yet. Upload it again");
   if (blob.size > BID_LIMITS.fileBytes) {
     await discard(req, row);
@@ -91,7 +91,7 @@ export async function completeFile(req: TenderDealRequest, id: string): Promise<
   // Every file is stored as what it is, whatever type the upload declared: a signed link serves the stored type, and the download
   // instruction is only a query parameter a holder of the link can remove.
   if (blob.type !== mime) {
-    const again = await bucket.upload(row.storage_path, bytes, { contentType: mime, upsert: true });
+    const again = await req.admin.storage.from(BID_BUCKET).upload(row.storage_path, bytes, { contentType: mime, upsert: true });
     if (again.error) return fail(500, "The file could not be stored");
   }
 

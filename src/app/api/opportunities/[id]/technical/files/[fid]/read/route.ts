@@ -4,6 +4,7 @@ import { AiError, aiConfigured, allowanceFor, askStructuredMetered } from "@/lib
 import { OVER_BUDGET_MESSAGE, resolveMonthlyBudget } from "@/lib/ai/usageCap";
 import { dayStartIso } from "@/lib/analysis/budget";
 import { readAllPages } from "@/lib/pagedRead";
+import { isOwnStoragePath } from "@/lib/storagePath";
 import { PENDING_TECHNICAL, isMissingSchema, loadSetup, logBidChange, openBidRequest } from "@/lib/tender/technical/gate";
 import { BID_BUCKET, BID_LIMITS, type BidAction, type BidFile } from "@/lib/tender/technical/types";
 import { BUSY_MESSAGE, CONSENT_MESSAGE, DAILY_CAP_MESSAGE, NOTE, READING_NOTE, READ_LIMITS, READ_SURFACE } from "@/lib/tender/technical/ai/limits";
@@ -63,7 +64,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
   if (row.kind !== "client") return fail("Only documents from the client are read.", 422);
   if (row.state === "uploading") return fail("This file is still uploading.", 409);
   if (row.state === "duplicate") return fail("This file is a duplicate. Read the first copy instead.", 409);
-  if (!row.storage_path.startsWith(`${tenantId}/${opp.id}/`) || row.storage_path.includes("..")) return fail("Not found", 404);
+  if (!isOwnStoragePath(row.storage_path, tenantId, opp.id)) return fail("Not found", 404);
   if (row.state_note === READING_NOTE && Date.now() - Date.parse(row.updated_at) < READ_LIMITS.claimStaleMs) return fail(BUSY_MESSAGE, 409, "busy");
 
   const tenant = await admin.from("tenants").select("config").eq("id", tenantId).maybeSingle();
