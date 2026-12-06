@@ -407,6 +407,18 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
     if (key === "contacts" || key === "projects") {
       const acc = await fetchLinks<{ external_id: string; object_id: string }>(admin, tenantId, "customers", "external_id, object_id");
       accountOf = new Map(acc.map((l) => [l.external_id.toLowerCase(), l.object_id]));
+      // F&O points a contact at its customer through the PARTY number, not the account number: map each customer's
+      // party number to the same account record, under its own key so it can never be mistaken for an account id.
+      if (key === "contacts" && cfg.product === "fo") {
+        for await (const c of client.list("CustomersV3", { select: ["CustomerAccount", "PartyNumber", "dataAreaId"], filter: q.filter ? `(${q.filter})` : undefined, maxRows: 50000, extraQuery: q.extraQuery })) {
+          const party = typeof c.PartyNumber === "string" ? c.PartyNumber.trim().toLowerCase() : "";
+          const acct = typeof c.CustomerAccount === "string" ? c.CustomerAccount.trim() : "";
+          const area = typeof c.dataAreaId === "string" ? c.dataAreaId : null;
+          if (!party || !acct) continue;
+          const obj = accountLookupKeys(area, acct).map((k) => accountOf.get(k)).find(Boolean);
+          if (obj) accountOf.set(`party|${party}`, obj);
+        }
+      }
     }
 
     const changeRows: ChangeLogEntryParams[] = [];
@@ -440,7 +452,7 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
         if (keysetMode) lastId = m.rawId;
         const values: Record<string, string | number | null> = { ...m.values };
         if (key === "contacts" || key === "projects") {
-          const accId = m.accountExternalId ? accountLookupKeys(m.area, m.accountExternalId).map((k) => accountOf.get(k)).find(Boolean) : undefined;
+          const accId = m.accountExternalId ? [...accountLookupKeys(m.area, m.accountExternalId), `party|${m.accountExternalId.toLowerCase()}`].map((k) => accountOf.get(k)).find(Boolean) : undefined;
           if (key === "contacts" && !accId) { hold(); counts.skipped++; if (issues.length < 25) issues.push(`${m.values.name}: its customer hasn't been synced yet — sync Customers first`); continue; }
           if (accId) (values as Record<string, unknown>).account_id = accId;
         }

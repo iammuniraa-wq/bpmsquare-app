@@ -30,14 +30,14 @@ const FO: Defaults = {
   },
   products: {
     enabled: true, entity_set: "ReleasedProductsV2", id_field: "ItemNumber", key_field: "ItemNumber",
-    field_map: { name: "SearchName", sku: "ItemNumber", uom: "SalesUnitSymbol", list_price: "SalesPrice" },
+    field_map: { name: "SearchName", sku: "ItemNumber", uom: "SalesUnitSymbol", list_price: "SalesPrice", category: "ProductGroupId" },
   },
   projects: {
     enabled: false, entity_set: "Projects", id_field: "ProjectID", key_field: "ProjectID",
     field_map: { name: "ProjectName", code: "ProjectID", account_external_id: "CustomerAccount" },
   },
   contacts: {
-    enabled: false, entity_set: "ContactPersonsV2", id_field: "ContactPersonId", key_field: "ContactPersonId",
+    enabled: false, entity_set: "ContactPersons", id_field: "ContactPersonId", key_field: "ContactPersonId",
     field_map: { name: "ContactPersonName", email: "PrimaryEmailAddress", phone: "PrimaryPhoneNumber", account_external_id: "AssociatedPartyNumber" },
   },
   // F&O project creation needs a project contract, group and type that are

@@ -5,7 +5,7 @@ import { createAdminSupabase } from "@/lib/supabase-server";
 import { CONNECTOR_ID, loadD365 } from "@/lib/connectors/d365/server";
 import { entityConfig } from "@/lib/connectors/d365/catalog";
 import {
-  cleanScope, conditionId, hasScope, scopeAttributes, scopeSignature, scopeSummary, supportsViaCustomer, type ScopeAttribute,
+  cleanScope, hasScope, scopeAttributes, scopeSignature, scopeSummary, supportsViaCustomer, type ScopeAttribute,
 } from "@/lib/connectors/d365/scope";
 import { D365_ENTITY_KEYS, D365_ENTITY_LABEL, type D365Config, type D365EntityKey, type EntityScope, type ScopeCondition } from "@/lib/connectors/d365/types";
 import { middlewareClient } from "./client";
@@ -74,19 +74,24 @@ export async function saveScope(admin: SupabaseClient, tenantId: string, entity:
   const ec = entityConfig(cfg, entity);
   if (!ec) return { error: "That entity is not available for this product.", status: 422 };
 
-  const first = cleanScope((body as { conditions?: unknown } | null)?.conditions ?? [], cfg.product, entity);
-  if (!first.ok) return { error: first.error, status: 422 };
   const { attributes, fields } = await attributeList(tenantId, cfg, entity);
   const byId = new Map(attributes.map((a) => [a.id, a]));
-  const given = (first.scope.conditions);
-  const bound: ScopeCondition[] = [];
-  for (const c of given) {
-    const a = byId.get(conditionId(c));
-    if (!a) return { error: `"${c.attribute_label || c.attribute}" is not an attribute of ${entity} in this system.`, status: 422 };
-    // The system decides what an attribute is; the request only says which one and which values.
-    bound.push({ ...c, kind: a.kind, attribute_label: a.label, ...(a.enum_type ? { enum_type: a.enum_type } : {}), ...(a.via ? { via: a.via } : {}) });
+  const rawList = (body as { conditions?: unknown } | null)?.conditions ?? [];
+  // The system decides what an attribute is; the request only says which one and which values. The kind has to be
+  // attached before the request is checked, because the client never sends one.
+  let given: unknown = rawList;
+  if (Array.isArray(rawList)) {
+    const bound: unknown[] = [];
+    for (const item of rawList) {
+      const x = (item ?? {}) as Record<string, unknown>;
+      const name = typeof x.attribute === "string" ? x.attribute.trim() : "";
+      const a = byId.get(x.via === "customer" ? `customer:${name}` : name);
+      if (!a) return { error: `"${name.slice(0, 40) || "That attribute"}" is not an attribute of ${entity} in this system.`, status: 422 };
+      bound.push({ ...x, kind: a.kind, attribute_label: a.label, ...(a.enum_type ? { enum_type: a.enum_type } : {}), ...(a.via ? { via: a.via } : {}) });
+    }
+    given = bound;
   }
-  const checked = cleanScope(bound, cfg.product, entity);
+  const checked = cleanScope(given, cfg.product, entity);
   if (!checked.ok) return { error: checked.error, status: 422 };
 
   const prev = ec.scope;
