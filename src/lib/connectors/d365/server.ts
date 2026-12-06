@@ -429,10 +429,39 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
     const legacyClaimed = new Set<string>();
     const columns = selectFields(key, ecRun, cfg.product);
     const entitySet = ec.entity_set;
+    // The released-product table carries only the search name, which F&O shortens; the full name lives on the product
+    // master. Names are fetched a page at a time for exactly the items just read, and the search name is the fallback.
+    const fullNames = key === "products" && cfg.product === "fo" && entitySet === "ReleasedProductsV2";
+    async function* withFullNames(rows: AsyncGenerator<Record<string, unknown>>) {
+      let batch: Record<string, unknown>[] = [];
+      const flush = async () => {
+        const ids = [...new Set(batch.map((r) => (typeof r.ItemNumber === "string" ? r.ItemNumber : "")).filter(Boolean))];
+        if (ids.length) {
+          try {
+            const names = new Map<string, string>();
+            for await (const p of client.list("ProductsV2", { select: ["ProductNumber", "ProductName"], filter: ids.map((i) => `ProductNumber eq ${odataString(i)}`).join(" or "), maxRows: ids.length + 5, extraQuery: q.extraQuery })) {
+              if (typeof p.ProductNumber === "string" && typeof p.ProductName === "string" && p.ProductName.trim()) names.set(p.ProductNumber, p.ProductName.trim());
+            }
+            for (const r of batch) { const n = typeof r.ItemNumber === "string" ? names.get(r.ItemNumber) : undefined; if (n) r.SearchName = n; }
+          } catch (e) {
+            if (e instanceof D365DeadlineError) throw e;
+          }
+        }
+        const out = batch;
+        batch = [];
+        return out;
+      };
+      for await (const r of rows) {
+        batch.push(r);
+        if (batch.length >= 40) yield* await flush();
+      }
+      yield* await flush();
+    }
     async function* readAll() {
       for (const f of requests) {
         if (counts.read >= maxRows) return;
-        yield* client.list(entitySet, { select: columns, filter: f, orderby, maxRows: maxRows - counts.read, extraQuery: q.extraQuery });
+        const rows = client.list(entitySet, { select: columns, filter: f, orderby, maxRows: maxRows - counts.read, extraQuery: q.extraQuery });
+        yield* fullNames ? withFullNames(rows) : rows;
       }
     }
     try {
