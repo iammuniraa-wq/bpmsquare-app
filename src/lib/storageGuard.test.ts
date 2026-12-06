@@ -25,10 +25,10 @@ const CALLS: Record<string, { calls: number; how: string }> = {
   "lib/rfq/extract.ts": { calls: 1, how: "checked" },
   "lib/tender/boq/server.ts": { calls: 3, how: "checked" },
   "lib/tender/roomServer.ts": { calls: 5, how: "checked" },
-  "lib/drawings/server.ts": { calls: 1, how: "checked" },
-  "lib/drawings/storage.ts": { calls: 1, how: "checked" },
-  "lib/drawings/writes.ts": { calls: 6, how: "checked" },
-  "lib/site/server.ts": { calls: 3, how: "checked" },
+  "lib/drawings/server.ts": { calls: 1, how: "own check: pathBelongsTo (lib/drawings/files.ts) runs in the route before this signs" },
+  "lib/drawings/storage.ts": { calls: 1, how: "own check: callers pass paths already checked with pathBelongsTo (lib/drawings/files.ts)" },
+  "lib/drawings/writes.ts": { calls: 6, how: "own check: pathBelongsTo (lib/drawings/files.ts) before every read, hash and remove" },
+  "lib/site/server.ts": { calls: 3, how: "own check: pathBelongsTo (lib/site/files.ts) before every signed link; uploads build their own path" },
   "components/drawings/api.ts": { calls: 1, how: "browser upload to a signed URL the server issued for a path it chose; the bucket has no policy" },
   "lib/wfm/faceEnrollment.ts": { calls: 1, how: "checked" },
   "app/api/wfm/cron/retention/route.ts": { calls: 1, how: "own check: isOwnSelfiePath (lib/wfm/retention.ts)" },
@@ -51,7 +51,7 @@ function storageFiles(): Map<string, { calls: number; unbound: number; source: s
       const p = path.join(dir, e.name);
       if (e.isDirectory()) { walk(p); continue; }
       // Files under a "testing" folder are in-memory fakes of storage, never the real client.
-      if (!/\.(ts|tsx)$/.test(e.name) || /\.test\.|testFakeDb/.test(e.name) || /[\/]testing[\/]/.test(p)) continue;
+      if (!/\.(ts|tsx)$/.test(e.name) || /\.test\.|testFakeDb/.test(e.name) || /[\\/]testing[\\/]/.test(p)) continue;
       const source = readFileSync(p, "utf8");
       const buckets = source.match(/\.storage\s*\.from\(/g)?.length ?? 0;
       if (buckets === 0) continue;
