@@ -427,8 +427,9 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
     // to the scoped form on the spot, one link at a time), so a second
     // company's identical number can never be mapped onto the same record.
     const legacyClaimed = new Set<string>();
-    const columns = selectFields(key, ecRun, cfg.product);
     const entitySet = ec.entity_set;
+    const selected = selectFields(key, ecRun, cfg.product);
+    const columns = selected && key === "products" && cfg.product === "fo" && entitySet === "ReleasedProductsV2" ? [...selected, "PurchasePriceQuantity"] : selected;
     // The released-product table carries only the search name, which F&O shortens; the full name lives on the product
     // master. Names are fetched a page at a time for exactly the items just read, and the search name is the fallback.
     const fullNames = key === "products" && cfg.product === "fo" && entitySet === "ReleasedProductsV2";
@@ -443,6 +444,34 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
               if (typeof p.ProductNumber === "string" && typeof p.ProductName === "string" && p.ProductName.trim()) names.set(p.ProductNumber, p.ProductName.trim());
             }
             for (const r of batch) { const n = typeof r.ItemNumber === "string" ? names.get(r.ItemNumber) : undefined; if (n) r.SearchName = n; }
+          } catch (e) {
+            if (e instanceof D365DeadlineError) throw e;
+          }
+          // Cost price: PCBS prices at the costing level, so an item's active Cost row wins, then its active purchase
+          // row, then the purchase price on the item itself. Nothing found leaves the cost blank (a blank never wipes).
+          try {
+            const rows = new Map<string, { type: string; unit: number; from: string }[]>();
+            const today = new Date().toISOString().slice(0, 10);
+            const idFilter = ids.map((i) => `ItemNumber eq ${odataString(i)}`).join(" or ");
+            for await (const p of client.list("InventItemPricesV3", { select: ["ItemNumber", "PriceType", "Price", "PriceQuantity", "FromDate", "IsActive"], filter: q.filter ? `(${q.filter}) and (${idFilter})` : idFilter, maxRows: ids.length * 20, extraQuery: q.extraQuery })) {
+              const item = typeof p.ItemNumber === "string" ? p.ItemNumber : "";
+              const price = Number(p.Price);
+              const qty = Number(p.PriceQuantity) > 0 ? Number(p.PriceQuantity) : 1;
+              const from = typeof p.FromDate === "string" ? p.FromDate.slice(0, 10) : "";
+              if (!item || !(price > 0) || p.IsActive !== "Yes" || (from && from > today)) continue;
+              const list = rows.get(item) ?? [];
+              list.push({ type: String(p.PriceType), unit: price / qty, from });
+              rows.set(item, list);
+            }
+            for (const r of batch) {
+              const item = typeof r.ItemNumber === "string" ? r.ItemNumber : "";
+              const newest = (type: string) => (rows.get(item) ?? []).filter((x) => x.type === type).sort((a, b) => b.from.localeCompare(a.from))[0];
+              const hit = newest("Cost") ?? newest("Purch");
+              const master = Number(r.PurchasePrice);
+              const masterQty = Number(r.PurchasePriceQuantity) > 0 ? Number(r.PurchasePriceQuantity) : 1;
+              r.PurchasePrice = hit ? hit.unit : master > 0 ? master / masterQty : null;
+              r.__costAsOf = hit?.from || null;
+            }
           } catch (e) {
             if (e instanceof D365DeadlineError) throw e;
           }
@@ -483,6 +512,7 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
         if (key === "products" && cfg.product === "fo") {
           const t = itemTypeFromGroup(values.category);
           if (t) values.item_type = t;
+          if (values.cost_price != null && typeof row.__costAsOf === "string" && row.__costAsOf) values.cost_price_as_of = row.__costAsOf;
         }
         if (key === "contacts" || key === "projects") {
           const accId = m.accountExternalId ? [...accountLookupKeys(m.area, m.accountExternalId), `party|${m.accountExternalId.toLowerCase()}`].map((k) => accountOf.get(k)).find(Boolean) : undefined;

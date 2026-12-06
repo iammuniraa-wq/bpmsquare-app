@@ -26,7 +26,7 @@ const TARGET_FIELDS: Record<Exclude<D365EntityKey, "fence_projects" | "sales_ord
   customers: { name: "text", city: "text", phone: "text", email: "email" },
   contacts: { name: "text", phone: "text", email: "email", role: "text" },
   vendors: { name: "text", city: "text", phone: "text", email: "email" },
-  products: { name: "text", sku: "text", uom: "text", list_price: "number", description: "text", category: "text" },
+  products: { name: "text", sku: "text", uom: "text", list_price: "number", cost_price: "number", description: "text", category: "text" },
   projects: { name: "text", code: "text" },
 };
 

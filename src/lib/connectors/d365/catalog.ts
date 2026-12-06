@@ -30,7 +30,7 @@ const FO: Defaults = {
   },
   products: {
     enabled: true, entity_set: "ReleasedProductsV2", id_field: "ItemNumber", key_field: "ItemNumber",
-    field_map: { name: "SearchName", sku: "ItemNumber", uom: "SalesUnitSymbol", list_price: "SalesPrice", category: "ProductGroupId" },
+    field_map: { name: "SearchName", sku: "ItemNumber", uom: "SalesUnitSymbol", cost_price: "PurchasePrice", category: "ProductGroupId" },
   },
   projects: {
     enabled: false, entity_set: "Projects", id_field: "ProjectID", key_field: "ProjectID",
