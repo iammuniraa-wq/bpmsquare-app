@@ -117,6 +117,12 @@ export default function TenderEstimateStrip({ ctx, estimateId, canEdit }: { ctx:
           {ctx.rfq_enabled && canEdit && !ctx.locked && <MissingRfqButton opportunityId={ctx.deal.id} estimateId={estimateId} lines={ctx.missing} originLabel={ctx.origin_label} showTip={false} />}
         </div>
       )}
+      {(ctx.materials?.length ?? 0) > 0 && ctx.rfq_enabled && canEdit && !ctx.locked && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 10px", alignItems: "center", fontSize: 12.5 }} data-guide="tender.estimate.materials_rfq">
+          <MissingRfqButton opportunityId={ctx.deal.id} estimateId={estimateId} lines={ctx.materials} originLabel={ctx.origin_label} label="Raise RFQ for materials" showTip={false} guideId="tender.estimate.materials_rfq" />
+          <InfoTip label="RFQ for materials">{ESTIMATE_TIPS.materialsRfq}</InfoTip>
+        </div>
+      )}
       {error && <div role="alert" style={{ fontSize: 12.5, color: "var(--redink)" }}>{error}</div>}
     </div>
   );

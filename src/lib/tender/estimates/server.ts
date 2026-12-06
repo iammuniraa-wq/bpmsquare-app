@@ -98,7 +98,7 @@ export async function loadDealEstimate(admin: SupabaseClient, tenantId: string, 
   return toHead(data as Record<string, unknown>);
 }
 
-const LINE_COLS = "id, estimate_id, code, description, uom, qty, waste_pct, unit_cost, cost_total, component, wbs_code, product_id, custom_data, updated_at, sort_order";
+const LINE_COLS = "id, estimate_id, code, description, uom, qty, waste_pct, unit_cost, cost_total, component, wbs_code, product_id, custom_data, updated_at, group_key, sort_order";
 
 export function toEstLine(r: Record<string, unknown>): EstLine {
   return {
@@ -107,6 +107,7 @@ export function toEstLine(r: Record<string, unknown>): EstLine {
     component: (r.component as string | null) ?? null, wbs_code: (r.wbs_code as string | null) ?? null, product_id: (r.product_id as string | null) ?? null,
     custom_data: r.custom_data && typeof r.custom_data === "object" ? (r.custom_data as Record<string, unknown>) : null,
     updated_at: typeof r.updated_at === "string" ? r.updated_at : null,
+    group_key: typeof r.group_key === "string" ? r.group_key : null,
   };
 }
 

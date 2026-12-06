@@ -6,6 +6,7 @@ import { loadOpportunity } from "@/lib/sales/opportunityServer";
 import { tenderForDeal } from "@/lib/tender/server";
 import type { ComposerLine } from "@/components/rfq/RfqComposer";
 import { estimateOriginLabel, missingRfqLines } from "./rfqLines";
+import { materialRfqLines } from "./materialRfqLines";
 import { bidIsLocked, costPerUnit, isLinkStale, isUuid, missingCosts, outputCost, parseOutput, pricesSeveralParts, type QuantityView } from "./rules";
 import { loadDealEstimate, loadLinesFor, loadLinks, quantityChecks } from "./server";
 import { rfqConfig } from "@/lib/rfq/types";
@@ -48,6 +49,8 @@ export type EstimateTenderContext = {
   bid_locked: boolean;
   links: EstimateBoqLink[];
   missing: ComposerLine[];
+  /** Every material line still priced from a rate or the catalogue, for "Raise RFQ for materials". Empty for a locked estimate. */
+  materials?: ComposerLine[];
   origin_label: string;
   valid_days: number;
   rfq_enabled: boolean;
@@ -108,6 +111,7 @@ export async function estimateTenderContext(
         output_label: l.output === "total" ? "Whole estimate" : l.output.startsWith("line:") ? byId.get(l.output.slice(5))?.description ?? "A line" : `WBS ${l.output.slice(4)}`,
       };
     }),
+    materials: estimate.standard_quote_id ? [] : materialRfqLines(estLines),
     missing: missingRfqLines(miss.map((m) => ({ line: byId.get(m.line_id)!, reason: m.reason, age_days: m.age_days }))),
   };
 }

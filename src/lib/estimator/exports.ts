@@ -19,6 +19,7 @@
 import { roundHalfAway } from "./formula";
 import { roundMoney, roundQty, UNIT_COST_DP } from "./compute";
 import { groupSlug } from "./types";
+import { isNonCostLine } from "./basis";
 import type { EstimateComponent } from "./types";
 
 // ── Input ────────────────────────────────────────────────────────────────────
@@ -64,7 +65,7 @@ type NumberedLine = { line: ExportLineInput; group: GroupInfo; wbs: string; qty_
 function numberLines(lines: readonly ExportLineInput[]): { numbered: NumberedLine[]; groups: GroupInfo[] } {
   const ordered = lines
     .map((line, i) => ({ line, i }))
-    .filter(({ line }) => Number.isFinite(line.qty) && line.qty > 0)
+    .filter(({ line }) => Number.isFinite(line.qty) && line.qty > 0 && !isNonCostLine(line))
     .sort((a, b) => (a.line.sort_order ?? a.i) - (b.line.sort_order ?? b.i) || a.i - b.i)
     .map(({ line }) => line);
   const groups = new Map<string, GroupInfo>();

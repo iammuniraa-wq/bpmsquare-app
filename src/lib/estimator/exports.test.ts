@@ -225,3 +225,17 @@ describe("filenames", () => {
     expect(exportFilename('EST/..\\"1"', "bom", "dynamics365", "csv")).toBe("EST-1-bom-dynamics365.csv");
   });
 });
+
+describe("Basis and Checks lines (precast templates)", () => {
+  it("never reach a BOM or WBS file", () => {
+    const base = computed[0];
+    const lines = [
+      ...computed,
+      { ...base, code: "n_slabs", description: "Slabs (nr)", group_key: "basis", qty: 139, unit_cost: 0, cost_total: 0 },
+      { ...base, code: "chk", description: "Span above table", group_key: "checks", qty: 1, unit_cost: 0, cost_total: 0 },
+    ];
+    expect(buildBomRows(lines, { include: "all" })).toHaveLength(computed.length);
+    expect(buildBomRows(lines).some((r) => r.description === "Slabs (nr)" || r.description === "Span above table")).toBe(false);
+    expect(buildWbsRows(lines).some((r) => r.description === "Slabs (nr)")).toBe(false);
+  });
+});

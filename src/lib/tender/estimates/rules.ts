@@ -1,4 +1,5 @@
 import { rateFor } from "@/lib/tender/boq/price";
+import { isNonCostLine } from "@/lib/estimator/basis";
 import { ESTIMATE_COMPONENT_LABEL, ESTIMATE_COMPONENTS, type EstimateComponent } from "@/lib/estimator/types";
 
 // Estimates inside the tender flow (GCC tender deals, slice 3c-1, docs/design/gcc-tender-deals.md section 18). PURE: no I/O, no server
@@ -46,6 +47,8 @@ export type EstLine = {
   cost_total: number | null;
   component: string | null;
   wbs_code: string | null;
+  /** Present on a stored line: the lines of the "Basis" and "Checks" groups are quantities and warnings, never a cost to chase. */
+  group_key?: string | null;
   product_id: string | null;
   custom_data: Record<string, unknown> | null;
   updated_at: string | null;
@@ -273,6 +276,7 @@ export function missingCosts(
   const out: MissingCost[] = [];
   for (const l of lines) {
     if (!(Number(l.qty) > 0)) continue;
+    if (isNonCostLine(l)) continue;
     const noCost = l.unit_cost == null || !(Number(l.unit_cost) > 0);
     if (noCost) { out.push({ line_id: l.id, reason: "no_cost", age_days: null, as_of: null }); continue; }
     // Labour and factory overhead are the company's own figures, not something a supplier's price goes stale on.

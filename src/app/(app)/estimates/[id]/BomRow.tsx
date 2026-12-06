@@ -98,6 +98,11 @@ export default function BomRow({
             {line.overridden && <StatusPill label="Edited by hand" tone="purple" />}
             {line.flags.map((f) => <span key={f} title={LINE_FLAG_HELP[f]}><StatusPill label={LINE_FLAG_LABEL[f]} tone="red" /></span>)}
             {line.flags.includes("unresolved") && line.sku && <span style={{ fontSize: 11, color: c.hint }}>Looking for {itemKeyLabel(line.sku)}</span>}
+            {line.price_source.kind !== "none" && (
+              <span style={{ fontSize: 11, color: c.hint }} title={line.price_source.placeholder ? "Nobody has supplied this price yet. Edit the rate or ask suppliers." : undefined}>
+                {line.price_source.text}
+              </span>
+            )}
             {line.element_ref && <span style={{ fontSize: 11, color: c.hint }}>{line.element_ref}</span>}
             {line.element_ref && line.code && focus && (
               <button type="button" onClick={() => focus.show(line.code as string)}

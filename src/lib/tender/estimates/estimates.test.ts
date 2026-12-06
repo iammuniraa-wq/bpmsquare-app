@@ -8,6 +8,7 @@ import { ESTIMATE_TIPS } from "./tips";
 import { budgetPartsForBoqLine } from "./budgetParts";
 import { currentPriceOf, defaultTicks, pricedNotice, proposeByMatch, proposeSpread, replacedPrices, replacedText, reshare, sharesWithin } from "./allocate";
 import { missingRfqLines, missingReasonText } from "./rfqLines";
+import { materialRfqLines } from "./materialRfqLines";
 import {
   allocationSummary, bidIsLocked, buildUpName, cleanShare, costMetaOf, costPerUnit, isLinkStale, listOutputs, lineCostAsOf, missingCosts, outputCost,
   overAllocated, parseOutput, prefillParams, rateFromCost, resourceForComponent, RESOURCE_FOR_COMPONENT, splitShares, sumPerUnit, type EstLine,
@@ -323,6 +324,24 @@ describe("missing costs", () => {
     const oldLabour = line({ id: L2, component: "labour", updated_at: "2025-01-01T00:00:00Z" });
     const freeLabour = line({ id: L3, component: "labour", unit_cost: null, cost_total: null, qty: 2 });
     expect(missingCosts([zero, oldLabour, freeLabour], TODAY, 180).map((m) => m.line_id)).toEqual([L3]);
+  });
+
+  it("leaves out the zero-cost Basis and Checks lines of a precast estimate (quantities and warnings, not things to buy)", () => {
+    const basis = line({ id: L1, qty: 139, unit_cost: null, cost_total: null, group_key: "basis" });
+    const check = line({ id: L2, qty: 1, unit_cost: null, cost_total: null, group_key: "checks" });
+    const real = line({ id: L3, qty: 5, unit_cost: null, cost_total: null, group_key: "concrete-and-strand" });
+    expect(missingCosts([basis, check, real], TODAY, 180).map((m) => m.line_id)).toEqual([L3]);
+  });
+
+  it("an RFQ for materials lists every material line with a quantity, rate-priced ones too, not awarded, basis or check lines", () => {
+    const rate = line({ id: L1, qty: 12, unit_cost: 450, component: "materials", description: "Grey cement" });
+    const none = line({ id: L2, qty: 3, unit_cost: null, cost_total: null, component: "materials" });
+    const awarded = line({ id: L3, qty: 5, unit_cost: 31, component: "materials", custom_data: meta("2026-10-01") });
+    const labour = line({ id: "l4", qty: 5, component: "labour" });
+    const basis = line({ id: "l5", qty: 139, unit_cost: null, cost_total: null, component: "materials", group_key: "basis" });
+    const out = materialRfqLines([rate, none, awarded, labour, basis]);
+    expect(out.map((l) => [l.source_line_id, l.hint])).toEqual([[L1, "rate to confirm"], [L2, "no cost yet"]]);
+    expect(out[0]).toMatchObject({ qty: 12, include: true, description: "Grey cement" });
   });
 
   it("a cost written by an award counts only while the line still has that figure", () => {
