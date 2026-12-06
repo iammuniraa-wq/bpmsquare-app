@@ -57,6 +57,8 @@ export type TemplateInput = {
   paints?: string;
   /** number only: the BOQ units for which this input takes a tender line's quantity ("m3" on an excavation volume), so "Build up this rate" fills it in. */
   boq_units?: string[];
+  /** number only: the values the Scenarios tab suggests comparing (mould repetitions 5, 10, 20, 40). Absent = half, one and a half and twice the current value. */
+  scenario_values?: number[];
 };
 
 /** A named constant: usable as an identifier in any formula AND as the unit

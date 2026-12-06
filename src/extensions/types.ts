@@ -15,6 +15,7 @@ import type { Account, Contact, Asset } from "@/lib/types";
 import type { CustomFieldDef } from "@/lib/constants";
 import type { ItemPushOverride } from "@/lib/connectors/d365/itemPush/types";
 import type { ElementItemConfig } from "@/lib/elementItems/types";
+import type { StarterTemplate } from "@/lib/estimator/starterTemplates";
 
 // ─── Quote print extension points ──────────────────────────────────────────
 
@@ -93,4 +94,10 @@ export interface TenantExtension {
    * A saved connection setting overrides it. Return null to add nothing.
    */
   erpItemPushDefaults?(): ItemPushOverride | null;
+
+  /**
+   * Estimate templates this workspace can start from, on top of the product's own starters. Data only (inputs, rates, rule lines);
+   * the picker, the install route and the Settings list read them through here, so a trade's own method never enters standard code.
+   */
+  estimateStarters?(): readonly StarterTemplate[];
 }

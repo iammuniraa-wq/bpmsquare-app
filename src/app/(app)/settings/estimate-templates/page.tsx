@@ -4,6 +4,7 @@ import { requireWorkcenterView } from "@/lib/permissions";
 import { requireFeature } from "@/lib/tenant";
 import { ROUTES } from "@/lib/constants";
 import { listTemplates, PENDING_MESSAGE } from "@/lib/estimator/server";
+import { startersForTenant } from "@/lib/estimator/startersFor";
 import SettingsPageHeader from "@/components/settings/SettingsPageHeader";
 import Card from "@/components/ui/Card";
 import EmptyState from "@/components/ui/EmptyState";
@@ -22,6 +23,7 @@ export default async function EstimateTemplatesPage() {
   await requireWorkcenterView("estimates");
   const { rows, missing } = await listTemplates(supabase, tenantId);
   const illustrative = missing ? 0 : await countIllustrative(supabase, tenantId);
+  const starters = (await startersForTenant()).map((s) => ({ name: s.name, description: s.description, trade: s.trade, catalogue: s.catalogue ? s.catalogue.map(() => 0) : undefined }));
 
   return (
     <>
@@ -32,7 +34,7 @@ export default async function EstimateTemplatesPage() {
       {missing ? (
         <Card padding={0}><EmptyState title="Estimates are waiting for a database update" text={PENDING_MESSAGE} /></Card>
       ) : (
-        <TemplatesListClient templates={rows} illustrativeCount={illustrative} />
+        <TemplatesListClient templates={rows} illustrativeCount={illustrative} starters={starters} />
       )}
     </>
   );

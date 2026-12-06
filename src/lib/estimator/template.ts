@@ -122,7 +122,8 @@ function validateInputs(raw: unknown, issues: TemplateIssue[]): TemplateInput[] 
       if (min !== undefined && r.default < min) { issues.push({ path: `${path}.default`, message: `Default ${r.default} is below the minimum ${min}.` }); return; }
       if (max !== undefined && r.default > max) { issues.push({ path: `${path}.default`, message: `Default ${r.default} is above the maximum ${max}.` }); return; }
       const boqUnits = Array.isArray(r.boq_units) ? r.boq_units.filter((u): u is string => isStr(u) && u.trim().length > 0 && u.trim().length <= 12).map((u) => u.trim()).slice(0, 6) : [];
-      out.push({ key, label, type, default: r.default, ...(min !== undefined ? { min: min as number } : {}), ...(max !== undefined ? { max: max as number } : {}), ...(boqUnits.length > 0 ? { boq_units: boqUnits } : {}), ...stripUndef(base) });
+      const scenarioValues = Array.isArray(r.scenario_values) ? r.scenario_values.filter((v): v is number => isNum(v)).slice(0, 8) : [];
+      out.push({ key, label, type, default: r.default, ...(min !== undefined ? { min: min as number } : {}), ...(max !== undefined ? { max: max as number } : {}), ...(boqUnits.length > 0 ? { boq_units: boqUnits } : {}), ...(scenarioValues.length > 0 ? { scenario_values: scenarioValues } : {}), ...stripUndef(base) });
     } else if (type === "boolean") {
       if (typeof r.default !== "boolean") { issues.push({ path: `${path}.default`, message: "A yes/no input needs a true or false default." }); return; }
       out.push({ key, label, type, default: r.default, ...stripUndef(base) });

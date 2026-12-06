@@ -11,7 +11,6 @@ import { useFeel } from "@/components/FeelProvider";
 import { RecordList, RecordRow } from "@/components/settings/RecordRows";
 import { SettingsHeaderActions } from "@/components/settings/SettingsHeaderActions";
 import type { TemplateSummary } from "@/lib/estimator/server";
-import { STARTER_TEMPLATES } from "@/lib/estimator/starterTemplates";
 import StarterButton from "../../estimates/new/StarterButton";
 import TemplatePanel from "./TemplatePanel";
 import RateSheetPanel from "./RateSheetPanel";
@@ -27,7 +26,10 @@ const BLANK_BODY = {
   }],
 };
 
-export default function TemplatesListClient({ templates, illustrativeCount = 0 }: { templates: TemplateSummary[]; illustrativeCount?: number }) {
+/** A starter as the list needs it: the server resolves the product's own starters plus the ones the workspace's extension adds. */
+export type StarterListItem = { name: string; description: string; trade: string; catalogue?: number[] };
+
+export default function TemplatesListClient({ templates, illustrativeCount = 0, starters }: { templates: TemplateSummary[]; illustrativeCount?: number; starters: StarterListItem[] }) {
   const router = useRouter();
   const { confirm, toast } = useFeel();
   const [busy, setBusy] = useState(false);
@@ -35,7 +37,7 @@ export default function TemplatesListClient({ templates, illustrativeCount = 0 }
   const [rates, setRates] = useState(false);
   const open = templates.find((t) => t.id === openId) ?? null;
   const have = new Set(templates.map((t) => t.name.toLowerCase()));
-  const missingStarters = STARTER_TEMPLATES.filter((s) => !have.has(s.name.toLowerCase()));
+  const missingStarters = starters.filter((s) => !have.has(s.name.toLowerCase()));
   // The pipework, precast and civil starters price from catalogue items: one button adds the ones this workspace lacks, with their items.
   const missingPriced = missingStarters.filter((s) => (s.catalogue ?? []).length > 0);
   const missingOthers = missingStarters.filter((s) => (s.catalogue ?? []).length === 0);
@@ -162,7 +164,7 @@ export default function TemplatesListClient({ templates, illustrativeCount = 0 }
             </Button>
           )}
           {missingOthers.map((s) => (
-            <StarterButton key={s.name} variant="secondary" starter={s.name} label={`Add the ${s.name.replace(/ \(illustrative\)$/i, "").toLowerCase()} starter`} />
+            <StarterButton key={s.name} variant="secondary" starter={s.name} label={`Add the ${s.name.replace(/ \((illustrative|[^)]*indicative[^)]*|[^)]*BCC method)\)$/i, "").toLowerCase()} starter`} />
           ))}
         </div>
       )}

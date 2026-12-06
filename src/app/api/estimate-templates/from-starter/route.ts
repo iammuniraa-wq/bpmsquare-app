@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { logChange } from "@/lib/changeLog";
-import { STARTER_TEMPLATES } from "@/lib/estimator/starterTemplates";
+import { startersForTenant } from "@/lib/estimator/startersFor";
 import { installStarterCatalogue } from "@/lib/estimator/starterCatalogueServer";
 import { validateTemplate } from "@/lib/estimator/template";
 import { estimatorAccess, errorResponse, pendingResponse, insertTemplate, isMissingRelation } from "@/lib/estimator/server";
@@ -20,6 +20,7 @@ import { estimatorAccess, errorResponse, pendingResponse, insertTemplate, isMiss
 export async function GET() {
   try {
     const { supabase, tenantId } = await estimatorAccess("view");
+    const STARTER_TEMPLATES = await startersForTenant();
     const { data, error } = await supabase.from("estimate_templates").select("name").eq("tenant_id", tenantId);
     if (error && !isMissingRelation(error)) return NextResponse.json({ error: error.message }, { status: 500 });
     const have = new Set(((data ?? []) as { name: string }[]).map((r) => r.name.toLowerCase()));
@@ -39,6 +40,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const { supabase, tenantId, userId, email } = await estimatorAccess("edit");
+    const STARTER_TEMPLATES = await startersForTenant();
     const body = (await req.json().catch(() => ({}))) as { name?: unknown };
     const wanted = typeof body?.name === "string" && body.name.trim() ? body.name.trim() : STARTER_TEMPLATES[0].name;
     const starter = STARTER_TEMPLATES.find((s) => s.name.toLowerCase() === wanted.toLowerCase());
