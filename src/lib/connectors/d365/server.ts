@@ -429,7 +429,7 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
     const legacyClaimed = new Set<string>();
     const entitySet = ec.entity_set;
     const selected = selectFields(key, ecRun, cfg.product);
-    const columns = selected && key === "products" && cfg.product === "fo" && entitySet === "ReleasedProductsV2" ? [...selected, "PurchasePriceQuantity"] : selected;
+    const columns = selected && key === "products" && cfg.product === "fo" && entitySet === "ReleasedProductsV2" ? [...new Set([...selected, "PurchasePrice", "PurchasePriceQuantity"])] : selected;
     // The released-product table carries only the search name, which F&O shortens; the full name lives on the product
     // master. Names are fetched a page at a time for exactly the items just read, and the search name is the fallback.
     const fullNames = key === "products" && cfg.product === "fo" && entitySet === "ReleasedProductsV2";
@@ -512,6 +512,7 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
         if (key === "products" && cfg.product === "fo") {
           const t = itemTypeFromGroup(values.category);
           if (t) values.item_type = t;
+          if (typeof row.PurchasePrice === "number" && row.PurchasePrice > 0) values.cost_price = Math.round(row.PurchasePrice * 100) / 100;
           if (values.cost_price != null && typeof row.__costAsOf === "string" && row.__costAsOf) values.cost_price_as_of = row.__costAsOf;
         }
         if (key === "contacts" || key === "projects") {
