@@ -291,6 +291,10 @@
       "doc": "Formats the quote print \"Subject:\" line from the quote's short name."
     },
     {
+      "name": "elementItemDefaults",
+      "doc": "The rule set a workspace starts from for \"Create items and BOM\" (a released drawing element -> a finished item with its components and a route proposal)."
+    },
+    {
       "name": "beforeSaveAccount",
       "doc": "Called before an account is saved (create or update)."
     },
@@ -301,6 +305,14 @@
     {
       "name": "beforeSaveAsset",
       "doc": "Called before an asset is saved."
+    },
+    {
+      "name": "erpItemPushDefaults",
+      "doc": "The company's own values for pushing items, bills of materials and routes to its ERP (item model group, storage group, production site, units ...), as data layered over the generic Finance & Operations default."
+    },
+    {
+      "name": "estimateStarters",
+      "doc": "Estimate templates this workspace can start from, on top of the product's own starters."
     }
   ],
   "mcp": {
