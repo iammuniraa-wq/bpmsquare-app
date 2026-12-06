@@ -55,7 +55,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { failInsert?: (t
       if (this.op === "insert") {
         const bad = opts.failInsert?.(this.table, this.payload);
         if (bad) return { data: null, error: bad };
-        const row: Row = { id: `id-${++n}`, ...(this.table === "connector_sync_runs" ? { status: "running", started_at: new Date().toISOString() } : {}), ...this.payload };
+        const row: Row = { id: `id-${++n}`, ...(this.table === "connector_sync_runs" ? { status: "running", started_at: new Date().toISOString() } : {}), ...(this.table === "connector_links" ? { synced_at: new Date().toISOString() } : {}), ...this.payload };
         const dup = (this.table === "connector_links" && t.some((x) => ["tenant_id", "connector_id", "entity", "external_id"].every((k) => x[k] === row[k])))
           || (this.table === "connector_sync_runs" && row.status === "running" && t.some((x) => x.status === "running" && ["tenant_id", "connector_id", "entity"].every((k) => x[k] === row[k])));
         if (dup) return { data: null, error: { message: "duplicate key value violates unique constraint", code: "23505" } };

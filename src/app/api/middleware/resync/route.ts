@@ -12,6 +12,7 @@ import { isSapEntity } from "@/lib/connectors/sap_s4/types";
 //        Both read under the entity's saved Scope (GET/PUT /api/middleware/scope), if it has one.
 //        ids   up to 100 record ids (GUIDs) or readable numbers: reads only those records, ignores the scope, and
 //              never moves the incremental position.
+//        ids may be one `project:<number>` entry instead (Finance & Operations products): every item that project uses.
 //        An id this ERP product cannot look up is not applied and is listed in `unsupported`; when nothing is left
 //        to read, no run starts and `error` says why.
 //   fence_projects                                         -> the older push of fence projects (ids optional)
@@ -28,6 +29,7 @@ export async function POST(req: NextRequest) {
     if (!isSapEntity(body.entity)) return fail(422, "Unknown entity.");
     const parsed = parseSelection(body);
     if (!parsed.ok) return fail(422, parsed.error);
+    if (parsed.select?.project) return fail(422, "A project number can only be used for Products from Finance & Operations.");
     const res = await runSapPull(g.ctx.admin, g.ctx.tenantId, body.entity, { trigger: "manual", userId: g.ctx.userId, full: body.full === true, ids: parsed.select?.ids });
     return NextResponse.json(res, { status: res.error ? 400 : 200 });
   }

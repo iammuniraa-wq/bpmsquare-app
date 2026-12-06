@@ -54,3 +54,66 @@ describe("pull: ids and filters read only what was asked for", () => {
   });
 });
 
+
+describe("pull: the items of a project (Finance & Operations products)", () => {
+  const fo = () => seedConnector({ product: "fo", company: "PCBS" });
+  const item = (n: string) => ({ ItemNumber: n, SearchName: `Item ${n}`, ProductGroupId: "RAW-STEEL", dataAreaId: "pcbs" });
+  const reqs = (ids: string[]) => ids.map((ItemId) => ({ ProjectId: "P26/29", ItemId }));
+  const handler = (all: string[], seen: string[] = []) => (url: URL) => {
+    const f = filterOf(url) ?? "";
+    if (url.pathname.endsWith("/ProjectSalesItemRequirements")) {
+      seen.push(f);
+      return { value: reqs(["A1", "A2", "A1", "SPECIAL-1", "A3"]) };
+    }
+    if (url.pathname.endsWith("/ReleasedProductsV2")) return { value: all.filter((n) => f.includes(`'${n}'`)).map(item) };
+    return { value: [] };
+  };
+
+  it("reads the project's item numbers, then only those items, and says how many were read of how many are listed", async () => {
+    const db = fakeDb(fo());
+    const seen: string[] = [];
+    const calls = stubFetch(handler(["A1", "A2", "A3"], seen));
+    const r = await runPull(db.client, TENANT, "products", { trigger: "manual", userId: null, full: true, select: { project: "P26/29" } });
+    expect(seen[0]).toBe("(ProjectId eq 'P26/29') and (dataAreaId eq 'pcbs')");
+    expect(calls[0].searchParams.get("cross-company")).toBe("true");
+    expect(r.counts).toMatchObject({ read: 3, created: 3, filtered: 1 });
+    expect(r.issues).toEqual(["Project P26/29 lists 4 entries: 3 read from the ERP, 1 are not released items here (for example special lines) and were left out."]);
+    expect(db.tables.products).toHaveLength(3);
+  });
+
+  it("a second run of the same project leaves items synced a moment ago alone and does not fetch them again", async () => {
+    const db = fakeDb(fo());
+    stubFetch(handler(["A1", "A2", "A3"]));
+    await runPull(db.client, TENANT, "products", { trigger: "manual", userId: null, full: true, select: { project: "P26/29" } });
+    const calls = stubFetch(handler(["A1", "A2", "A3"]));
+    const r = await runPull(db.client, TENANT, "products", { trigger: "manual", userId: null, full: true, select: { project: "P26/29" } });
+    const readCalls = calls.filter((u) => u.pathname.endsWith("/ReleasedProductsV2"));
+    expect(readCalls).toHaveLength(1);
+    expect(filterOf(readCalls[0])).toContain("'SPECIAL-1'");
+    expect(filterOf(readCalls[0])).not.toContain("'A1'");
+    expect(calls.some((u) => /ProductsV2$|InventItemPricesV3$|BillOfMaterials/.test(u.pathname) && !u.pathname.endsWith("/ReleasedProductsV2"))).toBe(false);
+    expect(r.counts.read).toBe(0);
+    expect(r.issues[0]).toMatch(/3 already up to date/);
+    expect(db.tables.products).toHaveLength(3);
+  });
+
+  it("a run that hit its time limit says so, and the next run continues with what was not done", async () => {
+    const db = fakeDb(fo());
+    stubFetch(handler(["A1", "A2", "A3"]));
+    const first = await runPull(db.client, TENANT, "products", { trigger: "manual", userId: null, full: true, select: { project: "P26/29" }, deadline: Date.now() - 1 });
+    expect(first.counts.read).toBe(0);
+    expect(first.issues).toContain("Stopped at this run's time limit; run it again to continue.");
+    stubFetch(handler(["A1", "A2", "A3"]));
+    const second = await runPull(db.client, TENANT, "products", { trigger: "manual", userId: null, full: true, select: { project: "P26/29" } });
+    expect(second.counts).toMatchObject({ read: 3, created: 3 });
+  });
+
+  it("a project number is refused for any other entity or ERP product", async () => {
+    const db = fakeDb(seedConnector());
+    const r = await runPull(db.client, TENANT, "customers", { trigger: "manual", userId: null, select: { project: "P26/29" } });
+    expect(r.error).toMatch(/Finance & Operations/);
+    expect(r.runId).toBeNull();
+    const db2 = fakeDb(seedConnector({ product: "bc" }));
+    expect((await runPull(db2.client, TENANT, "products", { trigger: "manual", userId: null, select: { project: "P26/29" } })).error).toMatch(/Finance & Operations/);
+  });
+});

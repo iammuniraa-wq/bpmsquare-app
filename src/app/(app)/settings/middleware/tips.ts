@@ -66,7 +66,7 @@ export const MIDDLEWARE_TIPS = {
   scopeCustomer: "For a contact, the field belongs to its customer. A contact without that customer value is left out.",
   scopeSap: "Narrows what every run reads. For SAP it filters the record itself (category, grouping, industry); sales area and country are not offered yet.",
   getRecords: "Reads only the records you list, by their ERP id or number. The scope does not apply, and Sync now is not affected.",
-  recordIds: "Up to 100, separated by commas, spaces or new lines. An id is the long code of a record; a number is the one people see.",
+  recordIds: "Up to 100 ids or numbers, separated by commas, spaces or new lines. For Products, type project: and a project number to get all its items.",
   sendRecord: "Pick a record and send it now. A Standard Quote follows its awarded or rejected rule.",
 } as const;
 

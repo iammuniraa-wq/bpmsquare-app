@@ -13,7 +13,10 @@ import { isMappingDoc } from "@/lib/middleware/mappingDoc";
 import { D365Client, D365Error, D365DeadlineError } from "./odata";
 import { buildClientAssertion, certDerFromPem, tokenUrl, validDirectory } from "./jwt";
 import { entityConfig, apiBase, resourceFor, allowedHost, sovereignHost } from "./catalog";
-import { buildSelection, describeSelection, type RunSelection } from "./selection";
+import {
+  PROJECT_ITEMS_ENTITY, addProjectItem, buildSelection, describeSelection, isFreshLink, projectCoverageLine, projectItemsFilter, splitProjectItems,
+  type BuiltSelection, type RunSelection,
+} from "./selection";
 import { SCOPE_CHANGED_LINE, buildScopeFilter, hasScope, scopeWords } from "./scope";
 import {
   mapPullRow, fingerprint, buildPushBody, modifiedSinceFilter, odataString, buildTargetRecord, normalizeModified, nextModifiedWatermark,
@@ -349,7 +352,11 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
   // A selection is planned before the run is opened: when none of it can be applied there is nothing
   // to read, and a refused request must not leave a run row (or a lock) behind.
   const sel = opts.select && Object.keys(opts.select).length ? opts.select : undefined;
-  const planned = sel ? buildSelection(cfg.product, ec, sel) : null;
+  const projectSel = sel?.project;
+  if (projectSel && !(key === "products" && cfg.product === "fo")) {
+    return { runId: null, counts, issues, error: "A project number can only be used for Products from Finance & Operations." };
+  }
+  const planned: BuiltSelection | null = sel ? (projectSel ? { filters: [], unsupported: [], nothingUsable: false } : buildSelection(cfg.product, ec, sel)) : null;
   if (sel && planned?.nothingUsable) {
     return { runId: null, counts, issues, error: planned.unsupported.join(" ") || "Nothing matches that selection.", unsupported: planned.unsupported };
   }
@@ -391,7 +398,7 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
     const startIso = modifiedMode && startMark && /^\d{4}-/.test(startMark) ? startMark : null;
     const filter = modifiedMode ? modifiedSinceFilter(ec.modified_field!, startIso, baseFilter)
       : keysetMode ? keysetFilter(ec.id_field, cursorStart, baseFilter) : baseFilter;
-    const requests = planned ? planned.filters.map((f) => (entityFilter ? `${entityFilter} and ${f}` : f)) : [filter];
+    let requests = planned ? planned.filters.map((f) => (entityFilter ? `${entityFilter} and ${f}` : f)) : [filter];
     const orderby = modifiedMode ? `${ec.modified_field} asc` : keysetMode ? `${ec.id_field} asc` : undefined;
     let maxSeen: string | null = startIso;
     let firstSeen: string | null = null;
@@ -401,8 +408,21 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
 
     // Existing links for this entity, and the account links contacts and
     // projects resolve their customer through.
-    const links = await fetchLinks<{ external_id: string; object_id: string; content_hash: string | null }>(admin, tenantId, key, "external_id, object_id, content_hash");
+    const links = await fetchLinks<{ external_id: string; object_id: string; content_hash: string | null; synced_at?: string | null }>(admin, tenantId, key, "external_id, object_id, content_hash, synced_at");
     const linkOf = new Map(links.map((l) => [l.external_id, l]));
+    // A project's items: read from its item requirements, minus those an earlier run of this project already brought in.
+    let projectCover: { listed: number; fresh: number } | null = null;
+    if (projectSel) {
+      const items = new Set<string>();
+      const rf = [`(${projectItemsFilter(projectSel)})`, q.filter ? `(${q.filter})` : null].filter(Boolean).join(" and ");
+      for await (const r of client.list(PROJECT_ITEMS_ENTITY, { select: ["ProjectId", "ItemId"], filter: rf, maxRows: 20000, pageSize: 1000, extraQuery: q.extraQuery })) addProjectItem(items, r);
+      const now = Date.now();
+      const syncedRecently = (item: string) => [scopedExternalId(cfg.product, cfg.company, item), item].some((x) => isFreshLink(linkOf.get(x)?.synced_at, now));
+      const { pending, fresh } = splitProjectItems([...items], syncedRecently);
+      projectCover = { listed: items.size, fresh: fresh.length };
+      const built = buildSelection(cfg.product, ec, { ids: pending });
+      requests = built.filters.map((f) => (entityFilter ? `${entityFilter} and ${f}` : f));
+    }
     let accountOf = new Map<string, string>();
     if (key === "contacts" || key === "projects") {
       const acc = await fetchLinks<{ external_id: string; object_id: string }>(admin, tenantId, "customers", "external_id, object_id");
@@ -614,7 +634,15 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
           }
           if (link) {
             seenLinked++;
-            if (link.content_hash === hash) { counts.unchanged++; continue; }
+            if (link.content_hash === hash) {
+              counts.unchanged++;
+              if (projectSel) {
+                await admin.from("connector_links").update({ synced_at: new Date().toISOString() })
+                  .eq("tenant_id", tenantId).eq("connector_id", CONNECTOR_ID).eq("entity", key).eq("external_id", link.external_id);
+                link.synced_at = new Date().toISOString();
+              }
+              continue;
+            }
             const rec = toRecord(target.table, values, false);
             const { data: upd, error } = await admin.from(target.table).update(rec).eq("id", link.object_id).eq("tenant_id", tenantId).select("id");
             if (error) throw error;
@@ -630,6 +658,7 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
             await admin.from("connector_links").update({ content_hash: hash, synced_at: new Date().toISOString(), external_key: m.externalKey })
               .eq("tenant_id", tenantId).eq("connector_id", CONNECTOR_ID).eq("entity", key).eq("external_id", link.external_id);
             link.content_hash = hash;
+            link.synced_at = new Date().toISOString();
             counts.updated++;
             if (bomPlan) await applyBom(link.object_id, bomPlan);
             if (target.table === "contacts" && typeof values.email === "string") await stampContactEmailHash(admin, tenantId, link.object_id, values.email);
@@ -691,10 +720,15 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
       watermark = formatCursor(cfg.company, incomplete ? lastId : null);
     }
     if (filtered) {
-      if (stoppedEarly) issues.push("Stopped at this run's time limit — run it again.");
+      if (stoppedEarly) issues.push("Stopped at this run's time limit; run it again to continue.");
       const asked = sel?.ids?.length ?? 0;
       if (asked && !planned?.unsupported.length && !incomplete && counts.read < asked) {
         issues.push(`${asked - counts.read} of ${asked} ${asked === 1 ? "record was" : "records were"} not found in the ERP.`);
+      }
+      if (projectSel && projectCover && !incomplete) {
+        const line = projectCoverageLine(projectSel, projectCover.listed, counts.read, projectCover.fresh);
+        if (projectCover.listed === 0) issues.push(`No items found on project ${projectSel}. Check the number.`);
+        else if (line) issues.push(line);
       }
     } else if (stoppedEarly) issues.push("Stopped at this run's time limit — the next run continues from here.");
     else if (capHit) issues.push(`Stopped at ${maxRows} rows — the next run continues from here.`);
