@@ -25,7 +25,7 @@ const CALLS: Record<string, { calls: number; how: string }> = {
   "lib/rfq/extract.ts": { calls: 1, how: "checked" },
   "lib/tender/boq/server.ts": { calls: 3, how: "checked" },
   "lib/tender/roomServer.ts": { calls: 5, how: "checked" },
-  "lib/tender/technical/files.ts": { calls: 5, how: "checked" },
+  "lib/tender/technical/files.ts": { calls: 6, how: "checked" },
   "app/api/opportunities/[id]/technical/files/[fid]/read/route.ts": { calls: 1, how: "checked" },
   "components/tender/technical/uploads.ts": { calls: 1, how: "browser upload to a signed URL the server issued for a path it chose; the bucket has no policy" },
   "lib/wfm/faceEnrollment.ts": { calls: 1, how: "checked" },
