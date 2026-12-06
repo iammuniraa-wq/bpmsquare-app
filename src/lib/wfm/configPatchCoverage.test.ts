@@ -38,4 +38,9 @@ describe("workforce settings route", () => {
     expect(logic).toContain("\"ot_min_minutes\"");
     expect(logic).toContain("\"payroll_by_location\"");
   });
+
+  it("keeps standard hours blank by default, so the report follows the shift until a workspace sets them", () => {
+    expect(DEFAULT_WFM_CONFIG.standard_hours).toEqual({ weekday: null, saturday: null });
+    expect(readFileSync("src/app/(app)/settings/workforce/logic.ts", "utf8")).toContain("\"standard_hours\"");
+  });
 });

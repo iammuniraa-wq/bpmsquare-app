@@ -58,6 +58,60 @@ export class PdfNavigationError extends Error {
   }
 }
 
+// One Chromium takes hundreds of MB and the instance is shared by every workspace (one PDF route is a signed public link),
+// so only a few run at once and only a few may wait. The numbers fit the routes' 60 second limit.
+export const PDF_LIMITS = { running: 2, waiting: 10, waitingPerSite: 5, waitMs: 25_000, renderMs: 50_000 };
+
+export class PdfBusyError extends Error {
+  readonly status = 503;
+  constructor() {
+    super("PDF generation is busy right now. Please try again in a minute.");
+    this.name = "PdfBusyError";
+  }
+}
+
+// Counts only: nothing of any workspace's data is held here.
+let running = 0;
+const waiting: { site: string; start: () => void }[] = [];
+
+function release(): void {
+  const next = waiting.shift();
+  if (next) next.start();
+  else running--;
+}
+
+/** A turn at the browser, or PdfBusyError. `site` is the host being printed, so one workspace cannot fill the whole line. */
+function takeTurn(site: string): Promise<void> {
+  if (running < PDF_LIMITS.running) {
+    running++;
+    return Promise.resolve();
+  }
+  if (waiting.length >= PDF_LIMITS.waiting || waiting.filter((w) => w.site === site).length >= PDF_LIMITS.waitingPerSite) {
+    return Promise.reject(new PdfBusyError());
+  }
+  return new Promise((resolve, reject) => {
+    const entry = { site, start: () => { clearTimeout(timer); resolve(); } };
+    const timer = setTimeout(() => {
+      waiting.splice(waiting.indexOf(entry), 1);
+      reject(new PdfBusyError());
+    }, PDF_LIMITS.waitMs);
+    waiting.push(entry);
+  });
+}
+
+const siteOf = (source: RenderPdfSource): string => {
+  if (source.kind !== "url") return "html";
+  try { return new URL(source.url).host; } catch { return "url"; }
+};
+
+async function closeBrowser(browser: Browser): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const hung = new Promise<"hung">((resolve) => { timer = setTimeout(() => resolve("hung"), 5_000); });
+  const how = await Promise.race([browser.close().then(() => "closed" as const, () => "closed" as const), hung]);
+  clearTimeout(timer);
+  if (how === "hung") browser.process?.()?.kill("SIGKILL");
+}
+
 /** Nothing loads except data: URIs and https from the named hosts (the storage host a workspace's logo lives on). */
 export function allowHostsRule(hosts: string[]): (url: string) => boolean {
   const allow = new Set(hosts.map((h) => h.toLowerCase()));
@@ -124,57 +178,75 @@ async function publishedFooterMarginMm(page: Page): Promise<number> {
 
 // The return type is inferred on purpose: Buffer<ArrayBuffer> is what Response bodies accept.
 export async function renderPdf(spec: RenderPdfSpec) {
+  await takeTurn(siteOf(spec.source));
   let browser: Browser | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let late = false;
   try {
-    browser = await launchBrowser();
-    const page = await browser.newPage();
+    const print = async () => {
+      const opened = await launchBrowser();
+      // Launched after the time was up: nobody is left to close it.
+      if (late) { await closeBrowser(opened); throw new PdfBusyError(); }
+      browser = opened;
+      return printWith(opened, spec);
+    };
+    const timeUp = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => { late = true; reject(new PdfBusyError()); }, PDF_LIMITS.renderMs);
+    });
+    return await Promise.race([print(), timeUp]);
+  } finally {
+    clearTimeout(timer);
+    if (browser) await closeBrowser(browser);
+    release();
+  }
+}
 
-    const { source } = spec;
-    const rule = spec.allowRequest ?? (source.kind === "html" ? allowHostsRule([]) : undefined);
-    if (rule) {
-      await page.setRequestInterception(true);
-      page.on("request", (req) => {
-        const url = req.url();
-        if (rule(url)) req.continue();
-        else {
-          spec.onBlocked?.(url);
-          req.abort();
-        }
-      });
-    }
-    if (source.cookie) await page.setExtraHTTPHeaders({ cookie: source.cookie });
+async function printWith(browser: Browser, spec: RenderPdfSpec) {
+  const page = await browser.newPage();
 
-    if (source.kind === "url") {
-      const res = await page.goto(source.url, { waitUntil: "networkidle0" });
-      if (!res || !res.ok()) throw new PdfNavigationError();
-    } else {
-      await page.setContent(source.html, { waitUntil: "load", ...(source.timeoutMs !== undefined ? { timeout: source.timeoutMs } : {}) });
-    }
+  const { source } = spec;
+  const rule = spec.allowRequest ?? (source.kind === "html" ? allowHostsRule([]) : undefined);
+  if (rule) {
+    await page.setRequestInterception(true);
+    page.on("request", (req) => {
+      const url = req.url();
+      if (rule(url)) req.continue();
+      else {
+        spec.onBlocked?.(url);
+        req.abort();
+      }
+    });
+  }
+  if (source.cookie) await page.setExtraHTTPHeaders({ cookie: source.cookie });
 
-    if (spec.settle) await settlePage(page);
+  if (source.kind === "url") {
+    const res = await page.goto(source.url, { waitUntil: "networkidle0" });
+    if (!res || !res.ok()) throw new PdfNavigationError();
+  } else {
+    await page.setContent(source.html, { waitUntil: "load", ...(source.timeoutMs !== undefined ? { timeout: source.timeoutMs } : {}) });
+  }
 
-    if (spec.frame) {
-      const f = spec.frame;
-      const pdf = await page.pdf({
-        format: f.pageFormat,
-        printBackground: true,
-        margin: { top: `${f.marginsMm.top}mm`, bottom: `${f.marginsMm.bottom}mm`, left: `${f.marginsMm.left}mm`, right: `${f.marginsMm.right}mm` },
-        displayHeaderFooter: true,
-        headerTemplate: f.headerHtml,
-        footerTemplate: f.footerHtml,
-      });
-      return Buffer.from(pdf);
-    }
+  if (spec.settle) await settlePage(page);
 
-    const bottom = spec.footerAwareBottomMargin ? `${await publishedFooterMarginMm(page)}mm` : spec.margin.bottom;
+  if (spec.frame) {
+    const f = spec.frame;
     const pdf = await page.pdf({
-      format: "A4",
+      format: f.pageFormat,
       printBackground: true,
-      margin: { top: spec.margin.top, bottom, left: spec.margin.left, right: spec.margin.right },
-      displayHeaderFooter: false,
+      margin: { top: `${f.marginsMm.top}mm`, bottom: `${f.marginsMm.bottom}mm`, left: `${f.marginsMm.left}mm`, right: `${f.marginsMm.right}mm` },
+      displayHeaderFooter: true,
+      headerTemplate: f.headerHtml,
+      footerTemplate: f.footerHtml,
     });
     return Buffer.from(pdf);
-  } finally {
-    if (browser) await browser.close().catch(() => {});
   }
+
+  const bottom = spec.footerAwareBottomMargin ? `${await publishedFooterMarginMm(page)}mm` : spec.margin.bottom;
+  const pdf = await page.pdf({
+    format: "A4",
+    printBackground: true,
+    margin: { top: spec.margin.top, bottom, left: spec.margin.left, right: spec.margin.right },
+    displayHeaderFooter: false,
+  });
+  return Buffer.from(pdf);
 }

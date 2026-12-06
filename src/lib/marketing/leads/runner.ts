@@ -166,6 +166,8 @@ export async function runLeadScoringPass(
   for (const t of on) {
     if (spent()) { summary.budget_exhausted = true; break; }
     const prev = state.rows.get(t.id);
+    // Written before the work, so a run killed on this workspace does not take it first again. The cursor is untouched.
+    if (!state.pending) await admin.from("marketing_scoring_state").upsert({ tenant_id: t.id, last_run_at: now.toISOString(), updated_at: now.toISOString() }, { onConflict: "tenant_id" });
     const since = prev?.event_cursor_at ?? new Date(now.getTime() - (state.pending ? NO_STATE_LOOKBACK_MS : DAY_MS)).toISOString();
     const rubric = rubricFromConfig(t.config);
     let cursor = prev?.event_cursor_at ?? null;

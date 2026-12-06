@@ -14,7 +14,7 @@ import { parsePageContext } from "@/lib/assistant/objects";
 import { isInternalPath } from "@/lib/assistant/navTargets";
 import { ASSISTANT_TIPS, usageTip } from "@/lib/assistant/tips";
 import type { Suggestion } from "@/lib/assistant/suggestions";
-import type { ConfirmCard } from "@/lib/assistant/cards";
+import type { CardSettled, ConfirmCard } from "@/lib/assistant/cards";
 import ConfirmCardView from "@/components/assistant/ConfirmCardView";
 import { AnalysisConsentRow, CreateDetailsRow, WebConsentRow, WebSources, type CreateDetailsMode, type CreateDetailsState } from "@/components/assistant/WebResearch";
 import AnalysisCardView from "@/components/analysis/AnalysisCardView";
@@ -28,7 +28,7 @@ import type { DockCompetitors } from "@/lib/assistant/competitors/types";
 import CompetitorCardView from "@/components/assistant/CompetitorCardView";
 import type { DockReport, ReportSaveTarget } from "@/lib/assistant/reportTool";
 import PriceCardView from "@/components/assistant/PriceCards";
-import { priceDigest, type PriceCard } from "@/lib/assistant/priceCompare/types";
+import { priceDigest, type AwardSettled, type PriceCard } from "@/lib/assistant/priceCompare/types";
 import type { DockSupplierCheck } from "@/lib/assistant/supplierCheck/tool";
 import SupplierCheckPanel from "@/components/suppliers/SupplierCheckPanel";
 import { WEB_TAINT_WINDOW, applyChoice, settleOnNewAsk, type ConsentState, type WebAllow, type WebChoice } from "@/lib/assistant/webConsent";
@@ -44,6 +44,9 @@ type Msg = {
   from: "bot" | "me"; text: string; report?: ReportPayload; cards?: Card[]; guide?: GuideReply;
   /** A create the assistant proposes: the confirm card. */
   confirm?: ConfirmCard;
+  /** How the confirm card or the award card on this message ended, once it has. */
+  settled?: CardSettled;
+  awardSettled?: AwardSettled;
   /** The assistant asked to search the web, or to analyse a company with web research; answered with the chips. */
   consent?: {
     kind: "web_search" | "analyse_company" | "create_research" | "research_report"; query: string; subject?: string; state: ConsentState; token: string;
@@ -260,6 +263,11 @@ export default function AIDock({ liftForTabBar = false }: {
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, busy]);
+
+  /** Keeps what a card's press did on its message, so it survives the panel closing and a reload. */
+  function keepOnMessage(at: number, patch: (m: Msg) => Partial<Msg>) {
+    setMessages((prev) => prev.map((x, k) => (k === at ? { ...x, ...patch(x) } : x)));
+  }
 
   function go(href: string) {
     if (!isInternalPath(href)) return;
@@ -531,10 +539,10 @@ ${m.companyReport.digest}` : m.text,
   const at = (px: number) => `calc(${px}px + ${FLOOR})`;
 
   const pill = usage && (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
       <span
         style={{
-          fontSize: 10.5, fontWeight: 700, borderRadius: 999, padding: "2px 8px", letterSpacing: 0.2,
+          fontSize: 10.5, fontWeight: 700, borderRadius: 999, padding: "2px 8px", letterSpacing: 0.2, whiteSpace: "nowrap",
           color: usage.percent >= 100 ? "var(--bad, #b42318)" : c.muted, background: "var(--panel2)", border: "1px solid var(--line)",
         }}
       >
@@ -624,22 +632,23 @@ ${m.companyReport.digest}` : m.text,
         // only the lift under the panel (safe area, tab bar) is known here.
         <div className="bms-dock-panel" style={{ ["--dock-floor" as string]: FLOOR }}>
           <div className="bms-dock-head" style={{ padding: "10px 12px 10px 16px", background: "var(--accentbg)", color: c.accent, fontWeight: 700, fontSize: 13, display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-            <span className="bms-dock-title"><span className="bms-dock-glyph" aria-hidden="true">✦</span> Assistant</span>
+            <span className="bms-dock-title" style={{ whiteSpace: "nowrap" }}><span className="bms-dock-glyph" aria-hidden="true">✦</span> Assistant</span>
             <InfoTip label="the assistant">{ASSISTANT_TIPS.header}</InfoTip>
-            <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6 }}>
+            {/* On a narrow phone a whole chip moves to a second row; no chip's words ever break. */}
+            <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", justifyContent: "flex-end", flexWrap: "wrap", gap: 6, minWidth: 0 }}>
               {pill}
               {messages.length > 0 && (
                 <button
                   onClick={newChat}
                   disabled={busy}
                   aria-label="Start a new chat"
-                  style={{ background: "transparent", border: `1px solid ${c.line}`, color: c.muted, cursor: "pointer", fontSize: 11, borderRadius: 999, padding: "3px 9px", fontFamily: "inherit" }}
+                  style={{ background: "transparent", border: `1px solid ${c.line}`, color: c.muted, cursor: "pointer", fontSize: 11, borderRadius: 999, padding: "3px 9px", fontFamily: "inherit", whiteSpace: "nowrap" }}
                 >
                   New chat
                 </button>
               )}
               {/* Only shown by the Rich phone layout, where the floating on/off switch is folded into the panel. */}
-              <button className="bms-dock-off" onClick={toggleEnabled} style={{ display: "none" }}>Turn off</button>
+              <button className="bms-dock-off" onClick={toggleEnabled} style={{ display: "none", whiteSpace: "nowrap" }}>Turn off</button>
               <button
                 className="bms-dock-close"
                 onClick={closePanel}
@@ -690,13 +699,28 @@ ${m.companyReport.digest}` : m.text,
                   </button>
                 ))}
                 {m.clarify && <CreateDetailsRow state={m.clarify.state} disabled={busy} onChoice={(mode) => answerClarify(i, mode)} />}
-                {m.confirm && <ConfirmCardView card={m.confirm} onOpen={go} onAsk={ask} modelLocked={!!m.fromWeb && messages.length - 1 - i < WEB_TAINT_WINDOW} />}
-                {m.price && <PriceCardView card={m.price} onOpen={go} onAsk={(q) => ask(q)} busy={busy} />}
+                {m.confirm && (
+                  <ConfirmCardView
+                    key={m.confirm.id} card={m.confirm} onOpen={go} onAsk={ask} modelLocked={!!m.fromWeb && messages.length - 1 - i < WEB_TAINT_WINDOW}
+                    settled={m.settled} onSettled={(settled) => keepOnMessage(i, () => ({ settled }))}
+                  />
+                )}
+                {m.price && (
+                  <PriceCardView
+                    key={m.price.id} card={m.price} onOpen={go} onAsk={(q) => ask(q)} busy={busy}
+                    settled={m.awardSettled} onSettled={(awardSettled) => keepOnMessage(i, () => ({ awardSettled }))}
+                  />
+                )}
                 {m.competitors && <CompetitorCardView data={m.competitors} busy={busy} onOpen={go} onAsk={ask} />}
                 {m.analysis && (
                   <AnalysisCardView data={m.analysis} busy={busy} onOpen={go} onRefresh={() => refreshAnalysis(m.analysis!)} onAsk={(q) => ask(q)} />
                 )}
-                {m.supplierCheck && <SupplierCheckPanel supplierId={m.supplierCheck.supplierId} seed={m.supplierCheck} />}
+                {m.supplierCheck && (
+                  <SupplierCheckPanel
+                    supplierId={m.supplierCheck.supplierId} seed={m.supplierCheck}
+                    onSaved={(result) => keepOnMessage(i, (x) => (x.supplierCheck ? { supplierCheck: { ...x.supplierCheck, result, saveToken: null, saved: true } } : {}))}
+                  />
+                )}
                 {m.progress && <ReportProgressRows parts={m.progress.parts} subject={m.progress.subject} />}
                 {m.companyReport && (
                   <ReportCardView

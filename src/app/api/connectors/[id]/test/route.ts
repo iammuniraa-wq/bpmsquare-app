@@ -5,6 +5,7 @@ import { getDecryptedCredentials } from "@/lib/connectors/server";
 import { parseIcsEvents } from "@/lib/connectors/ics";
 import { loadMailbox, testMailbox } from "@/lib/mail/mailbox";
 import { fetchPublic } from "@/lib/net/safeHost";
+import { readBounded, readTruncated } from "@/lib/net/readBounded";
 
 /**
  * Sends a real test notification through the connector, not a canned
@@ -42,7 +43,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
       return NextResponse.json({ error: `Could not reach that webhook: ${(e as Error).message}` }, { status: 400 });
     }
     if (!res.ok) {
-      const body = await res.text().catch(() => "");
+      const body = await readTruncated(res, 2000).catch(() => "");
       return NextResponse.json({ error: `Slack rejected the webhook (${res.status}): ${body || "no details"}` }, { status: 400 });
     }
     return NextResponse.json({ ok: true });
@@ -56,7 +57,12 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
       return NextResponse.json({ error: `Could not fetch that calendar feed: ${(e as Error).message}` }, { status: 400 });
     }
     if (!res.ok) return NextResponse.json({ error: `Could not fetch that calendar feed (${res.status}) — double check the secret URL` }, { status: 400 });
-    const text = await res.text();
+    let text: string;
+    try {
+      text = await readBounded(res, 5 * 1024 * 1024);
+    } catch (e) {
+      return NextResponse.json({ error: `Could not read that calendar feed: ${(e as Error).message}` }, { status: 400 });
+    }
     const now = Date.now();
     const upcoming = parseIcsEvents(text)
       .filter((e) => e.start && e.start.getTime() >= now)

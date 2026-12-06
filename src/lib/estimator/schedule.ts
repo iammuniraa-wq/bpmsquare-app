@@ -28,6 +28,7 @@
 // to 10000. Problems are reported per row (with the sheet row number) so a user
 // can fix the file; good rows are still returned alongside the errors.
 
+import { OfficeFileError, safeXlsx } from "@/lib/files/officeGuard";
 import { parseDelimited } from "@/lib/import/parse";
 import { roundHalfAway } from "./formula";
 import { densityFromRates } from "./geometry";
@@ -343,14 +344,19 @@ export async function readScheduleTable(data: Uint8Array, filename: string): Pro
     const { default: ExcelJS } = await import("exceljs");
     const wb = new ExcelJS.Workbook();
     try {
-      await wb.xlsx.load(data as unknown as ArrayBuffer);
-    } catch {
+      await wb.xlsx.load(safeXlsx(data, "values") as unknown as ArrayBuffer);
+    } catch (e) {
+      if (e instanceof OfficeFileError && !e.damaged) throw new ScheduleFileError(e.message);
       throw new ScheduleFileError("The file could not be read as an Excel workbook.");
     }
     const ws = wb.worksheets[0];
     if (!ws) throw new ScheduleFileError("The workbook has no sheets.");
     const out: unknown[][] = [];
     const cap = MAX_SCHEDULE_ROWS + HEADER_SCAN_ROWS + 5;
+    // Before eachRow: includeEmpty walks every row up to the last one.
+    if (ws.rowCount > cap) {
+      throw new ScheduleFileError(`The sheet has more than ${MAX_SCHEDULE_ROWS} data rows; split it into several files.`);
+    }
     ws.eachRow({ includeEmpty: true }, (row, n) => {
       if (n > cap) return;
       const cells: unknown[] = [];
@@ -358,9 +364,6 @@ export async function readScheduleTable(data: Uint8Array, filename: string): Pro
       for (let c = 1; c <= width; c++) cells.push(row.getCell(c).value);
       out.push(cells);
     });
-    if (ws.rowCount > cap) {
-      throw new ScheduleFileError(`The sheet has more than ${MAX_SCHEDULE_ROWS} data rows; split it into several files.`);
-    }
     return out;
   }
   throw new ScheduleFileError("Upload a .csv or .xlsx file.");

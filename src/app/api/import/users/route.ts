@@ -8,6 +8,7 @@ import { describeDbError, readImportBody, summarise } from "@/lib/import/server"
 import { provisionStandardRoles } from "@/lib/standardRolesServer";
 import { logAccessBatch } from "@/lib/peopleAccessLog";
 import { diffForLog } from "@/lib/changeLog";
+import { syntheticTenantId } from "@/lib/accountOwnership";
 import type { RowOutcome } from "@/lib/import/types";
 
 type AdminClient = ReturnType<typeof createAdminSupabase>;
@@ -112,6 +113,10 @@ export async function POST(request: NextRequest) {
       .filter(Boolean);
     const employeeCode = String(validated.values.employee_code ?? "").trim();
 
+    if (syntheticTenantId(email) !== null) {
+      outcomes.push({ rowNum, status: "failed", reason: `${email} is a User ID login and can't be added by e-mail` });
+      continue;
+    }
     if (seenEmails.has(email)) {
       outcomes.push({ rowNum, status: "skipped", reason: `${email} appears more than once in this file` });
       continue;

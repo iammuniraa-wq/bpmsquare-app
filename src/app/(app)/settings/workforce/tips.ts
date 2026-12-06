@@ -25,6 +25,8 @@ export const WORKFORCE_TIPS = {
   saturdayShift: "Create the shift under Shifts first if it does not exist yet.",
   employmentTypes: "Each type gets its own export sheet and can have its own rules. A code can be set while the type is new and stays fixed after saving.",
   payrollByLocation: "The monthly Excel export gets a sheet per location and employment type, with a serial number and category column. Off keeps today's sheets.",
+  standardHours: "Standard Hrs in the report for a working day; weekday means every day except Saturday. Blank uses the shift length, and late marks always follow the shift.",
+  timesheetMinimum: "In monthly timesheets, extra or short time under this many minutes in a day is not counted. 0 counts everything.",
   otMinimum: "Overtime on a day shorter than this many minutes is shown but not counted or paid. A day at or above it counts in full; 0 counts everything.",
   geofence: "Flag keeps the punch and marks it outside. Block rejects a punch outside every site.",
   requireLocation: "Check in, check out and breaks are refused without a location. Overtime and trips are never blocked.",

@@ -2,10 +2,17 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requireTenantUser, createAdminSupabase } from "@/lib/supabase-server";
 import { tenantHasFeature } from "@/lib/tenant";
 import { isMembershipActive } from "@/lib/constants";
+import { credentialRefusal, type CredentialRefusal } from "@/lib/accountOwnership";
 import { loginLabel, logAccessChange, membershipChanges, PASSWORD_RESET_ENTRY } from "@/lib/peopleAccessLog";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const cleanDate = (v: unknown) => (typeof v === "string" && DATE_RE.test(v) ? v : null);
+
+const RESET_REFUSED: Record<CredentialRefusal, string> = {
+  platform_admin: "This password can't be reset from a workspace — they must use 'Forgot password' on the login page",
+  other_workspace: "This user belongs to more than one workspace — they must reset their own password via 'Forgot password' on the login page",
+  unknown: "Could not check this login. Try again.",
+};
 
 // PATCH /api/business-users/[userId] -- edit the business-user fields of one
 // membership: display name, lock/unlock, validity window, counted flag, or
@@ -122,25 +129,15 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   // Optional password reset, admin-set -- e.g. after an employee forgets
   // theirs, or to force a known initial password. Supabase Auth is the sole
   // owner of the credential; this just calls its admin API. A password is
-  // GLOBAL to the auth account, not per-tenant -- so this is only allowed
-  // when this tenant is the user's sole membership. A user who also belongs
-  // to another tenant must use the normal forgot-password flow instead;
-  // letting one tenant's admin rotate a credential that another tenant's
-  // user also logs in with would be a cross-tenant takeover vector.
+  // GLOBAL to the auth account, not per-tenant -- credentialRefusal() says when
+  // one workspace may set it (never a platform admin, never an account that
+  // another workspace also uses or owns): anything wider is a takeover vector.
   if (typeof body.new_password === "string" && body.new_password) {
     if (body.new_password.length < 8) {
       return NextResponse.json({ error: "Password must be at least 8 characters" }, { status: 400 });
     }
-    const { count } = await admin
-      .from("tenant_users")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", targetUserId);
-    if ((count ?? 0) > 1) {
-      return NextResponse.json(
-        { error: "This user belongs to more than one workspace — they must reset their own password via 'Forgot password' on the login page" },
-        { status: 409 }
-      );
-    }
+    const refusal = await credentialRefusal(admin, tenantId, targetUserId);
+    if (refusal) return NextResponse.json({ error: RESET_REFUSED[refusal] }, { status: 409 });
     // email_confirm: true alongside the password -- this whole feature exists
     // so nobody ever has to click a verification link (see the "no magic
     // link" requirement this was built against). Without it, an account that

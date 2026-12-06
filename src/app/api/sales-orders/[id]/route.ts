@@ -10,6 +10,7 @@ import { cleanDate, clampMoney, computeOrderTotals } from "@/lib/salesOrders/tot
 import { orderAnnotatable, orderDeletable, orderEditable } from "@/lib/salesOrders/types";
 import { buildOrderView } from "@/lib/salesOrders/view";
 import { ORDER_ATTACHMENT_BUCKET } from "@/lib/salesOrders/attachments";
+import { isOwnStoragePath } from "@/lib/storagePath";
 
 // GET    /api/sales-orders/[id]  -> the order view: the row, `lines`, `account`, `contact`, `type`, `source_ref`,
 //        `pricing_label`, `attachment_count`, `needs_attention` and what may be done (`erp_linked`, `editable`,
@@ -148,7 +149,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
 
   // Uploaded files live in a private bucket: remove them with the order (best effort, a leftover file is harmless).
   const { data: files } = await supabase.from("sales_order_attachments").select("ref").eq("order_id", id).eq("tenant_id", tenantId).eq("type", "file");
-  const paths = ((files ?? []) as { ref: string }[]).map((f) => f.ref).filter((p) => p.startsWith(`${tenantId}/`));
+  const paths = ((files ?? []) as { ref: string }[]).map((f) => f.ref).filter((p) => isOwnStoragePath(p, tenantId, id));
   if (paths.length > 0) {
     try { await createAdminSupabase().storage.from(ORDER_ATTACHMENT_BUCKET).remove(paths); } catch (e) { console.error("[sales-orders] file cleanup failed", e); }
   }

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireTenantUser, createAdminSupabase } from "@/lib/supabase-server";
 import { tenantHasFeature, type Tenant } from "@/lib/tenant";
-import { PdfNavigationError, renderPdf } from "@/lib/pdf/renderPdf";
+import { PdfBusyError, PdfNavigationError, renderPdf } from "@/lib/pdf/renderPdf";
 import { loadStandardQuoteForFrame, standardQuoteFrame } from "@/lib/pdf/standardQuoteFrame";
 import { buildFrameFromSnapshot } from "@/lib/pdf/frameServer";
 import { loadRevisionSnapshot } from "@/lib/revisions/server";
@@ -74,6 +74,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       },
     });
   } catch (e: unknown) {
+    if (e instanceof PdfBusyError) return NextResponse.json({ error: e.message }, { status: 503, headers: { "Retry-After": "60" } });
     if (e instanceof PdfNavigationError) return NextResponse.json({ error: "Failed to render quote for PDF" }, { status: 502 });
     console.error("[standard-quotes/pdf] render failed", e);
     return NextResponse.json({ error: "PDF generation failed" }, { status: 500 });

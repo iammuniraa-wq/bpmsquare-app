@@ -1,15 +1,16 @@
 import type ExcelJS from "exceljs";
+import { safeXlsx, type SpreadsheetPurpose } from "@/lib/files/officeGuard";
 import { BOQ_LIMITS, type Cell, type Grid } from "./parse";
 
 // Reading a client's workbook into the plain grid parse.ts works on (slice 3a), reusing the Excel reading of the estimator's
 // intake (exceljs, loaded the same lazy way as src/lib/estimator/intakeFiles/convert.ts). The estimator's reader turns a sheet
 // into TEXT for a model; a BOQ needs the cells themselves, with their positions, so this keeps the row and column of every cell.
 
-/** exceljs is large: loaded on first use, like the intake reader. */
-export async function loadWorkbook(bytes: Uint8Array): Promise<ExcelJS.Workbook> {
+/** exceljs is large: loaded on first use, like the intake reader. "roundtrip" when the file is written back to the client. */
+export async function loadWorkbook(bytes: Uint8Array, purpose: SpreadsheetPurpose = "values"): Promise<ExcelJS.Workbook> {
   const { default: Excel } = await import("exceljs");
   const wb = new Excel.Workbook();
-  await wb.xlsx.load(Buffer.from(bytes) as unknown as ArrayBuffer);
+  await wb.xlsx.load(safeXlsx(bytes, purpose) as unknown as ArrayBuffer);
   return wb;
 }
 

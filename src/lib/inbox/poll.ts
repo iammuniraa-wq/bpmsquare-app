@@ -75,6 +75,8 @@ export async function pollInboxMailboxes(admin: SupabaseClient, opts: {
     const prev = stateOf.get(key);
     const stamp = (opts.now ?? new Date()).toISOString();
     try {
+      // Written before the work, so a run killed on this mailbox does not take it first again. Only these columns change.
+      await admin.from("inbox_mailbox_state").upsert({ tenant_id: ch.tenant_id, connector_id: ch.connector_id, last_polled_at: stamp }, { onConflict: "tenant_id,connector_id" });
       const mb = await load(admin, ch.tenant_id, ch.connector_id);
       if (!mb) {
         results.push({ tenantId: ch.tenant_id, channelId: ch.id, error: "mailbox not connected" });

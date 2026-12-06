@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { rfqAccess, errorResponse, saveResponses, storeAttachment, type RfqSupplierRow } from "@/lib/rfq/server";
 import { cleanResponse, type CleanResponse, type ResponseInput } from "@/lib/rfq/rules";
 import { parseReplySheet } from "@/lib/rfq/sheet";
+import { OfficeFileError } from "@/lib/files/officeGuard";
 import { logChange } from "@/lib/changeLog";
 import { RFQ_LIMITS } from "@/lib/rfq/types";
 
@@ -86,8 +87,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     let inputs: ResponseInput[];
     try {
       inputs = await parseReplySheet(buf, valid);
-    } catch {
-      return NextResponse.json({ error: "That file couldn't be read as the RFQ reply sheet (.xlsx)." }, { status: 422 });
+    } catch (e) {
+      return NextResponse.json({ error: e instanceof OfficeFileError && !e.damaged ? e.message : "That file couldn't be read as the RFQ reply sheet (.xlsx)." }, { status: 422 });
     }
     if (!inputs.length) return NextResponse.json({ error: "No rows of this RFQ were found in that sheet — use the reply sheet that came with the RFQ email." }, { status: 422 });
     const rows = cleanAll(inputs);

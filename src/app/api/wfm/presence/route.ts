@@ -4,6 +4,7 @@ import { requireWfm, getWfmConfig } from "@/lib/wfm/server";
 import { resolveWfmScope } from "@/lib/wfm/scope";
 import { shiftDayKey } from "@/lib/wfm/hours";
 import { reverseGeocode, geocodingConfigured } from "@/lib/wfm/geocode";
+import { isOwnStoragePath } from "@/lib/storagePath";
 
 
 // Capped per route, not via vercel.json. That config carried
@@ -169,8 +170,9 @@ export async function GET(request: NextRequest) {
   const withUrls = await Promise.all(
     dayEvents.map(async (e) => {
       let selfie_url: string | null = null;
-      if (e.selfie_path) {
-        const { data: signed } = await admin.storage.from("wfm").createSignedUrl(e.selfie_path as string, 300);
+      // Signed only from this workspace's own folder.
+      if (isOwnStoragePath(e.selfie_path, tenantId)) {
+        const { data: signed } = await admin.storage.from("wfm").createSignedUrl(e.selfie_path, 300);
         selfie_url = signed?.signedUrl ?? null;
       }
       const address = resolved.get(e.id as string) ?? (e.geo_address as string | null);

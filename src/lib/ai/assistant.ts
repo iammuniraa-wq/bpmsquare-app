@@ -19,7 +19,7 @@ import { navigateTool, openRecordTool } from "@/lib/assistant/navTools";
 import { objectDef } from "@/lib/assistant/objects";
 import { modelFor, routeAsk, type ModelTier } from "@/lib/assistant/models";
 import { trimRows } from "@/lib/assistant/context";
-import { findRecords, usableObjects, type AssistantCtx } from "@/lib/assistant/sources";
+import { assistantSources, findRecords, usableObjects, type AssistantCtx } from "@/lib/assistant/sources";
 import { resolvePageRecord, type ResolvedPage } from "@/lib/assistant/pageService";
 import type { AssistantMeter } from "@/lib/assistant/meter";
 import { availableActions } from "@/lib/actions/registry";
@@ -49,6 +49,9 @@ import { runDirectReport, stepReport, type ReportSetup, type ReportStepCtx } fro
 import { AWARD_TOOL, PRICE_COMPARE_PROMPT_RULE, PRICE_TOOL_NAMES, priceAccess, priceIntro, priceTools, runPriceTool, type PriceCard, type PriceEnv } from "@/lib/assistant/priceCompare";
 import { SUPPLIER_CHECK_PROMPT_RULE, SUPPLIER_CHECK_TOOL_NAME, parseSupplierCheckInput, supplierCheckTool, supplierCheckToolResult, type DockSupplierCheck } from "@/lib/assistant/supplierCheck/tool";
 import { stepSupplierCheck } from "@/lib/assistant/supplierCheck/run";
+import { ROUTES } from "@/lib/constants";
+import { isSessionStart, type PresenceKind } from "@/lib/wfm/types";
+import { ESTIMATE_CREATE_ANSWER, ESTIMATE_PROMPT_RULE, EXPLAIN_ESTIMATE_TOOL, estimateAccess, explainEstimateTool, isEstimateCreateAsk, runExplainEstimate } from "@/lib/assistant/estimateTool";
 import {
   clarifyOffer, clarifyQuestion, runCreateFlow, type ClarifyOffer, type CreateFlowInput, type CreateFlowIo, type CreateFlowReply,
 } from "@/lib/assistant/createResearch";
@@ -56,6 +59,9 @@ import {
   ANALYSE_COMPETITORS_TOOL, COMPETITOR_PROMPT_RULE, PROPOSE_COMPETITOR_TOOL, analyseCompetitorsTool, competitorGate, proposeCompetitorTool, runAnalyseCompetitors, runProposeCompetitor,
 } from "@/lib/assistant/competitors/tools";
 import type { DockCompetitors } from "@/lib/assistant/competitors/types";
+import { parseTenderAsk, parseWhichTenderAnswer } from "@/lib/assistant/tenderAsk";
+import { answerTenderAsk } from "@/lib/assistant/tenderDirect";
+import { keepTypedName } from "@/lib/assistant/typedName";
 import { createAdminSupabase } from "@/lib/supabase-server";
 
 import { readAllPages } from "@/lib/pagedRead";
@@ -106,6 +112,7 @@ const MAX_TURNS = 6;         // model calls per question (tool-use rounds + fina
 const MAX_ROWS_TO_MODEL = 20; // rows a single query returns into context
 // Thinking tokens count against max_tokens, so this is not the length of the answer.
 const MAX_OUTPUT_TOKENS = 3000;
+const ESTIMATE_ASK_ENDS_ON = new Set(["navigate", "propose_web_search", "create_record", ANALYSE_TOOL_NAME, REPORT_TOOL_NAME]);
 
 /** `web` marks an assistant turn whose text came from a web result: it returns as data, and tools stay off (audit 2026-10-22 L1). */
 export type ChatTurn = { role: "user" | "assistant"; text: string; web?: boolean };
@@ -146,6 +153,8 @@ export type AssistantReply = {
     | NonNullable<CreateFlowReply["consent"]>;
   /** The person gave only a company name: one question with two chips (type the details / look them up). */
   clarify?: ClarifyOffer;
+  /** A fixed refusal to a tender instruction: sent as it is, also when the one before it said the same. */
+  verbatim?: boolean;
   /** The card holds values proposed from the web: the dock marks the reply as web-derived for the tool lock, and shows no sources. */
   fromWeb?: boolean;
   /** A company analysis: the dock draws it as a card from these fields. The model's text beside it is one sentence. */
@@ -252,7 +261,7 @@ const QUICK_LOOKUPS: QuickLookup[] = [
         .order("ts", { ascending: true }).order("id", { ascending: true }).range(lo, hi));
       const last = new Map<string, string>();
       for (const e of data ?? []) last.set(e.employee_id as string, e.kind as string);
-      const checkedIn = [...last.values()].filter((k) => k === "check_in" || k === "break_end").length;
+      const checkedIn = [...last.values()].filter((k) => k === "break_end" || isSessionStart(k as PresenceKind)).length;
       const onBreak = [...last.values()].filter((k) => k === "break_start").length;
       return JSON.stringify({ checked_in_now: checkedIn, on_break_now: onBreak });
     },
@@ -400,9 +409,12 @@ type QueryDataInput = CompiledQueryInput & { object?: string };
 
 type ToolCtx = AssistantCtx & { supabase: SupabaseClient };
 
+// An estimate reaches the model with its price as printed (assistant/sources.ts); every other object as the API has it.
+const modelSource = (key: string) => (key === "estimates" ? assistantSources().estimates : LIST_SOURCES[key]);
+
 async function runQueryData(input: QueryDataInput, ctx: ToolCtx): Promise<string> {
   const key = input.object ?? "";
-  const src = LIST_SOURCES[key];
+  const src = modelSource(key);
   if (!src || !canViewWorkcenter(ctx.perms, src.relatedWorkcenter) || !featureOn(ctx.features, key)) {
     return `Error: unknown or inaccessible object "${key}".`;
   }
@@ -440,7 +452,7 @@ async function runChart(
   onReport: (report: ReportResult) => void
 ): Promise<string> {
   const key = input.object ?? "";
-  const src = LIST_SOURCES[key];
+  const src = modelSource(key);
   if (!src || !canViewWorkcenter(ctx.perms, src.relatedWorkcenter) || !featureOn(ctx.features, key)) {
     return `Error: unknown or inaccessible object "${key}".`;
   }
@@ -495,6 +507,8 @@ export function promptParts(args: {
   competitors?: boolean;
   /** check_supplier is offered: adds its rule to the cached block. */
   supplierCheck?: boolean;
+  /** explain_estimate is offered: adds the estimates rule (never claim to create one) to the cached block. */
+  estimates?: boolean;
   /** Web research is off for this workspace, and why: one line tells the assistant to say so. */
   webOff?: keyof typeof WEB_OFF_REASON_TEXT | null;
 }): { stable: string; volatile: string } {
@@ -550,6 +564,7 @@ export function promptParts(args: {
     (args.price ? PRICE_COMPARE_PROMPT_RULE : "") +
     (args.competitors ? COMPETITOR_PROMPT_RULE : "") +
     (args.supplierCheck ? SUPPLIER_CHECK_PROMPT_RULE : "") +
+    (args.estimates ? ESTIMATE_PROMPT_RULE : "") +
     (!args.web && args.webOff ? webOffPromptLine(args.webOff) : "");
 
   const volatile =
@@ -595,7 +610,7 @@ async function runOpenRecord(
 export async function askAssistant(history: ChatTurn[], ctx: AssistantAskCtx): Promise<AssistantReply> {
   const reply = await answerAsk(history, ctx);
   // Whatever path answered, the same words are never sent twice in a row. A repeated "Opening ..." is the person asking twice.
-  if (reply.autoFollow || reply.overBudget || reply.guide || reply.card || reply.consent) return reply;
+  if (reply.autoFollow || reply.overBudget || reply.guide || reply.card || reply.consent || reply.verbatim) return reply;
   return { ...reply, answer: notTheSameAgain(history.slice(0, -1), reply.answer) };
 }
 
@@ -675,8 +690,40 @@ async function answerAsk(history: ChatTurn[], ctx: AssistantAskCtx): Promise<Ass
     return { answer: r.answer, card: r.card, consent: r.consent, fromWeb: r.fromWeb };
   }
 
+  // Asked to create an estimate, the assistant has one reply whatever the model writes (unless a tender's confirm card was made):
+  // the fixed sentence and the one button to the Estimator.
+  const estimatesOn = estimateAccess({ features: ctx.features, perms: ctx.perms });
+  const estimateAsk = estimatesOn && isEstimateCreateAsk(question);
+  const estimateReply = (): AssistantReply => {
+    const target = targets.find((t) => t.kind === "create" && t.href === ROUTES.estimateNew);
+    return { answer: ESTIMATE_CREATE_ANSWER, cards: target ? [cardFor(target)] : undefined };
+  };
+
+  // 0d. A plain tender instruction (match, price all, an RFQ to named suppliers, an award of named lines) gets its card, or the
+  // reason there is none, with no model: it can then never turn into a screen button or a claim of its own. Not while web text
+  // is in the recent turns, when the tools that act are off.
+  const tenderAsk = ctx.userId && !history.slice(-WEB_TAINT_WINDOW).some((t) => t.role === "assistant" && t.web === true)
+    ? parseTenderAsk(question) ?? parseWhichTenderAnswer(history)
+    : null;
+  if (tenderAsk && ctx.userId) {
+    const open = await resolvePageRecord(toolCtx, ctx.route).catch(() => null);
+    const direct = await answerTenderAsk(tenderAsk, {
+      supabase: ctx.supabase, tenantId: ctx.tenantId, userId: ctx.userId, perms: ctx.perms, features: ctx.features, isWorkspaceAdmin: ctx.isWorkspaceAdmin === true, open,
+      price: {
+        supabase: ctx.supabase, tenantId: ctx.tenantId, userId: ctx.userId, isAdmin: ctx.isAdmin, perms: ctx.perms, features: ctx.features,
+        access: priceAccess({ features: ctx.features, perms: ctx.perms, userId: ctx.userId }), currency: ctx.currency, now: ctx.now ?? new Date(),
+        client: null, allowed: () => false, openDealId: open?.objectType === "opportunity" ? open.recordId : null,
+      },
+    }).catch((e) => {
+      console.error("Assistant tender instruction failed:", e);
+      return { answer: "I could not read that tender just now. Nothing was changed; try again in a moment." };
+    });
+    if (direct) return { ...direct, verbatim: true };
+  }
+
   // 1. A plain "open ..." is answered without a model: free, instant, and it keeps working over the allowance.
   const direct = matchNavigation(question, targets);
+  if (estimateAsk && direct?.href === ROUTES.estimateNew) return estimateReply();
   if (direct) return { answer: `Opening ${direct.label.replace(/^Settings: /, "Settings · ")}.`, cards: [cardFor(direct)], autoFollow: true };
   // 1b. "where is X" for a screen this person cannot reach: the reason, with no button and no model. Never the nearest other screen.
   // Said once. A second ask or a pushback ("but I am the admin") goes to the model with the facts instead (see followUp below).
@@ -749,7 +796,7 @@ async function answerAsk(history: ChatTurn[], ctx: AssistantAskCtx): Promise<Ass
   const compGate = competitorGate({ features: ctx.features, perms: ctx.perms, userId: ctx.userId });
   const supplierCheckOn = !!ctx.userId && !webHistory && ctx.features.suppliers === true && canViewWorkcenter(ctx.perms, "suppliers");
   const { stable, volatile } = promptParts({
-    sources, lookups, targets, currency: ctx.currency, today, web: !!web, analysis: analysisOn, report: reportOn, price: priceOn, competitors: compGate.analyse, supplierCheck: supplierCheckOn, webOff: ctx.webOff ?? null,
+    sources, lookups, targets, currency: ctx.currency, today, web: !!web, analysis: analysisOn, report: reportOn, price: priceOn, competitors: compGate.analyse, supplierCheck: supplierCheckOn, estimates: estimatesOn, webOff: ctx.webOff ?? null,
     openRecord: open ? { noun: open.record.def.noun, title: open.record.title, summary: open.record.summary } : null,
     actionCatalog,
     writeCatalog: writer?.catalog ?? null,
@@ -773,6 +820,7 @@ async function answerAsk(history: ChatTurn[], ctx: AssistantAskCtx): Promise<Ass
   // Read-only: the app computes every figure from this workspace's own records and returns a card.
   if (compGate.analyse) tools.push(analyseCompetitorsTool());
   if (supplierCheckOn) tools.push(supplierCheckTool());
+  if (estimatesOn) tools.push(explainEstimateTool());
   // Offered only where the screen has something to point at. Read-only by construction: it returns data to the dock.
   const gt = webHistory ? null : guideTool(screen);
   if (gt) tools.push(gt);
@@ -889,7 +937,7 @@ async function answerAsk(history: ChatTurn[], ctx: AssistantAskCtx): Promise<Ass
     );
   }
 
-  const finish = (answer: string): AssistantReply => ({
+  const finish = (answer: string): AssistantReply => estimateAsk && !confirmCard ? { ...estimateReply(), routed } : ({
     // The card carries the analysis; whatever the model wrote beside it is cut to its first sentence.
     answer: lastPrice ? introSentence(answer, priceIntro(lastPrice))
       : lastAnalysis ? introSentence(answer, `Here is the analysis of ${lastAnalysis.card.name.replace(/\.+$/, "")}.`)
@@ -938,8 +986,11 @@ async function answerAsk(history: ChatTurn[], ctx: AssistantAskCtx): Promise<Ass
       const text = response.content
         .filter((b): b is Anthropic.TextBlock => b.type === "text")
         .map((b) => b.text).join("").trim();
-      return finish(text || (confirmCard ? "Check the card and press the button to create it." : cards.length ? "Here you go." : "I couldn't work out an answer to that. Try rephrasing?"));
+      return finish(text || (confirmCard ? "Check the card and press the button to create it." : cards.length ? "The button is below." : "I couldn't work out an answer to that. Try rephrasing?"));
     }
+
+    // Nothing these tools return can change the fixed estimate reply, and some of them would answer on their own.
+    if (estimateAsk && !confirmCard && toolUses.every((t) => ESTIMATE_ASK_ENDS_ON.has(t.name))) return finish("");
 
     messages.push({ role: "assistant", content: response.content });
     const results: Anthropic.ToolResultBlockParam[] = [];
@@ -1032,7 +1083,8 @@ async function answerAsk(history: ChatTurn[], ctx: AssistantAskCtx): Promise<Ass
               if (o.kind === "error") out = `${o.message} Tell the person in one short line.`;
               else { lastCompetitors = o.card; out = o.out; }
             } else {
-              const o = await runProposeCompetitor(tu.input, env);
+              const typed = tu.input as { name?: unknown };
+              const o = await runProposeCompetitor(typeof typed.name === "string" ? { ...typed, name: keepTypedName(typed.name, userTurns) } : typed, env);
               if (o.kind === "error") out = `${o.message} Tell the person in one short line.`;
               else { confirmCard = o.card; out = o.out; }
             }
@@ -1047,6 +1099,11 @@ async function answerAsk(history: ChatTurn[], ctx: AssistantAskCtx): Promise<Ass
             if (o.kind === "card") { lastSupplierCheck = o.check; out = supplierCheckToolResult(o.check); }
             else out = o.kind === "ask" ? o.message : `${o.message} Tell the person in one short line.`;
           }
+        } else if (tu.name === EXPLAIN_ESTIMATE_TOOL && estimatesOn) {
+          out = await runExplainEstimate(tu.input, {
+            supabase: ctx.supabase, tenantId: ctx.tenantId, perms: ctx.perms, features: ctx.features,
+            openEstimateId: open?.record.def.type === "estimate" ? String(open.record.row.id ?? "") : null,
+          });
         } else if (tu.name === "query_data") {
           out = await runQueryData(tu.input as QueryDataInput, toolCtx);
         } else if (tu.name === "chart") {
@@ -1071,6 +1128,9 @@ async function answerAsk(history: ChatTurn[], ctx: AssistantAskCtx): Promise<Ass
               explainedMissing = true;
               addCards(verdict.related.filter((t) => isInternalPath(t.href)).map(cardFor));
               out = `No button: the person cannot open that. ${verdict.fact}`;
+            } else if (confirmCard || lastPrice || toolUses.some((t) => writer?.has(t.name) || t.name === AWARD_TOOL || t.name === PROPOSE_COMPETITOR_TOOL)) {
+              // A step with a card is under way: a screen that could not be matched does not replace its answer.
+              out = "No button was shown. Say nothing about that screen and answer about the step.";
             } else {
               // The answer is the server's own words, not the model's: it is final, so nothing can dress it up as a button.
               if (verdict.kind === "unknown") addCards(verdict.suggestions.filter((t) => isInternalPath(t.href)).map(cardFor));
@@ -1100,6 +1160,7 @@ async function answerAsk(history: ChatTurn[], ctx: AssistantAskCtx): Promise<Ass
           if (cardHeld()) out = "Error: one card at a time. Tell the person to finish this one first.";
           else {
             const made = await writer.run(tu.name, tu.input, open ? { type: open.objectType, id: open.recordId } : null);
+            if (made.final) return { answer: made.final, verbatim: true, routed };
             confirmCard = made.card;
             out = made.out;
           }

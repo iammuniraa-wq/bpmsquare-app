@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase-server";
-import { getWfmConfig, dateKeyInTz } from "@/lib/wfm/server";
+import { cronSecretOk } from "@/lib/cronSecret";
+import { runPerTenant } from "@/lib/cron/perTenant";
+import { readWfmConfigStrict, dateKeyInTz } from "@/lib/wfm/server";
 import { createProjectInvoice, projectBillingPreview } from "@/lib/wfm/billingServer";
 import { previousMonth } from "@/lib/wfm/billing";
 
@@ -12,7 +14,7 @@ import { previousMonth } from "@/lib/wfm/billing";
 // export, stopped at 60. The glob matches directories, not source files. A
 // hung request holds a Fluid instance other requests are sharing, so this
 // bounds the blast radius as much as the bill.
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 // GET /api/wfm/cron/project-invoices — month-end auto-draft. Vercel cron
 // (vercel.json) -- see api/pricing/cron/retention/route.ts's header for why
@@ -27,8 +29,7 @@ export const maxDuration = 60;
 // Drafts only: nothing is sent to a customer without a person looking.
 
 export async function GET(request: NextRequest) {
-  const auth = request.headers.get("authorization");
-  if (!process.env.CRON_SECRET || auth !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!cronSecretOk(request.headers.get("authorization"), process.env.CRON_SECRET)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -41,45 +42,53 @@ export async function GET(request: NextRequest) {
 
   const results: { tenant: string; period: string; drafted: { ref: string; project: string }[]; skipped: { project: string; reason: string }[] }[] = [];
 
-  for (const tenant of tenants ?? []) {
-    const tenantId = tenant.id as string;
-    const config = await getWfmConfig(admin, tenantId);
-    if (!config.costing.auto_draft_monthly) continue;
+  const { outcomes, notStarted } = await runPerTenant(tenants ?? [], {
+    job: "wfm-project-invoices",
+    idOf: (t) => t.id as string,
+    admin,
+    budgetMs: 100_000,
+    tenantMs: 45_000,
+    run: async (tenant, { deadline }) => {
+      const tenantId = tenant.id as string;
+      const config = await readWfmConfigStrict(admin, tenantId);
+      if (!config.costing.auto_draft_monthly) return;
 
-    const { from, to } = previousMonth(dateKeyInTz(new Date(), config.timezone));
-    const { data: projects, error: projErr } = await admin
-      .from("wfm_projects")
-      .select("id, name, ref")
-      .eq("tenant_id", tenantId)
-      .is("parent_id", null)
-      .not("account_id", "is", null)
-      .eq("status", "active");
-    if (projErr) {
-      results.push({ tenant: tenant.slug as string, period: `${from}..${to}`, drafted: [], skipped: [{ project: "*", reason: projErr.message }] });
-      continue;
-    }
-
-    const drafted: { ref: string; project: string }[] = [];
-    const skipped: { project: string; reason: string }[] = [];
-    for (const p of projects ?? []) {
-      const label = [p.ref, p.name].filter(Boolean).join(" ");
-      const preview = await projectBillingPreview(admin, tenantId, p.id as string, from, to, "sub_project");
-      if ("error" in preview) { skipped.push({ project: label, reason: preview.error }); continue; }
-      if (preview.lines.length === 0) continue; // nothing worked, nothing to say
-      if (preview.blockers.length > 0 || preview.conflicts.length > 0) {
-        skipped.push({ project: label, reason: preview.blockers[0] ?? `already billed on ${preview.conflicts[0].invoice_ref}` });
-        continue;
+      const { from, to } = previousMonth(dateKeyInTz(new Date(), config.timezone));
+      const { data: projects, error: projErr } = await admin
+        .from("wfm_projects")
+        .select("id, name, ref")
+        .eq("tenant_id", tenantId)
+        .is("parent_id", null)
+        .not("account_id", "is", null)
+        .eq("status", "active");
+      if (projErr) {
+        results.push({ tenant: tenant.slug as string, period: `${from}..${to}`, drafted: [], skipped: [{ project: "*", reason: projErr.message }] });
+        throw new Error(projErr.message);
       }
-      const made = await createProjectInvoice(admin, tenantId, {
-        projectId: p.id as string, from, to, granularity: "sub_project", actorId: null, actorEmail: "month-end auto-draft",
-      });
-      if ("error" in made) skipped.push({ project: label, reason: made.error });
-      else drafted.push({ ref: made.ref, project: label });
-    }
-    if (drafted.length > 0 || skipped.length > 0) {
-      results.push({ tenant: tenant.slug as string, period: `${from}..${to}`, drafted, skipped });
-    }
-  }
 
-  return NextResponse.json({ ok: true, results });
+      const drafted: { ref: string; project: string }[] = [];
+      const skipped: { project: string; reason: string }[] = [];
+      for (const p of projects ?? []) {
+        if (Date.now() > deadline) { skipped.push({ project: "*", reason: "time limit reached: draft the rest from the project page" }); break; }
+        const label = [p.ref, p.name].filter(Boolean).join(" ");
+        const preview = await projectBillingPreview(admin, tenantId, p.id as string, from, to, "sub_project");
+        if ("error" in preview) { skipped.push({ project: label, reason: preview.error }); continue; }
+        if (preview.lines.length === 0) continue; // nothing worked, nothing to say
+        if (preview.blockers.length > 0 || preview.conflicts.length > 0) {
+          skipped.push({ project: label, reason: preview.blockers[0] ?? `already billed on ${preview.conflicts[0].invoice_ref}` });
+          continue;
+        }
+        const made = await createProjectInvoice(admin, tenantId, {
+          projectId: p.id as string, from, to, granularity: "sub_project", actorId: null, actorEmail: "month-end auto-draft",
+        });
+        if ("error" in made) skipped.push({ project: label, reason: made.error });
+        else drafted.push({ ref: made.ref, project: label });
+      }
+      if (drafted.length > 0 || skipped.length > 0) {
+        results.push({ tenant: tenant.slug as string, period: `${from}..${to}`, drafted, skipped });
+      }
+    },
+  });
+
+  return NextResponse.json({ ok: true, results, failed: outcomes.filter((o) => !o.ok), notStarted });
 }

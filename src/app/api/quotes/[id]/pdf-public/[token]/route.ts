@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { verifyQuotePublicToken } from "@/lib/quotePublicLink";
 import { getQuoteByPublicToken } from "@/lib/data";
-import { PdfNavigationError, renderPdf } from "@/lib/pdf/renderPdf";
+import { PdfBusyError, PdfNavigationError, renderPdf } from "@/lib/pdf/renderPdf";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -38,6 +38,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       },
     });
   } catch (e: unknown) {
+    if (e instanceof PdfBusyError) return NextResponse.json({ error: e.message }, { status: 503, headers: { "Retry-After": "60" } });
     if (e instanceof PdfNavigationError) return NextResponse.json({ error: "Failed to render quote for PDF" }, { status: 502 });
     console.error("[quotes/pdf-public] render failed", e);
     const detail = e instanceof Error ? e.message : String(e);

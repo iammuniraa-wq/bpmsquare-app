@@ -12,7 +12,9 @@ import { rfqConfig } from "@/lib/rfq/types";
 import { openTenderDealRequest, type TenderDealRequest } from "@/lib/tender/dealAccess";
 import { readAllPages } from "@/lib/pagedRead";
 import { isMissingSchema } from "@/lib/tender/server";
+import { pricesLockText } from "@/lib/tender/closedPrices";
 import { defaultMarkupPct } from "@/lib/tender/boq/price";
+import { quotedPrice } from "@/lib/estimator/quoteLines";
 import { bundles, type BoqRequest } from "@/lib/tender/boq/server";
 import { proposeByMatch, proposeSpread, type BoqInput, type Proposal, type ProposalBy } from "./allocate";
 import {
@@ -62,12 +64,14 @@ export type EstimateHead = {
 
 const HEAD_COLS = "id, ref, name, status, template_id, currency, margin_pct, totals, standard_quote_id, opportunity_id, created_at, updated_at";
 
+const customerPrice = (stored: number | null): number | null => (stored === null ? null : quotedPrice(stored));
+
 function toHead(r: Record<string, unknown>): EstimateHead {
   const t = (r.totals ?? null) as { cost_total?: unknown; price?: unknown } | null;
   return {
     id: String(r.id), ref: (r.ref as string | null) ?? null, name: String(r.name ?? ""), status: String(r.status ?? "draft"),
     template_id: (r.template_id as string | null) ?? null, template_name: null, currency: (r.currency as string | null) ?? null,
-    margin_pct: Number(r.margin_pct ?? 0), cost_total: num(t?.cost_total), price: num(t?.price), standard_quote_id: (r.standard_quote_id as string | null) ?? null,
+    margin_pct: Number(r.margin_pct ?? 0), cost_total: num(t?.cost_total), price: customerPrice(num(t?.price)), standard_quote_id: (r.standard_quote_id as string | null) ?? null,
     opportunity_id: (r.opportunity_id as string | null) ?? null, created_at: String(r.created_at ?? ""), updated_at: String(r.updated_at ?? ""),
   };
 }
@@ -343,6 +347,8 @@ export async function repriceBoqLines(r: PricingCtx, boqIds: readonly string[], 
   const { admin, tenantId, userId, opp } = r;
   const result: RepriceResult = { repriced: [], failed: [] };
   if (boqIds.length === 0) return result;
+  const lock = pricesLockText(opp.outcome);
+  if (lock) return { repriced: [], failed: boqIds.map((id) => ({ boq_id: id, item: "BOQ line", reason: lock })) };
   const wanted = new Set(boqIds);
   const [{ rows: dealLinks }, b, config, today] = await Promise.all([
     loadLinks(admin, tenantId, opp.id),
@@ -431,6 +437,8 @@ export type ApplyResult = ({ ok: true } & RepriceResult & { linked: number; repl
  */
 export async function applyLinks(r: EstimatesRequest, items: readonly unknown[], opts: { markup?: unknown } = {}): Promise<ApplyResult> {
   const { admin, tenantId, opp, userId } = r;
+  const lock = pricesLockText(opp.outcome);
+  if (lock) return { ok: false, status: 409, error: lock };
   if (items.length === 0) return { ok: false, status: 422, error: "Nothing to link" };
   if (items.length > 2000) return { ok: false, status: 422, error: "At most 2000 lines in one step" };
 
@@ -521,6 +529,8 @@ export async function applyLinks(r: EstimatesRequest, items: readonly unknown[],
 /** Remove one link. The line keeps its rate; with other links left it is priced from them, with none left it becomes a manual rate. */
 export async function removeLink(r: EstimatesRequest, linkId: string): Promise<({ ok: true } & RepriceResult) | ({ ok: false } & Failure)> {
   const { admin, tenantId, opp } = r;
+  const lock = pricesLockText(opp.outcome);
+  if (lock) return { ok: false, status: 409, error: lock };
   if (!isUuid(linkId)) return { ok: false, status: 404, error: "Link not found" };
   const { data, error } = await admin.from("tender_boq_estimate_links").select(LINK_COLS).eq("id", linkId).eq("tenant_id", tenantId).eq("opportunity_id", opp.id).maybeSingle();
   if (error) return { ok: false, status: isMissingSchema(error) ? 503 : 500, error: isMissingSchema(error) ? PENDING_ESTIMATES : error.message };
@@ -530,9 +540,40 @@ export async function removeLink(r: EstimatesRequest, linkId: string): Promise<(
   if (del.error) return { ok: false, status: 500, error: del.error.message };
   const left = await loadLinks(admin, tenantId, opp.id, [link.boq_line_id]);
   if (left.rows.length > 0) return { ok: true, ...(await repriceBoqLines(r, [link.boq_line_id])) };
-  await admin.from("tender_boq_lines").update({ price_source: "manual", price_source_ref: null, unit_cost: null, markup_pct: null, updated_at: new Date().toISOString() })
-    .eq("id", link.boq_line_id).eq("tenant_id", tenantId).eq("opportunity_id", opp.id).eq("price_source", "estimate");
+  await revertEstimatePrice(r, link.boq_line_id);
   return { ok: true, repriced: [], failed: [] };
+}
+
+/**
+ * The last estimate link of a line is gone, so the estimate no longer prices it. The line goes back to what the client's file said (a
+ * rate in the file: that rate and "BOQ rate" as its source) or, with nothing there, to unpriced with the source cleared. Nothing keeps
+ * the price that was there before an estimate took over, so the file is the only "before" there is. A line another source has priced
+ * since is left alone.
+ */
+async function revertEstimatePrice(r: Pick<EstimatesRequest, "admin" | "tenantId" | "userId" | "opp">, boqLineId: string): Promise<void> {
+  const { admin, tenantId, userId, opp } = r;
+  const [b, config, today] = await Promise.all([bundles({ ...r, supabase: admin, role: "member" } as unknown as BoqRequest, boqLineId), loadConfig(admin, tenantId), tenantToday(tenantId)]);
+  const item = b?.items.find((x) => x.boq.id === boqLineId);
+  if (!b || !item || item.boq.price_source !== "estimate") return;
+  const { boq, line } = item;
+  const fromFile = boq.file_rate != null && Number(boq.file_rate) > 0 && Number(boq.file_rate) <= MAX_RATE;
+  const rate = fromFile ? round2(Number(boq.file_rate)) : 0;
+  const amount = round2(Number(line.qty) * rate * (1 - Number(line.discount_pct ?? 0) / 100));
+  const now = new Date().toISOString();
+  const lineUp = await admin.from("opportunity_lines").update({ rate, amount }).eq("id", line.id).eq("tenant_id", tenantId).eq("opportunity_id", opp.id);
+  if (lineUp.error) return;
+  await admin.from("tender_boq_lines").update(
+    fromFile
+      ? { price_source: "boq_rate", price_source_ref: b.source.file_name.slice(0, 200), price_as_of: today, stale_accepted: false, unit_cost: null, markup_pct: null, priced_by: userId, priced_at: now, updated_at: now }
+      : { price_source: null, price_source_ref: null, price_as_of: null, stale_accepted: false, unit_cost: null, markup_pct: null, priced_by: null, priced_at: null, updated_at: now },
+  ).eq("id", boq.id).eq("tenant_id", tenantId).eq("opportunity_id", opp.id).eq("price_source", "estimate");
+  await refreshOpportunityDerived(admin, tenantId, opp.id, opportunityStages(config as Parameters<typeof opportunityStages>[0]));
+  const user = await getAuthUser();
+  await logChange(admin, {
+    tenantId, objectType: "opportunity_tenders", objectId: opp.id, objectLabel: `${opp.ref ?? ""} ${opp.title}`.trim(), action: "update",
+    actorId: user?.id ?? userId, actorEmail: user?.email ?? null,
+    changes: [{ field: `BOQ rate ${boq.item_no ?? `row ${boq.row_no}`}`, from: Number(line.rate), to: rate }, { field: "BOQ rate source", from: "estimate", to: fromFile ? "boq_rate" : null }],
+  });
 }
 
 /** "Reviewed": a person looked at lines an RFQ award re-priced by itself. */
@@ -548,6 +589,8 @@ export async function markReviewed(r: EstimatesRequest, linkIds: readonly string
 export async function repriceRequest(
   r: EstimatesRequest, body: { link_ids?: unknown; boq_ids?: unknown; all_stale?: unknown; markup_pct?: unknown; confirm_quantity?: unknown },
 ): Promise<({ ok: true } & RepriceResult) | ({ ok: false } & Failure)> {
+  const lock = pricesLockText(r.opp.outcome);
+  if (lock) return { ok: false, status: 409, error: lock };
   const links = await loadLinks(r.admin, r.tenantId, r.opp.id);
   if (links.pending) return { ok: false, status: 503, error: PENDING_ESTIMATES };
   const boq = new Set<string>();

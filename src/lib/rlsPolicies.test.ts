@@ -164,7 +164,8 @@ describe("credential tables are not member-writable (audit 2026-10-21)", () => {
       expect([...(policies.get(table)?.values() ?? [])].length, `${table} has a policy`).toBeGreaterThan(0);
     }
     // Documents edited by their users carry the standard tenant-isolation policy.
-    for (const table of ["sales_orders", "sales_order_lines", "sales_order_attachments"]) {
+    // sales_order_attachments holds a storage path: 0266 narrowed it to member SELECT (checked below).
+    for (const table of ["sales_orders", "sales_order_lines"]) {
       const list = [...(policies.get(table)?.values() ?? [])];
       expect(list.map((p) => p.cmd), table).toEqual(["all"]);
       expect(list[0].text, table).toMatch(/tenant_id in \(select tenant_id from tenant_users where user_id = auth\.uid\(\)\)/);
@@ -264,6 +265,58 @@ describe("credential tables are not member-writable (audit 2026-10-21)", () => {
         if (e.isDirectory()) { walk(p); continue; }
         if (!/\.(ts|tsx)$/.test(e.name) || /\.test\./.test(e.name)) continue;
         if (/\bsupabase\s*\.from\(\s*"sales_order_types"\s*\)\s*\.(insert|update|delete|upsert)\(/.test(readFileSync(p, "utf8"))) offenders.push(path.relative(root, p));
+      }
+    };
+    walk(path.resolve(__dirname, ".."));
+    expect(offenders).toEqual([]);
+  }, 30_000);
+
+  // Tenant isolation 2026-12-05: a row that names a stored file steers what the server does with the service role.
+  const PATH_TABLES = [
+    "standard_quote_attachments", "sales_order_attachments", "case_photos", "rfq_messages", "inbound_email_attachments", "record_files",
+    "deal_room_files", "tender_boq_sources", "wfm_presence_events", "wfm_face_enrollments",
+  ];
+
+  it.each(PATH_TABLES)("%s holds a storage path: no member write policy", (table) => {
+    expect([...(policies.get(table)?.values() ?? [])].filter(writes).map((p) => p.name)).toEqual([]);
+  });
+
+  it("every table with a path column is on that list (a new one must be added, and have no member write policy)", () => {
+    // employees.enrolled_photo_path is admin-write and no server code opens it.
+    const exempt = new Set(["employees"]);
+    const found = new Set<string>();
+    for (const f of readdirSync(DIR).filter((x) => x.endsWith(".sql"))) {
+      let table = "";
+      for (const line of readFileSync(path.join(DIR, f), "utf8").replace(/--[^\n]*/g, "").split("\n")) {
+        const t = /(?:create table(?: if not exists)?|alter table(?: if exists)?)\s+(?:public\.)?(\w+)/i.exec(line);
+        if (t) table = t[1];
+        if (/^\s*(?:add column (?:if not exists )?)?(?:\w*storage_path|selfie_path|photo_paths|enrolled_photo_path|file_path)\s+text/i.test(line)) found.add(table);
+      }
+    }
+    expect([...found].filter((t) => !PATH_TABLES.includes(t) && !exempt.has(t))).toEqual([]);
+    expect(found.has("standard_quote_attachments")).toBe(true);
+  });
+
+  it("members still read the three tables 0266 narrowed, and cannot upload or delete company assets directly", () => {
+    for (const table of ["standard_quote_attachments", "sales_order_attachments", "case_photos"]) {
+      const list = [...(policies.get(table)?.values() ?? [])];
+      expect(list.map((p) => p.cmd), table).toEqual(["select"]);
+      expect(list[0].text, table).toMatch(/tenant_id in \(select tenant_id from tenant_users where user_id = auth\.uid\(\)\)/);
+    }
+    const storage = [...(policies.get("storage")?.keys() ?? [])];
+    expect(storage).not.toContain("tenant users can upload company assets");
+    expect(storage).not.toContain("tenant users can delete company assets");
+  });
+
+  it("no route writes those tables with the member's session client (so the app works before and after 0266)", () => {
+    const offenders: string[] = [];
+    const root = path.resolve(__dirname, "../..");
+    const walk = (dir: string) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) { walk(p); continue; }
+        if (!/\.(ts|tsx)$/.test(e.name) || /\.test\./.test(e.name)) continue;
+        if (/\bsupabase\s*\.from\(\s*"(standard_quote_attachments|sales_order_attachments|case_photos)"\s*\)\s*\.(insert|update|delete|upsert)\(/.test(readFileSync(p, "utf8"))) offenders.push(path.relative(root, p));
       }
     };
     walk(path.resolve(__dirname, ".."));

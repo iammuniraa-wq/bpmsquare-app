@@ -1,6 +1,7 @@
 import "server-only";
 import { ATTACHMENT_BUCKET, loadEmailForViewer, type InboxCtx } from "@/lib/inbox/server";
 import { MAX_DXF_BYTES } from "./model";
+import { isOwnStoragePath } from "@/lib/storagePath";
 
 // Loading one DXF attachment of an inbox message for measuring. The same path as the signed-link route
 // (src/lib/inbox/files.ts): the attachment must belong to the message named in the request, in the session tenant, and the
@@ -19,7 +20,7 @@ export async function loadDxfAttachment(ctx: Pick<InboxCtx, "admin" | "tenantId"
   const { data } = await ctx.admin.from("inbound_email_attachments").select("id, email_id, file_name, storage_path, size_bytes")
     .eq("id", attachmentId).eq("email_id", emailId).eq("tenant_id", ctx.tenantId).maybeSingle();
   const a = data as { file_name: string; storage_path: string; size_bytes: number | null } | null;
-  if (!a || !a.storage_path.startsWith(`${ctx.tenantId}/`)) return NOT_FOUND;
+  if (!a || !isOwnStoragePath(a.storage_path, ctx.tenantId)) return NOT_FOUND;
   if (!/\.dxf$/i.test(a.file_name)) return { ok: false, status: 422, error: "Only DXF drawings can be measured. Save the drawing as a DXF and send that." };
   if (Number(a.size_bytes ?? 0) > MAX_DXF_BYTES) return { ok: false, status: 413, error: `The drawing is larger than ${MAX_DXF_BYTES / 1048576} MB. Save a smaller DXF and try again.` };
   const dl = await ctx.admin.storage.from(ATTACHMENT_BUCKET).download(a.storage_path);

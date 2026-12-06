@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireTenantUser, createAdminSupabase, getAuthUser } from "@/lib/supabase-server";
 import { logChange } from "@/lib/changeLog";
+import { isOwnStoragePath, storagePathFromPublicUrl } from "@/lib/storagePath";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   let supabase, tenantId;
@@ -46,8 +47,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   // image/svg+xml through, and an SVG can carry a <script>/onload payload
   // that executes when its public storage URL is opened directly (stored XSS).
   // Case photos are always raster; there's no legitimate reason to accept SVG here.
-  const validTypes = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
-  if (!validTypes.includes(file.type)) {
+  const EXT_BY_TYPE: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heif" };
+  if (!Object.hasOwn(EXT_BY_TYPE, file.type)) {
     return NextResponse.json({ error: "Only JPEG, PNG, WebP, HEIC, or HEIF images are allowed" }, { status: 400 });
   }
   if (file.size > 10 * 1024 * 1024) {
@@ -67,7 +68,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!sc) return NextResponse.json({ error: "Case not found" }, { status: 404 });
 
   // Build storage path: tenantId/caseId/timestamp-filename
-  const ext      = file.name.split(".").pop() ?? "jpg";
+  // The extension comes from the validated type: a filename's tail can carry "/%2e%2e/" and climb out of the folder.
+  const ext      = EXT_BY_TYPE[file.type];
   const safeName = `${Date.now()}-${userId.slice(0, 8)}.${ext}`;
   const path     = `${tenantId}/${caseId}/${safeName}`;
 
@@ -131,11 +133,10 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
 
   if (!photo) return NextResponse.json({ error: "Photo not found" }, { status: 404 });
 
-  // Extract storage path from public URL
-  const url   = new URL(photo.url);
-  const parts = url.pathname.split("/case-photos/");
-  if (parts[1]) {
-    await admin.storage.from("case-photos").remove([parts[1]]);
+  // Only a file in this case's own folder is removed, whatever address the row holds.
+  const path = storagePathFromPublicUrl(photo.url, "case-photos");
+  if (isOwnStoragePath(path, tenantId, caseId)) {
+    await admin.storage.from("case-photos").remove([path]);
   }
 
   await admin.from("case_photos").delete().eq("id", photoId).eq("tenant_id", tenantId);

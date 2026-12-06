@@ -24,14 +24,20 @@ export function shiftMinutes(shift: { start_time: string; end_time?: string | nu
   return (end - start + 1440) % 1440;
 }
 
+/** A stored standard-hours value in minutes, or null when it is blank or not a usable figure (the shift then decides). */
+export function standardHoursMinutes(hours: number | null | undefined): number | null {
+  return typeof hours === "number" && Number.isFinite(hours) && hours > 0 && hours <= 24 ? Math.round(hours * 60) : null;
+}
+
 /**
- * Standard hours for one day: the length of the shift the person was on (roster first, then their standing shift),
- * counted only for a day they were expected to work. Not counted: a weekly off or rostered day off, a holiday, a full
- * leave day (a half-day leave counts half), a day with no shift, or a day that has not happened yet (today counts once
- * the person has punched).
+ * Standard hours for one day, counted only for a day the person was expected to work. Not counted: a weekly off or
+ * rostered day off, a holiday, a full leave day (a half-day leave counts half), a day with no shift, or a day that has
+ * not happened yet (today counts once the person has punched).
  *
- * The shift row carries no unpaid-break length, so nothing is taken off the shift; "Total Worked" is already net of the
- * breaks actually booked when the workspace deducts breaks. This is the figure to confirm with the client.
+ * The figure is the workspace's own standard hours when set (`saturday` on a Saturday, `weekday` on any other day) and
+ * otherwise the length of the shift the person was on (roster first, then their standing shift). The shift row carries
+ * no unpaid-break length, so a 09:00-18:00 shift is 9h while "Total Worked" is net of breaks; that gap is why a
+ * workspace can set the figure.
  */
 export function standardMinutesForDay(i: {
   shift: { start_time: string; end_time?: string | null } | null;
@@ -42,11 +48,14 @@ export function standardMinutesForDay(i: {
   date: string;
   todayKey: string;
   punches: number;
+  /** 0 = Sunday ... 6 = Saturday, in the workspace timezone. Only read when standard hours are set. */
+  weekday?: number;
+  standardHours?: { weekday: number | null; saturday: number | null } | null;
 }): number {
   if (!i.shift || i.dayOff || i.weekOff || i.holiday) return 0;
   if (i.leave && !i.leave.half_day) return 0;
   if (!(i.date < i.todayKey || i.punches > 0)) return 0;
-  const full = shiftMinutes(i.shift);
+  const full = standardHoursMinutes(i.weekday === 6 ? i.standardHours?.saturday : i.standardHours?.weekday) ?? shiftMinutes(i.shift);
   return i.leave ? Math.round(full / 2) : full;
 }
 

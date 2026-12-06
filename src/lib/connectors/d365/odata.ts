@@ -11,11 +11,23 @@
 //    send our bearer token there.
 //  - paging stops at a row cap; the caller resumes next run from its watermark.
 
+import { BodyTooLargeError, readBounded } from "../../net/readBounded";
+
+/** Far above a page of 5,000 full rows; a host that streams more is not Dynamics answering. */
+const MAX_ANSWER_BYTES = 32 * 1024 * 1024;
+
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
 export class D365Error extends Error {
   constructor(message: string, readonly status: number, readonly code?: string) {
     super(message);
+  }
+}
+
+/** The caller's time is up: nothing is wrong with the ERP's answer, the rest is read on a later run. */
+export class D365DeadlineError extends D365Error {
+  constructor() {
+    super("Stopped at this run's time limit before Dynamics 365 answered.", 0);
   }
 }
 
@@ -52,6 +64,8 @@ export class D365Client {
     private readonly authHeader: () => Promise<string>,
     private readonly opts: {
       fetch?: FetchLike; timeoutMs?: number; maxRetries?: number; sleep?: (ms: number) => Promise<void>; headers?: Record<string, string>;
+      /** Epoch ms: no request, retry or Retry-After wait goes past it (a scheduled run's turn). */
+      deadline?: number;
       /** Called once when Dynamics answers 401 -- drop the cached token so the
        *  retry fetches a fresh one (a revoked token otherwise fails every run
        *  until its cached expiry). */
@@ -78,10 +92,16 @@ export class D365Client {
     const maxRetries = this.opts.maxRetries ?? 4;
     const idempotent = method === "GET";
     const url = this.url(pathOrUrl, init.query);
+    const timeoutMs = this.opts.timeoutMs ?? 30_000;
+    const deadline = this.opts.deadline ?? Infinity;
+    const wait = async (ms: number) => { if (Date.now() + ms >= deadline) throw new D365DeadlineError(); await sleep(ms); };
     let reauthed = false;
     for (let attempt = 0; ; attempt++) {
+      const left = deadline - Date.now();
+      // A write is never cut short: one that is aborted may still have been applied, so it only starts with its full time.
+      if (left <= 0 || (!idempotent && left < timeoutMs)) throw new D365DeadlineError();
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), this.opts.timeoutMs ?? 30_000);
+      const timer = setTimeout(() => ctrl.abort(), Math.min(timeoutMs, left));
       let res: Response;
       let text: string;
       try {
@@ -102,17 +122,19 @@ export class D365Client {
         });
         // The body read stays inside the timeout: a server that sends headers
         // and then stalls must not hang the run.
-        text = await res.text();
+        text = await readBounded(res, MAX_ANSWER_BYTES);
       } catch (e) {
         clearTimeout(timer);
         if (e instanceof D365Error) throw e;
-        if (idempotent && attempt < maxRetries) { await sleep(Math.min(30_000, 500 * 2 ** attempt)); continue; }
+        if (e instanceof BodyTooLargeError) throw new D365Error(`Dynamics 365: ${e.message}`, 0);
+        if (idempotent && Date.now() >= deadline) throw new D365DeadlineError();
+        if (idempotent && attempt < maxRetries) { await wait(Math.min(30_000, 500 * 2 ** attempt)); continue; }
         throw new D365Error((e as Error).name === "AbortError" ? "Dynamics 365 did not answer in time" : `Could not reach Dynamics 365: ${(e as Error).message}`, 0);
       }
       clearTimeout(timer);
       const retryable = res.status === 429 || (idempotent && RETRY_STATUSES.has(res.status));
       if (retryable && attempt < maxRetries) {
-        await sleep(retryDelayMs(res.headers.get("retry-after"), attempt));
+        await wait(retryDelayMs(res.headers.get("retry-after"), attempt));
         continue;
       }
       if (res.status === 401 && !reauthed && this.opts.onUnauthorized) {

@@ -15,6 +15,7 @@ import {
 } from "./room";
 
 import { readAllPages } from "@/lib/pagedRead";
+import { isOwnStoragePath } from "@/lib/storagePath";
 // Server side of the Deal Room (migration 0222). INTERNAL ONLY. Every query is tenant-scoped on the admin client and every
 // one tolerates the migration being pending: a missing table answers `pending`, never a crash. A room is reached ONLY through
 // openRoomRequest(): the three flags (gcc_tender, deal_room, pipeline), the caller's view of the Pipeline workcenter, and a
@@ -326,7 +327,7 @@ export async function roomFileLink(admin: SupabaseClient, tenantId: string, room
   const { data } = await admin.from("deal_room_files").select("file_name, storage_path, mime_type, message_id")
     .eq("id", fileId).eq("room_id", roomId).eq("tenant_id", tenantId).maybeSingle();
   const f = data as { file_name: string; storage_path: string; mime_type: string | null; message_id: string } | null;
-  if (!f || !f.storage_path.startsWith(`${tenantId}/${roomId}/`)) return null;
+  if (!f || !isOwnStoragePath(f.storage_path, tenantId, roomId)) return null;
   // A file of a removed message is gone with it.
   const { data: msg } = await admin.from("deal_room_messages").select("deleted_at").eq("id", f.message_id).eq("tenant_id", tenantId).maybeSingle();
   if (!msg || (msg as { deleted_at: string | null }).deleted_at) return null;

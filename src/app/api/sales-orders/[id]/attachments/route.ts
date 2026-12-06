@@ -7,6 +7,7 @@ import { cleanText } from "@/lib/salesOrders/clean";
 import { orderLockReason } from "@/lib/salesOrders/lock";
 import { failure, guard, loadOrder, needsUpdate, pending } from "@/lib/salesOrders/server";
 import { orderAnnotatable } from "@/lib/salesOrders/types";
+import { isOwnStoragePath } from "@/lib/storagePath";
 
 // Files and links on a sales order (mirrors the Standard Quote attachments, 0119).
 //
@@ -93,9 +94,10 @@ export async function POST(req: NextRequest, { params }: Params) {
     label = name;
   }
 
-  const { data, error } = await supabase.from("sales_order_attachments").insert(row).select("*").single();
+  // Members only read this table (0266): the row is written by the server, with the tenant and order verified above.
+  const { data, error } = await createAdminSupabase().from("sales_order_attachments").insert(row).select("*").single();
   if (error || !data) {
-    if (row.type === "file") await createAdminSupabase().storage.from(ORDER_ATTACHMENT_BUCKET).remove([row.ref as string]).catch(() => {});
+    if (row.type === "file" && isOwnStoragePath(row.ref, tenantId, id)) await createAdminSupabase().storage.from(ORDER_ATTACHMENT_BUCKET).remove([row.ref as string]).catch(() => {});
     return pending(error) ? needsUpdate() : NextResponse.json({ error: error?.message ?? "Could not save the attachment" }, { status: 500 });
   }
 

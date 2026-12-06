@@ -8,17 +8,17 @@ export class BodyTooLargeError extends Error {
   }
 }
 
-async function readUpTo(res: Response, maxBytes: number, onOverflow: "throw" | "truncate"): Promise<{ text: string; truncated: boolean }> {
+async function readUpTo(res: Response, maxBytes: number, onOverflow: "throw" | "truncate"): Promise<{ bytes: Buffer; truncated: boolean }> {
   const declared = Number(res.headers.get("content-length"));
   if (onOverflow === "throw" && Number.isFinite(declared) && declared > maxBytes) throw new BodyTooLargeError(maxBytes);
   const reader = res.body?.getReader();
   if (!reader) {
-    const t = await res.text();
-    if (Buffer.byteLength(t) > maxBytes) {
+    const all = Buffer.from(await res.arrayBuffer());
+    if (all.length > maxBytes) {
       if (onOverflow === "throw") throw new BodyTooLargeError(maxBytes);
-      return { text: Buffer.from(t).subarray(0, maxBytes).toString("utf8"), truncated: true };
+      return { bytes: all.subarray(0, maxBytes), truncated: true };
     }
-    return { text: t, truncated: false };
+    return { bytes: all, truncated: false };
   }
   const chunks: Buffer[] = [];
   let total = 0;
@@ -36,15 +36,20 @@ async function readUpTo(res: Response, maxBytes: number, onOverflow: "throw" | "
     total += value.byteLength;
     chunks.push(Buffer.from(value));
   }
-  return { text: new TextDecoder().decode(Buffer.concat(chunks)), truncated };
+  return { bytes: Buffer.concat(chunks), truncated };
 }
 
 /** The whole body as text, or BodyTooLargeError past `maxBytes` (the reader is cancelled at the cap). */
 export async function readBounded(res: Response, maxBytes: number): Promise<string> {
-  return (await readUpTo(res, maxBytes, "throw")).text;
+  return new TextDecoder().decode((await readUpTo(res, maxBytes, "throw")).bytes);
+}
+
+/** The same for a file: the whole body as bytes, or BodyTooLargeError. */
+export async function readBoundedBytes(res: Response, maxBytes: number): Promise<Buffer> {
+  return (await readUpTo(res, maxBytes, "throw")).bytes;
 }
 
 /** The first `maxBytes` of the body; the rest is dropped, not an error. For logging an answer we never act on. */
 export async function readTruncated(res: Response, maxBytes: number): Promise<string> {
-  return (await readUpTo(res, maxBytes, "truncate")).text;
+  return new TextDecoder().decode((await readUpTo(res, maxBytes, "truncate")).bytes);
 }
