@@ -13,6 +13,7 @@
 import type { ReactNode } from "react";
 import type { Account, Contact, Asset } from "@/lib/types";
 import type { CustomFieldDef } from "@/lib/constants";
+import type { ItemPushOverride } from "@/lib/connectors/d365/itemPush/types";
 
 // ─── Quote print extension points ──────────────────────────────────────────
 
@@ -77,4 +78,11 @@ export interface TenantExtension {
    * Called before an asset is saved.
    */
   beforeSaveAsset?(data: Partial<Asset>): SaveResult | Promise<SaveResult>;
+
+  /**
+   * The company's own values for pushing items, bills of materials and routes to its ERP (item model group,
+   * storage group, production site, units ...), as data layered over the generic Finance & Operations default.
+   * A saved connection setting overrides it. Return null to add nothing.
+   */
+  erpItemPushDefaults?(): ItemPushOverride | null;
 }

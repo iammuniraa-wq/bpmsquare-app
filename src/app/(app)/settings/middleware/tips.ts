@@ -68,6 +68,7 @@ export const MIDDLEWARE_TIPS = {
   getRecords: "Reads only the records you list, by their ERP id or number. The scope does not apply, and Sync now is not affected.",
   recordIds: "Up to 100 ids or numbers, separated by commas, spaces or new lines. For Products, type project: and a project number to get all its items.",
   sendRecord: "Pick a record and send it now. A Standard Quote follows its awarded or rejected rule.",
+  itemPush: "Creates this project's items and bills of materials in the ERP, once. Check shows what would be created without sending anything.",
 } as const;
 
 export type TipKey = keyof typeof MIDDLEWARE_TIPS;

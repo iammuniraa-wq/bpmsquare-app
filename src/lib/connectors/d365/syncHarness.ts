@@ -26,7 +26,23 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { failInsert?: (t
     insert(r: Row | Row[]) { this.op = "insert"; this.payload = r as Row; return this; }
     update(r: Row) { this.op = "update"; this.payload = r; return this; }
     delete() { this.op = "delete"; return this; }
-    eq(c: string, v: unknown) { this.filters.push((r) => r[c] === v); return this; }
+    // "custom_data->>project_id" reads one key of a json column, as PostgREST does.
+    eq(c: string, v: unknown) {
+      const [col, key] = c.split("->>");
+      this.filters.push((r) => (key ? (r[col] as Record<string, unknown> | null | undefined)?.[key] === v : r[c] === v));
+      return this;
+    }
+    like(c: string, pattern: string) {
+      let src = "";
+      for (let i = 0; i < pattern.length; i++) {
+        const ch = pattern[i];
+        if (ch === "\\" && (pattern[i + 1] === "%" || pattern[i + 1] === "_")) { src += pattern[++i]; continue; }
+        src += ch === "%" ? ".*" : ch === "_" ? "." : ch.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+      }
+      const re = new RegExp(`^${src}$`, "i");
+      this.filters.push((r) => typeof r[c] === "string" && re.test(r[c] as string));
+      return this;
+    }
     in(c: string, vs: unknown[]) { this.filters.push((r) => vs.includes(r[c])); return this; }
     lt(c: string, v: unknown) { this.filters.push((r) => r[c] != null && (r[c] as string) < (v as string)); return this; }
     not(c: string, _op: string, _v: unknown) { this.filters.push((r) => r[c] != null); return this; }

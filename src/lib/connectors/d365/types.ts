@@ -17,6 +17,8 @@
 //                   Central on-premises only (Microsoft retired basic auth for
 //                   every Dynamics 365 online API)
 
+import type { ItemPushOverride } from "./itemPush/types";
+
 export const D365_PRODUCTS = ["fo", "dataverse", "bc"] as const;
 export type D365Product = (typeof D365_PRODUCTS)[number];
 
@@ -170,6 +172,8 @@ export type D365Config = {
   currency_id?: string;
   outbound?: D365OutboundConfig;
   orders?: D365OrderConfig;
+  /** Finance & Operations: how items, bills of materials and routes are pushed (itemPush/). Layered over a generic default and a tenant extension default. */
+  item_push?: ItemPushOverride;
 };
 
 export type D365PublicState = {

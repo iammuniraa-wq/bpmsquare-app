@@ -12,6 +12,7 @@ const base: TenantExtension = {
   beforeSaveAccount: () => ({ ok: true }),
   beforeSaveContact: () => ({ ok: true }),
   beforeSaveAsset: () => ({ ok: true }),
+  erpItemPushDefaults: () => null,
 };
 
 export default base;

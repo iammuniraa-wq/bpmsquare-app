@@ -6,6 +6,7 @@
 // testing and disconnecting a connection reuse the connector's own routes.
 
 import type { D365Config, D365EntityConfig, D365EntityKey, D365PublicState, ScopeCondition } from "@/lib/connectors/d365/types";
+import type { CheckResult, SendResult as ItemPushSendResult } from "@/lib/connectors/d365/itemPush/types";
 import type { ScopeAttribute } from "@/lib/connectors/d365/scope";
 import type { SapAuthMode, SapPublicState } from "@/lib/connectors/sap_s4/types";
 import type { ConnectionConfig as CustomConfig, ConnectionFamily, PublicConnection, SecretKey, TestResult } from "@/lib/connections/spec";
@@ -189,6 +190,29 @@ export async function sendTestQuote(): Promise<TestQuoteResult> {
     throw e;
   }
 }
+
+// ── Items and BOM to Finance and Operations (one project at a time) ─────────
+// /api/middleware/item-push. Check reads F&O and writes nothing; Send creates what is missing, once. Both answer { ok:false, headline, fix } as a result.
+
+export type ItemPushCheck = CheckResult;
+export type ItemPushSend = ItemPushSendResult;
+export type ProjectChoice = { id: string; label: string };
+export async function listProjectChoices(): Promise<ProjectChoice[]> {
+  const r = await get<Json>("/api/contract-projects?page_size=100");
+  const rows = Array.isArray(r.rows) ? (r.rows as Json[]) : [];
+  return rows.map((p) => ({ id: String(p.id), label: [p.ref, p.name].filter((x) => typeof x === "string" && x).join(" ") }));
+}
+export type ItemPushAnswer<T> = { ok: true; result: T } | { ok: false; headline: string; fix: string | null };
+async function itemPush<T>(mode: "check" | "send", projectId: string): Promise<ItemPushAnswer<T>> {
+  try {
+    return await request<ItemPushAnswer<T>>("POST", "/api/middleware/item-push", { mode, project_id: projectId });
+  } catch (e) {
+    if (e instanceof ApiProblem && !e.installing) return { ok: false, headline: e.message, fix: e.fix };
+    throw e;
+  }
+}
+export const checkItemPush = (projectId: string) => itemPush<CheckResult>("check", projectId);
+export const sendItemPush = (projectId: string) => itemPush<ItemPushSendResult>("send", projectId);
 
 export const SENDABLE_OBJECTS = ["accounts", "standard_quotes"] as const;
 export type SendableObject = (typeof SENDABLE_OBJECTS)[number];

@@ -148,8 +148,10 @@ export class D365Client {
         try { json = JSON.parse(text); } catch { json = null; }
       }
       if (!res.ok) {
-        const err = (json as { error?: { code?: string; message?: string } } | null)?.error;
-        const msg = err?.message || (res.status === 401 ? "Dynamics 365 refused the login (401)" : res.status === 403 ? "The app user has no permission for this (403)" : `Dynamics 365 returned ${res.status}`);
+        const err = (json as { error?: { code?: string; message?: string; innererror?: { message?: string } } } | null)?.error;
+        // Finance & Operations answers a refused write with the generic "An error has occurred." and puts the real reason one level down.
+        const reason = err?.innererror?.message && (!err.message || /^an error has occurred\.?$/i.test(err.message.trim())) ? err.innererror.message : err?.message;
+        const msg = reason || (res.status === 401 ? "Dynamics 365 refused the login (401)" : res.status === 403 ? "The app user has no permission for this (403)" : `Dynamics 365 returned ${res.status}`);
         throw new D365Error(msg.slice(0, 500), res.status, err?.code);
       }
       return { json, headers: res.headers, status: res.status, text };

@@ -24,6 +24,7 @@ import { MIDDLEWARE_TIPS } from "./tips";
 import { Notice, ProblemNotice, describeError, useLoad } from "./ui";
 import { AccountPick, QuoteSelect, useQuoteOptions } from "./Pickers";
 import { SendOutcome } from "./SendOutcome";
+import { ItemPushCard } from "./ItemPushCard";
 
 // Resync moves DATA on demand. "Full resync" reads an entity from the ERP now or on a
 // schedule, under the entity's saved Scope (which records of the ERP it reads); "Specific records"
@@ -56,6 +57,7 @@ export default function ResyncTab() {
           <>
             <GetRecords connected={connected} />
             {hasOutbound(mw.connector.id) && <SendRecord connected={connected} />}
+            {mw.connector.id === "dynamics365" && <ItemPushCard connected={connected} />}
           </>
         )}
       </div>

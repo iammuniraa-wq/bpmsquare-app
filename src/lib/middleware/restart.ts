@@ -6,6 +6,7 @@ import type { D365EntityKey } from "@/lib/connectors/d365/types";
 import { runSapPull } from "@/lib/connectors/sap_s4/server";
 import { SAP_CONNECTOR_ID, isSapEntity } from "@/lib/connectors/sap_s4/types";
 import { dispatchQuoteOutcome, type DispatchResult } from "./dispatch";
+import { sendItemPush } from "@/lib/connectors/d365/itemPush/server";
 import { sendViaWebhook } from "./webhookTarget";
 import { fireWebhook, type FireDeps, type FireResult } from "@/lib/webhooks/sender";
 import type { ErpHttp } from "./erp";
@@ -119,6 +120,18 @@ async function settleRuns(admin: SupabaseClient, tenantId: string, entity: strin
   }
 }
 
+/** After an items-and-BOM send went well, the failed lines of the same project or product are settled, so only open items stay failed. */
+async function settleItemPush(admin: SupabaseClient, tenantId: string, objectId: string): Promise<void> {
+  try {
+    const { data } = await admin.from(MESSAGES_TABLE).select("id, summary").eq("tenant_id", tenantId).eq("channel", "connector").eq("entity", "item_push").eq("object_id", objectId).eq("status", "failed").limit(100);
+    for (const r of (data ?? []) as { id: string; summary: Record<string, unknown> | null }[]) {
+      await admin.from(MESSAGES_TABLE).update({ status: "skipped", summary: { ...(r.summary ?? {}), resolved: true } }).eq("id", r.id).eq("tenant_id", tenantId);
+    }
+  } catch {
+    // Housekeeping only.
+  }
+}
+
 export async function restartMessages(
   admin: SupabaseClient, tenantId: string, userId: string, input: RestartInput, deps: RestartDeps = {},
 ): Promise<{ results: RestartResult[] } | { needsDatabaseUpdate: true }> {
@@ -195,6 +208,16 @@ export async function restartMessages(
       const r = await fireWebhook(admin, { tenantId, webhookId, objectType: row.object_type, objectId: row.object_id, trigger: "retry", userId, retryOf: row.id }, deps.webhook);
       const d = describeFire(r);
       done(d.outcome, d.message);
+      continue;
+    }
+
+    if (kind === "item_push") {
+      if (!row.object_id) { done("not_restartable", "This one has nothing to send again."); continue; }
+      const sel = row.object_type === "contract_projects" ? { project_id: row.object_id } : { product_ids: [row.object_id] };
+      const r = await sendItemPush(admin, tenantId, userId, sel, { trigger: "manual" });
+      if (!r.ok) { done("failed", `${r.headline} ${r.fix ?? ""}`.trim()); continue; }
+      if (r.result.ok) await settleItemPush(admin, tenantId, row.object_id);
+      done(r.result.ok ? "done" : "failed", r.result.ok ? r.result.headline : `${r.result.headline} ${r.result.fix ?? ""}`.trim());
       continue;
     }
 

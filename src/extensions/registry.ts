@@ -21,6 +21,7 @@ const REGISTRY: Record<string, () => Promise<{ default: TenantExtension }>> = {
   // between the deploy and the rename.
   demo: () => import("@/extensions/vikas"),
   vikas: () => import("@/extensions/vikas"),
+  pcbs: () => import("@/extensions/pcbs"),
 };
 
 let cache: Record<string, TenantExtension> = {};

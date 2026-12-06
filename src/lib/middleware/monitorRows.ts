@@ -43,6 +43,7 @@ export const connectorWord = (id: string | null): string | null => (id === "dyna
 
 const ENTITY_WORD: Record<string, string> = {
   customers: "Customers", contacts: "Contacts", vendors: "Suppliers", products: "Products", projects: "Projects", fence_projects: "Fence projects", sales_orders: "Sales orders",
+  item_push: "Items and BOM",
 };
 
 /** Payloads are kept 48 hours (the prune job nulls the column then); the line itself stays 30 days. */
@@ -54,7 +55,7 @@ export const payloadStillKept = (createdAt: unknown, nowMs: number = Date.now())
 /** ", 3 unknown codes": a saved mapping's value list met ERP codes it has no row for (kept as they came). */
 const unknownWord = (c: Record<string, number>): string => (c.unknown_codes ? `, ${c.unknown_codes} unknown code${c.unknown_codes === 1 ? "" : "s"}` : "");
 
-export type RowKind = "document" | "run" | "webhook_call" | null;
+export type RowKind = "document" | "run" | "webhook_call" | "item_push" | null;
 
 /** Restart can act on: an awarded-quote document that failed or is waiting, and a connector run that failed.
  *  Never an OK row, never one skipped by design, never a rejected quote (those are never sent). */
@@ -63,6 +64,8 @@ export function classifyIntegrationRow(r: { object_type?: unknown; object_id?: u
   if (sum.kind === "connector_run") return r.status === "failed" && isRunnableEntity(r.entity) ? "run" : null;
   // A library webhook call: Restart fires it again (the award path through its claim). A paused webhook reports itself when restarted.
   if (sum.kind === "webhook_call") return r.status === "failed" && s(r.object_id) ? "webhook_call" : null;
+  // Items and BOM sent to the ERP for one project (or one product): Restart sends them again, and every step looks in F&O first, so nothing is made twice.
+  if (sum.kind === "item_push") return r.status === "failed" && s(r.object_id) && (r.object_type === "contract_projects" || r.object_type === "products") ? "item_push" : null;
   // A send refused by the saved mapping (summary.kind "mapping_value" for an unmapped value, "mapping_invalid" for a row that needs a fix)
   // is an ordinary failed document: Restart sends it again after the fix, through the same claim.
   if (r.object_type === "standard_quotes" && s(r.object_id) && (r.status === "failed" || r.status === "pending") && sum.outcome === "awarded") return "document";
@@ -109,6 +112,7 @@ const integration: SourceSpec = {
     const entity = s(r.entity);
     const what = sum.kind === "connector_run" ? (ENTITY_WORD[entity ?? ""] ?? entity ?? "Sync")
       : sum.kind === "webhook_call" ? "Webhook"
+      : sum.kind === "item_push" ? "Items and BOM"
       : objectType === "sales_orders" ? (s(r.ref_label) ?? "Sales order")
       : objectType === "standard_quotes" || sum.outcome ? documentWord(entity, sum)
       : channel === "api" ? `API ${entity ?? ""}`.trim() : (entity ?? "Message");
