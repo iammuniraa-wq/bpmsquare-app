@@ -59,8 +59,9 @@ export async function refreshOpportunityDerived(
   // A tender deal's stage is on the tender list, not the workspace's. Only asked when the stored stage is not in the list
   // we were given, which a standard deal's never is, so a standard workspace takes the line above unchanged.
   let effective = stages;
-  // A tender made with an expected value keeps it until lines or a quote give the deal a real total (a standard deal still goes to 0).
-  const noTotalYet =amount === 0 && lines.length === 0 && live.length === 0 && Number(opp.amount) > 0;
+  // A tender keeps its value until priced lines or a quote give it a real total: a client's BOQ arrives with no prices, and
+  // saving it must not wipe the expected value. A standard deal still goes to 0.
+  const noTotalYet = amount === 0 && live.length === 0 && Number(opp.amount) > 0;
   const tenderStage = !stages.some((s) => s.value === opp.stage);
   // A closed tender keeps the amount it was bid and won with, whatever writes after it (a quote made later, a line save).
   const closed = closedOutcome(opp.outcome) !== null;

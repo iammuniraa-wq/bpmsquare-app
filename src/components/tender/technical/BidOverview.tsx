@@ -9,6 +9,7 @@ import { bidFetch } from "./api";
 import type { BidStore } from "./useBidWorkspace";
 import type { BidFocus } from "./view";
 import Cockpit from "./Cockpit";
+import ClosingDateNotice, { type TenderClosing } from "./ClosingDateNotice";
 import KindChooser, { KindCard } from "./KindChooser";
 import { ErrorLine } from "./kit";
 import s from "./technical.module.css";
@@ -16,7 +17,7 @@ import s from "./technical.module.css";
 // The technical bid's block on the tender Overview: choose the kind of bid, or the compact line with "Change" and (for technical bids)
 // the cockpit. The tender's own Overview stays below it, unchanged.
 
-export default function BidOverview({ opportunityId, store, pending, availableTabs, today, closingDay, onGo, onSaved, initialChanging = false }: {
+export default function BidOverview({ opportunityId, store, pending, availableTabs, today, closingDay, closing, onGo, onSaved, initialChanging = false }: {
   opportunityId: string;
   store: BidStore;
   /** The page already knows migration 0264 is not applied. */
@@ -24,6 +25,7 @@ export default function BidOverview({ opportunityId, store, pending, availableTa
   availableTabs: readonly string[];
   today: string;
   closingDay: string | null;
+  closing?: TenderClosing;
   onGo: (to: BidFocus) => void;
   onSaved?: () => void;
   /** Lets a server render show the Change panel. The page never passes it. */
@@ -74,6 +76,7 @@ export default function BidOverview({ opportunityId, store, pending, availableTa
         <span className={s.title}>{BID_ASK_LABEL[setup.ask]} · {BID_SIZE_LABEL[setup.size]}</span>
         {w.can_edit && <button type="button" className={s.textButton} data-guide="tender.bid.kind_change" onClick={() => { setError(""); setChanging(true); }}>Change</button>}
       </div>
+      {closing && <ClosingDateNotice opportunityId={opportunityId} workspace={w} closing={closing} onSaved={() => onSaved?.()} />}
       {hasTechnical(setup) && <Cockpit workspace={w} today={today} closingDay={closingDay} onGo={onGo} />}
       {changing && (
         <SidePanel title="Kind of bid" onClose={() => setChanging(false)}>

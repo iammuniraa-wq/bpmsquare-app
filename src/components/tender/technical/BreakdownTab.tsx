@@ -11,6 +11,7 @@ import { bidFetch } from "./api";
 import type { BidStore } from "./useBidWorkspace";
 import Gate, { type ReadyWorkspace } from "./Gate";
 import DocumentsSection from "./DocumentsSection";
+import ClosingDateNotice, { type TenderClosing } from "./ClosingDateNotice";
 import SuggestionsSection from "./SuggestionsSection";
 import { Addenda, AllActions, KeyFacts } from "./ActionsSection";
 import { personName, shortDate, type BidFocus, type BreakdownSection } from "./view";
@@ -21,7 +22,7 @@ import s from "./technical.module.css";
 
 const SECTIONS: readonly BreakdownSection[] = ["documents", "facts", "suggestions", "actions", "addenda"];
 
-export default function BreakdownTab({ opportunityId, store, pending = false, today, mayAllowAi, focus, onNotice, layout }: {
+export default function BreakdownTab({ opportunityId, store, pending = false, today, mayAllowAi, focus, onNotice, closing, onSaved, layout }: {
   opportunityId: string;
   store: BidStore;
   pending?: boolean;
@@ -31,6 +32,8 @@ export default function BreakdownTab({ opportunityId, store, pending = false, to
   /** Where another screen sent the person; `n` changes with every press. */
   focus?: (BidFocus & { n: number }) | null;
   onNotice: (message: string) => void;
+  closing?: TenderClosing;
+  onSaved?: () => void;
   layout?: "table" | "cards";
 }) {
   const [section, setSection] = useUrlTab(SECTIONS, "section", focus?.section ?? "documents");
@@ -54,6 +57,7 @@ export default function BreakdownTab({ opportunityId, store, pending = false, to
         const common = { opportunityId, store, workspace: w, today };
         return (
           <div className={s.tech}>
+            {closing && <ClosingDateNotice opportunityId={opportunityId} workspace={w} closing={closing} onSaved={() => onSaved?.()} />}
             <div className={s.railed}>
               <div className={s.col}>
                 <nav className="bpm-card" aria-label="Bid breakdown" style={{ ...CARD_SURFACE, padding: 8 }}>

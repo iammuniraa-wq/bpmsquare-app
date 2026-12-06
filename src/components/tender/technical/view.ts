@@ -143,6 +143,30 @@ export function keyDates(actions: BidAction[], closingDay: string | null, closin
   return out.sort((a, b) => a.day.localeCompare(b.day));
 }
 
+const CLOSING = /\bbid closing\b|\bclosing (date|time)\b|\b(bid|tender|submission|proposal|offer)s?\b[^.]{0,30}\b(closing|closes|deadline|due)\b/i;
+const NOT_CLOSING = /clarification|question|quer(y|ies)|site visit|meeting|validity|bond|guarantee/i;
+const ADDENDUM = /addend|amendment|corrigend/i;
+const TIME = /\b([01]?\d|2[0-3]):([0-5]\d)\b/;
+
+export type ClosingMove = { day: string; time: string | null; addendumNo: number | null };
+
+/**
+ * The bid closing date an addendum states, when it is not the one the tender holds. The newest addendum wins.
+ * The fact is read from an untrusted document, so this only proposes: a person presses Update.
+ */
+export function closingMove(actions: BidAction[], files: BidFile[], closingDay: string | null): ClosingMove | null {
+  const found = actions.flatMap((a) => {
+    if (a.kind !== "fact" || !a.due_date || a.status === "dismissed" || !CLOSING.test(a.title) || NOT_CLOSING.test(a.title)) return [];
+    const file = files.find((f) => f.id === a.source_file_id);
+    if (!file || file.kind !== "client" || !(file.addendum_no != null || ADDENDUM.test(`${file.name} ${file.doc_type ?? ""}`))) return [];
+    const time = TIME.exec(`${a.title} ${a.detail ?? ""}`) ?? TIME.exec(a.source_quote ?? "");
+    return [{ day: a.due_date, time: time ? `${time[1].padStart(2, "0")}:${time[2]}` : null, addendumNo: file.addendum_no, at: file.created_at }];
+  });
+  const latest = found.sort((a, b) => (b.addendumNo ?? 0) - (a.addendumNo ?? 0) || b.at.localeCompare(a.at))[0];
+  if (!latest || latest.day === closingDay) return null;
+  return { day: latest.day, time: latest.time, addendumNo: latest.addendumNo };
+}
+
 export type TeamLoad = BidPerson & { open: number; late: number };
 
 export function teamLoad(w: TechnicalWorkspace, today: string): TeamLoad[] {

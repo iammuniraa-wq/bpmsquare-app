@@ -34,6 +34,19 @@ describe("a deal's amount while it has no lines or quotes", () => {
     expect(amountOf(d)).toBe(0);
   });
 
+  const line = (rate: number) => ({ id: "l1", tenant_id: T, opportunity_id: DEAL, sl_no: "1", description: "Pipe", uom: "Nos", qty: 2, rate, discount_pct: 0, amount: 2 * rate, is_selected: true, show_on_pdf: true });
+
+  it("a tender keeps its value when an unpriced BOQ is saved", async () => {
+    const d = db({ tender: true, amount: 250000, lines: [line(0)] });
+    expect((await run(d))?.amount).toBe(250000);
+    expect(amountOf(d)).toBe(250000);
+  });
+
+  it("a standard deal with unpriced lines goes to 0, as before", async () => {
+    const d = db({ tender: false, amount: 250000, lines: [line(0)] });
+    expect((await run(d))?.amount).toBe(0);
+  });
+
   it("a tender with priced lines takes the lines total, replacing the expected value", async () => {
     const d = db({
       tender: true, amount: 250000,

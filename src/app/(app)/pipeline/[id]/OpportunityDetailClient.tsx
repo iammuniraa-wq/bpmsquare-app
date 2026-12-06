@@ -639,11 +639,13 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
         <BidOverview
           opportunityId={opp.id} store={bidStore} pending={technical.pending} availableTabs={possibleTabs} today={todayKey}
           closingDay={tender.view.closing_at ? new Date(tender.view.closing_at).toLocaleDateString("en-CA", { timeZone: tender.timezone }) : null}
+          closing={{ at: tender.view.closing_at, timezone: tender.timezone, addenda: tender.view.addenda_count, live: tenderLive }}
           onGo={goBid} onSaved={() => router.refresh()}
         />
       )}
       {tab === "breakdown" && tender && technical && (
-        <BreakdownTab opportunityId={opp.id} store={bidStore} pending={technical.pending} today={todayKey} mayAllowAi={technical.isAdmin || opp.owner_id === currentUserId} focus={bidFocus} onNotice={setNotice} />
+        <BreakdownTab opportunityId={opp.id} store={bidStore} pending={technical.pending} today={todayKey} mayAllowAi={technical.isAdmin || opp.owner_id === currentUserId} focus={bidFocus} onNotice={setNotice}
+          closing={{ at: tender.view.closing_at, timezone: tender.timezone, addenda: tender.view.addenda_count, live: tenderLive }} onSaved={() => router.refresh()} />
       )}
       {tab === "technical" && tender && technical && (
         <TechnicalBidTab opportunityId={opp.id} store={bidStore} pending={technical.pending} currentUserId={currentUserId} today={todayKey} focus={bidFocus} />

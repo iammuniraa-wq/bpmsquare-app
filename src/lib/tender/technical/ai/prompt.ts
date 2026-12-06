@@ -61,6 +61,8 @@ ${KINDS}
 
 ${departments}
 
+When the document states or changes the date by which bids must be submitted, list it as a fact whose title starts with "Bid closing" and includes the time if stated, with due_date set to that date.
+
 Every item needs a quote: a short passage copied exactly from the document, in the document's own language. ${input.paged ? "Give the page the quote is on." : "This document has no page numbers: set page to 0."} Leave out anything you cannot quote.
 Write title, detail and summary in English.
 List at most ${READ_LIMITS.itemsPerFile} items, the ones that matter most first (mandatory requirements, dates, conditions that can disqualify a bid). Do not repeat an item.`;
