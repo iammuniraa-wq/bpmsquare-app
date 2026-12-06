@@ -475,6 +475,50 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
           } catch (e) {
             if (e instanceof D365DeadlineError) throw e;
           }
+          // A finished item (any group that is not raw material) brings its active, approved bill of materials along:
+          // the components, per one unit made. Components are matched to products by item number when the row is applied.
+          try {
+            const finished = [...new Set(batch.filter((r) => !itemTypeFromGroup(r.ProductGroupId) && typeof r.ItemNumber === "string").map((r) => r.ItemNumber as string))];
+            if (finished.length) {
+              const yes = "Microsoft.Dynamics.DataEntities.NoYes'Yes'";
+              const today = new Date().toISOString().slice(0, 10);
+              const open = (d: unknown) => typeof d !== "string" || d.slice(0, 4) <= "1901" || d.slice(0, 10) >= today;
+              const bomOf = new Map<string, { bom: string; fromQty: number }>();
+              const vFilter = `IsActive eq ${yes} and IsApproved eq ${yes} and (${finished.map((i) => `ManufacturedItemNumber eq ${odataString(i)}`).join(" or ")})`;
+              for await (const v of client.list("BillOfMaterialsVersionsV4", { select: ["BOMId", "ManufacturedItemNumber", "FromQuantity", "ValidToDate"], filter: q.filter ? `(${q.filter}) and ${vFilter}` : vFilter, maxRows: finished.length * 5, extraQuery: q.extraQuery })) {
+                const item = typeof v.ManufacturedItemNumber === "string" ? v.ManufacturedItemNumber : "";
+                if (!item || typeof v.BOMId !== "string" || !open(v.ValidToDate)) continue;
+                const fromQty = Number(v.FromQuantity) || 0;
+                const cur = bomOf.get(item);
+                if (!cur || fromQty < cur.fromQty) bomOf.set(item, { bom: v.BOMId, fromQty });
+              }
+              const bomIds = [...new Set([...bomOf.values()].map((x) => x.bom))];
+              if (bomIds.length) {
+                const lines = new Map<string, Map<string, { sku: string; qty: number; uom: string | null; scrap: number }>>();
+                const lFilter = bomIds.map((i) => `BOMId eq ${odataString(i)}`).join(" or ");
+                for await (const l of client.list("BillOfMaterialsLinesV3", { select: ["BOMId", "LineNumber", "ItemNumber", "Quantity", "QuantityDenominator", "ProductUnitSymbol", "VariableScrapPercentage", "LineType", "ValidToDate"], filter: q.filter ? `(${q.filter}) and (${lFilter})` : lFilter, maxRows: bomIds.length * 150, extraQuery: q.extraQuery })) {
+                  const bom = typeof l.BOMId === "string" ? l.BOMId : "";
+                  const sku = typeof l.ItemNumber === "string" ? l.ItemNumber.trim() : "";
+                  const den = Number(l.QuantityDenominator) > 0 ? Number(l.QuantityDenominator) : 1;
+                  const qty = Number(l.Quantity) / den;
+                  if (!bom || !sku || !(qty > 0) || (l.LineType && l.LineType !== "Item") || !open(l.ValidToDate)) continue;
+                  const byBom = lines.get(bom) ?? new Map();
+                  const cur = byBom.get(sku);
+                  const scrap = Math.min(100, Math.max(0, Number(l.VariableScrapPercentage) || 0));
+                  if (cur) cur.qty += qty;
+                  else byBom.set(sku, { sku, qty, uom: typeof l.ProductUnitSymbol === "string" && l.ProductUnitSymbol ? l.ProductUnitSymbol : null, scrap });
+                  lines.set(bom, byBom);
+                }
+                for (const r of batch) {
+                  const hit = typeof r.ItemNumber === "string" ? bomOf.get(r.ItemNumber) : undefined;
+                  const list = hit ? lines.get(hit.bom) : undefined;
+                  if (list?.size) r.__bom = [...list.values()].map((x) => ({ ...x, qty: Math.round(x.qty * 10000) / 10000 }));
+                }
+              }
+            }
+          } catch (e) {
+            if (e instanceof D365DeadlineError) throw e;
+          }
         }
         const out = batch;
         batch = [];
@@ -492,6 +536,34 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
         const rows = client.list(entitySet, { select: columns, filter: f, orderby, maxRows: maxRows - counts.read, extraQuery: q.extraQuery });
         yield* fullNames ? withFullNames(rows) : rows;
       }
+    }
+    type BomLine = { sku: string; qty: number; uom: string | null; scrap: number };
+    // Components are matched to this workspace's products by item number. A component that is not here yet is left out
+    // (and said so), and because the matched ids are part of the row's fingerprint a later sync that brings it in fills it.
+    async function planBom(lines: BomLine[], parentName: string): Promise<{ rows: Record<string, unknown>[]; sig: string }> {
+      const idOf = new Map<string, string>();
+      const skus = lines.map((l) => l.sku);
+      for (let i = 0; i < skus.length; i += 100) {
+        const { data } = await admin.from("products").select("id, sku").eq("tenant_id", tenantId).in("sku", skus.slice(i, i + 100));
+        for (const p of data ?? []) idOf.set(String(p.sku), String(p.id));
+      }
+      const missing: string[] = [];
+      const rows: Record<string, unknown>[] = [];
+      lines.forEach((l, idx) => {
+        const cid = idOf.get(l.sku);
+        if (!cid) { missing.push(l.sku); return; }
+        rows.push({ component_product_id: cid, qty: l.qty, uom: l.uom, scrap_pct: l.scrap, sort_order: idx });
+      });
+      if (missing.length && issues.length < 25) issues.push(`${parentName}: ${missing.length} of ${lines.length} components are not in BPMSquare yet (${missing.slice(0, 3).join(", ")}) — sync their item groups, then this item again`);
+      return { rows, sig: JSON.stringify(rows) };
+    }
+    async function applyBom(parentId: string, plan: { rows: Record<string, unknown>[] }) {
+      if (!plan.rows.length) return;
+      const own = plan.rows.filter((r) => r.component_product_id !== parentId);
+      await admin.from("product_bom_lines").delete().eq("tenant_id", tenantId).eq("parent_product_id", parentId);
+      const { error } = await admin.from("product_bom_lines").insert(own.map((r) => ({ ...r, tenant_id: tenantId, parent_product_id: parentId })));
+      if (error) throw error;
+      await admin.from("products").update({ item_type: "bom_kit", updated_at: new Date().toISOString() }).eq("id", parentId).eq("tenant_id", tenantId);
     }
     try {
       for await (const row of readAll()) {
@@ -520,7 +592,9 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
           if (key === "contacts" && !accId) { hold(); counts.skipped++; if (issues.length < 25) issues.push(`${m.values.name}: its customer hasn't been synced yet — sync Customers first`); continue; }
           if (accId) (values as Record<string, unknown>).account_id = accId;
         }
-        const hash = fingerprint(values);
+        let bomPlan: { rows: Record<string, unknown>[]; sig: string } | null = null;
+        if (key === "products" && Array.isArray(row.__bom) && row.__bom.length) bomPlan = await planBom(row.__bom as BomLine[], String(values.name ?? m.externalId));
+        const hash = fingerprint(bomPlan ? { ...values, bom: bomPlan.sig } : values);
         let link = linkOf.get(m.externalId);
         try {
           if (!link && m.externalId !== m.rawId && !legacyClaimed.has(m.rawId)) {
@@ -557,6 +631,7 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
               .eq("tenant_id", tenantId).eq("connector_id", CONNECTOR_ID).eq("entity", key).eq("external_id", link.external_id);
             link.content_hash = hash;
             counts.updated++;
+            if (bomPlan) await applyBom(link.object_id, bomPlan);
             if (target.table === "contacts" && typeof values.email === "string") await stampContactEmailHash(admin, tenantId, link.object_id, values.email);
             changeRows.push({ tenantId, objectType: target.table, objectId: link.object_id, objectLabel: String(values.name ?? ""), action: "update", actorId: opts.userId, actorEmail: null, changes: [{ field: "synced from Dynamics 365", from: null, to: m.externalKey ?? m.externalId }] });
           } else {
@@ -580,6 +655,7 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
             }
             linkOf.set(m.externalId, { external_id: m.externalId, object_id: id, content_hash: hash });
             counts.created++;
+            if (bomPlan) await applyBom(id, bomPlan);
             if (target.table === "contacts" && typeof values.email === "string") await stampContactEmailHash(admin, tenantId, id, values.email);
             changeRows.push({ tenantId, objectType: target.table, objectId: id, objectLabel: String(values.name ?? ""), action: "create", actorId: opts.userId, actorEmail: null, changes: [{ field: "created from Dynamics 365", from: null, to: m.externalKey ?? m.externalId }] });
           }
