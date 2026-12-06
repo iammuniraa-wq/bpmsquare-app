@@ -105,6 +105,7 @@ export default function RevisionsPanel({ drawingId, revisions, canEdit, hasOpen 
               {r.status === "draft" && r.canEdit && <Button size="sm" variant="primary" loading={busy === `submit:${r.id}`} onClick={() => run(`submit:${r.id}`, () => call(`/api/drawings/${drawingId}/revisions/${r.id}/submit`, "POST", {}), "Submitted for review")} data-guide="drawings.submit">Submit for review</Button>}
               {r.status === "draft" && r.canEdit && !r.submitted_at && ordered.length > 1 && <Button size="sm" variant="quiet" onClick={() => remove(r)}>Delete draft</Button>}
               {r.status === "in_review" && r.canRelease && <Button size="sm" variant="primary" loading={busy === `release:${r.id}`} onClick={() => release(r)} data-guide="drawings.release">Release</Button>}
+              {r.status === "in_review" && !r.canRelease && <span className={s.quiet} role="status" data-guide="drawings.release_blocked" style={{ fontSize: 12.5 }}>Waiting for another approver</span>}
               {r.status === "in_review" && r.canReturn && <Button size="sm" onClick={() => { setReturning(returning === r.id ? null : r.id); setReason(""); }} data-guide="drawings.return">Return to draft</Button>}
             </div>
           </div>

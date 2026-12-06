@@ -115,7 +115,7 @@ export default function BidDecision({ opportunityId, tender, approval, onError, 
                 onClick={() => call(`${base}/${approval.pending!.id}`, "PATCH", { action: "cancel" }, "Proposal withdrawn")}>Withdraw proposal</Button>
             </div>
           )}
-          {!approval.canDecide && !approval.pending.mine && <div style={{ fontSize: 12, color: c.hint }}>An approver will decide.</div>}
+          {!approval.canDecide && <div role="status" data-guide="tender.decision.waiting" style={{ fontSize: 12, color: c.hint }}>{approval.pending.mine ? "You proposed this, so another approver must decide it." : "An approver will decide."}</div>}
         </div>
       )}
 
