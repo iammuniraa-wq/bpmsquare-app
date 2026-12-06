@@ -20,7 +20,7 @@ import {
 import { SCOPE_CHANGED_LINE, buildScopeFilter, hasScope, scopeWords } from "./scope";
 import {
   mapPullRow, fingerprint, buildPushBody, modifiedSinceFilter, odataString, buildTargetRecord, normalizeModified, nextModifiedWatermark,
-  formatCursor, parseCursor, keysetFilter, accountLookupKeys, selectFields, scopedExternalId, splitExternalId, withDataArea, itemTypeFromGroup,
+  formatCursor, parseCursor, keysetFilter, accountLookupKeys, selectFields, scopedExternalId, splitExternalId, withDataArea, isRawMaterialGroup,
 } from "./mapping";
 import {
   D365_AUTH_FOR_PRODUCT, D365_ENTITY_TARGET,
@@ -498,7 +498,7 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
           // A finished item (any group that is not raw material) brings its active, approved bill of materials along:
           // the components, per one unit made. Components are matched to products by item number when the row is applied.
           try {
-            const finished = [...new Set(batch.filter((r) => !itemTypeFromGroup(r.ProductGroupId) && typeof r.ItemNumber === "string").map((r) => r.ItemNumber as string))];
+            const finished = [...new Set(batch.filter((r) => !isRawMaterialGroup(r.ProductGroupId) && typeof r.ItemNumber === "string").map((r) => r.ItemNumber as string))];
             if (finished.length) {
               const yes = "Microsoft.Dynamics.DataEntities.NoYes'Yes'";
               const today = new Date().toISOString().slice(0, 10);
@@ -602,8 +602,6 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
         if (keysetMode) lastId = m.rawId;
         const values: Record<string, string | number | null> = { ...m.values };
         if (key === "products" && cfg.product === "fo") {
-          const t = itemTypeFromGroup(values.category);
-          if (t) values.item_type = t;
           if (typeof row.PurchasePrice === "number" && row.PurchasePrice > 0) values.cost_price = Math.round(row.PurchasePrice * 100) / 100;
           if (values.cost_price != null && typeof row.__costAsOf === "string" && row.__costAsOf) values.cost_price_as_of = row.__costAsOf;
         }

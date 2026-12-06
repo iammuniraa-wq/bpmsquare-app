@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import crypto from "crypto";
 import { buildClientAssertion, validDirectory, tokenUrl, checkCertificatePair } from "./jwt";
-import { mapPullRow, fingerprint, renderPushTemplate, buildPushBody, odataString, modifiedSinceFilter, buildTargetRecord, itemTypeFromGroup } from "./mapping";
+import { mapPullRow, fingerprint, renderPushTemplate, buildPushBody, odataString, modifiedSinceFilter, buildTargetRecord, isRawMaterialGroup } from "./mapping";
 import { D365Client, D365Error, retryDelayMs, idFromEntityIdHeader } from "./odata";
 import { entityConfig, apiBase, allowedHost, resourceFor, sovereignHost, D365_DEFAULTS } from "./catalog";
 
@@ -250,10 +250,10 @@ describe("catalog safety defaults", () => {
 });
 
 describe("item type from the F&O item group", () => {
-  it("treats groups starting with RM as raw material and leaves the rest alone", () => {
-    expect(itemTypeFromGroup("RMStl")).toBe("raw_material");
-    expect(itemTypeFromGroup(" rmconcem ")).toBe("raw_material");
-    expect(itemTypeFromGroup("Precast")).toBeNull();
-    expect(itemTypeFromGroup(undefined)).toBeNull();
+  it("recognises groups starting with RM, only to skip their bill-of-materials lookup", () => {
+    expect(isRawMaterialGroup("RMStl")).toBe(true);
+    expect(isRawMaterialGroup(" rmconcem ")).toBe(true);
+    expect(isRawMaterialGroup("Precast")).toBe(false);
+    expect(isRawMaterialGroup(undefined)).toBe(false);
   });
 });

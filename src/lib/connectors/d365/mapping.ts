@@ -157,14 +157,10 @@ export function buildPushBody(fieldMap: Record<string, string>, vars: Record<str
   return body;
 }
 
-/** F&O has no "raw material" item type: whether an item is one is told by its item group. A group whose id starts with one of
- *  these prefixes gives the product that item type (PCBS names its raw-material groups RMStl, RMConCem ...). */
-const ITEM_TYPE_BY_GROUP_PREFIX: ReadonlyArray<readonly [string, string]> = [["RM", "raw_material"]];
-
-export function itemTypeFromGroup(group: unknown): string | null {
-  if (typeof group !== "string") return null;
-  const g = group.trim().toUpperCase();
-  return ITEM_TYPE_BY_GROUP_PREFIX.find(([p]) => g.startsWith(p))?.[1] ?? null;
+/** The item group is shown as the Category and is the only label an item gets. This is used only to skip the bill-of-materials
+ *  lookup for items PCBS files under its raw-material groups (RMStl, RMConCem ...), which have no components. */
+export function isRawMaterialGroup(group: unknown): boolean {
+  return typeof group === "string" && group.trim().toUpperCase().startsWith("RM");
 }
 
 /** An OData string literal ('O''Brien'). */
