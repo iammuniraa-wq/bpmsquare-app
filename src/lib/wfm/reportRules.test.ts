@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  cleanSheetName, employmentTypeError, formatSignedHM, locationSheetName, otCountedMinutes, shiftMinutes, standardMinutesForDay, uniqueSheetName,
+  cleanSheetName, employmentTypeError, formatSignedHM, locationSheetName, otCountedMinutes, shiftMinutes, standardHoursMinutes, standardMinutesForDay, uniqueSheetName,
 } from "./reportRules";
 
 describe("overtime minimum", () => {
@@ -52,6 +52,33 @@ describe("standard minutes", () => {
     expect(standardMinutesForDay({ ...base, leave: { half_day: true } })).toBe(255);
     expect(standardMinutesForDay({ ...base, date: "2026-10-23" })).toBe(0);
     expect(standardMinutesForDay({ ...base, date: "2026-10-23", punches: 1 })).toBe(510);
+  });
+  it("uses the workspace's standard hours when set: Saturday its own value, every other day the weekday value", () => {
+    const set = { ...base, standardHours: { weekday: 8, saturday: 6 } };
+    expect(standardMinutesForDay({ ...set, weekday: 1 })).toBe(480);
+    expect(standardMinutesForDay({ ...set, weekday: 0 })).toBe(480);
+    expect(standardMinutesForDay({ ...set, weekday: 6 })).toBe(360);
+    expect(standardMinutesForDay({ ...set, weekday: 6, leave: { half_day: true } })).toBe(180);
+    expect(standardMinutesForDay({ ...set, weekday: 1, leave: { half_day: true } })).toBe(240);
+  });
+  it("keeps every zero day at zero whatever the standard hours say", () => {
+    const set = { ...base, weekday: 1, standardHours: { weekday: 8, saturday: 6 } };
+    expect(standardMinutesForDay({ ...set, weekOff: true })).toBe(0);
+    expect(standardMinutesForDay({ ...set, dayOff: true })).toBe(0);
+    expect(standardMinutesForDay({ ...set, holiday: true })).toBe(0);
+    expect(standardMinutesForDay({ ...set, leave: { half_day: false } })).toBe(0);
+    expect(standardMinutesForDay({ ...set, shift: null })).toBe(0);
+    expect(standardMinutesForDay({ ...set, date: "2026-10-30" })).toBe(0);
+  });
+  it("falls back to the shift length for a blank or unusable value", () => {
+    expect(standardMinutesForDay({ ...base, weekday: 1, standardHours: { weekday: null, saturday: 6 } })).toBe(510);
+    expect(standardMinutesForDay({ ...base, weekday: 6, standardHours: { weekday: 8, saturday: null } })).toBe(510);
+    expect(standardMinutesForDay({ ...base, weekday: 1, standardHours: null })).toBe(510);
+    expect(standardHoursMinutes(0)).toBeNull();
+    expect(standardHoursMinutes(-2)).toBeNull();
+    expect(standardHoursMinutes(25)).toBeNull();
+    expect(standardHoursMinutes(Number.NaN)).toBeNull();
+    expect(standardHoursMinutes(7.5)).toBe(450);
   });
 });
 

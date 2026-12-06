@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireTenantUser } from "@/lib/supabase-server";
-import { PdfNavigationError, renderPdf } from "@/lib/pdf/renderPdf";
+import { PdfBusyError, PdfNavigationError, renderPdf } from "@/lib/pdf/renderPdf";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -40,6 +40,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       },
     });
   } catch (e: unknown) {
+    if (e instanceof PdfBusyError) return NextResponse.json({ error: e.message }, { status: 503, headers: { "Retry-After": "60" } });
     if (e instanceof PdfNavigationError) return NextResponse.json({ error: "Failed to render invoice for PDF" }, { status: 502 });
     console.error("[invoices/pdf] render failed", e);
     // The message names the failing step (browser launch, navigation, print), which a blanket "failed" hides.

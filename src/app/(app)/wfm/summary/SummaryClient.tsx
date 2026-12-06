@@ -515,6 +515,7 @@ export default function SummaryClient({ initial = null }: {
           <button style={btn} onClick={() => setDayFilter("")}>All days</button>
         )}
         <a style={btnPrimary} href={view === "range" ? `/api/wfm/summary/export?from=${customFrom}&to=${customTo}` : `/api/wfm/summary/export?month=${month}`}>Export to Excel</a>
+        {view !== "range" && <a style={btn} href={`/api/wfm/summary/timesheet?month=${month}`}>Monthly timesheets</a>}
         {loading && <span style={{ fontSize: 12, color: c.hint }}>Loading…</span>}
       </div>
 

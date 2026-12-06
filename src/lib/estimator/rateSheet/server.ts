@@ -1,4 +1,5 @@
 import "server-only";
+import { OfficeFileError } from "@/lib/files/officeGuard";
 import type { NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminSupabase } from "@/lib/supabase-server";
@@ -100,8 +101,8 @@ export async function readSheet(input: Upload): Promise<{ ok: true; sheet: Sheet
     } else {
       grid = csvToGrid(new TextDecoder("utf-8").decode(input.bytes));
     }
-  } catch {
-    return { ok: false, status: 422, error: "Could not read that file. Save it again as .xlsx or .csv." };
+  } catch (e) {
+    return { ok: false, status: 422, error: e instanceof OfficeFileError && !e.damaged ? e.message : "Could not read that file. Save it again as .xlsx or .csv." };
   }
   const layout = detectRateLayout(grid);
   if (layout.headerRow == null) {

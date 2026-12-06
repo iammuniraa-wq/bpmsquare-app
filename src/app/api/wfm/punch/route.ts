@@ -8,7 +8,7 @@ import { isSecondSaturday } from "@/lib/wfm/saturdayRule";
 import { phonePolicy, phoneAllows, hasStandingWfh, type RemoteMode } from "@/lib/wfm/selfService";
 import { ROUTES } from "@/lib/constants";
 import {
-  applyPunch, isOtKind, PUNCH_KIND_GROUP, PUNCH_KIND_LABEL,
+  applyPunch, isOtKind, isSessionStart, PUNCH_KIND_GROUP, PUNCH_KIND_LABEL,
   type PresenceKind, type WfmSite,
 } from "@/lib/wfm/types";
 import { computeDayHours, shiftDayKey, punchStateAt } from "@/lib/wfm/hours";
@@ -373,12 +373,13 @@ export async function POST(request: NextRequest) {
   const todays = (recent ?? []).filter((e) => shiftDayKey(new Date(e.ts), config.timezone, shift) === todayKey);
   const hours = computeDayHours(todays as { kind: PresenceKind; ts: string }[], tsDate);
 
-  // Late-arrival notification: only on the shift-day's FIRST check_in, so a
-  // later break/check_out on the same day never re-fires it.
+  // Late-arrival notification: only when a check_in is the shift-day's FIRST
+  // session start, so a later break/check_out never re-fires it and coming to
+  // the office after a field or trip start is not reported as late.
   if (
     config.notifications.late_arrival &&
     kind === "check_in" &&
-    todays.filter((e) => e.kind === "check_in").length === 1
+    todays.filter((e) => isSessionStart(e.kind as PresenceKind)).length === 1
   ) {
     // Lateness is judged against the shift the employee was ROSTERED to for
     // this day, falling back to their standing one. Judging it against the

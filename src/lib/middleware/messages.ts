@@ -4,6 +4,8 @@ import { isSchemaPending } from "@/lib/marketing/pending";
 import { redactPayload, redactText } from "./redact";
 import { buildExchangePayload, type StoredPayload } from "./exchange";
 import type { MessageChannel, MessageDirection, StoredStatus } from "./types";
+import { runPerTenant } from "@/lib/cron/perTenant";
+import { readAllPages } from "@/lib/pagedRead";
 
 // The writer of integration_messages (0201). The table has RLS and no policy at
 // all, so every read and write is the service-role client, from server code,
@@ -196,16 +198,18 @@ export async function pruneMessages(admin: SupabaseClient, tenantId: string, now
 }
 
 /** Prune every workspace, not only those that have the flag now: a flag switched off must not leave
- *  captured payloads behind for good. Each delete still names its own tenant. Returns how many were visited. */
+ *  captured payloads behind for good. Each delete still names its own tenant, and each workspace has its
+ *  own turn. Returns how many were pruned. */
 export async function pruneAllTenants(admin: SupabaseClient, nowMs: number = Date.now()): Promise<number> {
-  const PAGE = 500;
-  let visited = 0;
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await admin.from("tenants").select("id").order("id").range(from, from + PAGE - 1);
-    if (error) throw new Error(error.message);
-    const ids = ((data ?? []) as { id: string }[]).map((t) => t.id);
-    for (const id of ids) await pruneMessages(admin, id, nowMs);
-    visited += ids.length;
-    if (ids.length < PAGE) return visited;
-  }
+  const { data, error } = await readAllPages<{ id: string }>((from, to) => admin.from("tenants").select("id").order("id").range(from, to));
+  if (error) throw new Error(error.message);
+  const { outcomes } = await runPerTenant(data ?? [], {
+    job: "middleware_prune",
+    admin,
+    idOf: (t) => t.id,
+    budgetMs: 100_000,
+    tenantMs: 15_000,
+    run: (t) => pruneMessages(admin, t.id, nowMs),
+  });
+  return outcomes.filter((o) => o.ok).length;
 }

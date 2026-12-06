@@ -1,5 +1,5 @@
 import "server-only";
-import { PdfNavigationError, renderPdf } from "./renderPdf";
+import { PdfBusyError, PdfNavigationError, renderPdf } from "./renderPdf";
 
 // A headless browser prints an already-built print page to PDF, through the one renderer (renderPdf), for the
 // documents added after the quote, invoice and standard-quote routes. `cookie` forwards the caller's session to a
@@ -14,6 +14,7 @@ export async function printUrlToPdf(url: string, opts: { cookie?: string } = {})
     });
     return { ok: true, pdf };
   } catch (e: unknown) {
+    if (e instanceof PdfBusyError) return { ok: false, status: 503, error: e.message };
     if (e instanceof PdfNavigationError) return { ok: false, status: 502, error: "Failed to render the document for PDF" };
     console.error("[printUrlToPdf] render failed", e);
     return { ok: false, status: 500, error: "PDF generation failed" };

@@ -5,6 +5,7 @@ import { ORDER_ATTACHMENT_BUCKET } from "@/lib/salesOrders/attachments";
 import { orderLockReason } from "@/lib/salesOrders/lock";
 import { failure, guard, loadOrder, needsUpdate } from "@/lib/salesOrders/server";
 import { orderAnnotatable } from "@/lib/salesOrders/types";
+import { isOwnStoragePath } from "@/lib/storagePath";
 
 // GET    /api/sales-orders/[id]/attachments/[aid]  a file: 302 to a 5-minute signed download of the private object, issued
 //        only after the row is confirmed to be this tenant's and this order's. A link answers { url }.
@@ -22,7 +23,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
   const row = att as { type: string; ref: string; name: string };
   if (row.type === "link") return NextResponse.json({ url: row.ref });
   // The stored path must sit under this tenant's own folder, whatever the row says.
-  if (!row.ref.startsWith(`${tenantId}/${id}/`)) return NextResponse.json({ error: "Attachment not found" }, { status: 404 });
+  if (!isOwnStoragePath(row.ref, tenantId, id)) return NextResponse.json({ error: "Attachment not found" }, { status: 404 });
   const { data: signed, error } = await createAdminSupabase().storage.from(ORDER_ATTACHMENT_BUCKET).createSignedUrl(row.ref, 300, { download: row.name });
   if (error || !signed?.signedUrl) return NextResponse.json({ error: error?.message ?? "Could not sign the download" }, { status: 500 });
   return NextResponse.redirect(signed.signedUrl, { status: 302 });
@@ -47,10 +48,11 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   if (!att) return NextResponse.json({ error: "Attachment not found" }, { status: 404 });
   const row = att as { id: string; type: string; ref: string; name: string };
 
-  if (row.type === "file" && row.ref.startsWith(`${tenantId}/${id}/`)) {
+  if (row.type === "file" && isOwnStoragePath(row.ref, tenantId, id)) {
     await createAdminSupabase().storage.from(ORDER_ATTACHMENT_BUCKET).remove([row.ref]).catch(() => {});
   }
-  const { error } = await supabase.from("sales_order_attachments").delete().eq("id", row.id).eq("tenant_id", tenantId);
+  // Members only read this table (0266): the write is the server's, scoped to this tenant and order.
+  const { error } = await createAdminSupabase().from("sales_order_attachments").delete().eq("id", row.id).eq("order_id", id).eq("tenant_id", tenantId);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   const user = await getAuthUser();

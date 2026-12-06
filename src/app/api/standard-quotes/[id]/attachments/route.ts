@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { requireTenantUser, createAdminSupabase, getAuthUser } from "@/lib/supabase-server";
 import { tenantHasFeature } from "@/lib/tenant";
 import { logChange } from "@/lib/changeLog";
+import { isOwnStoragePath } from "@/lib/storagePath";
 
 // Standard Quote attachments (0119, docs/sales-engine-architecture.md
 // §3.7): customer communication stored privately against the quote. The
@@ -98,7 +99,10 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     .select("id, file_name, storage_path").eq("id", attachment_id).eq("standard_quote_id", id).eq("tenant_id", tenantId).maybeSingle();
   if (!att) return NextResponse.json({ error: "Attachment not found" }, { status: 404 });
 
-  await admin.storage.from("quote-attachments").remove([att.storage_path]).catch(() => {});
+  // Only a file in this quote's own folder is removed; a row naming anything else is just deleted.
+  if (isOwnStoragePath(att.storage_path, tenantId, id)) {
+    await admin.storage.from("quote-attachments").remove([att.storage_path]).catch(() => {});
+  }
   await admin.from("standard_quote_attachments").delete().eq("id", att.id).eq("tenant_id", tenantId);
 
   const { data: quote } = await admin.from("standard_quotes").select("ref").eq("id", id).eq("tenant_id", tenantId).maybeSingle();

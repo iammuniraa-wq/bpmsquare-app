@@ -1,5 +1,6 @@
 import "server-only";
 import ExcelJS from "exceljs";
+import { safeXlsx } from "@/lib/files/officeGuard";
 import type { SupplierView } from "./compose";
 import type { ResponseInput } from "./rules";
 
@@ -76,7 +77,7 @@ function cellText(v: ExcelJS.CellValue): string {
  *  and may have been edited or come from a different RFQ. */
 export async function parseReplySheet(buffer: Buffer, validLineIds: Set<string>): Promise<ResponseInput[]> {
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(buffer as unknown as ArrayBuffer);
+  await wb.xlsx.load(safeXlsx(buffer, "values") as unknown as ArrayBuffer);
   const ws = wb.worksheets[0];
   if (!ws) return [];
   let headerRow = 0;

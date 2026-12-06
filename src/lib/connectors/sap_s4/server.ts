@@ -25,7 +25,7 @@ import {
   EMPTY_POSITION, changedSinceFilter, cleanFieldMap, idVariants, idsFilters, keysetFilter, mapSapRow, needsExpand, nextPosition, parsePosition, selectFields,
   SAP_TARGET_LABELS, flattenRow,
 } from "./mapping";
-import { SapClient, SapError, type FetchLike } from "./odata";
+import { SapClient, SapError, type FetchLike, SapDeadlineError } from "./odata";
 import { buildSapScopeFilter, cleanSapScope, sapScopeAttributes, sapScopeOptions } from "./scope";
 import {
   SAP_AUTH_MODES, SAP_BP_KEYS, SAP_CONNECTOR_ID, SAP_ENTITY_KEYS, SAP_ENTITY_LABEL, SAP_ENTITY_TARGET, SAP_ENTITY_WORD, SAP_NAME, SAP_SANDBOX_HOST, SAP_SCENARIO,
@@ -179,7 +179,7 @@ export function authHeaders(cfg: SapConfig, creds: Creds): Record<string, string
   return { Authorization: `Basic ${Buffer.from(`${cfg.username}:${creds.password}`).toString("base64")}` };
 }
 
-export type SapDeps = { fetch?: FetchLike; sleep?: (ms: number) => Promise<void> };
+export type SapDeps = { fetch?: FetchLike; sleep?: (ms: number) => Promise<void>; /** epoch ms past which SAP is not asked or waited for */ hardDeadline?: number };
 
 const SCENARIO_OF = {
   API_BUSINESS_PARTNER: SAP_SCENARIO.businessPartner, API_PRODUCT_SRV: SAP_SCENARIO.product, API_SALES_ORDER_SRV: SAP_SCENARIO.salesOrder,
@@ -192,7 +192,7 @@ export async function clientFor(cfg: SapConfig, creds: Creds, service: "API_BUSI
   await assertSafeHttpsUrl(base);
   const scenario = SCENARIO_OF[service];
   return new SapClient(base, async () => authHeaders(cfg, creds), {
-    fetch: deps.fetch ?? ((u, init) => fetchPublic(u, init)), sleep: deps.sleep, scenario, sandbox: isSandbox(cfg), hostWord: isSandbox(cfg) ? SAP_SANDBOX_HOST : cfg.api_host,
+    fetch: deps.fetch ?? ((u, init) => fetchPublic(u, init)), sleep: deps.sleep, deadline: deps.hardDeadline, scenario, sandbox: isSandbox(cfg), hostWord: isSandbox(cfg) ? SAP_SANDBOX_HOST : cfg.api_host,
   });
 }
 
@@ -639,65 +639,71 @@ async function runSapBpPull(admin: SupabaseClient, tenantId: string, key: SapBpK
     let newest: string | null = null;
     let hold: string | null = null;
     let lastKey: string | null = pos.lastKey;
-    for await (const row of readAll()) {
-      if (Date.now() > deadline) { stoppedEarly = true; break; }
-      counts.read++;
-      const m = mapSapRow(key, ec.field_map, row);
-      if ("error" in m) { counts.skipped++; if (issues.length < 25) issues.push(`Skipped a row: ${m.error}`); continue; }
-      lastKey = m.externalId;
-      if (m.changed && (!newest || m.changed > newest)) newest = m.changed;
-      // A row this run could not apply keeps the position from moving past it, so it is read again.
-      const holdRow = () => { if (m.changed && (!hold || m.changed < hold)) hold = m.changed; };
-      const values: Record<string, string | number | null> = { ...m.values };
-      const hash = fingerprint(values);
-      const link = linkOf.get(m.externalId);
-      try {
-        if (link) {
-          seenLinked++;
-          if (link.content_hash === hash) { counts.unchanged++; continue; }
-          const rec = buildTargetRecord(target.table, values, false, encrypt);
-          const { data: upd, error } = await admin.from(target.table).update(rec).eq("id", link.object_id).eq("tenant_id", tenantId).select("id");
-          if (error) throw error;
-          if (!upd?.length) {
-            // The BPMSquare record was deleted since: forget the link so the next run creates it again.
-            await admin.from("connector_links").delete().eq("tenant_id", tenantId).eq("connector_id", SAP_CONNECTOR_ID).eq("entity", key).eq("external_id", link.external_id);
-            linkOf.delete(link.external_id);
-            holdRow();
-            counts.skipped++;
-            continue;
+    try {
+      for await (const row of readAll()) {
+        if (Date.now() > deadline) { stoppedEarly = true; break; }
+        counts.read++;
+        const m = mapSapRow(key, ec.field_map, row);
+        if ("error" in m) { counts.skipped++; if (issues.length < 25) issues.push(`Skipped a row: ${m.error}`); continue; }
+        lastKey = m.externalId;
+        if (m.changed && (!newest || m.changed > newest)) newest = m.changed;
+        // A row this run could not apply keeps the position from moving past it, so it is read again.
+        const holdRow = () => { if (m.changed && (!hold || m.changed < hold)) hold = m.changed; };
+        const values: Record<string, string | number | null> = { ...m.values };
+        const hash = fingerprint(values);
+        const link = linkOf.get(m.externalId);
+        try {
+          if (link) {
+            seenLinked++;
+            if (link.content_hash === hash) { counts.unchanged++; continue; }
+            const rec = buildTargetRecord(target.table, values, false, encrypt);
+            const { data: upd, error } = await admin.from(target.table).update(rec).eq("id", link.object_id).eq("tenant_id", tenantId).select("id");
+            if (error) throw error;
+            if (!upd?.length) {
+              // The BPMSquare record was deleted since: forget the link so the next run creates it again.
+              await admin.from("connector_links").delete().eq("tenant_id", tenantId).eq("connector_id", SAP_CONNECTOR_ID).eq("entity", key).eq("external_id", link.external_id);
+              linkOf.delete(link.external_id);
+              holdRow();
+              counts.skipped++;
+              continue;
+            }
+            await admin.from("connector_links").update({ content_hash: hash, synced_at: new Date().toISOString(), external_key: m.externalKey })
+              .eq("tenant_id", tenantId).eq("connector_id", SAP_CONNECTOR_ID).eq("entity", key).eq("external_id", link.external_id);
+            link.content_hash = hash;
+            counts.updated++;
+            changeRows.push({ tenantId, objectType: target.table, objectId: link.object_id, objectLabel: String(values.name ?? ""), action: "update", actorId: opts.userId, actorEmail: null, changes: [{ field: `synced from ${SAP_NAME}`, from: null, to: m.externalKey ?? m.externalId }] });
+          } else {
+            const rec = { tenant_id: tenantId, ...buildTargetRecord(target.table, values, true, encrypt) };
+            const ins = REF_TABLES.has(target.table)
+              ? await insertWithMasterRef<{ id: string }>(admin, target.table as MasterRefTable, tenantId, rec, "id")
+              : await admin.from(target.table).insert(rec).select("id").single();
+            if (ins.error || !ins.data) throw ins.error ?? new Error("insert failed");
+            const id = (ins.data as { id: string }).id;
+            const { error: linkErr } = await admin.from("connector_links").insert({
+              tenant_id: tenantId, connector_id: SAP_CONNECTOR_ID, entity: key, object_type: target.table, object_id: id,
+              external_id: m.externalId, external_key: m.externalKey, direction: "pull", content_hash: hash,
+            });
+            if (linkErr) {
+              // A record without its link would be created again by every run: take it back out and report the row as failed.
+              const { error: undoErr } = await admin.from(target.table).delete().eq("id", id).eq("tenant_id", tenantId);
+              if (undoErr) throw new Error(`could not link the new record (${linkErr.message}) and could not remove it (${undoErr.message}) — remove the duplicate by hand`);
+              throw new Error(`could not link the new record (${linkErr.message}); it was removed and will be retried`);
+            }
+            linkOf.set(m.externalId, { external_id: m.externalId, object_id: id, content_hash: hash });
+            counts.created++;
+            changeRows.push({ tenantId, objectType: target.table, objectId: id, objectLabel: String(values.name ?? ""), action: "create", actorId: opts.userId, actorEmail: null, changes: [{ field: `created from ${SAP_NAME}`, from: null, to: m.externalKey ?? m.externalId }] });
           }
-          await admin.from("connector_links").update({ content_hash: hash, synced_at: new Date().toISOString(), external_key: m.externalKey })
-            .eq("tenant_id", tenantId).eq("connector_id", SAP_CONNECTOR_ID).eq("entity", key).eq("external_id", link.external_id);
-          link.content_hash = hash;
-          counts.updated++;
-          changeRows.push({ tenantId, objectType: target.table, objectId: link.object_id, objectLabel: String(values.name ?? ""), action: "update", actorId: opts.userId, actorEmail: null, changes: [{ field: `synced from ${SAP_NAME}`, from: null, to: m.externalKey ?? m.externalId }] });
-        } else {
-          const rec = { tenant_id: tenantId, ...buildTargetRecord(target.table, values, true, encrypt) };
-          const ins = REF_TABLES.has(target.table)
-            ? await insertWithMasterRef<{ id: string }>(admin, target.table as MasterRefTable, tenantId, rec, "id")
-            : await admin.from(target.table).insert(rec).select("id").single();
-          if (ins.error || !ins.data) throw ins.error ?? new Error("insert failed");
-          const id = (ins.data as { id: string }).id;
-          const { error: linkErr } = await admin.from("connector_links").insert({
-            tenant_id: tenantId, connector_id: SAP_CONNECTOR_ID, entity: key, object_type: target.table, object_id: id,
-            external_id: m.externalId, external_key: m.externalKey, direction: "pull", content_hash: hash,
-          });
-          if (linkErr) {
-            // A record without its link would be created again by every run: take it back out and report the row as failed.
-            const { error: undoErr } = await admin.from(target.table).delete().eq("id", id).eq("tenant_id", tenantId);
-            if (undoErr) throw new Error(`could not link the new record (${linkErr.message}) and could not remove it (${undoErr.message}) — remove the duplicate by hand`);
-            throw new Error(`could not link the new record (${linkErr.message}); it was removed and will be retried`);
-          }
-          linkOf.set(m.externalId, { external_id: m.externalId, object_id: id, content_hash: hash });
-          counts.created++;
-          changeRows.push({ tenantId, objectType: target.table, objectId: id, objectLabel: String(values.name ?? ""), action: "create", actorId: opts.userId, actorEmail: null, changes: [{ field: `created from ${SAP_NAME}`, from: null, to: m.externalKey ?? m.externalId }] });
+        } catch (e) {
+          holdRow();
+          counts.failed++;
+          if (issues.length < 25) issues.push(`${m.values.name ?? m.externalId}: ${(e as { message?: string }).message ?? "failed"}`);
         }
-      } catch (e) {
-        holdRow();
-        counts.failed++;
-        if (issues.length < 25) issues.push(`${m.values.name ?? m.externalId}: ${(e as { message?: string }).message ?? "failed"}`);
+        if (changeRows.length >= 200) await logChangeBatch(admin, changeRows.splice(0));
       }
-      if (changeRows.length >= 200) await logChangeBatch(admin, changeRows.splice(0));
+    } catch (e) {
+      // Time ran out while the next page was being fetched: what was read is kept and the position saved.
+      if (!(e instanceof SapDeadlineError) || counts.read === 0) throw e;
+      stoppedEarly = true;
     }
     if (changeRows.length) await logChangeBatch(admin, changeRows);
 

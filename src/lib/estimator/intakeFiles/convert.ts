@@ -4,6 +4,7 @@
 // read returns a note instead of throwing, so one bad file never fails the call.
 
 import type Anthropic from "@anthropic-ai/sdk";
+import { OfficeFileError, safeDocx, safeXlsx } from "@/lib/files/officeGuard";
 import { INTAKE_LIMITS, type FileKind } from "./kinds";
 import { countPdfPages, isEncryptedPdf, looksLikePdf } from "./pdf";
 
@@ -48,15 +49,21 @@ const asString = (v: unknown): string => {
 export async function xlsxToText(bytes: Uint8Array): Promise<string> {
   const { default: ExcelJS } = await import("exceljs");
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(Buffer.from(bytes) as unknown as ArrayBuffer);
+  await wb.xlsx.load(safeXlsx(bytes, "values") as unknown as ArrayBuffer);
   const parts: string[] = [];
+  // Merged cells repeat their text, so the total is bounded here and not only by the file's size.
+  let chars = 0;
   for (const ws of wb.worksheets.slice(0, INTAKE_LIMITS.maxSheets)) {
     const rows: string[] = [];
     let seen = 0;
     ws.eachRow({ includeEmpty: false }, (row) => {
-      if (seen >= INTAKE_LIMITS.maxRowsPerSheet) return;
+      if (seen >= INTAKE_LIMITS.maxRowsPerSheet || chars > INTAKE_LIMITS.maxTextChars) return;
       const cells: string[] = [];
-      for (let c = 1; c <= row.cellCount; c++) cells.push(asString(row.getCell(c).value));
+      for (let c = 1; c <= row.cellCount && chars <= INTAKE_LIMITS.maxTextChars; c++) {
+        const text = asString(row.getCell(c).value);
+        chars += text.length;
+        cells.push(text);
+      }
       while (cells.length && cells[cells.length - 1] === "") cells.pop();
       if (cells.length === 0) return;
       seen++;
@@ -69,7 +76,7 @@ export async function xlsxToText(bytes: Uint8Array): Promise<string> {
 
 export async function docxToText(bytes: Uint8Array): Promise<string> {
   const mammoth = await import("mammoth");
-  const r = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });
+  const r = await mammoth.extractRawText({ buffer: safeDocx(bytes) });
   return r.value.replace(/\n{3,}/g, "\n\n").trim();
 }
 
@@ -124,7 +131,8 @@ export async function convertFile(name: string, kind: FileKind, bytes: Uint8Arra
       return { ok: true, file: { kind, text, pages: null, bytes: bytes.byteLength, blocks: [{ type: "text", text: tagged(name, text) }] } };
     }
     return { ok: false, note: "This kind of file is not read here." };
-  } catch {
+  } catch (e) {
+    if (e instanceof OfficeFileError) return { ok: false, note: e.message };
     return { ok: false, note: "The file could not be opened. It may be damaged or password protected." };
   }
 }

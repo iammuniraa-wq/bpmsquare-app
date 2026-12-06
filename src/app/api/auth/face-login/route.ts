@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase-server";
 import { faceConfigured, searchFace } from "@/lib/wfm/face";
+import { credentialRefusal } from "@/lib/accountOwnership";
 import type { TenantConfig, TenantFeatures } from "@/lib/constants";
 
 // POST /api/auth/face-login — sign in to the portal by face (opt-in per
@@ -113,6 +114,11 @@ export async function POST(request: NextRequest) {
   if ((membership.valid_from && today < membership.valid_from) || (membership.valid_to && today > membership.valid_to)) {
     return refuse(`matched ${match.employeeId} but membership outside validity window`);
   }
+
+  // The face was enrolled by this workspace, so it may only open an account this workspace controls: never a platform
+  // admin's, never one that another workspace uses or owns, even when it has been linked to an employee here.
+  const blocked = await credentialRefusal(admin, tenantId, membership.user_id);
+  if (blocked) return refuse(`matched ${match.employeeId} but the login is not this workspace's to open (${blocked})`);
 
   const { data: userRes } = await admin.auth.admin.getUserById(membership.user_id);
   const email = userRes?.user?.email;

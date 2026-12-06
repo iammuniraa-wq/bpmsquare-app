@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ATTACHMENT_BUCKET, loadEmailForViewer, type InboxCtx } from "./server";
+import { isOwnStoragePath } from "@/lib/storagePath";
 
 // Files are never public. A person who may see the message (its channel) asks for a short-lived signed link, one file at
 // a time; images open in the browser, everything else downloads, and the content type comes from what the file really
@@ -26,7 +27,7 @@ export async function attachmentLink(ctx: Pick<InboxCtx, "admin" | "tenantId" | 
   const a = data as { email_id: string; file_name: string; storage_path: string; mime_type: string | null } | null;
   if (!a) return null;
   if (!(await loadEmailForViewer(ctx, a.email_id))) return null;
-  if (!a.storage_path.startsWith(`${ctx.tenantId}/`)) return null;
+  if (!isOwnStoragePath(a.storage_path, ctx.tenantId)) return null;
   const url = await sign(ctx.admin, ATTACHMENT_BUCKET, a.storage_path, a.file_name, a.mime_type, viewPdf);
   return url ? { url, name: a.file_name } : null;
 }
@@ -36,7 +37,7 @@ export async function recordFileLink(admin: SupabaseClient, tenantId: string, fi
   if (!/^[0-9a-f-]{36}$/i.test(fileId)) return null;
   const { data } = await admin.from("record_files").select("object_type, file_name, storage_path, mime_type").eq("id", fileId).eq("tenant_id", tenantId).maybeSingle();
   const f = data as { object_type: string; file_name: string; storage_path: string; mime_type: string | null } | null;
-  if (!f || !f.storage_path.startsWith(`${tenantId}/`)) return null;
+  if (!f || !isOwnStoragePath(f.storage_path, tenantId)) return null;
   const url = await sign(admin, ATTACHMENT_BUCKET, f.storage_path, f.file_name, f.mime_type);
   return url ? { url, name: f.file_name, objectType: f.object_type } : null;
 }

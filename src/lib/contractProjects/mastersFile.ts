@@ -1,4 +1,5 @@
 import "server-only";
+import { OfficeFileError } from "@/lib/files/officeGuard";
 import { parseDelimited } from "@/lib/import/parse";
 import { loadWorkbook, plainValue } from "@/lib/tender/boq/workbook";
 import { MASTER_IMPORT_LIMITS, type Cell } from "./masters";
@@ -29,8 +30,8 @@ export async function readMasterFile(fileName: string, bytes: Uint8Array): Promi
         grid.push(Array.from(row, (x) => x ?? null));
       }
       return { ok: true, grid };
-    } catch {
-      return { ok: false, error: "That Excel file could not be read" };
+    } catch (e) {
+      return { ok: false, error: e instanceof OfficeFileError && !e.damaged ? e.message : "That Excel file could not be read" };
     }
   }
   if (name.endsWith(".csv") || name.endsWith(".txt")) {

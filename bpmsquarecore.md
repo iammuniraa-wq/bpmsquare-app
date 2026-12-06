@@ -7,6 +7,43 @@ For full product context (data model, roadmap, design partner) see `PROJECT.md`.
 
 ---
 
+## 0. TENANT ISOLATION — THE PROCESS EVERY BUILD MUST FOLLOW (no exceptions)
+
+**Owner decision 2026-12-05, after a demo workspace's wrong mail password crashed the server process that BIM, a live
+client, also runs on: "we keep tenants independent even on a shared deployment; things like this cannot happen."**
+
+**RULE: ONE WORKSPACE'S BAD DATA, BAD PASSWORD, SLOW SYSTEM, HUGE FILE OR LARGE VOLUME MUST NEVER BREAK, DELAY,
+STARVE OR EXPOSE ANOTHER WORKSPACE. A BUILD THAT CANNOT SHOW THIS IS NOT DONE.**
+
+**1. OUTSIDE CONNECTIONS (mail, ERP, HTTP, SFTP, sockets, browsers):**
+- **EVERY CONNECTION HAS AN `error` HANDLER, A TIME LIMIT, AND IS CLOSED ON THE FAILURE PATH.**
+- **ONE HELPER PER KIND OF CONNECTION; NOTHING ELSE CREATES THAT CLIENT** (mail: `src/lib/mail/imapClient.ts`).
+- **EVERY DOWNLOAD HAS A SIZE LIMIT; URLS A WORKSPACE TYPED GO THROUGH `fetchPublic()` AND `readBounded`.**
+
+**2. SCHEDULED JOBS AND QUEUES:**
+- **EACH WORKSPACE RUNS INSIDE ITS OWN `try/catch`, INCLUDING READING ITS SETTINGS.**
+- **EACH WORKSPACE GETS A TIME LIMIT; THE ONE WAITING LONGEST GOES FIRST; THE ATTEMPT IS RECORDED BEFORE THE WORK.**
+- **NO CROSS-WORKSPACE QUERY WITH A ROW LIMIT (or the 1000-row default): READ PER WORKSPACE, IN PAGES.**
+- **A FAILED SETTINGS READ SKIPS THAT WORKSPACE. NEVER FALL BACK TO DEFAULTS WHERE THE JOB DELETES, BILLS OR SENDS.**
+
+**3. FILES:**
+- **EVERY UPLOADED OR RECEIVED FILE IS SIZE-CHECKED (compressed AND expanded) BEFORE ANY PARSER OPENS IT.**
+- **A STORAGE PATH IS USED ONLY IF IT SITS INSIDE THE CALLER'S OWN WORKSPACE FOLDER, whatever the database row says.**
+- **A TABLE HOLDING A STORAGE PATH HAS NO MEMBER WRITE POLICY; WRITES GO THROUGH THE SERVER.**
+
+**4. SHARED PROCESS:**
+- **NO TENANT DATA IN MODULE-LEVEL STATE; NO FIRE-AND-FORGET PROMISE WITHOUT A `catch`.**
+
+**5. PROOF, BEFORE EVERY PUSH:**
+- **A NEW CONNECTION, JOB OR FILE PARSER SHIPS WITH A TEST THAT BREAKS ONE WORKSPACE AND SHOWS ANOTHER STILL WORKS.**
+- **THE COMMIT MESSAGE SAYS HOW RULES 1–4 WERE MET, OR WHY ONE DOES NOT APPLY.**
+- **NEVER WEAKEN OR SKIP A GUARD TEST TO MAKE A BUILD PASS.**
+
+**Honest limit:** a shared server cannot be fully isolated. These rules contain failures; only a separate deployment
+and database separates two workspaces completely.
+
+---
+
 ## 1. CRITICAL: Multi-tenant extension architecture
 
 BPMSquare is a **multi-tenant SaaS**. Every tenant shares the same codebase and database.

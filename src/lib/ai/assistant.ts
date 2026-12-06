@@ -50,6 +50,7 @@ import { AWARD_TOOL, PRICE_COMPARE_PROMPT_RULE, PRICE_TOOL_NAMES, priceAccess, p
 import { SUPPLIER_CHECK_PROMPT_RULE, SUPPLIER_CHECK_TOOL_NAME, parseSupplierCheckInput, supplierCheckTool, supplierCheckToolResult, type DockSupplierCheck } from "@/lib/assistant/supplierCheck/tool";
 import { stepSupplierCheck } from "@/lib/assistant/supplierCheck/run";
 import { ROUTES } from "@/lib/constants";
+import { isSessionStart, type PresenceKind } from "@/lib/wfm/types";
 import { ESTIMATE_CREATE_ANSWER, ESTIMATE_PROMPT_RULE, EXPLAIN_ESTIMATE_TOOL, estimateAccess, explainEstimateTool, isEstimateCreateAsk, runExplainEstimate } from "@/lib/assistant/estimateTool";
 import {
   clarifyOffer, clarifyQuestion, runCreateFlow, type ClarifyOffer, type CreateFlowInput, type CreateFlowIo, type CreateFlowReply,
@@ -275,7 +276,7 @@ const QUICK_LOOKUPS: QuickLookup[] = [
         .order("ts", { ascending: true }).order("id", { ascending: true }).range(lo, hi));
       const last = new Map<string, string>();
       for (const e of data ?? []) last.set(e.employee_id as string, e.kind as string);
-      const checkedIn = [...last.values()].filter((k) => k === "check_in" || k === "break_end").length;
+      const checkedIn = [...last.values()].filter((k) => k === "break_end" || isSessionStart(k as PresenceKind)).length;
       const onBreak = [...last.values()].filter((k) => k === "break_start").length;
       return JSON.stringify({ checked_in_now: checkedIn, on_break_now: onBreak });
     },

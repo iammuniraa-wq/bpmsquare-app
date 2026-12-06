@@ -10,6 +10,7 @@ import { opportunityStages } from "@/lib/sales/opportunity";
 import { loadOpportunity, loadOpportunityLines, refreshOpportunityDerived } from "@/lib/sales/opportunityServer";
 import { linesVersion } from "@/lib/sales/dealLines";
 import { safeFileName, sniffAttachment } from "@/lib/inbox/rules";
+import { OfficeFileError } from "@/lib/files/officeGuard";
 import type { OpportunityLine } from "@/lib/types";
 import { isMissingSchema, loadTender, type TenderRow } from "../server";
 import { pricesLockText } from "../closedPrices";
@@ -28,6 +29,7 @@ import { EMPTY_WBS, type WbsState } from "@/lib/tender/wbs/types";
 import { membershipOf } from "@/lib/tender/wbs/view";
 import { partsOf, remainderOf, type Share } from "@/lib/wbs/tree";
 import { splitListText } from "@/lib/wbs/screen";
+import { isOwnStoragePath } from "@/lib/storagePath";
 
 import { readAllPages } from "@/lib/pagedRead";
 // Server side of the tender BOQ (migration 0223, slice 3a). Every query is tenant-scoped on the admin client and every one
@@ -296,7 +298,7 @@ export async function analyseUpload(r: BoqRequest, input: UploadInput): Promise<
   if (!sniffed.ok || sniffed.ext !== "xlsx") return { ok: false, status: 422, error: "Upload the client's BOQ as an Excel .xlsx file (an older .xls can be saved as .xlsx first)" };
 
   let wb;
-  try { wb = await loadWorkbook(input.bytes); } catch { return { ok: false, status: 422, error: "The Excel file could not be read" }; }
+  try { wb = await loadWorkbook(input.bytes); } catch (e) { return { ok: false, status: 422, error: e instanceof OfficeFileError && !e.damaged ? e.message : "The Excel file could not be read" }; }
   const names = sheetNames(wb);
   if (names.length === 0) return { ok: false, status: 422, error: "The workbook has no sheet with anything in it" };
 
@@ -873,6 +875,7 @@ export async function exportPriced(r: BoqRequest, opts: { withWbs?: boolean } = 
   if (!b) return { ok: false, status: 404, error: "Upload a BOQ first" };
   const { source, items } = b;
   if (!source.storage_path) return { ok: false, status: 422, error: "This Bill of quantities came from a Data Workbench file. Download the answer sheet instead." };
+  if (!isOwnStoragePath(source.storage_path, r.tenantId, r.opp.id)) return { ok: false, status: 404, error: "The original file is no longer available. Upload the BOQ again." };
   const dl = await r.admin.storage.from(BOQ_BUCKET).download(source.storage_path);
   if (dl.error || !dl.data) return { ok: false, status: 404, error: "The original file is no longer available. Upload the BOQ again." };
   const original = new Uint8Array(await dl.data.arrayBuffer());

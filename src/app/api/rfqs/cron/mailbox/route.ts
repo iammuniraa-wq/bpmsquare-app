@@ -51,6 +51,8 @@ export async function GET(request: NextRequest) {
     const prev = stateOf.get(key);
     const now = new Date().toISOString();
     try {
+      // Written before the work, so a run killed on this mailbox does not take it first again. Only these columns change.
+      await admin.from("rfq_mailbox_state").upsert({ tenant_id: t.id, connector_id: t.cfg.mailbox_connector, last_polled_at: now }, { onConflict: "tenant_id,connector_id" });
       const mb = await loadMailbox(admin, t.id, t.cfg.mailbox_connector);
       if (!mb) {
         results.push({ tenant: t.slug, error: "mailbox not connected" });

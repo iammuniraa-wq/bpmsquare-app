@@ -1,5 +1,6 @@
 import "server-only";
 import { fetchPublic } from "@/lib/net/safeHost";
+import { readTruncated } from "@/lib/net/readBounded";
 import { describeNetworkError, describeTokenFailure, fail, TOKEN_EMPTY } from "./plain";
 import { defaultScope, entraTokenUrl, type ConnectionConfig, type ConnectionSecrets, type TestResult } from "./spec";
 
@@ -74,7 +75,7 @@ export async function fetchToken(c: Pick<LiveConnection, "config" | "secrets">, 
     const r = describeNetworkError(e, Math.round(timeoutMs / 1000));
     return { ok: false, result: { ...r, message: `Could not reach the sign-in server. ${r.message}` } };
   }
-  const text = (await res.text().catch(() => "")).slice(0, 20_000);
+  const text = await readTruncated(res, 20_000).catch(() => "");
   if (!res.ok) return { ok: false, result: describeTokenFailure(res.status, text) };
   let json: { access_token?: unknown; expires_in?: unknown } = {};
   try { json = JSON.parse(text) as typeof json; } catch { /* handled below */ }

@@ -5,6 +5,8 @@ import { tenantHasFeature } from "@/lib/tenant";
 import { DEFAULT_WFM_CONFIG, type TenantConfig, type WfmConfig, type WfmCostingConfig, type WfmTypeRules } from "@/lib/constants";
 import { dateKeyInTz } from "@/lib/wfm/server";
 import { cleanTypeEntry, diffTypeRules } from "@/lib/wfm/typeRules";
+import { MAX_RETENTION_DAYS } from "@/lib/wfm/retention";
+import { isTimeZone } from "@/lib/timeZone";
 import { diffForLog, logChange, type ChangeEntry } from "@/lib/changeLog";
 
 // GET /api/settings/workforce — tenant WFM config with defaults filled in.
@@ -74,14 +76,18 @@ export async function PUT(request: NextRequest) {
   if (!body) return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
 
   const next: Partial<WfmConfig> = {};
-  if (typeof body.timezone === "string" && body.timezone.trim()) next.timezone = body.timezone.trim();
+  if (typeof body.timezone === "string" && body.timezone.trim()) {
+    // Scheduled jobs and timesheets format dates in this zone: a name that does not exist must never be saved.
+    if (!isTimeZone(body.timezone.trim())) return NextResponse.json({ error: "Unknown time zone" }, { status: 422 });
+    next.timezone = body.timezone.trim();
+  }
   if (typeof body.deduct_breaks === "boolean") next.deduct_breaks = body.deduct_breaks;
   if (typeof body.leave_carry_forward === "boolean") next.leave_carry_forward = body.leave_carry_forward;
   if (typeof body.late_marks_per_half_day === "number" && body.late_marks_per_half_day > 0) {
     next.late_marks_per_half_day = Math.round(body.late_marks_per_half_day);
   }
   if (typeof body.selfie_retention_days === "number" && body.selfie_retention_days > 0) {
-    next.selfie_retention_days = Math.round(body.selfie_retention_days);
+    next.selfie_retention_days = Math.min(MAX_RETENTION_DAYS, Math.max(1, Math.round(body.selfie_retention_days)));
   }
   if (typeof body.face_verification_mode === "string" && FACE_MODES.includes(body.face_verification_mode)) {
     next.face_verification_mode = body.face_verification_mode as WfmConfig["face_verification_mode"];
@@ -130,6 +136,17 @@ export async function PUT(request: NextRequest) {
   }
   if (typeof body.payroll_by_location === "boolean") {
     next.payroll_by_location = body.payroll_by_location;
+  }
+  // Quarter hours, and anything that is not a usable figure is stored as null (= the shift length), never clamped: a
+  // silently "fixed" value would change every person's Actual Hrs to a figure nobody typed.
+  if (body.standard_hours && typeof body.standard_hours === "object") {
+    const incoming = body.standard_hours as { weekday?: unknown; saturday?: unknown };
+    const hours = (v: unknown): number | null =>
+      typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 24 ? Math.round(v * 4) / 4 : null;
+    next.standard_hours = { weekday: hours(incoming.weekday), saturday: hours(incoming.saturday) };
+  }
+  if (typeof body.timesheet_min_minutes === "number" && isFinite(body.timesheet_min_minutes) && body.timesheet_min_minutes >= 0) {
+    next.timesheet_min_minutes = Math.min(1440, Math.round(body.timesheet_min_minutes));
   }
   if (body.punch_types && typeof body.punch_types === "object") {
     const incoming = body.punch_types as Partial<WfmConfig["punch_types"]>;

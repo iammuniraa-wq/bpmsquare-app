@@ -1028,6 +1028,12 @@ export type WfmConfig = {
    *  Category column and the Actual Hrs figure (BIM CR-BIM-001). false = the
    *  per-type sheets the export has always had, byte for byte. */
   payroll_by_location: boolean;
+  /** The report's Standard Hrs for a working day, in hours: `saturday` for a Saturday, `weekday` for every other day.
+   *  null = the length of the shift, which is how the report worked before this key existed. Report only: late marks
+   *  and punch rules keep following the shift. */
+  standard_hours: { weekday: number | null; saturday: number | null };
+  /** Monthly timesheets only: extra or short time under this many minutes in a day is not counted. 0 = count all. */
+  timesheet_min_minutes: number;
   // Employee self-service. Default true = the model every existing tenant
   // runs: employees log in, punch from their own phone, self-enroll their
   // face, and file their own leave/corrections.
@@ -1152,6 +1158,8 @@ export const DEFAULT_WFM_CONFIG: WfmConfig = {
   ot_rate_per_hour: 0,
   ot_min_minutes: 0,
   payroll_by_location: false,
+  standard_hours: { weekday: null, saturday: null },
+  timesheet_min_minutes: 0,
   employee_self_service: true,
   login_mode: "email",
   face_login: false,

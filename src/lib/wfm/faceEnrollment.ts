@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { deleteFaces } from "./face";
+import { isOwnStoragePath } from "@/lib/storagePath";
 
 /**
  * Revoke one employee's face enrollment everywhere it lives: templates at
@@ -34,7 +35,8 @@ export async function revokeFaceEnrollment(
     console.error("face revoke: provider delete failed:", (e as Error).message);
   }
 
-  const paths = (row.photo_paths as string[]) ?? [];
+  // Only photos in this workspace's enrolment folder are removed, whatever the row says.
+  const paths = ((row.photo_paths as unknown[]) ?? []).filter((x): x is string => isOwnStoragePath(x, tenantId, "face-enroll"));
   if (paths.length > 0) {
     const { error } = await admin.storage.from("wfm").remove(paths);
     if (error) console.error("face revoke: photo delete failed:", error.message);

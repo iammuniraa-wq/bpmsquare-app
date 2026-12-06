@@ -75,7 +75,7 @@ function addWbsColumn(ws: ExcelJS.Worksheet, plan: WritePlan) {
 }
 
 export async function writePricedWorkbook(original: Uint8Array, plan: WritePlan): Promise<Buffer> {
-  const wb = await loadWorkbook(original);
+  const wb = await loadWorkbook(original, "roundtrip");
   const ws = wb.getWorksheet(plan.sheet);
   if (!ws) throw new Error(`The sheet "${plan.sheet}" is no longer in the file`);
 

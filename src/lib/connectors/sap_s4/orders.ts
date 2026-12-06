@@ -13,7 +13,7 @@ import { describeSelection, parseSelection } from "@/lib/connectors/d365/selecti
 import { ALREADY_RUNNING, RUN_BUDGET_MS, fetchLinks, finishRun, lastWatermark, startRun, type RunCounts } from "@/lib/connectors/runs";
 import { SAP_ORDER_PRESET, entityConfig } from "./catalog";
 import { EMPTY_POSITION, idVariants, keysetFilter, nextPosition, parsePosition, sapDay } from "./mapping";
-import { SapClient, SapError } from "./odata";
+import { SapClient, SapError, SapDeadlineError } from "./odata";
 import {
   BILLING_ORDER_REFS, DELIVERY_ORDER_REF, ORDER_EXPANDS, mapBillingRow, mapDeliveryRow, mapSapLine, mapSapOrderRow,
 } from "./orderMap";
@@ -162,25 +162,32 @@ export async function runPullSapOrders(admin: SupabaseClient, tenantId: string, 
     let newest: string | null = null;
     let hold: string | null = null;
     let lastKey: string | null = pos.lastKey;
-    for await (const row of readOrders(client, filters, maxRows, expandState, opts.pageSize ?? PAGE, () => counts.read)) {
-      if (Date.now() > deadline) { stoppedEarly = true; break; }
-      counts.read++;
-      const m = mapSapOrderRow(row);
-      if ("error" in m) { counts.skipped++; if (issues.length < 25) issues.push(`Skipped an order: ${m.error}`); continue; }
-      lastKey = m.externalId;
-      const changed = sapDay(row[SAP_ORDER_PRESET.modified_field]);
-      if (changed && (!newest || changed > newest)) newest = changed;
-      const holdRow = () => { if (changed && (!hold || changed < hold)) hold = changed; };
-      try {
-        const r: ApplyResult = await applyOrder(ctx, m, linkOf.get(m.externalId));
-        if (r.result === "skipped") { holdRow(); counts.skipped++; linkOf.delete(m.externalId); continue; }
-        counts[r.result]++;
-        if (r.link) linkOf.set(m.externalId, r.link);
-      } catch (e) {
-        holdRow();
-        counts.failed++;
-        if (issues.length < 25) issues.push(`Sales order ${m.number}: ${(e as { message?: string }).message ?? "failed"}`);
+    try {
+      for await (const row of readOrders(client, filters, maxRows, expandState, opts.pageSize ?? PAGE, () => counts.read)) {
+        if (Date.now() > deadline) { stoppedEarly = true; break; }
+        counts.read++;
+        const m = mapSapOrderRow(row);
+        if ("error" in m) { counts.skipped++; if (issues.length < 25) issues.push(`Skipped an order: ${m.error}`); continue; }
+        lastKey = m.externalId;
+        const changed = sapDay(row[SAP_ORDER_PRESET.modified_field]);
+        if (changed && (!newest || changed > newest)) newest = changed;
+        const holdRow = () => { if (changed && (!hold || changed < hold)) hold = changed; };
+        try {
+          const r: ApplyResult = await applyOrder(ctx, m, linkOf.get(m.externalId));
+          if (r.result === "skipped") { holdRow(); counts.skipped++; linkOf.delete(m.externalId); continue; }
+          counts[r.result]++;
+          if (r.link) linkOf.set(m.externalId, r.link);
+        } catch (e) {
+          holdRow();
+          if (e instanceof SapDeadlineError) { stoppedEarly = true; break; }
+          counts.failed++;
+          if (issues.length < 25) issues.push(`Sales order ${m.number}: ${(e as { message?: string }).message ?? "failed"}`);
+        }
       }
+    } catch (e) {
+      // Time ran out while the next page was being fetched: what was read is kept and the position saved.
+      if (!(e instanceof SapDeadlineError) || counts.read === 0) throw e;
+      stoppedEarly = true;
     }
 
     const incomplete = stoppedEarly || counts.read >= maxRows;
