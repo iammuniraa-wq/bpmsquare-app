@@ -148,7 +148,7 @@ describe("the BOQ routes", () => {
     expect(priced.indexOf("!source.storage_path")).toBeLessThan(priced.indexOf("storage.from(BOQ_BUCKET).download"));
     expect(server.slice(server.indexOf("export async function exportAnswerSheet"))).not.toMatch(/storage_path/);
     // A Data Workbench source is written with an empty path (the column is NOT NULL) and no stored file.
-    expect(server).toMatch(/file_name: fileLabel, storage_path: "", size_bytes: 0, sheet_name: "Data Workbench"/);
+    expect(server).toMatch(/file_name: fileLabel, storage_path: "", size_bytes: 0, sheet_name: input\.sheetName \?\? "Data Workbench"/);
   });
 
   it("the shared seams keep the gate: the upload and Data Workbench both apply lines through applyBoqLines, and edits through editBoqLines", () => {

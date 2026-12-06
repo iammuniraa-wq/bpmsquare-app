@@ -16,6 +16,7 @@ import { isMissingSchema, loadTender, type TenderRow } from "../server";
 import { pricesLockText } from "../closedPrices";
 import { BOQ_LIMITS, DETAILS_MAX, detectColumns, dropConflictingColumns, detectLayout, extractLines, multilineText, planColumns, sameLayout, type BoqLine, type ClientData, type ColumnMap, type ColumnPlan, type HeaderInfo, type ParsedBoq, type SkippedRow } from "./parse";
 import { diffBoq, relinkPlan, type BoqDiff, type ExistingLine } from "./diff";
+import { TYPED_SOURCE_NAME, isTypedKey, planTypedAdoption } from "./typed";
 import { defaultMarkupPct, isStale, pickAuto, priceValidityDays, rateFor, refuseCandidate, staleText, type Candidate, type PriceSource } from "./price";
 import { manualCostPlan, manualSourceRef } from "./table";
 import { candidatesFor, loadPriceContext, type SourceLine } from "./sources";
@@ -217,7 +218,10 @@ export async function buildBoqState(r: BoqRequest): Promise<BoqState> {
   const validity = priceValidityDays(config);
   const markupDefault = defaultMarkupPct(config);
   const empty: BoqState = { pending, source: null, lines: [], validity_days: validity, today, default_markup_pct: markupDefault, totals: { lines: 0, priced: 0, unpriced: 0, stale: 0, amount: 0, no_product: 0 }, lines_version: "", wbs: EMPTY_WBS, locked: pricesLockText(opp.outcome) };
-  if (pending || !source) return empty;
+  // A typed-lines source only carries the BOQ rows of hand-typed lines; the screen stays the typed-lines screen until a client file is uploaded.
+  if (pending || !source || source.sheet_name === TYPED_SOURCE_NAME) return empty;
+  // Lines typed in after the file was uploaded are rows of the BOQ too; no source is made on a read.
+  await adoptTypedLines(r, { makeSource: false });
 
   const dealLines = await loadOpportunityLines(admin, tenantId, opp.id);
   const rows = await relink(admin, tenantId, opp.id, await loadRows(admin, tenantId, opp.id), dealLines);
@@ -291,7 +295,7 @@ async function existingLines(admin: SupabaseClient, tenantId: string, oppId: str
   const dealLines = await loadOpportunityLines(admin, tenantId, oppId);
   const rows = await relink(admin, tenantId, oppId, await loadRows(admin, tenantId, oppId), dealLines);
   const byId = new Map(dealLines.map((l) => [l.id, l]));
-  const existing = rows.map((b): ExistingLine => ({
+  const existing = rows.filter((b) => !isTypedKey(b.item_key)).map((b): ExistingLine => ({
     key: b.item_key, item_no: b.item_no, description: b.file_description, uom: b.file_uom, qty: b.file_qty, cost_code: b.cost_code, details: b.file_details,
     priced: (b.line_id ? Number(byId.get(b.line_id)?.rate ?? 0) > 0 : false) || b.price_source != null, removed: b.removed_in_revision,
   }));
@@ -549,7 +553,7 @@ export async function applyUpload(r: BoqRequest, input: UploadInput): Promise<Ap
  * A current source row for lines that came through Data Workbench. No workbook was stored, so storage_path is empty (the column is NOT
  * NULL) and the priced-workbook download refuses it; the version history and the "revised upload" comparison stay honest.
  */
-export async function insertDwSource(r: BoqRequest, input: { fileName: string; lineCount: number }): Promise<{ ok: true; sourceId: string; fileLabel: string; previous: { file_name: string; version: number } | null } | ({ ok: false } & Failure)> {
+export async function insertDwSource(r: BoqRequest, input: { fileName: string; lineCount: number; sheetName?: string }): Promise<{ ok: true; sourceId: string; fileLabel: string; previous: { file_name: string; version: number } | null } | ({ ok: false } & Failure)> {
   const { admin, tenantId, userId, opp } = r;
   const closed = closedFailure(r);
   if (closed) return closed;
@@ -564,7 +568,7 @@ export async function insertDwSource(r: BoqRequest, input: { fileName: string; l
   const sourceId = randomUUID();
   const { error } = await admin.from("tender_boq_sources").insert({
     id: sourceId, tenant_id: tenantId, opportunity_id: opp.id, version: (previous?.version ?? 0) + 1, is_current: true,
-    file_name: fileLabel, storage_path: "", size_bytes: 0, sheet_name: "Data Workbench", header_row: 1,
+    file_name: fileLabel, storage_path: "", size_bytes: 0, sheet_name: input.sheetName ?? "Data Workbench", header_row: 1,
     header_labels: ["item_no", "description", "unit", "quantity", "cost_code", "rate"], column_map: { item_no: 1, description: 2, uom: 3, qty: 4, cost_code: 5, rate: 6 },
     rate_col: null, amount_col: null, added_columns: false, total_row: null, line_count: input.lineCount, uploaded_by: userId,
   });
@@ -579,7 +583,43 @@ export async function insertDwSource(r: BoqRequest, input: { fileName: string; l
 
 export type LineBundle = { boq: BoqRow; line: OpportunityLine };
 
+/**
+ * Give every typed deal line its BOQ row. Without a client file a "Typed lines" source is made first (like the Data Workbench one: no
+ * workbook, so the priced file is refused and the answer sheet is offered). Safe to run again: lines that already have a row are left alone.
+ * `makeSource: false` only adopts when a file or earlier source exists (used where a read must not create one).
+ */
+export async function adoptTypedLines(r: BoqRequest, opts: { makeSource?: boolean } = {}): Promise<{ ok: true; adopted: number } | ({ ok: false } & Failure)> {
+  const { admin, tenantId, opp } = r;
+  const closed = closedFailure(r);
+  if (closed) return { ok: true, adopted: 0 };
+  const dealLines = await loadOpportunityLines(admin, tenantId, opp.id);
+  const rows = await relink(admin, tenantId, opp.id, await loadRows(admin, tenantId, opp.id), dealLines);
+  const plan = planTypedAdoption(rows, dealLines);
+  if (plan.length === 0) return { ok: true, adopted: 0 };
+  let { source, pending } = await loadCurrentSource(admin, tenantId, opp.id);
+  if (pending) return { ok: false, status: 503, error: "The BOQ needs a database update (migration 0223)" };
+  if (!source) {
+    if (opts.makeSource === false) return { ok: true, adopted: 0 };
+    const made = await insertDwSource(r, { fileName: TYPED_SOURCE_NAME, lineCount: plan.length, sheetName: TYPED_SOURCE_NAME });
+    if (!made.ok) return made;
+    source = { id: made.sourceId } as SourceRow;
+  }
+  const now = new Date().toISOString();
+  const { error } = await admin.from("tender_boq_lines").insert(plan.map((p) => ({
+    id: randomUUID(), tenant_id: tenantId, opportunity_id: opp.id, source_id: source!.id, line_id: p.line_id, item_key: p.item_key, item_no: p.item_no,
+    row_no: p.row_no, file_description: p.file_description, file_uom: p.file_uom, file_qty: p.file_qty, removed_in_revision: false, created_at: now, updated_at: now,
+  })));
+  if (error) {
+    // Someone adopted the same lines a moment ago (unique item_key): nothing is lost, the rows are there.
+    if (error.code === "23505") return { ok: true, adopted: 0 };
+    return { ok: false, status: isMissingSchema(error) ? 503 : 500, error: isMissingSchema(error) ? "The BOQ needs a database update (migration 0223)" : error.message };
+  }
+  return { ok: true, adopted: plan.length };
+}
+
 export async function bundles(r: BoqRequest, only?: string): Promise<{ source: SourceRow; items: LineBundle[] } | null> {
+  // A typed line gets its BOQ row here, so pricing, estimates and the exports see it like a line read from the client's file.
+  await adoptTypedLines(r);
   const { source } = await loadCurrentSource(r.admin, r.tenantId, r.opp.id);
   if (!source) return null;
   const dealLines = await loadOpportunityLines(r.admin, r.tenantId, r.opp.id);
@@ -863,6 +903,7 @@ export async function exportPriced(r: BoqRequest, opts: { withWbs?: boolean } = 
   const b = await bundles(r);
   if (!b) return { ok: false, status: 404, error: "Upload a BOQ first" };
   const { source, items } = b;
+  if (source.sheet_name === TYPED_SOURCE_NAME) return { ok: false, status: 422, error: "These lines were typed in, so there is no client file to price. Download the answer sheet instead." };
   if (!source.storage_path) return { ok: false, status: 422, error: "This Bill of quantities came from a Data Workbench file. Download the answer sheet instead." };
   if (!isOwnStoragePath(source.storage_path, r.tenantId, r.opp.id)) return { ok: false, status: 404, error: "The original file is no longer available. Upload the BOQ again." };
   const dl = await r.admin.storage.from(BOQ_BUCKET).download(source.storage_path);

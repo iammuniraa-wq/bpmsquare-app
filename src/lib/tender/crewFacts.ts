@@ -8,6 +8,7 @@ import { loadApprovers } from "./approvalServer";
 import { bondState } from "./bond";
 import { dayKey, daysUntilClosing, tenderIsLive } from "./rules";
 import { isMissingSchema, listTenders, type TenderRow } from "./server";
+import { TYPED_SOURCE_NAME } from "@/lib/tender/boq/typed";
 
 // The facts AI automation's Tender Watch reads (docs/design/nova-crew-agents.md sections 3.4 and 4.3). Owned by the tender module so the
 // crew code never contains a `.from(` of its own: every function takes (admin, tenantId, ...), every query carries
@@ -100,7 +101,7 @@ export async function loadTenderCrewFacts(admin: SupabaseClient, tenantId: strin
 
   const [boqR, srcR, apprR, roomsR, rfqR, actR, appr] = await Promise.all([
     readIn(admin, tenantId, "tender_boq_lines", "opportunity_id, price_source, price_as_of, stale_accepted, removed_in_revision", "opportunity_id", dealIds),
-    readIn(admin, tenantId, "tender_boq_sources", "opportunity_id, version, uploaded_at", "opportunity_id", dealIds, (q) => q.eq("is_current", true)),
+    readIn(admin, tenantId, "tender_boq_sources", "opportunity_id, version, uploaded_at", "opportunity_id", dealIds, (q) => q.eq("is_current", true).neq("sheet_name", TYPED_SOURCE_NAME)),
     readIn(admin, tenantId, "approval_requests", "object_id, proposed_value, requested_by, created_at", "object_id", dealIds, (q) => q.eq("object_type", APPROVAL_OBJECT_TENDER).eq("kind", APPROVAL_KIND_TENDER_BID).eq("status", "pending")),
     readIn(admin, tenantId, "deal_rooms", "id, opportunity_id", "opportunity_id", dealIds),
     readIn(admin, tenantId, "rfqs", "id, origin_id, buyer_id, requested_by", "origin_id", dealIds, (q) => q.eq("origin_type", "opportunity").in("status", ["sent", "partially_replied", "replied"])),
