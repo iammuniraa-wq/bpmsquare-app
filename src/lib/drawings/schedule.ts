@@ -47,13 +47,13 @@ export const UNIT_CHOICES: Record<Quantity, string[]> = {
 
 const SYNONYMS: Record<ElementField, string[]> = {
   model_uid: ["globalid", "global id", "uniqueid", "unique id", "guid", "model id", "ifc id", "element id"],
-  element_code: ["element code", "mark", "type mark", "piece mark", "code", "item code", "tag", "id"],
+  element_code: ["element code", "element no", "element number", "element nr", "piece no", "piece number", "mark", "type mark", "piece mark", "code", "item code", "tag", "id"],
   element_type: ["element type", "type", "family and type", "family", "category", "description", "piece type", "name"],
   building: ["building", "block", "zone", "structure"],
   level: ["level", "floor", "storey", "story"],
   qty: ["count", "qty", "quantity", "no", "nos", "number", "pieces"],
-  unit: ["unit", "uom"],
-  volume_m3: ["volume", "vol", "concrete volume", "net volume"],
+  unit: ["unit", "uom", "erp units", "erp unit"],
+  volume_m3: ["volume", "vol total", "total volume", "total vol", "vol", "concrete volume", "net volume"],
   area_m2: ["area", "surface area", "net area"],
   length_m: ["length", "span"],
   weight_t: ["weight", "mass", "wt"],
@@ -75,6 +75,8 @@ export function suggestMap(headers: readonly string[]): ScheduleMap["columns"] {
   for (const field of ELEMENT_FIELDS) {
     if (cols[field]) continue;
     for (const syn of SYNONYMS[field]) {
+      // A short generic word ("type") would also catch "Opening type"; the type column is found by its full name or exactly.
+      if (field === "element_type" && syn.length <= 4) continue;
       const idx = headers.findIndex((h, i) => !used.has(i) && (` ${norm(h)} `).includes(` ${syn} `));
       if (idx >= 0) { cols[field] = headers[idx]; used.add(idx); break; }
     }
@@ -187,12 +189,69 @@ export function findHeaderRow(rows: readonly unknown[][]): number {
   return best;
 }
 
+// ── Two-row headers and the columns beyond the fields ──────────────────────────────────────────────────────────────
+
+/** A sub-header that is only a unit ("m2", "Kgs", "PCS", "TONS") is read as the unit of the column above it, not as a name. */
+const UNIT_WORD = /^(m|mm|cm|m2|m²|m3|m³|sqm|cum|kg|kgs|t|ton|tons|tonne|tonnes|l|ltr|liter|litre|pcs|pc|nos|no|roll|rolls|sheet|sheets|mh|hrs|hr|hours)$/i;
+const SKIP_EXTRA = /^(s\.?\s*no\.?|sl\.?\s*no\.?|sr\.?\s*no\.?|#)$/i;
+export const MAX_EXTRA_COLUMNS = 80;
+
+const cellText = (v: unknown): string => (v == null ? "" : typeof v === "object" ? "" : String(v).replace(/\s+/g, " ").trim());
+
+/**
+ * The header of a schedule is often two rows: the name on top (merged across a block) and a size, a colour or a unit below it
+ * ("AGGREGATES" over "3/8\" (Summan)"). When the row under the header has no element code, it is that second row: each column's name
+ * becomes "name sub" (or "name (unit)" for a unit), and a blank name over a filled sub-header continues the name to its left.
+ */
+export function composeHeaders(rows: readonly unknown[][], h: number, userMap?: ScheduleMap["columns"]): { headers: string[]; bodyFrom: number } {
+  const main = rows[h].map(cellText);
+  const next = rows[h + 1];
+  const merged = { ...suggestMap(main), ...(userMap ?? {}) };
+  const codeHeader = merged.element_code ?? merged.model_uid;
+  const codeIdx = codeHeader ? main.findIndex((x) => x === codeHeader) : -1;
+  // A cell merged across both rows reads the same on both: it is the name, not a sub-header.
+  const subOf = (c: number): string => { const t = cellText(next?.[c]); return t === (main[c] ?? "") ? "" : t; };
+  const width = Math.max(main.length, next?.length ?? 0);
+  const subCount = Array.from({ length: width }, (_, c) => subOf(c)).filter(Boolean).length;
+  const subRow = !!next && codeIdx >= 0 && subOf(codeIdx) === "" && subCount >= 2;
+  if (!subRow) return { headers: main, bodyFrom: h + 1 };
+  const headers: string[] = [];
+  let carried = "";
+  for (let c = 0; c < width; c++) {
+    let top = main[c] ?? "";
+    const sub = subOf(c);
+    if (top) carried = top;
+    else if (sub && carried) top = carried;
+    else carried = "";
+    headers.push(!sub ? top : !top ? sub : UNIT_WORD.test(sub) ? `${top} (${sub})` : `${top} ${sub}`);
+  }
+  return { headers, bodyFrom: h + 2 };
+}
+
+/** The numbers and short words of the columns that are not element fields, keyed by the column's header. */
+function extrasOf(r: readonly unknown[], cols: readonly { hd: string; i: number }[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const { hd, i } of cols) {
+    const v = r[i];
+    if (v == null || v === "") continue;
+    const key = hd.slice(0, 80);
+    if (typeof v === "number") { if (Number.isFinite(v) && v !== 0) out[key] = Math.round(v * 1e6) / 1e6; continue; }
+    const s = cellText(v);
+    if (!s) continue;
+    const n = toNumber(s);
+    if (n !== null && /^[\s\d.,+-]+$/.test(s)) { if (n !== 0) out[key] = Math.round(n * 1e6) / 1e6; } else if (s.length <= 40) out[key] = s;
+  }
+  return out;
+}
+
 // ── Reading ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export type ReadWarning = { row?: number; message: string };
 export type ReadResult =
   | { ok: true; elements: NewElement[]; warnings: ReadWarning[]; map: ScheduleMap["columns"]; headers: string[]; sheet: string; sheets: string[];
-      units: Record<Quantity, { unit: string; assumed: boolean }>; skipped: number }
+      units: Record<Quantity, { unit: string; assumed: boolean }>; skipped: number;
+      /** Columns that are not an element field but carried numbers or short text: kept on each element as `attrs` (rebar weights, anchor counts, ...). */
+      extraColumns: string[] }
   | { ok: false; error: string };
 
 export type ReaderInput = { name: string; bytes: Uint8Array; map?: ScheduleMap };
@@ -220,7 +279,7 @@ export const scheduleReader: ElementReader = {
     const { rows, sheet, sheets } = g.grid;
     const h = findHeaderRow(rows);
     if (h < 0) return { ok: false, error: "No header row was found. The first rows need column names such as Mark, Type, Count, Volume" };
-    const headers = rows[h].map((c) => (c == null ? "" : String(c).trim()));
+    const { headers, bodyFrom } = composeHeaders(rows, h, map?.columns);
     const columns = { ...suggestMap(headers), ...(map?.columns ?? {}) };
     const index = new Map<ElementField, number>();
     for (const f of ELEMENT_FIELDS) {
@@ -247,11 +306,13 @@ export const scheduleReader: ElementReader = {
     const seenUid = new Set<string>();
     const seenCode = new Set<string>();
     let skipped = 0;
-    const body = rows.slice(h + 1);
+    const body = rows.slice(bodyFrom);
+    const mappedCols = new Set(index.values());
+    const extraCols = headers.map((hd, i) => ({ hd, i })).filter(({ hd, i }) => hd && !mappedCols.has(i) && !SKIP_EXTRA.test(hd)).slice(0, MAX_EXTRA_COLUMNS);
     if (body.length > MAX_SCHEDULE_ROWS) return { ok: false, error: `The schedule has more than ${MAX_SCHEDULE_ROWS} rows. Split it by building` };
 
     body.forEach((r, k) => {
-      const rowNo = h + 2 + k;
+      const rowNo = bodyFrom + 1 + k;
       if (!r.some((c) => c != null && String(c).trim() !== "")) return;
       const get = (f: ElementField) => (index.has(f) ? r[index.get(f)!] : null);
       const code = text(get("element_code"), 120), uid = text(get("model_uid"), 120), type = text(get("element_type"), 120);
@@ -274,11 +335,11 @@ export const scheduleReader: ElementReader = {
       if (weight === null && volume !== null) { weight = Math.round(volume * density * 1e6) / 1e6; calculated = true; }
       out.push({
         model_uid: uid, element_code: code, element_type: type, building: text(get("building"), 120), level: text(get("level"), 80),
-        qty, unit: text(get("unit"), 20), volume_m3: volume, area_m2: area, length_m: length, weight_t: weight, weight_calculated: calculated, attrs: {},
+        qty, unit: text(get("unit"), 20), volume_m3: volume, area_m2: area, length_m: length, weight_t: weight, weight_calculated: calculated, attrs: extrasOf(r, extraCols),
       });
     });
     if (out.length === 0) return { ok: false, error: "No element rows were found under the header" };
-    return { ok: true, elements: out, warnings: warnings.slice(0, 50), map: columns, headers, sheet, sheets, units, skipped };
+    return { ok: true, elements: out, warnings: warnings.slice(0, 50), map: columns, headers, sheet, sheets, units, skipped, extraColumns: extraCols.map((c) => c.hd) };
   },
 };
 

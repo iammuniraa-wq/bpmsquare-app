@@ -14,6 +14,7 @@ import type { ReactNode } from "react";
 import type { Account, Contact, Asset } from "@/lib/types";
 import type { CustomFieldDef } from "@/lib/constants";
 import type { ItemPushOverride } from "@/lib/connectors/d365/itemPush/types";
+import type { ElementItemConfig } from "@/lib/elementItems/types";
 
 // ─── Quote print extension points ──────────────────────────────────────────
 
@@ -62,6 +63,13 @@ export interface TenantExtension {
    * override this instead of that wording living in the standard print doc.
    */
   quoteSubject?(quoteName: string): string;
+
+  /**
+   * The rule set a workspace starts from for "Create items and BOM" (a released drawing element -> a finished item with its components
+   * and a route proposal). A workspace edits and saves its own copy (tenants.config.element_items); without an override and without this
+   * hook the Items tab does not appear. Return null to offer nothing.
+   */
+  elementItemDefaults?(): ElementItemConfig | null;
 
   /**
    * Called before an account is saved (create or update).

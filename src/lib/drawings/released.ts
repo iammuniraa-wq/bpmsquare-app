@@ -13,9 +13,12 @@ export type ReleasedElement = {
   rev_label: string; rev_no: number; released_at: string | null; effective_from: string | null;
   model_uid: string | null; element_code: string | null; element_type: string | null; building: string | null; wbs_item_id: string | null; level: string | null;
   qty: number; unit: string | null; volume_m3: number | null; area_m2: number | null; length_m: number | null; weight_t: number | null; weight_calculated: boolean;
+  /** The schedule's extra columns (migration 0267). Empty while that migration is pending. */
+  attrs: Record<string, unknown>;
 };
 
 const COLS = "id, drawing_id, revision_id, drawing_no, drawing_title, opportunity_id, project_id, rev_label, rev_no, released_at, effective_from, model_uid, element_code, element_type, building, wbs_item_id, level, qty, unit, volume_m3, area_m2, length_m, weight_t, weight_calculated";
+const COLS_ATTRS = `${COLS}, attrs`;
 const n = (v: unknown): number | null => (v == null ? null : Number(v));
 
 export type ReleasedQuery = {
@@ -30,16 +33,19 @@ export type ReleasedQuery = {
 /** The elements of every RELEASED revision that matches, tenant-scoped. A pending migration answers `pending: true` and no rows, never a crash. */
 export async function loadReleasedElements(admin: SupabaseClient, q: ReleasedQuery): Promise<{ rows: ReleasedElement[]; pending: boolean }> {
   const rows: ReleasedElement[] = [];
+  // The view gains `attrs` in 0267; before that the column is not there and the rows come without it.
+  let withAttrs = true;
   for (let from = 0; ; from += 1000) {
-    let query = admin.from("released_drawing_elements").select(COLS).eq("tenant_id", q.tenantId);
+    let query = admin.from("released_drawing_elements").select(withAttrs ? COLS_ATTRS : COLS).eq("tenant_id", q.tenantId);
     if (q.opportunityId) query = query.eq("opportunity_id", q.opportunityId);
     if (q.projectId) query = query.eq("project_id", q.projectId);
     if (q.drawingId) query = query.eq("drawing_id", q.drawingId);
     if (q.building) query = query.eq("building", q.building);
     const { data, error } = await query.order("drawing_no", { ascending: true }).order("id", { ascending: true }).range(from, from + 999);
+    if (error && withAttrs && (error.code === "42703" || /attrs/i.test(error.message ?? ""))) { withAttrs = false; from -= 1000; continue; }
     if (error) return { rows: [], pending: isMissingSchema(error) };
     const batch = (data ?? []) as unknown as Record<string, unknown>[];
-    rows.push(...batch.map((r) => ({ ...(r as unknown as ReleasedElement), rev_no: Number(r.rev_no ?? 0), qty: Number(r.qty ?? 0), volume_m3: n(r.volume_m3), area_m2: n(r.area_m2), length_m: n(r.length_m), weight_t: n(r.weight_t), weight_calculated: r.weight_calculated === true })));
+    rows.push(...batch.map((r) => ({ ...(r as unknown as ReleasedElement), attrs: (r.attrs && typeof r.attrs === "object" ? r.attrs : {}) as Record<string, unknown>, rev_no: Number(r.rev_no ?? 0), qty: Number(r.qty ?? 0), volume_m3: n(r.volume_m3), area_m2: n(r.area_m2), length_m: n(r.length_m), weight_t: n(r.weight_t), weight_calculated: r.weight_calculated === true })));
     if (batch.length < 1000) break;
   }
   return { rows, pending: false };

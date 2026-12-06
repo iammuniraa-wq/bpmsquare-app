@@ -1,6 +1,7 @@
 // VeveyCRM constants — routes + navigation IA. Single source of truth.
 // IA follows the customer journey (pillars), per PROJECT.md §4.
 
+import type { ElementItemConfig } from "@/lib/elementItems/types";
 import type { PillarKey } from "./theme";
 import type { CurrencyCode } from "./currency";
 import type { ScoringRubric } from "./marketing/scoring";
@@ -1579,6 +1580,9 @@ export type TenantConfig = {
   // Buildings and element codes of contract projects (migration 0253): the element-code pattern, the code length, the quantity tolerance and
   // the words for the WBS levels. Read through resolveElementsSettings() in src/lib/elements/types.ts, never directly.
   contract_elements?: ContractElementsConfig;
+  // The rule set of "Create items and BOM" on a contract project (released drawing element -> finished item, components, route proposal). Read through
+  // resolveConfig() in src/lib/elementItems/config.ts; the starting set comes from the workspace's extension (elementItemDefaults), never from here.
+  element_items?: ElementItemConfig;
   /** Dashboard blocks that carry their own content rather than the tenant's
    * data (owner request 2026-09-20: "if the client is not using the system
    * there is no data to represent"). Both default OFF and are set by a
