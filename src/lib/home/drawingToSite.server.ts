@@ -87,7 +87,11 @@ export async function loadDrawingToSite(args: { tenantId: string; features: Part
   const canSite = features.site_receipts === true && canViewWorkcenter(perms, "site_receipts");
   const canPipeline = features.pipeline === true && canViewWorkcenter(perms, "pipeline");
   const canInbox = features.inbox === true && canViewWorkcenter(perms, "inbox");
+  const canProduction = features.production_visualize === true && canViewWorkcenter(perms, "production_visualize");
 
+  // Parts that do not depend on the chosen project start now, alongside the D365 figures, instead of one after another.
+  const preP = preAward(admin, tenantId, features, { inbox: canInbox, pipeline: canPipeline }, now);
+  const activeP = canProjects ? admin.from("contract_projects").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).neq("status", "closed") : null;
   const ei = canProjects ? await erpInsightsForAnalytics({ tenantId, features, isDemo: args.isDemo }) : null;
   // The same per-project counts the Late card uses (byProject), with the per-project detail only as a fallback.
   const counted = new Map((ei?.byProject ?? []).map((b) => [b.id, b]));
@@ -104,8 +108,9 @@ export async function loadDrawingToSite(args: { tenantId: string; features: Part
   const detail = projectId ? ei?.perProject?.[projectId] ?? null : null;
 
   let activeCount = projects.length;
-  if (canProjects) {
-    const { count } = await admin.from("contract_projects").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).neq("status", "closed");
+  const engP = canDrawings ? engineering(admin, tenantId, projectId, now) : Promise.resolve(null);
+  if (activeP) {
+    const { count } = await activeP;
     if (typeof count === "number") activeCount = count;
   }
 
@@ -143,14 +148,11 @@ export async function loadDrawingToSite(args: { tenantId: string; features: Part
     if (!error) siteReceiptsThisWeek = count ?? 0;
   }
 
-  const [eng, pre] = await Promise.all([
-    canDrawings ? engineering(admin, tenantId, projectId, now) : Promise.resolve(null),
-    preAward(admin, tenantId, features, { inbox: canInbox, pipeline: canPipeline }, now),
-  ]);
+  const [eng, pre] = await Promise.all([engP, preP]);
 
   return {
     today: now.toISOString().slice(0, 10), projectCount: activeCount, project, projects, state: ei ? ei.state : "off", asOf: ei?.asOf ?? null, sample: ei?.sample ?? false, truncated: ei?.truncated ?? false,
     engineering: eng, requirements, orders, late, dueWeeks, siteReceiptsThisWeek, preAward: pre,
-    ask: features.ai_reports === true, canSite, canDrawings, canProjects, canPipeline, canInbox, isAdmin: role === "admin",
+    ask: features.ai_reports === true, canSite, canDrawings, canProjects, canPipeline, canInbox, canProduction, isAdmin: role === "admin",
   };
 }

@@ -29,7 +29,7 @@ const base = (over: Partial<DtsData> = {}): DtsData => ({
   dueWeeks: [{ start: "2026-12-07", orders: 42 }, { start: "2026-12-14", orders: 61 }, { start: "2026-12-21", orders: 38 }, { start: "2026-12-28", orders: 17 }, { start: "2027-01-04", orders: 0 }, { start: "2027-01-11", orders: 0 }, { start: "2027-01-18", orders: 0 }, { start: "2027-01-25", orders: 0 }],
   siteReceiptsThisWeek: 12,
   preAward: { enquiries: 4, tenders: { count: 2, value: 371008, currency: "SAR" }, customerPos: { count: 1, dealId: "deal1" } },
-  ask: true, canSite: true, canDrawings: true, canProjects: true, canPipeline: true, canInbox: true, isAdmin: true, ...over,
+  ask: true, canSite: true, canDrawings: true, canProjects: true, canPipeline: true, canInbox: true, canProduction: true, isAdmin: true, ...over,
 });
 
 describe("drawing-to-site home", () => {
@@ -44,8 +44,14 @@ describe("drawing-to-site home", () => {
     expect(out).toContain('href="/site-receipts"');
     expect(out).toContain('href="/inbox?status=new"');
     expect(out).toContain('href="/pipeline/deal1"');
-    // The requirement, order and finished steps are plain blocks, not links.
-    for (const g of ["home.step.requirement", "home.step.orders", "home.step.finished"]) {
+    // Every step opens its list: the order and finished steps open Visualize production orders.
+    expect(out).toContain('href="/production-orders?late=1&amp;tab=list"');
+    expect(out).toContain('href="/production-orders?stage=6&amp;tab=list"');
+  });
+
+  it("the order steps are plain blocks for someone who may not open production orders", () => {
+    const out = html(base({ canProduction: false }));
+    for (const g of ["home.step.orders", "home.step.finished"]) {
       const at = out.indexOf(`data-guide="${g}"`);
       expect(at, g).toBeGreaterThan(-1);
       expect(out.slice(Math.max(0, at - 160), at)).not.toMatch(/<a [^>]*$/);

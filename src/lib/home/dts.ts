@@ -81,6 +81,8 @@ export type DtsData = {
   canProjects: boolean;
   canPipeline: boolean;
   canInbox: boolean;
+  /** May open Visualize production orders (module + workcenter); the D365 steps link there only then. */
+  canProduction: boolean;
   isAdmin: boolean;
 };
 
@@ -115,6 +117,16 @@ export function drawingsHref(view: string | null, projectId: string | null): str
   if (projectId) p.set("project", projectId);
   const q = p.toString();
   return q ? `${ROUTES.drawings}?${q}` : ROUTES.drawings;
+}
+
+/** Visualize production orders, opened on the list filtered the way a dashboard step means it. */
+export function productionHref(f: { late?: boolean; stage?: number; project: string | null }): string {
+  const p = new URLSearchParams();
+  if (f.late) p.set("late", "1");
+  if (f.stage !== undefined) p.set("stage", String(f.stage));
+  if (f.project) p.set("project", f.project);
+  p.set("tab", "list");
+  return `${ROUTES.productionOrders}?${p.toString()}`;
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

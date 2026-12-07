@@ -4,7 +4,7 @@ import { ROUTES } from "@/lib/constants";
 import InfoTip from "@/components/ui/InfoTip";
 import { tenderLinks } from "@/lib/tenderDesk/links";
 import { HOME_TIPS } from "@/lib/home/tips";
-import { askAbout, drawingsHref, homeHref, n0, suggestions, weekLabel, type DtsData, type DtsProject } from "@/lib/home/dts";
+import { askAbout, drawingsHref, homeHref, n0, productionHref, suggestions, weekLabel, type DtsData, type DtsProject } from "@/lib/home/dts";
 import { AskAbout, AskBar, AskProvider } from "./HomeAsk";
 import s from "./home.module.css";
 
@@ -65,7 +65,8 @@ export default function DrawingToSiteHome({ d }: { d: DtsData }) {
   const hasPre = pre.enquiries !== null || pre.tenders !== null || pre.customerPos !== null;
   // One colour per status, the same in the bar and the legend: finished is green, the rest take the accent and amber in turn.
   const tone = new Map((d.orders?.statuses ?? []).map((x, i) => [x.status, x.finished ? "c3" : i % 2 ? "c2" : "c1"] as const));
-  const maxWeek = Math.max(1, ...(d.dueWeeks ?? []).slice(0, 4).map((w) => w.orders));
+  const overdue = d.late?.count ?? 0;
+  const maxWeek = Math.max(1, overdue, ...(d.dueWeeks ?? []).slice(0, 4).map((w) => w.orders));
 
   return (
     <AskProvider>
@@ -83,7 +84,7 @@ export default function DrawingToSiteHome({ d }: { d: DtsData }) {
             </Link>
           ) : d.projects.length > 0 ? (
             <details className={s.picker} data-guide="home.filter.pick">
-              <summary className={s.pill}>All {n0(d.projects.length)} projects<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></summary>
+              <summary className={s.pill}>All projects<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></summary>
               <div className={s.menu}>
                 {sortedProjects.map((p) => (
                   <Link key={p.id} href={homeHref(p.id)} className={s.menuItem}><span className={s.menuRef}>{p.ref ?? p.name}</span><span className={s.projErp}>{p.erpId ?? ""}</span><span className={s.projErp}>{p.name}</span></Link>
@@ -128,9 +129,9 @@ export default function DrawingToSiteHome({ d }: { d: DtsData }) {
             <div className={s.seam} aria-hidden="true"><span>BPMSquare</span><span className={s.arrow}>──────→</span><span>meets at the item code</span><span className={s.arrow}>──────→</span><span>D365</span></div>
             {d.orders && req && (
               <>
-                <Step no={4} label="Item requirement" d365 value={req.loading || d.truncated ? `${n0(req.lines)}+` : n0(req.lines)} sub={req.loading ? `lines so far${req.linkedProjects ? ` · ${req.readProjects} of ${req.linkedProjects} projects read` : ""}` : "lines"} guide="home.step.requirement" />
-                <Step no={5} label="Production order" d365 stuck={d.orders.late > 0} value={n0(d.orders.open)} sub="open" last={`${n0(d.orders.late)} late`} guide="home.step.orders" />
-                <Step no={6} label="Finished" d365 fin value={n0(d.orders.ended)} sub={`of ${n0(d.orders.total)}${d.truncated ? "+" : ""} orders`} guide="home.step.finished" />
+                <Step no={4} label="Item requirement" d365 value={req.loading || d.truncated ? `${n0(req.lines)}+` : n0(req.lines)} sub={req.loading ? `lines so far${req.linkedProjects ? ` · ${req.readProjects} of ${req.linkedProjects} projects read` : ""}` : "lines, all time"} href={pid ? `${ROUTES.contractProject(pid)}?tab=items` : ROUTES.contractProjects} guide="home.step.requirement" />
+                <Step no={5} label="Production order" d365 stuck={d.orders.late > 0} value={n0(d.orders.open)} sub="open now" last={`${n0(d.orders.late)} late`} href={d.canProduction ? productionHref({ late: d.orders.late > 0, project: pid }) : undefined} guide="home.step.orders" />
+                <Step no={6} label="Finished" d365 fin value={n0(d.orders.ended)} sub={`all time, of ${n0(d.orders.total)}${d.truncated ? "+" : ""} orders`} href={d.canProduction ? productionHref({ stage: 6, project: pid }) : undefined} guide="home.step.finished" />
               </>
             )}
             {d.canSite && d.siteReceiptsThisWeek !== null && <Step no={7} label="Site receipt" value={n0(d.siteReceiptsThisWeek)} sub="this week" href={receiptsHref} guide="home.step.site" />}
@@ -199,10 +200,12 @@ export default function DrawingToSiteHome({ d }: { d: DtsData }) {
 
           {d.dueWeeks && d.orders && (
             <Card title="Due next weeks" tip={HOME_TIPS.due} tag="D365" ask={<AskAbout question={askAbout("due", d.project)} guide="home.ask.due" />} guide="home.card.due">
-              <div className={s.weeks} role="img" aria-label={`Open orders by delivery week: ${d.dueWeeks.slice(0, 4).map((w) => `${weekLabel(w.start)} ${w.orders}`).join(", ")}`}>
+              <div className={s.weeks} role="img" aria-label={`Open orders by delivery week: overdue ${overdue}, ${d.dueWeeks.slice(0, 4).map((w) => `${weekLabel(w.start)} ${w.orders}`).join(", ")}`}>
+                <div className={s.week}><b>{n0(overdue)}</b><span className={s.col} style={{ height: `${Math.round((overdue / maxWeek) * 72)}px`, background: "var(--dts-warn-solid)" }} /></div>
                 {d.dueWeeks.slice(0, 4).map((w) => (<div key={w.start} className={s.week}><b>{n0(w.orders)}</b><span className={s.col} style={{ height: `${Math.round((w.orders / maxWeek) * 72)}px` }} /></div>))}
               </div>
-              <div className={s.weekLabels}>{d.dueWeeks.slice(0, 4).map((w) => <span key={w.start}>{weekLabel(w.start)}</span>)}</div>
+              <div className={s.weekLabels}><span>Overdue</span>{d.dueWeeks.slice(0, 4).map((w) => <span key={w.start}>{weekLabel(w.start)}</span>)}</div>
+              {d.canProduction && overdue > 0 && <Link href={productionHref({ late: true, project: pid })} className={s.showAll} data-guide="home.due.overdue">See the overdue orders&nbsp;<Arrow /></Link>}
               <div className={s.oldest}>Orders by delivery week</div>
             </Card>
           )}
