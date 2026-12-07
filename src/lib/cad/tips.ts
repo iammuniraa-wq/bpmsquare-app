@@ -31,6 +31,7 @@ export const CAD_TIPS = {
   geometry: "Lengths and areas summed per layer, and each closed polyline. Plan geometry gives footprint, not volume.",
   review: "One row per product read from its sheets. Open a row to see its bill of materials, where each value was read, and what is still missing.",
   readSheet: "Reads the text printed on the sheet and on the product's rebar drawing. Nothing is sent to the ERP from here.",
+  fromDxf: "A DXF is read from its own texts and tables, not a picture. Weights a schedule does not store are worked out from the bar shapes.",
   readAi: "Asks the model for what the text did not give, such as mesh notes. Each value keeps the words it quoted, and a value without a quote is dropped.",
   checks: "Each check compares the sheet with itself, for example the stated weight against volume times density. A warning means look before you trust it.",
   codeNeeded: "The item code is not in the workspace's item table yet. It is never guessed; type it here or add it to the table.",

@@ -42,6 +42,8 @@ export type ProposalAnswer = {
   /** Only a draft revision takes a proposal. */
   draft: boolean;
   pdf: boolean;
+  /** The kind of sheet file this revision holds, null when it is neither. */
+  file: "pdf" | "dxf" | null;
   thisDrawing: string;
   proposal: ProductProposal | null;
   products: { drawing_id: string; revision_id: string; drawing_no: string; title: string; proposal: ProductProposal; summary: ReturnType<typeof summaryOf> }[];
@@ -51,6 +53,8 @@ export type ExtractionAnswer = {
   available: boolean;
   canRun: boolean;
   file: FileView;
+  /** The workspace has reading rules for shop drawings, so a DXF can also be reviewed (its product proposed). */
+  review?: boolean;
   extraction: ExtractionView | null;
   /** Rows per group (filtered by the search text when there is one). */
   counts?: Record<string, number>;

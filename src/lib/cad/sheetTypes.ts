@@ -6,6 +6,8 @@ export type Origin = "text" | "ai" | "user";
 
 export type Evidence = {
   page: number;
+  /** A DXF has no pages: the sheet (layout) or "Model space" the words are on. The screen shows it in place of the page number. */
+  sheet?: string;
   /** The words as printed, one line of the sheet. A value without a quote is never kept. */
   quote: string;
   /** minX, minY, maxX, maxY in PDF points (origin bottom left), approximate. */
@@ -81,7 +83,11 @@ export type SheetRead = {
   misses: string[];
   /** Where each value came from overall: "text" when the text layer gave everything, "text+ai" when the model filled gaps. */
   reader: "text" | "text+ai" | "ai";
+  /** The file the reading came from; a stored reading without it is a PDF. */
+  file?: "pdf" | "dxf";
 };
 
 export const SHEET_READER_VERSION = "sheet-1";
+/** Both file kinds are stored under this one reader id (a revision has one file, so one reading); the migration's list of reader ids is closed. */
 export const SHEET_READER_ID = "pdf_ai";
+export const DXF_SHEET_READER_VERSION = "dxfsheet-1";

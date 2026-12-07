@@ -2,10 +2,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { failResponse, jsonBody } from "@/lib/drawings/http";
 import { openRevision } from "@/lib/drawings/open";
 import { loadProposal } from "@/lib/drawings/proposalStore";
-import { editProposal, isPdfName, listProducts, loadCadMapping, proposeProduct } from "@/lib/cad/proposalServer";
+import { editProposal, isDxfName, isPdfName, listProducts, loadCadMapping, proposeProduct } from "@/lib/cad/proposalServer";
 import type { ProposalAnswer } from "@/lib/cad/view";
 
-// The Review view of a PDF sheet (docs/design/pcbs-cad-extraction.md section 5).
+// The Review view of a PDF sheet or a DXF (docs/design/pcbs-cad-extraction.md section 5).
 // GET   -> this revision's proposed product and the proposed products of the same project or tender.
 // POST  -> read the sheet (and the product's rebar drawing) and propose the product; { ai: true } also asks the model for what the text did not give.
 // PATCH -> one change by a person ({ path, value }) or the acceptance of the product ({ accept }). Logged.
@@ -22,7 +22,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
   const { admin, tenantId, canEdit } = opened.req;
   const cfg = await loadCadMapping(admin, tenantId);
   if (!cfg) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const base = { canRun: canEdit, draft: opened.revision.status === "draft", pdf: isPdfName(opened.revision.file_name), thisDrawing: opened.drawing.id };
+  const base = { canRun: canEdit, draft: opened.revision.status === "draft", pdf: isPdfName(opened.revision.file_name), file: isPdfName(opened.revision.file_name) ? "pdf" as const : isDxfName(opened.revision.file_name) ? "dxf" as const : null, thisDrawing: opened.drawing.id };
   const loaded = await loadProposal(admin, tenantId, opened.revision.id);
   if (loaded.kind === "pending") return NextResponse.json({ ...base, available: false, proposal: null, products: [] } satisfies ProposalAnswer);
   const products = await listProducts(opened.req, opened.drawing);

@@ -7,7 +7,7 @@ const conf = (e: Evidence): Confidence => (e.origin === "text" || e.origin === "
 const why = (e: Evidence): string => (e.origin === "text" ? "Read from the text of the sheet" : e.origin === "user" ? "Entered by a person" : e.verified ? "Read by the model; the quoted words are in the sheet" : "Read by the model; the quoted words were not found in the sheet text");
 
 function row(group: ExtractGroup, key: string, text: string, value: Record<string, unknown>, e: Evidence): ExtractItem {
-  return { group, key, text, value, source: { page: e.page, quote: e.quote.slice(0, 300), ...(e.region ? { region: [...e.region] } : {}), origin: e.origin }, confidence: conf(e), reason: why(e) };
+  return { group, key, text, value, source: { page: e.page, ...(e.sheet ? { layout: e.sheet } : {}), quote: e.quote.slice(0, 300), ...(e.region ? { region: [...e.region] } : {}), origin: e.origin }, confidence: conf(e), reason: why(e) };
 }
 
 export function sheetItems(read: SheetRead): ExtractItem[] {

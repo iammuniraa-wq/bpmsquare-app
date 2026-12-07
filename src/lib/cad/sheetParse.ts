@@ -9,7 +9,7 @@ import type { CatalogueLine, Cited, Evidence, MeshNote, PageRead, RebarRow, Revi
 const num = (s: string): number => Number(s.replace(/,/g, ""));
 const NUMERIC = /^\d+(?:\.\d+)?$/;
 
-const unitOf = (raw: string): string | null => {
+export const unitOf = (raw: string): string | null => {
   const u = raw.replace(/\./g, "").trim().toLowerCase();
   if (/^(pcs|pc|nos|no|ea|each)$/.test(u)) return "pcs";
   if (/^m[²2]$/.test(u)) return "m2";
@@ -28,7 +28,7 @@ const cite = <T,>(value: T, line: TextLine, quote?: string): Cited<T> => ({ valu
 
 const MATERIAL_ROW = /^(?:(\d{1,2})\s+)?(.+?)\s+(\d+(?:\.\d+)?)\s+([A-Za-z²³0-9.]{1,6})$/;
 
-function readSpec(lines: TextLine[], spec: Spec): void {
+export function readSpec(lines: TextLine[], spec: Spec): void {
   const set = <K extends keyof Spec>(k: K, v: Spec[K]) => { if (spec[k] === undefined) spec[k] = v; };
   for (const l of lines) {
     const t = l.text;
@@ -55,7 +55,7 @@ function readSpec(lines: TextLine[], spec: Spec): void {
   }
 }
 
-function readCatalogue(lines: TextLine[]): CatalogueLine[] {
+export function readCatalogue(lines: TextLine[]): CatalogueLine[] {
   const out: CatalogueLine[] = [];
   const at = lines.findIndex((l) => /MATERIAL\s+CATALOGUE/i.test(l.text));
   if (at < 0) return out;
@@ -72,7 +72,7 @@ function readCatalogue(lines: TextLine[]): CatalogueLine[] {
 }
 
 /** Item numbers the catalogue skips (1, 3, 4: where is 2?). A missing number may be an accessory that never reached the text of the sheet. */
-function catalogueGaps(rows: CatalogueLine[]): string[] {
+export function catalogueGaps(rows: CatalogueLine[]): string[] {
   const nos = rows.map((r) => (r.no ? Number(r.no) : NaN)).filter((n) => Number.isFinite(n));
   if (nos.length < 2) return [];
   const have = new Set(nos);
@@ -81,7 +81,7 @@ function catalogueGaps(rows: CatalogueLine[]): string[] {
   return gaps.length ? [`The material catalogue skips item ${gaps.join(", ")}: it may be an accessory that is not in the text of the sheet`] : [];
 }
 
-function readRevisions(lines: TextLine[]): RevisionRowRead[] {
+export function readRevisions(lines: TextLine[]): RevisionRowRead[] {
   const out: RevisionRowRead[] = [];
   for (const l of lines) {
     const i = l.cells.findIndex((c) => /^\d{1,2}\s+[A-Za-z]{3}\s+\d{4}$/.test(c.text));
@@ -217,7 +217,7 @@ function readRebar(items: Item[], page: number): RebarOut | null {
 }
 
 const MESH = /(\d{1,2})\s*@\s*(\d{2,3})\s+(A\d{3,4})\s+(WWM|WWF|MESH)/i;
-function readMesh(lines: TextLine[]): MeshNote[] {
+export function readMesh(lines: TextLine[]): MeshNote[] {
   const out: MeshNote[] = [];
   for (const l of lines) {
     for (const c of [l.text, ...l.cells.map((x) => x.text)]) {
@@ -258,21 +258,27 @@ export function readPage(pageNo: number, items: Item[]): PageRead {
 }
 
 export function readSheet(pages: { n: number; items: Item[] }[]): SheetRead {
-  const reads = pages.map((p) => readPage(p.n, p.items));
+  return finishSheet(pages.map((p) => readPage(p.n, p.items)), "pdf");
+}
+
+/** The pages as one sheet reading, with the list of what no page gave (shared by the PDF reader and the DXF reader). */
+export function finishSheet(reads: PageRead[], file: "pdf" | "dxf"): SheetRead {
   const misses: string[] = [];
-  const hasSpec = reads.some((r) => Object.keys(r.spec).length > 0);
+  // A rebar sheet also prints the bar and mesh grades; only the headline values make a sheet a product sheet.
+  const hasSpec = reads.some((r) => r.spec.required_qty || r.spec.volume_m3 || r.spec.area_m2 || r.spec.fc_mpa);
   const hasRebar = reads.some((r) => r.rebar);
   if (!hasSpec && !hasRebar) misses.push("No specification table and no bending schedule was found in the text of this sheet");
   if (hasSpec) {
-    const s = reads.find((r) => Object.keys(r.spec).length > 0)!.spec;
+    const s = reads.find((r) => r.spec.required_qty || r.spec.volume_m3 || r.spec.area_m2 || r.spec.fc_mpa)!.spec;
     if (!s.required_qty) misses.push("The required quantity was not found");
     if (!s.volume_m3) misses.push("The concrete volume was not found");
     if (!s.fc_mpa) misses.push("The concrete strength was not found");
     if (!reads.some((r) => r.catalogue.length > 0)) misses.push("The material catalogue was not found");
   }
   if (hasRebar) {
-    if (!reads.some((r) => r.rebar?.total)) misses.push("The rebar total weight was not found");
+    // A DXF table keeps its weights as formulas, so a total is never stored there; the rows are added up instead.
+    if (file === "pdf" && !reads.some((r) => r.rebar?.total)) misses.push("The rebar total weight was not found");
   }
   if (!reads.some((r) => r.title.dwg_no)) misses.push("The drawing number in the title block was not found");
-  return { pages: reads, misses, reader: "text" };
+  return { pages: reads, misses, reader: "text", ...(file === "dxf" ? { file } : {}) };
 }

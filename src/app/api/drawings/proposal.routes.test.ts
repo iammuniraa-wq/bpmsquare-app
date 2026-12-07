@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { T1, T2, U_OTHER, makeHarness, sha256, type Harness } from "@/lib/drawings/testing/harness";
 import { PCBS_CAD_MAPPING } from "@/extensions/pcbs/cadMapping";
 import { sheetFixture } from "@/lib/cad/testing/sheetFixture";
+import { productDxf, rebarDxf } from "@/lib/cad/testing/dxfSheetFixture";
 
 // The Review routes (migration 0269) on an in-memory workspace. The text reader is replaced by the stored text layers of the two PCBS sample sheets
 // (the client's PDFs are not in the repository); everything after it is the real code: sibling lookup, proposal, checks, storage, edits, log.
@@ -305,5 +306,36 @@ describe("access and a pending migration", () => {
     expect(res.status).toBe(503);
     expect((await j(res)).needsDatabaseUpdate).toBe(true);
     expect((await patch(main, { accept: true })).status).toBe(503);
+  });
+});
+
+describe("proposing a product from DXF sheets", () => {
+  async function uploadDxf(drawingNo: string, name: string, text: string) {
+    const d = await j(await createPost(json("POST", { drawing_no: drawingNo, title: "Precast element" })));
+    const revId = d.revision.id as string;
+    const content = Buffer.from(text);
+    h.current.db.storageObjects.set(`drawing-files/${h.current.state.tenantId}/${d.id}/${revId}/${name}`, { content });
+    const fin = await finalizePost(json("POST", { name, sha256: sha256(content) }), ctx({ id: d.id, revId }));
+    expect(fin.status).toBe(200);
+    return { drawingId: d.id as string, revId };
+  }
+
+  it("reads the main and rebar DXF into the same proposal and says which file it came from", async () => {
+    const m = await uploadDxf("ZT-IPL-7001", "ZT-IPL-7001.dxf", productDxf());
+    await uploadDxf("ZT-IPL-7001R", "ZT-IPL-7001R.dxf", rebarDxf());
+    const res = await post(m);
+    expect(res.status).toBe(201);
+    const p = (await j(res)).proposal;
+    expect(p).toMatchObject({ base: "ZT-IPL-7001", type: "IPL", files: { main: "dxf", rebar: "dxf" } });
+    expect(p.lines.some((l: any) => l.kind === "rebar")).toBe(true);
+    expect(rows("drawing_extractions").every((e) => e.reader === "pdf_ai" && e.tenant_id === T1)).toBe(true);
+    expect((await j(await get(m))).file).toBe("dxf");
+    const ex = await j(await extractionGet(json("GET"), ctx({ id: m.drawingId, revId: m.revId })));
+    expect(ex.review).toBe(true);
+  });
+
+  it("refuses the model on a DXF, which is read from its own texts", async () => {
+    const m = await uploadDxf("ZT-IPL-7001", "ZT-IPL-7001.dxf", productDxf());
+    expect((await post(m, { ai: true })).status).toBe(422);
   });
 });

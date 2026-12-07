@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { failResponse, jsonBody } from "@/lib/drawings/http";
 import { openRevision } from "@/lib/drawings/open";
 import { fileView, listByHandle, listItems, loadExtraction, runExtraction, searchCounts, searchPattern } from "@/lib/cad/extractionServer";
-import { isPdfName } from "@/lib/cad/proposalServer";
+import { isPdfName, loadCadMapping } from "@/lib/cad/proposalServer";
 import { SHEET_READER_ID } from "@/lib/cad/sheetTypes";
 import type { ExtractionAnswer } from "@/lib/cad/view";
 
@@ -24,11 +24,13 @@ export async function GET(request: NextRequest, { params }: Ctx) {
   const pdf = isPdfName(opened.revision.file_name);
   const file = { ...fileView(opened.revision), ...(pdf ? { pdf: true } : {}) };
   const loaded = await loadExtraction(admin, tenantId, opened.revision.id, pdf ? SHEET_READER_ID : undefined);
-  const base = { canRun: canEdit, file };
+  const sp = request.nextUrl.searchParams;
+  const summary = !sp.get("handle") && !sp.get("group");
+  const review = summary && !pdf && file.kind === "dxf" ? !!(await loadCadMapping(admin, tenantId)) : undefined;
+  const base = { canRun: canEdit, file, ...(review === undefined ? {} : { review }) };
   if (loaded.kind === "pending") return NextResponse.json({ ...base, available: false, extraction: null } satisfies ExtractionAnswer);
   if (loaded.kind === "none") return NextResponse.json({ ...base, available: true, extraction: null } satisfies ExtractionAnswer);
 
-  const sp = request.nextUrl.searchParams;
   const handle = sp.get("handle");
   if (handle) {
     const items = await listByHandle(admin, tenantId, loaded.extraction.id, handle);

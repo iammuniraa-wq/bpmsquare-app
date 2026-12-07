@@ -93,7 +93,7 @@ export type ReadOutcome =
   | { ok: false; status: "unreadable" | "unsupported"; message: string };
 
 export const READER_ID = "dxf";
-export const READER_VERSION = "dxf-2";
+export const READER_VERSION = "dxf-3";
 
 export const EXTRACTION_STATUSES = ["read", "partial", "unsupported", "unreadable"] as const;
 export type ExtractionStatus = (typeof EXTRACTION_STATUSES)[number];

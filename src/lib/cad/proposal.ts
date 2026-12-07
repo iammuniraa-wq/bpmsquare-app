@@ -50,6 +50,8 @@ export type ProductProposal = {
   /** Plain-words problems found while reading (a schedule row that could not be read, a catalogue item that is missing). */
   notes: string[];
   reader: "text" | "text+ai";
+  /** The files the sheets were read from; a stored proposal without it was read from PDF sheets. */
+  files?: { main: "pdf" | "dxf"; rebar: "pdf" | "dxf" | null };
   edits: Edit[];
   accepted: { by: string | null; at: string } | null;
 };
@@ -256,7 +258,9 @@ export function buildProposal(i: BuildInput): ProductProposal | null {
 
   const base: ProductProposal = {
     version: 1, base: i.base, type: i.typeCode, sources: { main: i.main.ref, sheets: i.sheets, rebar: i.rebar?.ref ?? null }, title: page.title, spec, lines, checks: [], notes,
-    reader: i.main.read.reader === "text" && (i.rebar?.read.reader ?? "text") === "text" ? "text" : "text+ai", edits: i.edits ?? [], accepted: i.accepted ?? null,
+    reader: i.main.read.reader === "text" && (i.rebar?.read.reader ?? "text") === "text" ? "text" : "text+ai",
+    files: { main: i.main.read.file ?? "pdf", rebar: i.rebar ? i.rebar.read.file ?? "pdf" : null },
+    edits: i.edits ?? [], accepted: i.accepted ?? null,
   };
   base.checks = runChecks(base, i.cfg, { hasRebarDrawing: !!rp?.rebar, rebar: rp?.rebar ?? null, registerRev: i.main.ref.rev_label, catalogue });
   return base;

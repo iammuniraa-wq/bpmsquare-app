@@ -93,7 +93,7 @@ describe("reading a DXF", () => {
     expect(body.extraction.coverage).toMatchObject({ total: 96, notRead: 6 });
     const ex = tableRows("drawing_extractions");
     expect(ex).toHaveLength(1);
-    expect(ex[0]).toMatchObject({ tenant_id: T1, drawing_id: drawingId, revision_id: revId, status: "read", file_hash: sha256(fixture("shop-drawing.dxf")), reader_version: "dxf-2" });
+    expect(ex[0]).toMatchObject({ tenant_id: T1, drawing_id: drawingId, revision_id: revId, status: "read", file_hash: sha256(fixture("shop-drawing.dxf")), reader_version: "dxf-3" });
     const items = tableRows("drawing_extract_items");
     expect(items.length).toBe(ex[0].item_count);
     expect(items.length).toBeGreaterThan(90);
@@ -179,12 +179,12 @@ describe("files that are recognised but not read", () => {
 
   it("a file over the size cap is stored as it is and says so", async () => {
     const { drawingId, revId } = await makeDrawingWithFile("big.dxf", fixture("shop-drawing.dxf"));
-    tableRows("drawing_revisions").find((r) => r.id === revId)!.file_size = 9 * 1024 * 1024;
+    tableRows("drawing_revisions").find((r) => r.id === revId)!.file_size = 41 * 1024 * 1024;
     const body = await j(await post(drawingId, revId));
     expect(body.extraction).toMatchObject({ status: "unreadable" });
-    expect(body.extraction.message).toMatch(/up to 8 MB/);
+    expect(body.extraction.message).toMatch(/up to 40 MB/);
     const g = await j(await get(drawingId, revId));
-    expect(g.file).toMatchObject({ tooLarge: true, cap: 8 * 1024 * 1024 });
+    expect(g.file).toMatchObject({ tooLarge: true, cap: 40 * 1024 * 1024 });
   });
 
   it("a revision whose file is not a CAD file is refused", async () => {
@@ -324,7 +324,7 @@ describe("the drawable geometry (the Drawing view)", () => {
     const obj = h.current.db.storageObjects.get(geometryPath(drawingId, revId));
     expect(obj?.contentType).toBe("application/json");
     const model = JSON.parse(obj!.content.toString("utf8"));
-    expect(model).toMatchObject({ v: 1, readerVersion: "dxf-2", fileHash: sha256(fixture("shop-drawing.dxf")), simplified: false });
+    expect(model).toMatchObject({ v: 1, readerVersion: "dxf-3", fileHash: sha256(fixture("shop-drawing.dxf")), simplified: false });
     expect(model.layouts.map((l: { name: string }) => l.name)).toEqual(["Model", "A1-SHEET", "A3-DETAIL"]);
     const ex = tableRows("drawing_extractions")[0];
     expect(ex.header).toMatchObject({ drawing: { path: `${T1}/${drawingId}/${revId}/extraction/drawing.json`, primitives: model.primitives, layouts: 3, simplified: false } });
@@ -391,7 +391,7 @@ describe("the drawable geometry (the Drawing view)", () => {
     const again = await post(drawingId, revId);
     expect(again.status).toBe(201);
     expect((await j(again)).unchanged).toBe(false);
-    expect(tableRows("drawing_extractions")[0]).toMatchObject({ reader_version: "dxf-2" });
+    expect(tableRows("drawing_extractions")[0]).toMatchObject({ reader_version: "dxf-3" });
     expect((await getDrawing(drawingId, revId)).status).toBe(200);
     expect((await j(await post(drawingId, revId))).unchanged).toBe(true);
   });

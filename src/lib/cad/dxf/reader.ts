@@ -1,5 +1,5 @@
 import { EXTRACT_GROUPS, READER_VERSION, type Confidence, type Coverage, type ExtractGroup, type ExtractItem, type ExtractSource, type HeaderInfo, type ReadOutcome, type TypeCount } from "../types";
-import { MAX_CLOSED_POLYLINE_ROWS, ROW_LIMITS } from "../limits";
+import { MAX_BLOCK_TEXT_ROWS, MAX_CLOSED_POLYLINE_ROWS, ROW_LIMITS } from "../limits";
 import { sniffCad, unreadableMessage, versionName } from "../sniff";
 import { rgbIntToHex } from "../aci";
 import { DrawingBuilder } from "./drawing";
@@ -8,6 +8,8 @@ import { mtextToPlain, oneLine, textToPlain } from "./mtext";
 import { Rec, recordStarts, tokenize, type Tokens } from "./tokenizer";
 import { titleFieldOf, TITLE_FIELD_LABEL, type TitleField } from "./titleBlock";
 import { resolveUnits } from "./units";
+import { correctUnits } from "./unitCheck";
+import type { UnitsInfo } from "../types";
 
 // Our own DXF reader (design section 2: "DXF read in our own code"). ASCII DXF in, rows and a coverage record out; pure TypeScript, no
 // packages, linear in the size of the file. Everything is accounted for: each placed entity is read, counted only, or not read with a reason.
@@ -52,7 +54,14 @@ export function readDxf(input: Uint8Array | string, opts: { drawingLimit?: numbe
   if (t.n === 0 || !hasSection) {
     return { ok: false, status: "unreadable", message: t.badLine ? `Line ${t.badLine} is not a DXF group code, so this is not a DXF file.` : "This file has no DXF sections, so it is not a DXF file." };
   }
-  return new Reader(t, starts, opts.drawingLimit).run();
+  let first = new Reader(t, starts, opts.drawingLimit, null).run();
+  // The unit the file states can be wrong (millimetre drawings saved as inches). The sheets say what it really is; reading again with that unit keeps every quantity in step.
+  if (!first.ok) return first;
+  const stated = first.header.units;
+  const fixed = correctUnits(stated, first.drawing.layouts);
+  if (!fixed) return first;
+  first = null as never; // the first pass's drawing model is not needed any more
+  return new Reader(t, starts, opts.drawingLimit, { stated, used: fixed }).run();
 }
 
 class Reader {
@@ -82,7 +91,9 @@ class Reader {
   private f = 0.001;
   private dw = new DrawingBuilder();
 
-  constructor(private t: Tokens, private starts: number[], private drawingLimit?: number) {}
+  private blockTextRows = 0;
+
+  constructor(private t: Tokens, private starts: number[], private drawingLimit: number | undefined, private forced: { stated: UnitsInfo; used: UnitsInfo } | null) {}
 
   // ── Plumbing ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -221,7 +232,7 @@ class Reader {
     const mn = vars["$EXTMIN"], mx = vars["$EXTMAX"];
     const x0 = pick(mn, 10), x1 = pick(mx, 10);
     const ext = x0 !== undefined && x1 !== undefined && Math.abs(x0) < 1e19 && Math.abs(x1) < 1e19 ? ([x0, pick(mn, 20) ?? 0, x1, pick(mx, 20) ?? 0] as [number, number, number, number]) : null;
-    this.header = { version: ver, versionName: versionName(ver), units: resolveUnits(insunits, measurement), measurement, extents: ext, codepage: first("$DWGCODEPAGE", 3)?.trim() ?? null };
+    this.header = { version: ver, versionName: versionName(ver), units: this.forced?.used ?? resolveUnits(insunits, measurement), measurement, extents: ext, codepage: first("$DWGCODEPAGE", 3)?.trim() ?? null };
   }
 
   private layerRecord(rec: Rec): void {
@@ -331,6 +342,10 @@ class Reader {
       tl.texts++; this.textByLayer.set(rec.layer, tl);
     }
     if (plain === "") { if (!inDef) this.tally(type, "counted"); return false; }
+    if (inDef) {
+      if (this.blockTextRows >= MAX_BLOCK_TEXT_ROWS) { this.truncated.block_text = (this.truncated.block_text ?? 0) + 1; return false; }
+      this.blockTextRows++;
+    }
     const p = this.point(rec);
     const value: Record<string, unknown> = { plain, height: rec.num(40) ?? null, rotation_deg: rec.num(50) ?? null };
     if (raw !== plain) value.raw = raw;
@@ -502,14 +517,16 @@ class Reader {
   private tableEntity(rec: Rec, cx: Ctx): void {
     let rows = 0, cols = 0, seenCell = false, open = false;
     const cells: string[] = [];
-    let chunks = "";
+    // A cell stores its text twice: in groups 303/302 (the value record) and again in group 1. Both are the same words, so one is used, never both.
+    let chunks = "", plainText = "";
+    const done = () => cells.push(chunks !== "" ? mtextToPlain(chunks) : plainText !== "" ? mtextToPlain(plainText) : "");
     for (let i = 1; i < rec.length; i++) {
       const c = rec.code(i), v = rec.val(i);
-      if (c === 171) { if (open) cells.push(chunks === "" ? "" : mtextToPlain(chunks)); chunks = ""; open = true; seenCell = true; continue; }
+      if (c === 171) { if (open) done(); chunks = ""; plainText = ""; open = true; seenCell = true; continue; }
       if (!seenCell) { if (c === 91 && rows === 0) rows = Number(v) || 0; else if (c === 92 && cols === 0) cols = Number(v) || 0; continue; }
-      if (c === 303 || c === 302 || c === 1) chunks += v;
+      if (c === 303 || c === 302) chunks += v; else if (c === 1) plainText += v;
     }
-    if (open) cells.push(chunks === "" ? "" : mtextToPlain(chunks));
+    if (open) done();
     if (rows <= 0 || cols <= 0 || cells.length === 0) { this.notRead("ACAD_TABLE", "Table without readable rows, columns or cells", rec); return; }
     const grid: string[][] = [];
     for (let r = 0; r < rows; r++) grid.push(cells.slice(r * cols, r * cols + cols));
@@ -625,9 +642,10 @@ class Reader {
     let partial = false;
     if (t.badLine) { partial = true; warnings.push(`Reading stopped at line ${t.badLine}: it is not a DXF group code. Everything before it was read.`); }
     else if (t.truncatedPair || !t.sawEof) { partial = true; warnings.push("The file ends early (no end-of-file marker). Everything before that point was read."); }
-    if (units.assumed) warnings.push(`The file does not state its drawing units, so ${units.name} are assumed and every quantity in metres is low confidence.`);
+    if (this.forced) { const used = this.forced.used.name.replace(" (assumed)", ""); warnings.push(`The file states ${this.forced.stated.name}, but its sheets are drawn at the size of their paper in ${used}. ${used} are used and every quantity in metres is low confidence.`); }
+    else if (units.assumed) warnings.push(`The file does not state its drawing units, so ${units.name} are assumed and every quantity in metres is low confidence.`);
     for (const [g, n] of Object.entries(this.truncated)) {
-      warnings.push(g === "closed_polylines" ? `${n} closed polylines are not listed one by one (row limit); they are included in the layer totals.` : `${n} rows of ${g.replace("_", " ")} are not listed (row limit); their entities are counted under Not read.`);
+      warnings.push(g === "closed_polylines" ? `${n} closed polylines are not listed one by one (row limit); they are included in the layer totals.` : g === "block_text" ? `${n} texts inside block definitions are not listed (row limit); they are counted with the block definitions.` : `${n} rows of ${g.replace("_", " ")} are not listed (row limit); their entities are counted under Not read.`);
     }
     const drawing = this.dw.build({
       layers: this.layers, units: units.name, readerVersion: READER_VERSION, fileHash: null, layoutName, limit: this.drawingLimit, headerExtents: this.header.extents,

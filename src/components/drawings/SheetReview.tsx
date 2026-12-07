@@ -34,7 +34,8 @@ const CONF_TONE: Record<Confidence, "green" | "amber" | "red"> = { high: "green"
 const READ_GROUPS: ExtractGroup[] = ["title", "table", "not_read"];
 
 const fmt = (n: number | null | undefined, dp = 2): string => (n == null ? "-" : n.toLocaleString("en-GB", { maximumFractionDigits: dp }));
-const page = (e: { page: number; quote: string }): string => `Page ${e.page}: "${e.quote}"`;
+const page = (e: { page: number; sheet?: string; quote: string }): string => `${e.sheet ?? `Page ${e.page}`}: "${e.quote}"`;
+const FILE_LABEL = { pdf: "PDF", dxf: "DXF" } as const;
 
 type Edit = { path: string; label: string; value: string };
 
@@ -126,7 +127,7 @@ function ProductBody({ p, editable, busy, onSave, onAccept }: { p: ProductPropos
       </div>
       <div className={s.chips}>
         <span className={s.quiet}>
-          Sheets: {p.sources.main.drawing_no} {p.sources.main.rev_label}{p.sources.rebar ? `, rebar ${p.sources.rebar.drawing_no} ${p.sources.rebar.rev_label}` : ", no rebar drawing found"}{p.sources.sheets.length ? `, also ${p.sources.sheets.map((x) => x.drawing_no).join(", ")}` : ""}
+          Sheets: {p.sources.main.drawing_no} {p.sources.main.rev_label} ({FILE_LABEL[p.files?.main ?? "pdf"]}){p.sources.rebar ? `, rebar ${p.sources.rebar.drawing_no} ${p.sources.rebar.rev_label} (${FILE_LABEL[p.files?.rebar ?? "pdf"]})` : ", no rebar drawing found"}{p.sources.sheets.length ? `, also ${p.sources.sheets.map((x) => x.drawing_no).join(", ")}` : ""}
         </span>
         {p.accepted ? <StatusPill label={`Accepted ${fmtDate(p.accepted.at)}`} tone="green" /> : null}
         {editable && <Button size="sm" variant={p.accepted ? "quiet" : "primary"} loading={busy} onClick={() => onAccept(!p.accepted)} data-guide="drawings.review_accept">{p.accepted ? "Withdraw acceptance" : "Accept"}</Button>}
@@ -136,9 +137,11 @@ function ProductBody({ p, editable, busy, onSave, onAccept }: { p: ProductPropos
   );
 }
 
-export default function SheetReview({ drawingId, revId, select, fileName }: { drawingId: string; revId: string; select: ReactNode; fileName: string | null }) {
+/** `embedded`: only the Review view, without its own tab strip (the DXF panel owns the tabs). */
+export default function SheetReview({ drawingId, revId, select, fileName, embedded = false }: { drawingId: string; revId: string; select: ReactNode; fileName: string | null; embedded?: boolean }) {
   const feel = useFeel();
-  const [view, setView] = useUrlTab(VIEWS, "view");
+  const [tab, setView] = useUrlTab(VIEWS, "view");
+  const view = embedded ? "review" : tab;
   const base = `/api/drawings/${drawingId}/revisions/${revId}`;
   const [answer, setAnswer] = useState<ProposalAnswer | null>(null);
   const [gone, setGone] = useState(false);
@@ -209,16 +212,18 @@ export default function SheetReview({ drawingId, revId, select, fileName }: { dr
 
   return frame(
     <>
-      <Tabs tabs={[{ id: "review", label: "Review", info: <InfoTip label="Review">{CAD_TIPS.review}</InfoTip>, guide: "drawings.review_view" }, { id: "read", label: "Everything read", guide: "drawings.extraction_view_read" }]} value={view} onChange={setView} label="Sheet views" />
+      {!embedded && <Tabs tabs={[{ id: "review", label: "Review", info: <InfoTip label="Review">{CAD_TIPS.review}</InfoTip>, guide: "drawings.review_view" }, { id: "read", label: "Everything read", guide: "drawings.extraction_view_read" }]} value={view} onChange={setView} label="Sheet views" />}
 
       {view === "review" && (
         <>
           <div className={s.toolbar}>
             <span>{fileName}</span>
+            {answer.file && <StatusPill label={FILE_LABEL[answer.file]} tone="blue" />}
+            {answer.file === "dxf" && <InfoTip label="DXF">{CAD_TIPS.fromDxf}</InfoTip>}
             {answer.canRun && <Button size="sm" variant={mine ? "secondary" : "primary"} loading={busy === "read"} disabled={!answer.draft} onClick={() => read(false)} data-guide="drawings.review_read">{mine ? "Read again" : "Read the sheet"}</Button>}
             <InfoTip label="Read the sheet">{CAD_TIPS.readSheet}</InfoTip>
-            {answer.canRun && <Button size="sm" loading={busy === "ai"} disabled={!answer.draft} onClick={() => read(true)} data-guide="drawings.review_ai">Read with AI</Button>}
-            <InfoTip label="Read with AI">{CAD_TIPS.readAi}</InfoTip>
+            {answer.canRun && answer.file !== "dxf" && <Button size="sm" loading={busy === "ai"} disabled={!answer.draft} onClick={() => read(true)} data-guide="drawings.review_ai">Read with AI</Button>}
+            {answer.file !== "dxf" && <InfoTip label="Read with AI">{CAD_TIPS.readAi}</InfoTip>}
           </div>
           {!answer.draft && <div className={s.warn}>Only a draft revision takes a proposal. Open the draft revision of this drawing to read it.</div>}
           {!answer.canRun && <div className={s.quiet}>You can view drawings but not read files.</div>}

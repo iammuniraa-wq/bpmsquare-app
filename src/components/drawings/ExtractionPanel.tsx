@@ -31,7 +31,7 @@ import s from "./Extraction.module.css";
 const PAGE = 50;
 const isPdf = (name: string | null | undefined): boolean => /\.pdf$/i.test(name ?? "");
 const OPEN_KEY = "bpm.cad.open";
-const VIEWS = ["read", "drawing"] as const;
+const VIEWS = ["read", "drawing", "review"] as const;
 const HANDLE_OK = /^[0-9A-Za-z]{1,32}$/;
 const TONE: Record<Confidence, "green" | "amber" | "red"> = { high: "green", medium: "amber", low: "red" };
 const TIP_OF: Partial<Record<ExtractGroup, CadTipKey>> = {
@@ -72,7 +72,8 @@ export default function ExtractionPanel({ drawingId, revisions }: { drawingId: s
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [data, setData] = useState<Record<string, GroupData>>({});
   const base = `/api/drawings/${drawingId}/revisions/${revId}/extraction`;
-  const [view, setView] = useUrlTab(VIEWS, "view");
+  const [viewRaw, setView] = useUrlTab(VIEWS, "view");
+  const view = viewRaw === "review" && !answer?.review ? "read" : viewRaw;
   const [handle, setHandle] = useUrlParam("h");
   const [focus, setFocus] = useState<Focus | null>(null);
   const [seen, setSeen] = useState(view === "drawing");
@@ -161,12 +162,25 @@ export default function ExtractionPanel({ drawingId, revisions }: { drawingId: s
   if (!answer) return <div style={{ display: "grid", gap: 12 }}>{select}{error ? <div role="alert" className={s.alert}>{error}</div> : <div className={s.quiet}>Loading</div>}</div>;
   if (!answer.available) return <div style={{ display: "grid", gap: 12 }}>{select}<EmptyState title="Extraction not available yet" text="A database update is needed first. Ask your administrator to apply migration 0268." /></div>;
 
+  // A workspace with reading rules for shop drawings can also review a DXF: its product, bill of materials and checks, read from the DXF's own text.
+  const tabs = [{ id: "read", label: "Everything read", guide: "drawings.extraction_view_read" }, { id: "drawing", label: "Drawing", info: <InfoTip label="Drawing">{CAD_TIPS.drawing}</InfoTip>, guide: "drawings.extraction_view_drawing" }, ...(answer.review ? [{ id: "review", label: "Review", info: <InfoTip label="Review">{CAD_TIPS.review}</InfoTip>, guide: "drawings.review_view" }] : [])];
+  if (answer.review && view === "review") {
+    return (
+      <div style={{ display: "grid", gap: 12 }}>
+        {select}
+        <Tabs tabs={tabs} value={view} onChange={setView} label="Extraction views" />
+        <SheetReview key={rev.id} drawingId={drawingId} revId={rev.id} select={null} fileName={rev.file_name} embedded />
+      </div>
+    );
+  }
+
   const ex = answer.extraction;
   const capMb = Math.round(answer.file.cap / 1024 / 1024);
   if (!ex) {
     return (
       <div style={{ display: "grid", gap: 12 }}>
         {select}
+        {answer.review && <Tabs tabs={tabs} value={view} onChange={setView} label="Extraction views" />}
         <Card title="Read this file" info={CAD_TIPS.reader} padding={14}>
           <div className={s.toolbar}>
             <span>{rev.file_name} <span className={s.quiet}>{fmtBytes(answer.file.size)}</span></span>
@@ -211,9 +225,7 @@ export default function ExtractionPanel({ drawingId, revisions }: { drawingId: s
         </div>
       )}
 
-      {!failed && (
-        <Tabs tabs={[{ id: "read", label: "Everything read", guide: "drawings.extraction_view_read" }, { id: "drawing", label: "Drawing", info: <InfoTip label="Drawing">{CAD_TIPS.drawing}</InfoTip>, guide: "drawings.extraction_view_drawing" }]} value={view} onChange={setView} label="Extraction views" />
-      )}
+      {!failed && <Tabs tabs={tabs} value={view} onChange={setView} label="Extraction views" />}
 
       {!failed && seen && (
         <div role="tabpanel" hidden={view !== "drawing"}>

@@ -15,9 +15,9 @@ export function textToPlain(raw: string): string {
   return decodeSpecials(raw).trim();
 }
 
-/** MTEXT to plain text. `\P` is a line break, `{...}` grouping and the font/height/colour/width codes vanish, a stack `\S1/2;` reads `1/2`. */
+/** MTEXT to plain text. `\P` is a line break, `^I` a tab, `{...}` grouping and the font/height/colour/width codes vanish (so do the paragraph codes `\pxql;` and `\pi-3,l4;`), a stack `\S1/2;` reads `1/2`. */
 export function mtextToPlain(raw: string): string {
-  const s = decodeSpecials(raw);
+  const s = decodeSpecials(raw).replace(/\^I/g, "\t").replace(/\^J/g, "\n");
   let out = "";
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
@@ -25,7 +25,12 @@ export function mtextToPlain(raw: string): string {
     if (ch !== "\\") { out += ch; continue; }
     const c = s[i + 1];
     if (c === undefined) break;
-    if (c === "P" || c === "p") { out += "\n"; i++; continue; }
+    if (c === "P") { out += "\n"; i++; continue; }
+    if (c === "p") { // paragraph format (alignment, indents, tab stops): runs to the next semicolon and carries no text
+      const end = s.indexOf(";", i + 2);
+      i = end < 0 ? s.length : end;
+      continue;
+    }
     if (c === "~") { out += " "; i++; continue; }
     if (c === "\\" || c === "{" || c === "}") { out += c; i++; continue; }
     if (c === "S") {

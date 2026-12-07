@@ -13,10 +13,13 @@ import { loadExtraction, needsExtractionUpdate, persistExtraction } from "./extr
 import { parseDrawingNumber, siblingNumbers } from "./drawingNumbers";
 import { buildProposal, EDITABLE_SPEC, summaryOf, type Edit, type ProductProposal, type SourceRef } from "./proposal";
 import { readSheet } from "./sheetParse";
+import { readDxf } from "./dxf";
+import { readDxfSheet } from "./dxfSheet";
+import { MAX_READ_BYTES } from "./limits";
 import { mergeAiPage } from "./sheetAi";
 import { readSheetWithAi } from "./sheetAiServer";
 import { sheetCoverage, sheetItems } from "./sheetItems";
-import { SHEET_READER_ID, SHEET_READER_VERSION, type SheetRead } from "./sheetTypes";
+import { DXF_SHEET_READER_VERSION, SHEET_READER_ID, SHEET_READER_VERSION, type SheetRead } from "./sheetTypes";
 import type { CadMappingConfig } from "./config";
 import type { ExtractionView } from "./view";
 
@@ -28,6 +31,11 @@ type Out<T> = ({ ok: true } & T) | ({ ok: false } & Failure);
 const fail = (status: number, error: string, extra?: Record<string, unknown>): { ok: false } & Failure => ({ ok: false, status, error, ...(extra ? { extra } : {}) });
 
 export const isPdfName = (name: string | null | undefined): boolean => /\.pdf$/i.test(name ?? "");
+export const isDxfName = (name: string | null | undefined): boolean => /\.dxf$/i.test(name ?? "");
+/** A file the sheet reader can work from: a PDF sheet (its text layer) or a DXF (its own text and tables). */
+export const isSheetName = (name: string | null | undefined): boolean => isPdfName(name) || isDxfName(name);
+
+const tooLargeMessage = (bytes: number): string => `The file is ${(bytes / 1024 / 1024).toFixed(1)} MB; files up to ${MAX_READ_BYTES / 1024 / 1024} MB are read here`;
 
 /** The workspace's reading rules: its extension's starting set. Null when the workspace has none, which hides the whole Review view. */
 export async function loadCadMapping(admin: SupabaseClient, tenantId: string): Promise<CadMappingConfig | null> {
@@ -50,42 +58,56 @@ type SheetOut = { read: SheetRead; extraction: ExtractionView | null; fromStore:
 /** The reading of one revision's sheet: the stored one when the file has not changed, else a fresh one (text first; the model only on request or when there is no text). */
 export async function readRevisionSheet(ctx: DrawingCtx, drawing: DrawingRow, rev: RevisionRow, opts: { ai?: boolean; force?: boolean }): Promise<Out<SheetOut>> {
   const { admin, tenantId } = ctx;
-  if (!isPdfName(rev.file_name)) return fail(422, "This revision's file is not a PDF sheet");
+  const dxf = isDxfName(rev.file_name);
+  if (!dxf && !isPdfName(rev.file_name)) return fail(422, "This revision's file is not a PDF or DXF sheet");
+  if (dxf && opts.ai) return fail(422, "Read with AI works on a PDF sheet. A DXF is read from its own text");
+  if (dxf && rev.file_size != null && Number(rev.file_size) > MAX_READ_BYTES) return fail(422, tooLargeMessage(Number(rev.file_size)));
+  const version = dxf ? DXF_SHEET_READER_VERSION : SHEET_READER_VERSION;
   const existing = await loadExtraction(admin, tenantId, rev.id, SHEET_READER_ID);
   if (existing.kind === "pending") return { ok: false, ...needsExtractionUpdate() };
   const stored = existing.kind === "ok" ? (existing.extraction.header as { sheet?: SheetRead }).sheet : undefined;
-  if (existing.kind === "ok" && stored && !opts.ai && !opts.force && existing.extraction.reader_version === SHEET_READER_VERSION && rev.file_sha256 && existing.extraction.file_hash === rev.file_sha256) {
+  if (existing.kind === "ok" && stored && !opts.ai && !opts.force && existing.extraction.reader_version === version && rev.file_sha256 && existing.extraction.file_hash === rev.file_sha256) {
     return { ok: true, read: stored, extraction: existing.extraction, fromStore: true };
   }
   const bytes = await fileBytes(admin, rev, tenantId, drawing.id);
   if (!bytes) return fail(404, "The file is not available");
   const hash = createHash("sha256").update(bytes).digest("hex");
   if (rev.file_sha256 && rev.file_sha256 !== hash) return fail(409, "The stored file no longer matches the fingerprint taken at upload");
-  if (existing.kind === "ok" && stored && !opts.ai && !opts.force && existing.extraction.reader_version === SHEET_READER_VERSION && existing.extraction.file_hash === hash) {
+  if (existing.kind === "ok" && stored && !opts.ai && !opts.force && existing.extraction.reader_version === version && existing.extraction.file_hash === hash) {
     return { ok: true, read: stored, extraction: existing.extraction, fromStore: true };
   }
 
-  const text = readPdfText(bytes);
   let read: SheetRead;
-  let pageText: string[] | null = null;
-  if (text.ok) {
-    read = readSheet(text.pages.map((p) => ({ n: p.n, items: p.items })));
-    pageText = text.pages.map((p) => buildLines(p.items).map((l) => l.text).join("\n"));
+  let warnings: string[] = [];
+  if (dxf) {
+    if (bytes.byteLength > MAX_READ_BYTES) return fail(422, tooLargeMessage(bytes.byteLength));
+    const out = readDxf(bytes);
+    if (!out.ok) return fail(422, out.message);
+    read = readDxfSheet({ items: out.items, truncated: out.coverage.truncated });
+    warnings = out.warnings;
   } else {
-    if (!opts.ai) return fail(422, `${text.reason}. Use "Read with AI" to read this sheet with the model.`, { noText: true });
-    read = { pages: [], misses: [text.reason], reader: "text" };
-  }
-  if (opts.ai) {
-    const out = await readSheetWithAi({ tenantId, userId: ctx.userId }, { name: rev.file_name ?? "sheet.pdf", bytes }, read.misses, pageText);
-    if (!out.ok) return fail(out.status, out.error);
-    read = mergeAiPage(read, out.parsed.page);
-    if (out.parsed.dropped > 0) read = { ...read, misses: [...read.misses, `${out.parsed.dropped} value${out.parsed.dropped === 1 ? "" : "s"} from the model had no quoted words and were dropped`] };
+    const text = readPdfText(bytes);
+    let pageText: string[] | null = null;
+    if (text.ok) {
+      read = readSheet(text.pages.map((p) => ({ n: p.n, items: p.items })));
+      pageText = text.pages.map((p) => buildLines(p.items).map((l) => l.text).join("\n"));
+    } else {
+      if (!opts.ai) return fail(422, `${text.reason}. Use "Read with AI" to read this sheet with the model.`, { noText: true });
+      read = { pages: [], misses: [text.reason], reader: "text" };
+    }
+    if (opts.ai) {
+      const out = await readSheetWithAi({ tenantId, userId: ctx.userId }, { name: rev.file_name ?? "sheet.pdf", bytes }, read.misses, pageText);
+      if (!out.ok) return fail(out.status, out.error);
+      read = mergeAiPage(read, out.parsed.page);
+      if (out.parsed.dropped > 0) read = { ...read, misses: [...read.misses, `${out.parsed.dropped} value${out.parsed.dropped === 1 ? "" : "s"} from the model had no quoted words and were dropped`] };
+    }
+    if (read.reader !== "text") warnings = ["Some values were read by the model; each keeps the words it quoted."];
   }
   const items = sheetItems(read);
   const done = await persistExtraction(ctx, drawing, rev, existing, {
-    reader: SHEET_READER_ID, readerVersion: SHEET_READER_VERSION, status: "read", kind: "pdf", size: rev.file_size == null ? bytes.byteLength : Number(rev.file_size), hash, message: null,
-    header: { sheet: read } as unknown as Record<string, unknown>, coverage: sheetCoverage(read, items), warnings: read.reader === "text" ? [] : ["Some values were read by the model; each keeps the words it quoted."], items,
-    summary: `${items.length} values read from the sheet${opts.ai ? " (with the model)" : ""}`,
+    reader: SHEET_READER_ID, readerVersion: version, status: "read", kind: dxf ? "dxf" : "pdf", size: rev.file_size == null ? bytes.byteLength : Number(rev.file_size), hash, message: null,
+    header: { sheet: read } as unknown as Record<string, unknown>, coverage: sheetCoverage(read, items), warnings, items,
+    summary: `${items.length} values read from the ${dxf ? "DXF" : "sheet"}${opts.ai ? " (with the model)" : ""}`,
   });
   if (!done.ok) return done;
   return { ok: true, read, extraction: done.extraction, fromStore: false };
@@ -105,7 +127,7 @@ async function siblingReads(ctx: DrawingCtx, drawing: DrawingRow, base: string, 
     if (!pick) continue;
     const isRebar = nums.rebar.includes(d.drawing_no.toUpperCase());
     if (!isRebar) { sheets.push(refOf(d, pick)); continue; }
-    if (!isPdfName(pick.file_name)) continue;
+    if (!isSheetName(pick.file_name)) continue;
     const r = await readRevisionSheet(ctx, d, pick, { force: opts.force });
     if (!r.ok) return r;
     rebar = { ref: refOf(d, pick), read: r.read };
@@ -149,7 +171,7 @@ export async function proposeProduct(ctx: DrawingCtx, drawing: DrawingRow, rev: 
     cfg, base: parsed.base, typeCode: parsed.typeCode, main: { ref: refOf(drawing, rev), read: main.read }, sheets: sib.sheets, rebar: sib.rebar,
     edits: old?.edits ?? [], accepted: null,
   });
-  if (!proposal) return fail(422, "No specification table was found on the main sheet. Use \"Read with AI\" to read it with the model.", { noSpec: true });
+  if (!proposal) return fail(422, main.read.file === "dxf" ? "No specification table was found among the texts of this DXF. Check that the sheet's text is in the file, or attach the PDF sheet." : "No specification table was found on the main sheet. Use \"Read with AI\" to read it with the model.", { noSpec: true });
   const saved = await saveProposal(ctx, rev, proposal, prior.kind === "ok" ? prior.stored.id : null);
   if (!saved.ok) return saved;
   const s = summaryOf(proposal);
