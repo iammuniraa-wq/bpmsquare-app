@@ -5,7 +5,9 @@ import { c } from "@/lib/theme";
 import { UOM_OPTIONS } from "@/lib/constants";
 import { uomChoices } from "@/lib/sales/uom";
 import PriceTrace, { type PriceTraceStep } from "@/components/pricing/PriceTrace";
-import { useTraceDetail, useCurrency, useTenantFeature } from "@/lib/tenant-context";
+import { useTraceDetail, useCurrency, useTenantFeature, useViewableWorkcenters } from "@/lib/tenant-context";
+import PriceWithEstimateDialog, { type PickedEstimate } from "@/components/estimator/PriceWithEstimateDialog";
+import { estimateRefOf, priceFromEstimate, stripEstimateTag, withEstimateTag } from "@/lib/estimator/lineEstimate";
 import CreateRfqButton from "@/components/rfq/CreateRfqButton";
 import RfqDialog from "@/components/rfq/RfqDialog";
 import RfqLineChip from "@/components/rfq/RfqLineChip";
@@ -100,7 +102,9 @@ const inp: React.CSSProperties = {
 const GRID_COLUMNS = "minmax(0,1fr) 92px 88px 100px 76px 104px 96px 46px";
 const GRID_COLUMNS_RFQ = "minmax(0,1fr) 92px 88px 100px 76px 104px 96px 140px 46px";
 // The "#" column is 26px for a running number, wider when the lines carry the client's item numbers ("1.1.2").
-const gridRowFor = (rfq: boolean, numWidth = "26px"): React.CSSProperties => ({ display: "grid", gridTemplateColumns: `${numWidth} ${rfq ? GRID_COLUMNS_RFQ : GRID_COLUMNS}`, alignItems: "center", borderBottom: `1px solid ${c.line}` });
+// A workspace with the estimator gets one more column too, "Price with estimate" (placed before the row actions).
+const withEstimateColumn = (cols: string) => cols.replace(/ 46px$/, " 150px 46px");
+const gridRowFor = (rfq: boolean, numWidth = "26px", est = false): React.CSSProperties => ({ display: "grid", gridTemplateColumns: `${numWidth} ${est ? withEstimateColumn(rfq ? GRID_COLUMNS_RFQ : GRID_COLUMNS) : rfq ? GRID_COLUMNS_RFQ : GRID_COLUMNS}`, alignItems: "center", borderBottom: `1px solid ${c.line}` });
 const cell: React.CSSProperties = { padding: "4px 4px", display: "flex", alignItems: "center", minWidth: 0 };
 const headCell: React.CSSProperties = { padding: "6px 6px", fontSize: 10.5, fontWeight: 600, color: c.hint, textTransform: "uppercase", letterSpacing: 0.4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
 const cinp: React.CSSProperties = { ...inp, padding: "6px 8px", fontSize: 12.5, borderRadius: 6 };
@@ -232,7 +236,12 @@ export default function DocumentLinesEditor({
   // The line whose own "Request quotation" form is open (one item, one RFQ).
   const [rfqLineOpen, setRfqLineOpen] = useState<string | null>(null);
   const hasItemNos = lines.some((l) => !!l.sl_no);
-  const gridRow = gridRowFor(!!rfqModule, hasItemNos ? "56px" : "26px");
+  // Price one line with an estimate (precast: some lines by the estimator, others by supplier RFQs).
+  const viewable = useViewableWorkcenters();
+  const estimatorOn = useTenantFeature("estimator") && (viewable === "all" || viewable.includes("estimates"));
+  const [estLineOpen, setEstLineOpen] = useState<string | null>(null);
+  const [estBusy, setEstBusy] = useState<string | null>(null);
+  const gridRow = gridRowFor(!!rfqModule, hasItemNos ? "56px" : "26px", estimatorOn);
   const docLabel = `${documentType === "opportunity" ? "Deal" : "Standard Quote"}${documentRef ? ` ${documentRef}` : ""}${accountName ? ` for ${accountName}` : ""}`;
   const trackedKey = lines.map((l) => l.rfq_line_id ?? "").filter(Boolean).sort().join(",");
   useEffect(() => {
@@ -557,6 +566,57 @@ export default function DocumentLinesEditor({
     );
   }
 
+  /** Apply an estimate's selling price to one line (see lib/estimator/lineEstimate.ts for the rule). */
+  function applyEstimate(line: Line, e: PickedEstimate) {
+    const priced = priceFromEstimate(e.price, line.qty);
+    if (!priced) { onError(`${e.ref ?? "This estimate"} has no price yet.`); return; }
+    const base = stripEstimateTag(line.description).trim() || e.name;
+    updateLine(line.id, { qty: priced.qty, rate: priced.rate, description: e.ref ? withEstimateTag(base, e.ref) : base });
+  }
+
+  /** "Update price": re-read the estimate behind the line's tag and apply its current price. */
+  async function refreshFromEstimate(line: Line, ref: string) {
+    setEstBusy(line.id);
+    try {
+      const r = await fetch(`/api/estimates?q=${encodeURIComponent(ref)}&page_size=10`);
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { onError(j.error ?? "Could not read the estimate."); return; }
+      const hit = ((j.estimates ?? []) as { id: string; ref: string | null; name: string; totals: { price?: number } | null }[]).find((x) => x.ref === ref);
+      if (!hit) { onError(`Estimate ${ref} was not found.`); return; }
+      applyEstimate(line, { id: hit.id, ref: hit.ref, name: hit.name, price: Number(hit.totals?.price ?? 0) });
+    } catch { onError("Could not read the estimate."); } finally { setEstBusy(null); }
+  }
+
+  /** Open the estimate in a new tab (its id is looked up from the ref the line carries). */
+  async function openEstimate(ref: string) {
+    const w = window.open("", "_blank");
+    try {
+      const r = await fetch(`/api/estimates?q=${encodeURIComponent(ref)}&page_size=10`);
+      const j = await r.json().catch(() => ({}));
+      const hit = ((j.estimates ?? []) as { id: string; ref: string | null }[]).find((x) => x.ref === ref);
+      if (hit && w) w.location.href = `/estimates/${hit.id}`; else { w?.close(); onError(`Estimate ${ref} was not found.`); }
+    } catch { w?.close(); onError("Could not read the estimate."); }
+  }
+
+  /** The line's own estimate: its chip (open + Update price) once priced from one, otherwise the action that prices this line with one. */
+  function estimateCell(line: Line) {
+    if (line.break_of) return null;
+    const ref = estimateRefOf(line.description);
+    if (ref) {
+      return (
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 4, maxWidth: "100%" }}>
+          <button type="button" data-guide="line-estimate-chip" onClick={() => openEstimate(ref)} title="Open this estimate" style={{ ...chip, background: "var(--tealbg)", color: "var(--tealink)", cursor: "pointer", minHeight: 24 }}>Estimate {ref}</button>
+          <button type="button" data-guide="line-estimate-update" disabled={estBusy === line.id} onClick={() => refreshFromEstimate(line, ref)} title="Read the estimate again and apply its current price" style={{ ...chip, background: "none", border: `1px solid ${c.line}`, color: c.accent, cursor: "pointer" }}>{estBusy === line.id ? "…" : "Update price"}</button>
+        </span>
+      );
+    }
+    return (
+      <button type="button" data-guide="line-price-with-estimate" onClick={() => setEstLineOpen(line.id)} title="Take this line's price from an estimate" style={{ ...chip, background: "none", border: `1px solid ${c.line}`, color: c.accent, cursor: "pointer", minHeight: 28 }}>
+        Price with estimate
+      </button>
+    );
+  }
+
   function detailPanel(line: Line, isBreak: boolean) {
     const info = linePricing[line.id];
     const err = pricingErrors[line.id];
@@ -709,6 +769,7 @@ export default function DocumentLinesEditor({
           </div>
           <div style={{ ...cell, overflow: "hidden" }}>{statusChip(line)}</div>
           {rfqModule && <div style={{ ...cell, overflow: "hidden" }}>{rfqCell(line)}</div>}
+          {estimatorOn && <div style={{ ...cell, overflow: "hidden" }}>{estimateCell(line)}</div>}
           {rowActions(line)}
         </div>
         {expandedIds.has(line.id) && detailPanel(line, false)}
@@ -751,6 +812,7 @@ export default function DocumentLinesEditor({
           </div>
           <div style={{ ...cell, overflow: "hidden" }}>{statusChip(b)}</div>
           {rfqModule && <div style={cell} />}
+          {estimatorOn && <div style={cell} />}
           <div style={{ ...cell, gap: 2, justifyContent: "flex-end" }}>
             <button type="button" onClick={() => toggleExpanded(b.id)} title="Details" style={{ ...iconBtn, transform: expandedIds.has(b.id) ? "rotate(90deg)" : "none" }}>›</button>
             <button type="button" onClick={() => removeBreak(b.id)} title="Remove this quantity break" style={{ ...iconBtn, color: "var(--red)" }}>×</button>
@@ -1133,7 +1195,7 @@ export default function DocumentLinesEditor({
     )}
 
     <div style={{ overflowX: "auto" }}>
-      <div style={{ minWidth: rfqModule ? 860 : 720, border: `1px solid ${c.line}`, borderRadius: 8, overflow: "hidden" }}>
+      <div style={{ minWidth: (rfqModule ? 860 : 720) + (estimatorOn ? 150 : 0), border: `1px solid ${c.line}`, borderRadius: 8, overflow: "hidden" }}>
         <div style={{ ...gridRow, background: c.panel2 }}>
           <div style={{ ...headCell, textAlign: "center" }}>{hasItemNos ? "Item" : "#"}</div>
           <div style={headCell}>{products.length > 0 ? "Product · description" : "Description"}</div>
@@ -1144,6 +1206,7 @@ export default function DocumentLinesEditor({
           <div style={{ ...headCell, textAlign: "right" }}>Amount</div>
           <div style={headCell}>Price</div>
           {rfqModule && <div style={headCell}>RFQ</div>}
+          {estimatorOn && <div style={headCell}>Estimate</div>}
           <div style={headCell} />
         </div>
         {(() => { let no = 0; return rows.map((row) => {
@@ -1177,6 +1240,22 @@ export default function DocumentLinesEditor({
     </div>
 
     {panelOpen && renderAddPanel()}
+
+    {estLineOpen && (() => {
+      const l = lines.find((x) => x.id === estLineOpen);
+      if (!l) return null;
+      const q = new URLSearchParams();
+      if (accountId) q.set("account_id", accountId);
+      if (documentType === "opportunity" && documentId) q.set("opportunity", documentId);
+      return (
+        <PriceWithEstimateDialog
+          accountId={accountId || undefined}
+          newEstimateHref={`/estimates/new${q.size ? `?${q}` : ""}`}
+          onClose={() => setEstLineOpen(null)}
+          onPick={(e) => { setEstLineOpen(null); applyEstimate(l, e); }}
+        />
+      );
+    })()}
 
     {rfqLineOpen && (() => {
       const l = lines.find((x) => x.id === rfqLineOpen);
