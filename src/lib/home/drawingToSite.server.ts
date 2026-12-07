@@ -89,11 +89,14 @@ export async function loadDrawingToSite(args: { tenantId: string; features: Part
   const canInbox = features.inbox === true && canViewWorkcenter(perms, "inbox");
 
   const ei = canProjects ? await erpInsightsForAnalytics({ tenantId, features, isDemo: args.isDemo }) : null;
+  // The same per-project counts the Late card uses (byProject), with the per-project detail only as a fallback.
+  const counted = new Map((ei?.byProject ?? []).map((b) => [b.id, b]));
   const projects: DtsProject[] = (ei?.snapshot ?? []).map((p) => {
     const d = ei?.perProject?.[p.id];
+    const c = counted.get(p.id);
     return {
       id: p.id, ref: p.ref ?? null, name: p.name ?? p.label, erpId: p.contract, customer: p.customer, orders: p.orders,
-      open: d?.open ?? 0, late: d?.late ?? 0, endedShare: p.endedShare, requirements: p.requirements,
+      open: c?.open ?? d?.open ?? 0, late: c?.late ?? d?.late ?? 0, endedShare: p.endedShare, requirements: p.requirements,
     };
   });
   const projectId = pickProject(args.projectParam, projects);
@@ -102,7 +105,7 @@ export async function loadDrawingToSite(args: { tenantId: string; features: Part
 
   let activeCount = projects.length;
   if (canProjects) {
-    const { count } = await admin.from("contract_projects").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("status", "active");
+    const { count } = await admin.from("contract_projects").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).neq("status", "closed");
     if (typeof count === "number") activeCount = count;
   }
 

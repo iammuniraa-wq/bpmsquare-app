@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isSchemaPending } from "@/lib/marketing/pending";
+import { insightsSettings } from "./pure";
 
 // Narrow reads of the two read-back tables for the dashboard blocks, Talk to data and the daily snapshot. Every query names the tenant; a table the
 // owner has not created yet (migration 0270 pending) answers `pending: true`, never an exception.
@@ -10,7 +11,13 @@ const PARALLEL = 5;
 
 export type TableRead<T> = { rows: T[]; pending: boolean; truncated: boolean };
 
-export async function readTable<T>(admin: SupabaseClient, table: "erp_production_orders" | "erp_item_requirements", cols: string, tenantId: string, cap = 50_000): Promise<TableRead<T>> {
+export async function readTable<T>(admin: SupabaseClient, table: "erp_production_orders" | "erp_item_requirements", cols: string, tenantId: string, capArg?: number): Promise<TableRead<T>> {
+  // The workspace's own configured limit (insights.max_rows) applies unless a caller names one.
+  let cap = capArg;
+  if (cap === undefined) {
+    const { data } = await admin.from("tenant_connectors").select("config").eq("tenant_id", tenantId).eq("connector_id", "dynamics365").maybeSingle();
+    cap = insightsSettings((data?.config ?? {}) as Parameters<typeof insightsSettings>[0]).max_rows;
+  }
   const head = await admin.from(table).select("id", { count: "exact", head: true }).eq("tenant_id", tenantId);
   if (head.error) return { rows: [], pending: isSchemaPending(head.error), truncated: false };
   const total = Math.min(head.count ?? 0, cap);

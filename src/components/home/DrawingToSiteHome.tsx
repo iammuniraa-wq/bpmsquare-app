@@ -33,14 +33,16 @@ function Card({ title, tip, tag, ask, children, className, guide }: { title: str
   );
 }
 
-function Step({ no, label, value, sub, href, d365, stuck, guide, last }: { no: number; label: string; value: string; sub: string; href?: string; d365?: boolean; stuck?: boolean; guide: string; last?: string }) {
+function Step({ no, label, value, sub, href, d365, stuck, guide, last, fin }: { no: number; label: string; value: string; sub: string; href?: string; d365?: boolean; stuck?: boolean; guide: string; last?: string; fin?: boolean }) {
   const cls = `${s.step} ${d365 ? s.stepD365 : ""} ${stuck ? s.stepStuck : ""}`;
   const inner = (
     <>
+      <span className={s.rail} aria-hidden="true"><span className={`${s.stepDot} ${d365 ? s.dotD365 : ""} ${fin ? s.dotFin : ""}`} /></span>
+      {stuck && <span className={s.stuckLabel}>Stuck here</span>}
       <span className={s.stepLabel}><span className={s.stepNo}>{no}</span>{label}{d365 && <span className={`${s.tag} ${s.tagD365}`}>D365</span>}{href && <Arrow />}</span>
       <span className={s.stepValue}>{value}</span>
       <span className={s.stepSub}>{sub}</span>
-      {last && <span className={s.stepSub}>{last}</span>}
+      {last && (stuck ? <span className={s.latePill}>{last}</span> : <span className={s.stepSub}>{last}</span>)}
     </>
   );
   return href ? <Link href={href} className={cls} data-guide={guide}>{inner}</Link> : <div className={cls} data-guide={guide}>{inner}</div>;
@@ -71,7 +73,7 @@ export default function DrawingToSiteHome({ d }: { d: DtsData }) {
         <div className={s.head}>
           <div>
             <h1 className={s.title}>Drawing to site</h1>
-            <div className={s.sub}>{dayLong(`${d.today}T12:00:00Z`)} · {n0(d.projectCount)} active projects</div>
+            <div className={s.sub}>{dayLong(`${d.today}T12:00:00Z`)} · {n0(d.projectCount)} open projects</div>
           </div>
           <span className={s.grow} />
           {filtered && d.project ? (
@@ -98,7 +100,11 @@ export default function DrawingToSiteHome({ d }: { d: DtsData }) {
           </span>
         </div>
 
-        <Card title="The line" tip={HOME_TIPS.line} className={s.hero} guide="home.line">
+        <section className={s.hero} data-guide="home.line" aria-label="The line">
+          <div className={s.heroHead}>
+            <h2 className={s.heroTitle}>The line</h2>
+            <InfoTip label="The line">{HOME_TIPS.line}</InfoTip>
+            <span className={s.grow} />
           {hasPre && (
             <div className={`${s.pre} ${filtered ? s.preDim : ""}`} data-guide="home.preaward" title={filtered ? "Before award is not tied to one project" : undefined}>
               <span>Before award</span>
@@ -109,6 +115,7 @@ export default function DrawingToSiteHome({ d }: { d: DtsData }) {
               {d.canProjects && <><span aria-hidden="true">→</span><Link href={ROUTES.contractProjects} className={s.preLink} data-guide="home.pre.projects">Contract projects <b>{n0(d.projectCount)}</b><Arrow /></Link></>}
             </div>
           )}
+          </div>
 
           <div className={s.steps}>
             {eng && (
@@ -121,9 +128,9 @@ export default function DrawingToSiteHome({ d }: { d: DtsData }) {
             <div className={s.seam} aria-hidden="true"><span>BPMSquare</span><span className={s.arrow}>──────→</span><span>meets at the item code</span><span className={s.arrow}>──────→</span><span>D365</span></div>
             {d.orders && req && (
               <>
-                <Step no={4} label="Item requirement" d365 value={req.loading ? `${n0(req.lines)}+` : n0(req.lines)} sub={req.loading ? `lines so far${req.linkedProjects ? ` · ${req.readProjects} of ${req.linkedProjects} projects read` : ""}` : "lines"} guide="home.step.requirement" />
+                <Step no={4} label="Item requirement" d365 value={req.loading || d.truncated ? `${n0(req.lines)}+` : n0(req.lines)} sub={req.loading ? `lines so far${req.linkedProjects ? ` · ${req.readProjects} of ${req.linkedProjects} projects read` : ""}` : "lines"} guide="home.step.requirement" />
                 <Step no={5} label="Production order" d365 stuck={d.orders.late > 0} value={n0(d.orders.open)} sub="open" last={`${n0(d.orders.late)} late`} guide="home.step.orders" />
-                <Step no={6} label="Finished" d365 value={n0(d.orders.ended)} sub={`of ${n0(d.orders.total)} orders`} guide="home.step.finished" />
+                <Step no={6} label="Finished" d365 fin value={n0(d.orders.ended)} sub={`of ${n0(d.orders.total)}${d.truncated ? "+" : ""} orders`} guide="home.step.finished" />
               </>
             )}
             {d.canSite && d.siteReceiptsThisWeek !== null && <Step no={7} label="Site receipt" value={n0(d.siteReceiptsThisWeek)} sub="this week" href={receiptsHref} guide="home.step.site" />}
@@ -139,12 +146,12 @@ export default function DrawingToSiteHome({ d }: { d: DtsData }) {
               <ul className={s.legend}>
                 {d.orders.statuses.map((x) => <li key={x.status}><span className={`${s.swatch} ${s[tone.get(x.status) ?? "c0"]}`} aria-hidden="true" />{x.label} <b>{n0(x.count)}</b></li>)}
               </ul>
-              <span className={s.small}>Table / Bay: not read from D365 yet</span>
+              <span className={s.bay}>Table / Bay: not read from D365 yet</span>
               <AskAbout question={askAbout("status", d.project)} guide="home.ask.status" />
             </div>
           )}
           {!d.orders && <p className={s.empty}>{d.state === "off" ? "The D365 figures are not available to you." : "D365 figures appear once the read-back is connected."}</p>}
-        </Card>
+        </section>
 
         <div className={s.row2}>
           {d.ask ? (
@@ -176,15 +183,15 @@ export default function DrawingToSiteHome({ d }: { d: DtsData }) {
                     const sp = d.projects.find((x) => x.id === p.id);
                     return (
                       <Link key={p.id} href={homeHref(p.id)} className={s.lb} data-guide="home.late.project">
-                        <span>{sp?.ref ?? p.label}</span><span className={s.track}><span className={s.fill} style={{ width: `${Math.max(3, Math.round((p.late / Math.max(1, d.late!.count)) * 100))}%` }} /></span><b>{n0(p.late)}</b>
+                        <span className={s.lbName}><b>{sp?.ref ?? p.label}</b>{sp?.name && <span>{sp.name}</span>}</span><span className={s.track}><span className={s.fill} style={{ width: `${Math.max(3, Math.round((p.late / Math.max(1, d.late!.count)) * 100))}%` }} /></span><b>{n0(p.late)}</b>
                       </Link>
                     );
                   })}
-                  {d.late.others > 0 && <div className={s.lb}><span>Others</span><span className={s.track}><span className={s.fill} style={{ width: `${Math.max(3, Math.round((d.late.others / Math.max(1, d.late.count)) * 100))}%` }} /></span><b>{n0(d.late.others)}</b></div>}
+                  {d.late.others > 0 && <div className={s.lb}><span className={s.lbName}><b>Others</b></span><span className={s.track}><span className={s.fill} style={{ width: `${Math.max(3, Math.round((d.late.others / Math.max(1, d.late.count)) * 100))}%` }} /></span><b>{n0(d.late.others)}</b></div>}
                 </div>
               )}
               {filtered && d.late.ofOpen > 0 && (
-                <div className={s.lateBars}><div className={s.lb}><span>of open</span><span className={s.track}><span className={s.fill} style={{ width: `${Math.round((d.late.count / d.late.ofOpen) * 100)}%` }} /></span><b>{Math.round((d.late.count / d.late.ofOpen) * 100)}%</b></div></div>
+                <div className={s.lateBars}><div className={s.lb}><span className={s.lbName}><b>of open</b></span><span className={s.track}><span className={s.fill} style={{ width: `${Math.round((d.late.count / d.late.ofOpen) * 100)}%` }} /></span><b>{Math.round((d.late.count / d.late.ofOpen) * 100)}%</b></div></div>
               )}
               {d.late.oldest && <div className={s.oldest}>Oldest · order {d.late.oldest.orderRef}<br />{d.late.oldest.item ? `${d.late.oldest.item} · ` : ""}due {dueDay(d.late.oldest.due)}{d.late.oldest.status ? ` · ${d.late.oldest.status}` : ""}</div>}
             </Card>
