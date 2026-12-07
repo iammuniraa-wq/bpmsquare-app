@@ -28,8 +28,8 @@ const ITEM_COLS = "id, seq, item_group, key, text_value, value, source, confiden
 
 export type Loaded = { kind: "pending" } | { kind: "none" } | { kind: "ok"; extraction: ExtractionView };
 
-export async function loadExtraction(admin: SupabaseClient, tenantId: string, revisionId: string): Promise<Loaded> {
-  const { data, error } = await admin.from("drawing_extractions").select(COLS).eq("tenant_id", tenantId).eq("revision_id", revisionId).eq("reader", READER_ID).maybeSingle();
+export async function loadExtraction(admin: SupabaseClient, tenantId: string, revisionId: string, reader: string = READER_ID): Promise<Loaded> {
+  const { data, error } = await admin.from("drawing_extractions").select(COLS).eq("tenant_id", tenantId).eq("revision_id", revisionId).eq("reader", reader).maybeSingle();
   if (error) return isMissingSchema(error) ? { kind: "pending" } : { kind: "none" };
   if (!data) return { kind: "none" };
   const r = data as Record<string, unknown>;
@@ -52,7 +52,7 @@ export function searchPattern(q: unknown): string | null {
   return `%${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
-const searchText = (it: ExtractItem): string => `${it.key} ${it.text} ${it.source.layer ?? ""} ${it.source.handle ?? ""} ${it.source.block ?? ""} ${it.source.layout ?? ""}`.toLowerCase().slice(0, 1500);
+const searchText = (it: ExtractItem): string => `${it.key} ${it.text} ${it.source.layer ?? ""} ${it.source.handle ?? ""} ${it.source.block ?? ""} ${it.source.layout ?? ""} ${it.source.quote ?? ""}`.toLowerCase().slice(0, 1500);
 
 export async function listItems(admin: SupabaseClient, tenantId: string, extractionId: string, o: { group: string; q?: unknown; offset?: number; limit?: number }): Promise<{ items: ItemView[]; total: number }> {
   if (!(EXTRACT_GROUPS as readonly string[]).includes(o.group)) return { items: [], total: 0 };
@@ -183,14 +183,30 @@ export async function runExtraction(ctx: DrawingCtx, drawing: DrawingRow, rev: R
     }
   }
 
+  const cov = coverage as { total?: number; read?: number; counted?: number };
+  const summary = status === "read" || status === "partial"
+    ? `${(cov.read ?? 0) + (cov.counted ?? 0)} of ${cov.total ?? 0} entities read${status === "partial" ? " (file ends early)" : ""}`
+    : message ?? status;
+  return persistExtraction(ctx, drawing, rev, existing, { reader: READER_ID, readerVersion: READER_VERSION, status, kind, size: fv.size, hash, message, header, coverage, warnings, items, summary });
+}
+
+export type ExtractionToStore = {
+  reader: string; readerVersion: string; status: ExtractionStatus; kind: string | null; size: number | null; hash: string | null; message: string | null;
+  header: Record<string, unknown>; coverage: Record<string, unknown>; warnings: string[]; items: ExtractItem[]; summary: string;
+};
+
+/** Replaces the reading of one reader on a revision with a new one, row by row, and logs it. Shared by the DXF reader and the sheet reader. */
+export async function persistExtraction(ctx: DrawingCtx, drawing: DrawingRow, rev: RevisionRow, existing: Loaded, x: ExtractionToStore): Promise<RunResult> {
+  const { admin, tenantId } = ctx;
+  const { status, message, header, coverage, warnings, items } = x;
   // Replace: remove the old extraction (items first, so a cascade-less store behaves the same), then write the new one.
   if (existing.kind === "ok") {
     await admin.from("drawing_extract_items").delete().eq("tenant_id", tenantId).eq("extraction_id", existing.extraction.id);
     await admin.from("drawing_extractions").delete().eq("tenant_id", tenantId).eq("id", existing.extraction.id);
   }
   const inserted = await admin.from("drawing_extractions").insert({
-    tenant_id: tenantId, drawing_id: drawing.id, revision_id: rev.id, reader: READER_ID, reader_version: READER_VERSION, status,
-    file_name: rev.file_name?.slice(0, 200) ?? null, file_kind: kind, file_size: fv.size, file_hash: hash, message, header, coverage, warnings, item_count: 0, created_by: ctx.userId,
+    tenant_id: tenantId, drawing_id: drawing.id, revision_id: rev.id, reader: x.reader, reader_version: x.readerVersion, status,
+    file_name: rev.file_name?.slice(0, 200) ?? null, file_kind: x.kind, file_size: x.size, file_hash: x.hash, message, header, coverage, warnings, item_count: 0, created_by: ctx.userId,
   }).select(COLS).single();
   if (inserted.error || !inserted.data) {
     if (isMissingSchema(inserted.error)) return fail(needsExtractionUpdate().status, needsExtractionUpdate().error, needsExtractionUpdate().extra);
@@ -213,15 +229,11 @@ export async function runExtraction(ctx: DrawingCtx, drawing: DrawingRow, rev: R
   }
   if (items.length > 0) await admin.from("drawing_extractions").update({ item_count: items.length, updated_at: new Date().toISOString() }).eq("tenant_id", tenantId).eq("id", row.id);
 
-  const cov = coverage as { total?: number; read?: number; counted?: number };
-  const summary = status === "read" || status === "partial"
-    ? `${(cov.read ?? 0) + (cov.counted ?? 0)} of ${cov.total ?? 0} entities read${status === "partial" ? " (file ends early)" : ""}`
-    : message ?? status;
   const u = await getAuthUser();
   await logChange(ctx.supabase, {
     tenantId, objectType: "drawings", objectId: drawing.id, objectLabel: `${drawing.drawing_no} ${drawing.title}`.trim(), action: "update",
     actorId: u?.id ?? ctx.userId, actorEmail: u?.email ?? null,
-    changes: [{ field: `CAD extraction (${rev.rev_label})`, from: existing.kind === "ok" ? `${existing.extraction.item_count} rows` : null, to: summary }],
+    changes: [{ field: `${x.reader === READER_ID ? "CAD extraction" : "Sheet reading"} (${rev.rev_label})`, from: existing.kind === "ok" ? `${existing.extraction.item_count} rows` : null, to: x.summary }],
   });
   return { ok: true, unchanged: false, extraction: { ...row, item_count: items.length, warnings, header: header as ExtractionView["header"], coverage: coverage as ExtractionView["coverage"] } };
 }

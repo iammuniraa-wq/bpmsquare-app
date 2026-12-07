@@ -21,7 +21,7 @@ function sources(dir: string, out: string[] = []): string[] {
 const rel = (p: string) => path.relative(ROOT, p).split(path.sep).join("/");
 
 /** The register's OWN files that may name the elements table: its writers and its own routes and pages. Not a feature that consumes elements. */
-const TABLE_OWNERS = ["src/lib/drawings/server.ts", "src/lib/drawings/writes.ts", "src/lib/objectFeatureMap.ts"];
+const TABLE_OWNERS = ["src/lib/drawings/server.ts", "src/lib/drawings/writes.ts", "src/lib/drawings/proposalStore.ts", "src/lib/objectFeatureMap.ts"];
 const TABLE_OWN_DIRS = ["src/app/api/drawings/", "src/app/(app)/drawings/"];
 const VIEW_OWNERS = ["src/lib/drawings/released.ts"];
 

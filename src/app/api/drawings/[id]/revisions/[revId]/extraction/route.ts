@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { failResponse, jsonBody } from "@/lib/drawings/http";
 import { openRevision } from "@/lib/drawings/open";
 import { fileView, listByHandle, listItems, loadExtraction, runExtraction, searchCounts, searchPattern } from "@/lib/cad/extractionServer";
+import { isPdfName } from "@/lib/cad/proposalServer";
+import { SHEET_READER_ID } from "@/lib/cad/sheetTypes";
 import type { ExtractionAnswer } from "@/lib/cad/view";
 
 // GET  -> the extraction of this revision's CAD file: the headline (file, reader, coverage), the rows per group (counts, filtered by ?q=), and
@@ -19,8 +21,9 @@ export async function GET(request: NextRequest, { params }: Ctx) {
   const opened = await openRevision(id, revId);
   if (!opened.ok) return failResponse(opened);
   const { admin, tenantId, canEdit } = opened.req;
-  const file = fileView(opened.revision);
-  const loaded = await loadExtraction(admin, tenantId, opened.revision.id);
+  const pdf = isPdfName(opened.revision.file_name);
+  const file = { ...fileView(opened.revision), ...(pdf ? { pdf: true } : {}) };
+  const loaded = await loadExtraction(admin, tenantId, opened.revision.id, pdf ? SHEET_READER_ID : undefined);
   const base = { canRun: canEdit, file };
   if (loaded.kind === "pending") return NextResponse.json({ ...base, available: false, extraction: null } satisfies ExtractionAnswer);
   if (loaded.kind === "none") return NextResponse.json({ ...base, available: true, extraction: null } satisfies ExtractionAnswer);

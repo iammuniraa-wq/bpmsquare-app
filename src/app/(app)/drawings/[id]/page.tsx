@@ -23,6 +23,7 @@ import { loadPinsOfDrawing } from "@/lib/drawings/boqPins";
 import { headlineRevision, mayRelease, mayReturn } from "@/lib/drawings/rules";
 import { STATUS_LABEL } from "@/lib/drawings/types";
 import { cadKindOfName } from "@/lib/cad/sniff";
+import { loadCadMapping } from "@/lib/cad/proposalServer";
 
 export default async function DrawingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
   await requireWorkcenterView("drawing_register");
@@ -59,8 +60,10 @@ export default async function DrawingPage({ params, searchParams }: { params: Pr
   const hasOpen = revisions.some((r) => r.status === "draft" || r.status === "in_review");
   const released = revisions.find((r) => r.id === drawing.current_rev_id);
   const basePath = ROUTES.drawing(id);
-  // The Extraction tab exists only when a revision carries a DXF, DWG or Revit file (the tab itself explains what is readable).
-  const hasCad = revisions.some((r) => cadKindOfName(r.file_name) !== null);
+  // The Extraction tab exists only when a revision carries a DXF, DWG, Revit or PDF file (the tab itself explains what is readable).
+  // A PDF sheet counts only in a workspace whose extension carries reading rules for shop drawings (the Review view).
+  const hasPdf = revisions.some((r) => /\.pdf$/i.test(r.file_name ?? "")) && !!(await loadCadMapping(admin, tenantId));
+  const hasCad = revisions.some((r) => cadKindOfName(r.file_name) !== null) || hasPdf;
 
   const [{ data: opp }, { data: prj }] = await Promise.all([
     drawing.opportunity_id ? admin.from("opportunities").select("id, ref, title").eq("id", drawing.opportunity_id).eq("tenant_id", tenantId).maybeSingle() : Promise.resolve({ data: null }),

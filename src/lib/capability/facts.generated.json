@@ -295,6 +295,10 @@
       "doc": "The rule set a workspace starts from for \"Create items and BOM\" (a released drawing element -> a finished item with its components and a route proposal)."
     },
     {
+      "name": "cadMappingDefaults",
+      "doc": "How a workspace's shop-drawing sheets (PDF) become a product with a proposed bill of materials: the drawing-number pattern, the types that are not products, the mix, rebar and accessory item tables."
+    },
+    {
       "name": "beforeSaveAccount",
       "doc": "Called before an account is saved (create or update)."
     },

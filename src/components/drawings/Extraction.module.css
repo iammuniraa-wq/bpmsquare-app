@@ -38,3 +38,31 @@
   .label { display: inline; color: var(--hint); font-size: 11.5px; margin-right: 6px; }
   .toolbar :global(.bpm-btn), .more :global(.bpm-btn) { min-height: 44px; }
 }
+
+/* The Review view of a PDF sheet: one row per product, a row opens to its bill of materials. */
+.pTable { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--card-radius, 10px); background: var(--card-bg); overflow: hidden; }
+.pRow { display: grid; grid-template-columns: minmax(150px, 1.4fr) 70px 70px 90px 90px 110px 44px; gap: 6px 12px; align-items: center; padding: 0 12px; min-height: 48px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.pRow:last-child { border-bottom: 0; }
+.pHead { color: var(--hint); font-size: 11.5px; font-weight: 500; min-height: 34px; }
+.num { font-variant-numeric: tabular-nums; text-align: right; }
+.pOpen { border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-align: left; min-height: 44px; cursor: pointer; padding: 0; overflow-wrap: anywhere; }
+.pOpen:focus-visible { outline: 2px solid var(--accentink, var(--ink)); outline-offset: 2px; }
+.pBody { display: grid; gap: 12px; padding: 12px; border-bottom: 1px solid var(--line); background: var(--accentbg, transparent); }
+.lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.line { display: grid; grid-template-columns: minmax(0, 2fr) 90px minmax(120px, 1.2fr) 150px 44px; gap: 6px 12px; align-items: center; font-size: 13px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.line:last-child { border-bottom: 0; }
+.lineMain { overflow-wrap: anywhere; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.edit { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.evid { grid-column: 1 / -1; border-left: 3px solid var(--line); padding: 4px 10px; color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.checks li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.sub { font-size: 12px; color: var(--hint); font-weight: 600; margin: 0 0 4px; }
+
+@media (max-width: 900px) {
+  .pHead { display: none; }
+  .pRow { grid-template-columns: minmax(0, 1fr) auto; padding: 8px 12px; }
+  .line { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 10px 0; }
+  .num { text-align: left; }
+  .pRow :global(.bpm-btn), .line :global(.bpm-btn), .edit :global(.bpm-btn) { min-height: 44px; }
+}

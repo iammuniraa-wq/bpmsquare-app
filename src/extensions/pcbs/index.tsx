@@ -5,6 +5,7 @@ import type { TenantExtension } from "@/extensions/types";
 import base from "@/extensions/_base";
 import { PCBS_ITEM_PUSH } from "./erpItemPush";
 import { PCBS_ELEMENT_ITEMS } from "./elementItems";
+import { PCBS_CAD_MAPPING } from "./cadMapping";
 import { PCBS_ELEMENTS_STARTER } from "./estimator/elements";
 import { PCBS_HOLLOW_CORE_STARTER } from "./estimator/hollowCore";
 
@@ -16,6 +17,7 @@ const pcbs: TenantExtension = {
     { heading: "LIST OF DRAWINGS:", kind: "drawings" },
     { heading: "LIST OF P.C. PRODUCTS:", kind: "products" },
   ],
+  cadMappingDefaults: () => PCBS_CAD_MAPPING,
   estimateStarters: () => [
     { ...PCBS_HOLLOW_CORE_STARTER, locked: true },
     { ...PCBS_ELEMENTS_STARTER, locked: true },

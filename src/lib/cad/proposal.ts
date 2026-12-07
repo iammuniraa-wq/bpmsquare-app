@@ -1,0 +1,294 @@
+import type { CadMappingConfig, ItemMap } from "./config";
+import type { Confidence } from "./types";
+import type { CatalogueLine, Cited, Evidence, Origin, PageRead, RebarRow, SheetRead, Spec, SpecNumberField, Title } from "./sheetTypes";
+
+// From what the sheets say to a proposed product: its values, its bill of materials in three kinds of line (concrete from the volume and a mix,
+// rebar from the rebar drawing, accessories from the material catalogue) and the checks that tell a person whether to trust it. Pure: the item
+// codes come from the workspace's tables (CadMappingConfig) and an unmapped line says "code needed" instead of inventing one.
+// docs/design/pcbs-cad-extraction.md section 3 and PCBS's answers of 2026-12-07.
+
+export type LineKind = "concrete" | "rebar" | "mesh" | "accessory";
+export type LineStatus = "mapped" | "code_needed" | "mix_needed" | "qty_needed";
+
+export type BomProposalLine = {
+  id: string;
+  kind: LineKind;
+  label: string;
+  /** The words of the sheet this line comes from. */
+  source: string;
+  /** The quantity as read, in the unit of the sheet; null when the sheet does not give it. */
+  qty: number | null;
+  unit: string;
+  sku: string | null;
+  /** The quantity in the ERP item's own unit, when the line is mapped. */
+  bom_qty: number | null;
+  bom_uom: string | null;
+  status: LineStatus;
+  confidence: Confidence;
+  origin: Origin;
+  note?: string;
+  evidence: Evidence[];
+  edited?: boolean;
+};
+
+export type CheckStatus = "pass" | "warn" | "fail" | "open";
+export type Check = { id: string; label: string; status: CheckStatus; detail: string };
+
+export type SourceRef = { drawing_id: string; drawing_no: string; revision_id: string; rev_label: string };
+
+export type Edit = { path: string; value: number | string | null; by: string | null; at: string };
+
+export type ProductProposal = {
+  version: 1;
+  base: string;
+  type: string | null;
+  sources: { main: SourceRef; sheets: SourceRef[]; rebar: SourceRef | null };
+  title: Title;
+  spec: Spec;
+  lines: BomProposalLine[];
+  checks: Check[];
+  /** Plain-words problems found while reading (a schedule row that could not be read, a catalogue item that is missing). */
+  notes: string[];
+  reader: "text" | "text+ai";
+  edits: Edit[];
+  accepted: { by: string | null; at: string } | null;
+};
+
+const round = (n: number, dp: number): number => { const f = 10 ** dp; return Math.round((n + Number.EPSILON) * f) / f; };
+
+export const EDITABLE_SPEC: SpecNumberField[] = ["required_qty", "volume_m3", "area_m2", "weight_t"];
+
+/** The page of the main sheet: the one whose title block carries the product's own number, else the first page that has a specification. */
+function mainPage(sheet: SheetRead, base: string): PageRead | null {
+  const norm = (s: string) => s.replace(/\s+/g, "").toUpperCase();
+  return sheet.pages.find((p) => p.title.dwg_no && norm(p.title.dwg_no.value) === norm(base) && Object.keys(p.spec).length > 0)
+    ?? sheet.pages.find((p) => Object.keys(p.spec).length > 0) ?? null;
+}
+const rebarPage = (sheet: SheetRead | null): PageRead | null => sheet?.pages.find((p) => p.rebar && p.rebar.rows.length > 0) ?? null;
+
+// ── Lines ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+function mapped(line: Omit<BomProposalLine, "sku" | "bom_qty" | "bom_uom" | "status" | "confidence"> & { qtyForBom: number | null }, m: ItemMap | undefined, fallback: { status: LineStatus; confidence: Confidence }): BomProposalLine {
+  const { qtyForBom, ...rest } = line;
+  if (!m || !m.sku.trim()) return { ...rest, sku: null, bom_qty: null, bom_uom: null, status: qtyForBom === null ? "qty_needed" : fallback.status, confidence: fallback.confidence };
+  const bomQty = qtyForBom === null ? null : round(qtyForBom * m.factor, 4);
+  return { ...rest, sku: m.sku.trim(), bom_qty: bomQty, bom_uom: m.uom, status: bomQty === null ? "qty_needed" : "mapped", confidence: m.confidence, note: [rest.note, m.note].filter(Boolean).join(". ") || undefined };
+}
+
+function concreteLines(spec: Spec, cfg: CadMappingConfig, origin: Origin): BomProposalLine[] {
+  const volume = spec.volume_m3;
+  if (!volume) return [];
+  const fc = spec.fc_mpa?.value ?? null;
+  const parts: { colour: string | null; volume: number; ev: Evidence }[] = [];
+  const c1 = spec.colour1_volume_m3, c2 = spec.colour2_volume_m3;
+  if (c1 && c2 && c2.value > 0) {
+    parts.push({ colour: spec.colour1?.value ?? "colour 1", volume: c1.value, ev: c1.evidence }, { colour: spec.colour2?.value ?? "colour 2", volume: c2.value, ev: c2.evidence });
+  } else parts.push({ colour: spec.colour1?.value ?? null, volume: volume.value, ev: volume.evidence });
+  return parts.map((p, i) => {
+    const key = fc === null ? null : (p.colour && cfg.mixByStrength[`${fc}:${p.colour.toUpperCase()}`] ? `${fc}:${p.colour.toUpperCase()}` : `${fc}`);
+    const map = key ? cfg.mixByStrength[key] : undefined;
+    const label = `Concrete${fc !== null ? ` ${fc} MPa` : ""}${p.colour && parts.length > 1 ? `, ${p.colour.toLowerCase()}` : ""}`;
+    const line = mapped({
+      id: parts.length > 1 ? `concrete-${i + 1}` : "concrete", kind: "concrete", label, source: p.ev.quote, qty: p.volume, unit: "m3", origin: p.ev.origin === "text" ? origin : p.ev.origin,
+      evidence: [p.ev, ...(spec.fc_mpa ? [spec.fc_mpa.evidence] : [])], qtyForBom: p.volume,
+    }, map, { status: "mix_needed", confidence: "low" });
+    return line.status === "code_needed" ? { ...line, status: "mix_needed" } : line;
+  });
+}
+
+function rebarLines(rows: RebarRow[], cfg: CadMappingConfig, origin: Origin): BomProposalLine[] {
+  const byDia = new Map<number, RebarRow[]>();
+  for (const r of rows) byDia.set(r.dia_mm, [...(byDia.get(r.dia_mm) ?? []), r]);
+  return [...byDia.entries()].sort((a, b) => a[0] - b[0]).map(([dia, list]) => {
+    const kg = round(list.reduce((t, r) => t + r.weight_kg, 0), 2);
+    return mapped({
+      id: `rebar-${dia}`, kind: "rebar", label: `Rebar Ø${dia} mm`, source: `${list.length} schedule row${list.length === 1 ? "" : "s"}, ${kg} kg`, qty: kg, unit: "kg",
+      origin: list.some((r) => r.evidence.origin === "ai") ? "ai" : origin, evidence: list.map((r) => r.evidence), qtyForBom: kg,
+    }, cfg.rebarByDia[String(dia)], { status: "code_needed", confidence: "low" });
+  });
+}
+
+function meshLines(page: PageRead | null, specPage: PageRead | null, cfg: CadMappingConfig, hasRebarDrawing: boolean, origin: Origin): BomProposalLine[] {
+  const notes = [...(page?.mesh ?? []), ...(specPage?.mesh ?? [])];
+  const seen = new Set<string>();
+  const out: BomProposalLine[] = [];
+  for (const m of notes) {
+    const key = m.dia_mm !== null && m.spacing_mm !== null ? `${m.dia_mm}@${m.spacing_mm}` : m.text;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(mapped({
+      id: `mesh-${key.replace(/[^A-Za-z0-9]+/g, "x")}`, kind: "mesh", label: `Mesh ${m.dia_mm !== null ? `Ø${m.dia_mm}` : ""}${m.spacing_mm !== null ? `@${m.spacing_mm}` : ""} ${m.ref ?? ""}`.replace(/\s+/g, " ").trim(),
+      source: m.evidence.quote, qty: null, unit: "sheet", origin: m.evidence.origin === "text" ? origin : m.evidence.origin, evidence: [m.evidence], qtyForBom: null,
+      note: "The mesh is not in the schedule weight: its quantity is needed",
+    }, cfg.meshBy[key], { status: "qty_needed", confidence: "low" }));
+  }
+  if (out.length === 0 && hasRebarDrawing && specPage?.spec.mesh_spec) {
+    out.push({
+      id: "mesh-unknown", kind: "mesh", label: "Mesh (sizes not read)", source: specPage.spec.mesh_spec.evidence.quote, qty: null, unit: "sheet", sku: null, bom_qty: null, bom_uom: null,
+      status: "qty_needed", confidence: "low", origin: origin, note: "The sheet names a mesh standard but no mesh size was found in its text. Read the sheet with the model, or enter the quantity",
+      evidence: [specPage.spec.mesh_spec.evidence],
+    });
+  }
+  return out;
+}
+
+function accessoryLines(rows: CatalogueLine[], cfg: CadMappingConfig, origin: Origin): BomProposalLine[] {
+  return rows.map((r, i) => {
+    const rule = cfg.accessories.find((a) => { try { return new RegExp(a.match, "i").test(r.text); } catch { return false; } });
+    return mapped({
+      id: `acc-${r.no ?? i + 1}`, kind: "accessory", label: r.text, source: r.evidence.quote, qty: r.qty, unit: r.unit, origin: r.evidence.origin === "text" ? origin : r.evidence.origin,
+      evidence: [r.evidence], qtyForBom: r.qty > 0 ? r.qty : null,
+    }, rule, { status: "code_needed", confidence: "low" });
+  });
+}
+
+// ── Checks ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export function runChecks(p: Pick<ProductProposal, "spec" | "lines" | "title" | "base" | "type" | "notes">, cfg: CadMappingConfig, ctx: { hasRebarDrawing: boolean; rebar: { rows: RebarRow[]; total: Cited<number> | null } | null; registerRev: string | null; catalogue: CatalogueLine[] }): Check[] {
+  const checks: Check[] = [];
+  const { spec } = p;
+  const vol = spec.volume_m3?.value, wt = spec.weight_t?.value;
+
+  if (vol === undefined || wt === undefined) {
+    checks.push({ id: "weight", label: "Weight against volume", status: "open", detail: "The volume or the weight is not on the sheet, so it cannot be checked" });
+  } else {
+    const expected = round(vol * cfg.checks.densityTPerM3, 3);
+    const diff = Math.abs(wt - expected);
+    const tol = (expected * cfg.checks.weightTolerancePct) / 100;
+    checks.push({
+      id: "weight", label: "Weight against volume", status: diff <= tol + 1e-9 ? "pass" : "fail",
+      detail: diff <= tol + 1e-9 ? `${wt} t is ${vol} m3 at ${cfg.checks.densityTPerM3} t/m3 within ${cfg.checks.weightTolerancePct}%` : `The sheet says ${wt} t but ${vol} m3 at ${cfg.checks.densityTPerM3} t/m3 is ${expected} t (allowed difference ${round(tol, 3)} t)`,
+    });
+  }
+
+  if (!ctx.hasRebarDrawing || !ctx.rebar) {
+    checks.push({ id: "rebar_drawing", label: "Rebar drawing", status: "warn", detail: "No rebar drawing of this product is in the register, so the bill of materials has no rebar" });
+    checks.push({ id: "rebar_sum", label: "Rebar rows add up", status: "open", detail: "There is no rebar schedule to add up" });
+  } else {
+    checks.push({ id: "rebar_drawing", label: "Rebar drawing", status: "pass", detail: `${ctx.rebar.rows.length} schedule rows read` });
+    const sum = round(ctx.rebar.rows.reduce((t, r) => t + r.weight_kg, 0), 2);
+    if (!ctx.rebar.total) checks.push({ id: "rebar_sum", label: "Rebar rows add up", status: "open", detail: `The rows add up to ${sum} kg but the sheet states no total` });
+    else {
+      const total = ctx.rebar.total.value;
+      const tol = Math.max(0.05, total * 0.001);
+      checks.push({ id: "rebar_sum", label: "Rebar rows add up", status: Math.abs(sum - total) <= tol ? "pass" : "fail", detail: Math.abs(sum - total) <= tol ? `The rows add up to ${sum} kg, as the sheet states` : `The rows add up to ${sum} kg but the sheet states ${total} kg` });
+    }
+    const off = ctx.rebar.rows.filter((r) => Math.abs(r.qty * r.unit_wt_kg - r.weight_kg) > r.qty * 0.006 + 0.05);
+    if (off.length > 0) checks.push({ id: "rebar_rows", label: "Rebar rows consistent", status: "warn", detail: `${off.length} row${off.length === 1 ? "" : "s"} where quantity times unit weight is not the weight: ${off.slice(0, 3).map((r) => r.evidence.quote).join("; ")}` });
+  }
+
+  const bad = ctx.catalogue.filter((c) => !(c.qty > 0));
+  checks.push({
+    id: "catalogue_qty", label: "Catalogue quantities", status: ctx.catalogue.length === 0 ? "open" : bad.length === 0 ? "pass" : "fail",
+    detail: ctx.catalogue.length === 0 ? "No material catalogue was read" : bad.length === 0 ? `${ctx.catalogue.length} lines, every quantity above zero` : `Quantity is not above zero on: ${bad.map((b) => b.text).join(", ")}`,
+  });
+
+  const concrete = p.lines.filter((l) => l.kind === "concrete");
+  const noMix = concrete.filter((l) => l.status === "mix_needed" || !l.sku);
+  checks.push({
+    id: "mix", label: "Mix code", status: concrete.length === 0 ? "open" : noMix.length === 0 ? "pass" : "warn",
+    detail: concrete.length === 0 ? "There is no concrete volume to give a mix to" : noMix.length === 0 ? "Every concrete line has a mix code" : `Mix code needed for ${spec.fc_mpa ? `${spec.fc_mpa.value} MPa` : "this strength"}`,
+  });
+
+  const lines = p.lines.filter((l) => l.kind !== "concrete");
+  const unmapped = lines.filter((l) => l.status === "code_needed");
+  const noQty = lines.filter((l) => l.status === "qty_needed");
+  checks.push({
+    id: "mapped", label: "Every line mapped", status: unmapped.length === 0 && noQty.length === 0 ? "pass" : "warn",
+    detail: unmapped.length === 0 && noQty.length === 0 ? `All ${lines.length} lines have an item code and a quantity` : [unmapped.length ? `${unmapped.length} need an item code` : "", noQty.length ? `${noQty.length} need a quantity` : ""].filter(Boolean).join(", "),
+  });
+
+  checks.push({
+    id: "required_qty", label: "Production quantity", status: spec.required_qty ? "pass" : "warn",
+    detail: spec.required_qty ? `${spec.required_qty.value} to produce (it does not change how many items are made)` : "REQUIRED QTY was not found; 1 is assumed",
+  });
+
+  const printed = p.title.dwg_no?.value;
+  if (printed && printed.replace(/\s+/g, "").toUpperCase() !== p.base.replace(/\s+/g, "").toUpperCase()) checks.push({ id: "number", label: "Drawing number", status: "warn", detail: `The sheet's title block says ${printed}, the register says ${p.base}` });
+  if (p.title.rev && ctx.registerRev && p.title.rev.value.toUpperCase() !== ctx.registerRev.toUpperCase()) checks.push({ id: "revision", label: "Revision", status: "warn", detail: `The sheet's title block says revision ${p.title.rev.value}, the register has ${ctx.registerRev}` });
+  if (p.type && cfg.numbers.knownTypes.length > 0 && !cfg.numbers.knownTypes.map((t) => t.toUpperCase()).includes(p.type.toUpperCase())) checks.push({ id: "type", label: "Element type", status: "warn", detail: `${p.type} is not one of the known element types` });
+  for (const n of p.notes) checks.push({ id: `note-${checks.length}`, label: "Reading", status: "warn", detail: n });
+  return checks;
+}
+
+/** The worst state of a list of checks, for the short table: fail beats warn beats open beats pass. */
+export function overallStatus(checks: readonly Check[]): CheckStatus {
+  for (const s of ["fail", "warn", "open"] as const) if (checks.some((c) => c.status === s)) return s;
+  return "pass";
+}
+
+// ── The proposal ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+export type BuildInput = {
+  cfg: CadMappingConfig;
+  base: string;
+  typeCode: string | null;
+  main: { ref: SourceRef; read: SheetRead };
+  sheets: SourceRef[];
+  rebar: { ref: SourceRef; read: SheetRead } | null;
+  edits?: Edit[];
+  accepted?: ProductProposal["accepted"];
+};
+
+export function buildProposal(i: BuildInput): ProductProposal | null {
+  const page = mainPage(i.main.read, i.base);
+  if (!page) return null;
+  const rp = rebarPage(i.rebar?.read ?? null);
+  const origin: Origin = i.main.read.reader === "text" ? "text" : "ai";
+  const notes = [...page.notes, ...(rp?.notes ?? [])];
+  const catalogue = page.catalogue.length > 0 ? page.catalogue : i.main.read.pages.find((p) => p.catalogue.length > 0)?.catalogue ?? [];
+
+  // The user's edits sit on top of what was read; they are re-applied every time the sheets are read again.
+  const spec: Spec = { ...page.spec };
+  const edits = (i.edits ?? []).filter((e) => e.path.startsWith("spec.") || e.path.startsWith("line."));
+  for (const e of edits) {
+    const f = e.path.slice(5) as SpecNumberField;
+    if (e.path.startsWith("spec.") && EDITABLE_SPEC.includes(f) && typeof e.value === "number") spec[f] = { value: e.value, evidence: { page: spec[f]?.evidence.page ?? page.page, quote: spec[f]?.evidence.quote ?? "Entered by a person", origin: "user" } };
+  }
+
+  let lines: BomProposalLine[] = [
+    ...concreteLines(spec, i.cfg, origin),
+    ...(rp?.rebar ? rebarLines(rp.rebar.rows, i.cfg, i.rebar!.read.reader === "text" ? "text" : "ai") : []),
+    ...meshLines(rp, page, i.cfg, !!rp, origin),
+    ...accessoryLines(catalogue, i.cfg, origin),
+  ];
+  lines = applyLineEdits(lines, edits, i.cfg);
+
+  const base: ProductProposal = {
+    version: 1, base: i.base, type: i.typeCode, sources: { main: i.main.ref, sheets: i.sheets, rebar: i.rebar?.ref ?? null }, title: page.title, spec, lines, checks: [], notes,
+    reader: i.main.read.reader === "text" && (i.rebar?.read.reader ?? "text") === "text" ? "text" : "text+ai", edits: i.edits ?? [], accepted: i.accepted ?? null,
+  };
+  base.checks = runChecks(base, i.cfg, { hasRebarDrawing: !!rp?.rebar, rebar: rp?.rebar ?? null, registerRev: i.main.ref.rev_label, catalogue });
+  return base;
+}
+
+function applyLineEdits(lines: BomProposalLine[], edits: Edit[], cfg: CadMappingConfig): BomProposalLine[] {
+  const known = (sku: string): ItemMap | undefined => [...Object.values(cfg.rebarByDia), ...Object.values(cfg.meshBy), ...Object.values(cfg.mixByStrength), ...cfg.accessories].find((m) => m.sku === sku);
+  return lines.map((l) => {
+    let out = l;
+    for (const e of edits) {
+      const m = /^line\.([^.]+)\.(sku|qty)$/.exec(e.path);
+      if (!m || m[1] !== l.id) continue;
+      if (m[2] === "sku") {
+        const sku = typeof e.value === "string" ? e.value.trim() : "";
+        const map = sku ? known(sku) : undefined;
+        const qty = out.qty;
+        out = sku
+          ? { ...out, sku, bom_uom: map?.uom ?? out.unit, bom_qty: qty === null ? null : round(qty * (map?.factor ?? 1), 4), status: qty === null ? "qty_needed" : "mapped", confidence: "high", origin: "user", edited: true }
+          : { ...out, sku: null, bom_qty: null, bom_uom: null, status: out.kind === "concrete" ? "mix_needed" : qty === null ? "qty_needed" : "code_needed", confidence: "low", edited: true };
+      } else if (typeof e.value === "number" && e.value > 0) {
+        const factor = out.qty && out.bom_qty ? out.bom_qty / out.qty : 1;
+        out = { ...out, qty: e.value, bom_qty: out.sku ? round(e.value * factor, 4) : null, status: out.sku ? "mapped" : out.kind === "concrete" ? "mix_needed" : "code_needed", origin: "user", edited: true };
+      }
+    }
+    return out;
+  });
+}
+
+/** Everything the short table shows for one product. */
+export function summaryOf(p: ProductProposal): { required_qty: number | null; volume_m3: number | null; weight_t: number | null; area_m2: number | null; status: CheckStatus; needs: number } {
+  return {
+    required_qty: p.spec.required_qty?.value ?? null, volume_m3: p.spec.volume_m3?.value ?? null, weight_t: p.spec.weight_t?.value ?? null, area_m2: p.spec.area_m2?.value ?? null,
+    status: overallStatus(p.checks), needs: p.lines.filter((l) => l.status !== "mapped").length,
+  };
+}

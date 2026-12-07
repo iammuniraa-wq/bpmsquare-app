@@ -29,6 +29,15 @@ export const CAD_TIPS = {
   simplified: "Very large drawings are drawn up to a fixed number of shapes so they stay smooth. Everything read lists every row regardless.",
   selection: "The shape you picked and the rows read from it. Pick again, or clear it, to see everything.",
   geometry: "Lengths and areas summed per layer, and each closed polyline. Plan geometry gives footprint, not volume.",
+  review: "One row per product read from its sheets. Open a row to see its bill of materials, where each value was read, and what is still missing.",
+  readSheet: "Reads the text printed on the sheet and on the product's rebar drawing. Nothing is sent to the ERP from here.",
+  readAi: "Asks the model for what the text did not give, such as mesh notes. Each value keeps the words it quoted, and a value without a quote is dropped.",
+  checks: "Each check compares the sheet with itself, for example the stated weight against volume times density. A warning means look before you trust it.",
+  codeNeeded: "The item code is not in the workspace's item table yet. It is never guessed; type it here or add it to the table.",
+  mixNeeded: "Concrete is volume times a mix, and the mix code for this strength has not been given yet.",
+  qtyNeeded: "The sheet does not state this quantity, for example mesh printed as a picture. Enter it, or use Read with AI.",
+  accept: "Accepting says an engineer has looked at this product. It does not send anything; the bill of materials is approved in the ERP.",
+  evidence: "The page and the words the value was read from. A value read by the model that is not in the sheet text is marked low confidence.",
 } as const;
 
 export type CadTipKey = keyof typeof CAD_TIPS;

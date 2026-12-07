@@ -15,6 +15,7 @@ import type { Account, Contact, Asset } from "@/lib/types";
 import type { CustomFieldDef } from "@/lib/constants";
 import type { ItemPushOverride } from "@/lib/connectors/d365/itemPush/types";
 import type { ElementItemConfig } from "@/lib/elementItems/types";
+import type { CadMappingConfig } from "@/lib/cad/config";
 import type { StarterTemplate } from "@/lib/estimator/starterTemplates";
 
 // ─── Quote print extension points ──────────────────────────────────────────
@@ -77,6 +78,12 @@ export interface TenantExtension {
    * "drawings" = the drawing register of the quote's deal, "products" = the quote's own lines. Return [] to add nothing.
    */
   quoteAutoSections?(): { heading: string; kind: "drawings" | "products" }[];
+
+  /**
+   * How a workspace's shop-drawing sheets (PDF) become a product with a proposed bill of materials: the drawing-number pattern, the types that
+   * are not products, the mix, rebar and accessory item tables. Without it the Review view of the Extraction tab does not appear.
+   */
+  cadMappingDefaults?(): CadMappingConfig | null;
 
   /**
    * Called before an account is saved (create or update).

@@ -34,6 +34,11 @@ export type ExtractSource = {
   parent?: string;
   /** minX, minY, maxX, maxY in drawing units. */
   bbox?: [number, number, number, number];
+  /** A PDF sheet: the page, the words as printed, where on the page (points) and who read it (text layer, model or a person). */
+  page?: number;
+  quote?: string;
+  region?: number[];
+  origin?: string;
 };
 
 export type ExtractItem = {

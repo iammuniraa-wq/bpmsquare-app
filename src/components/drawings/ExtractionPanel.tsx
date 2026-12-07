@@ -18,6 +18,7 @@ import type { ExtractionAnswer, ItemView } from "@/lib/cad/view";
 import { STATUS_LABEL } from "@/lib/drawings/types";
 import { call } from "./api";
 import DrawingViewer, { type Focus } from "./DrawingViewer";
+import SheetReview from "./SheetReview";
 import { useUrlParam } from "./useUrlParam";
 import { fmtBytes, fmtDate, type RevisionView } from "./view";
 import s from "./Extraction.module.css";
@@ -28,6 +29,7 @@ import s from "./Extraction.module.css";
 // row with its source and confidence, searchable, paged, and they remember which of them are open.
 
 const PAGE = 50;
+const isPdf = (name: string | null | undefined): boolean => /\.pdf$/i.test(name ?? "");
 const OPEN_KEY = "bpm.cad.open";
 const VIEWS = ["read", "drawing"] as const;
 const HANDLE_OK = /^[0-9A-Za-z]{1,32}$/;
@@ -59,8 +61,8 @@ function Row({ it, hit, onShow }: { it: ItemView; hit: boolean; onShow: (it: Ite
 
 export default function ExtractionPanel({ drawingId, revisions }: { drawingId: string; revisions: RevisionView[] }) {
   const feel = useFeel();
-  const candidates = [...revisions].filter((r) => cadKindOfName(r.file_name)).sort((a, b) => b.rev_no - a.rev_no);
-  const initial = candidates.find((r) => r.status === "released") ?? candidates[0];
+  const candidates = [...revisions].filter((r) => cadKindOfName(r.file_name) || isPdf(r.file_name)).sort((a, b) => b.rev_no - a.rev_no);
+  const initial = candidates.find((r) => r.status === "draft") ?? candidates.find((r) => r.status === "released") ?? candidates[0];
   const [revId, setRevId] = useState(initial?.id ?? "");
   const rev = candidates.find((r) => r.id === revId) ?? initial;
   const [answer, setAnswer] = useState<ExtractionAnswer | null>(null);
@@ -134,7 +136,7 @@ export default function ExtractionPanel({ drawingId, revisions }: { drawingId: s
     await loadSummary(q.trim());
   }
 
-  if (!rev) return <EmptyState title="No CAD file yet" text="Attach a DXF to a revision to read it here. DWG and Revit files are kept as they are." />;
+  if (!rev) return <EmptyState title="No CAD file yet" text="Attach a DXF or a PDF sheet to a revision to read it here. DWG and Revit files are kept as they are." />;
   const select = (
     <div className={s.toolbar}>
       <label className="bpm-t-label" htmlFor="cad-rev">Revision</label>
@@ -144,6 +146,8 @@ export default function ExtractionPanel({ drawingId, revisions }: { drawingId: s
       <InfoTip label="Extraction">{CAD_TIPS.tab}</InfoTip>
     </div>
   );
+
+  if (isPdf(rev.file_name)) return <SheetReview key={rev.id} drawingId={drawingId} revId={rev.id} select={select} fileName={rev.file_name} />;
 
   const kind = cadKindOfName(rev.file_name);
   if (kind && kind !== "dxf") {

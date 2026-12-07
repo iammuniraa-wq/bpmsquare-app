@@ -1,3 +1,4 @@
+import type { ProductProposal, summaryOf } from "./proposal";
 import type { Confidence, Coverage, ExtractGroup, ExtractSource, ExtractionStatus, HeaderInfo } from "./types";
 
 // What the Extraction tab receives from /api/drawings/[id]/revisions/[revId]/extraction (shared by the route and the screen).
@@ -32,7 +33,19 @@ export type ItemView = {
   confidence_reason: string;
 };
 
-export type FileView = { name: string | null; kind: "dxf" | "dwg" | "rvt" | null; size: number | null; cap: number; tooLarge: boolean };
+export type FileView = { name: string | null; kind: "dxf" | "dwg" | "rvt" | null; size: number | null; cap: number; tooLarge: boolean; /** A PDF sheet: read by the sheet reader, reviewed in the Review view. */ pdf?: boolean };
+
+/** What the Review view receives from /api/drawings/[id]/revisions/[revId]/proposal. */
+export type ProposalAnswer = {
+  available: boolean;
+  canRun: boolean;
+  /** Only a draft revision takes a proposal. */
+  draft: boolean;
+  pdf: boolean;
+  thisDrawing: string;
+  proposal: ProductProposal | null;
+  products: { drawing_id: string; revision_id: string; drawing_no: string; title: string; proposal: ProductProposal; summary: ReturnType<typeof summaryOf> }[];
+};
 
 export type ExtractionAnswer = {
   available: boolean;
