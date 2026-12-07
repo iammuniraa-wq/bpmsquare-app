@@ -32,6 +32,7 @@ import { getProjectFinance, resolveFinanceAccess } from "@/lib/projectFinance/se
 import ForecastSection from "@/components/projectFinance/ForecastSection";
 import HealthCard from "@/components/projectFinance/HealthCard";
 import ElementItemsPanel from "@/components/contractProjects/ElementItemsPanel";
+import ItemRequirementsPanel from "@/components/contractProjects/ItemRequirementsPanel";
 import D365ProjectLink from "@/components/contractProjects/D365ProjectLink";
 import { getExtension } from "@/extensions/registry";
 import { resolveConfig } from "@/lib/elementItems/config";
@@ -134,7 +135,7 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
             />
           ) : <div style={{ fontSize: 13, color: "var(--hint)" }}>There is no budget yet, so there are no lines to group.</div>,
         },
-        ...(itemsTab ? [{ id: "items", label: "Items and BOM", content: <ElementItemsPanel projectId={p.id} /> }] : []),
+        ...(itemsTab ? [{ id: "items", label: "Items and BOM", content: <div style={{ display: "grid", gap: 14 }}><ElementItemsPanel projectId={p.id} /><ItemRequirementsPanel projectId={p.id} /></div> }] : []),
         ...(buyoutOn ? [{ id: "buyout", label: "Buy-out", content: <BuyoutSection projectId={p.id} currency={p.currency} canEdit={view.canEdit && p.status !== "closed"} /> }] : []),
         // Site receipt and Site expenses (0258, 0259): behind their own platform-admin flags, so a workspace without them sees no tab.
         ...(features?.site_receipts === true ? [{ id: "site-receipts", label: "Receipts", content: <ProjectSiteReceipts projectId={p.id} /> }] : []),
