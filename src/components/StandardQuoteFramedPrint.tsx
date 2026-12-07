@@ -1,6 +1,7 @@
 "use client";
 
 import type { Account, Contact, DocSections, StandardQuote, StandardQuoteLine, StandardQuoteTemplateBlock } from "@/lib/types";
+import { stripEstimateTag } from "@/lib/estimator/lineEstimate";
 import type { CurrencyCode } from "@/lib/currency";
 import StandardQuoteFramedBody, { type FramedExtras } from "./StandardQuoteFramedBody";
 
@@ -26,7 +27,9 @@ type Props = {
   downloadHref?: string;
 };
 
-export default function StandardQuoteFramedPrint({ quote, lines, account, contact, blocks, docSections, currency, taxLabel, frame, pdfMode, rev, extras, downloadHref }: Props) {
+export default function StandardQuoteFramedPrint({ quote, lines: rawLines, account, contact, blocks, docSections, currency, taxLabel, frame, pdfMode, rev, extras, downloadHref }: Props) {
+  // The "[Estimate EST-0006]" source tag on a line is for the team, never for the customer's document.
+  const lines = rawLines.map((l) => ({ ...l, description: stripEstimateTag(l.description) }));
   const m = frame.marginsMm;
   const href = downloadHref ?? `/api/standard-quotes/${quote.id}/pdf${rev != null ? `?rev=${rev}` : ""}`;
   return (

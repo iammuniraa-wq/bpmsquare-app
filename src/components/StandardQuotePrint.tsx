@@ -1,10 +1,13 @@
 "use client";
 
 import StandardQuotePrintDocument, { type StandardQuotePrintDocumentProps } from "./StandardQuotePrintDocument";
+import { stripEstimateTag } from "@/lib/estimator/lineEstimate";
 
 type Props = StandardQuotePrintDocumentProps & { /** A revision's own PDF; absent = the record's current PDF, as always. */ pdfHref?: string };
 
-export default function StandardQuotePrint({ pdfHref, ...props }: Props) {
+export default function StandardQuotePrint({ pdfHref, ...raw }: Props) {
+  // The "[Estimate EST-0006]" source tag on a line is for the team, never for the customer's document.
+  const props = { ...raw, lines: raw.lines.map((l) => ({ ...l, description: stripEstimateTag(l.description) })) };
   const { quote } = props;
 
   return (

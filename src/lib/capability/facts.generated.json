@@ -275,6 +275,10 @@
     {
       "key": "erp_insights",
       "comment": "D365 insights (docs/design/pcbs-d365-insights-2026-12-07.md): production orders and project item requirements read back from Finance & Operations into two read-only tables, six dashboard blocks and two Talk to data sourc"
+    },
+    {
+      "key": "production_visualize",
+      "comment": "Visualize production orders (docs: first draft 2026-12): a 3D shop floor, an orders list and a by-project view of the production orders read back from Finance & Operations, with route, BOM and resources."
     }
   ],
   "extensionHooks": [
@@ -1016,6 +1020,16 @@
       "rules": [
         "A fit rating is only given with a named module, screen or setting behind it.",
         "Effort is shown as Small, Medium or Large, never as a price."
+      ]
+    },
+    "production_visualize": {
+      "status": "experimental",
+      "plain": "See the production orders read back from Dynamics 365 Finance & Operations: a list to pick an order, a picture of the chosen order with its exact D365 status and route jobs, and an optional 3D shop floor of the casting beds.",
+      "rules": [
+        "Read only: nothing here is written back to Dynamics 365.",
+        "The data is a copy as of the last read on the Integration middleware page, and every screen says when that was.",
+        "The status shown is the word Dynamics 365 holds for the order, not a renamed one.",
+        "Switched on per workspace by a platform admin; until then there is no menu item."
       ]
     },
     "products": {

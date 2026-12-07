@@ -51,7 +51,7 @@ describe("Marketing and Intelligence are two parts (docs/design/marketing-two-pa
 
   it("Marketing reaches people, Intelligence knows who is ready", () => {
     expect(rows("MARKETING").map((r) => r.label)).toEqual(["Overview", "Audiences", "Email", "Journeys", "Forms", "WhatsApp", "Events"]);
-    expect(rows("INTELLIGENCE").map((r) => r.label)).toEqual(["Overview", "Buying signals", "Leads", "ABM programs", "Results"]);
+    expect(rows("INTELLIGENCE").map((r) => r.label)).toEqual(["Overview", "Buying signals", "ABM programs", "Results"]);
   });
 
   it("every marketing destination is in exactly one part, with its flag and workcenter key unchanged", () => {
@@ -59,6 +59,6 @@ describe("Marketing and Intelligence are two parts (docs/design/marketing-two-pa
     expect(new Set(all.map((r) => r.href)).size).toBe(all.length);
     expect(all.every((r) => (r.featureKey || r.featureAnyOf?.length) && (r.workcenterKey || r.workcenterAnyOf?.length))).toBe(true);
     expect(keys("MARKETING")).toEqual(["marketing", "marketing", "marketing_events", "marketing_forms", "marketing_journeys", "marketing_segments", "marketing_whatsapp"]);
-    expect(keys("INTELLIGENCE").filter(Boolean)).toEqual(["abm", "leads", "marketing_attribution", "signals"]);
+    expect(keys("INTELLIGENCE").filter(Boolean)).toEqual(["abm", "marketing_attribution", "signals"]);
   });
 });

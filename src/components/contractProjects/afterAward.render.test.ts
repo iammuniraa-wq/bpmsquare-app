@@ -413,7 +413,7 @@ describe("the record page", () => {
     const ids = [...page.matchAll(/id: "(\w+)", label/g)].map((m) => m[1]);
     // "items" (Items and BOM) only for a workspace with the drawing register and element rules; "buyout" is spread in only for a project made from a tender (buyoutVisible), so most projects have the list without it; "forecast" only for a
     // workspace with project_dashboards and a person who may see cost and margin.
-    expect(ids).toEqual(["overview", "budget", "wbs", "items", "buyout", "variations", "invoicing", "forecast", "revisions", "handover", "activity"]);
+    expect(ids).toEqual(["overview", "budget", "wbs", "drawings", "costing", "items", "buyout", "variations", "invoicing", "forecast", "revisions", "handover", "activity"]);
     expect(page).toContain("<VariationsSection");
     expect(page).toContain("<InvoicingSection");
     const sections = src("AfterAwardSections.tsx");
