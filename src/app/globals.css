@@ -2351,4 +2351,4 @@ textarea.bpm-input { min-height: 72px; resize: vertical; }
 .scn-table th:first-child, .scn-table td:first-child { text-align: left; }
 .scn-scroll { overflow-x: auto; }
 @media (max-width: 900px) { .scn-head { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 560px) { .scn-bar { grid-template-columns: 92px minmax(0, 1fr); } .scn-bar .scn-wrn { display: none; } }
+@media (max-width: 560px) { .scn-bar { grid-template-columns: 72px minmax(0, 1fr); } .scn-bar .scn-wrn { display: none; } .scn-bar .scn-val { white-space: nowrap; } .scn-bar .scn-val em { display: block; margin-left: 0; } .scn-controls > label { flex: 1 1 100%; } .scn-controls > label select, .scn-controls > label input[type="text"] { width: 100%; } }
