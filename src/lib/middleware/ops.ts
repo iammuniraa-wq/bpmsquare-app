@@ -8,7 +8,9 @@ import { selectionSupport, type RunSelection } from "@/lib/connectors/d365/selec
 import { hasScope, scopeSummary } from "@/lib/connectors/d365/scope";
 import { ordersSchemaReady } from "@/lib/connectors/d365/orders";
 import { ERP_DOCUMENTS_BUNDLE } from "@/lib/salesOrders/erpDocs";
-import { D365_ENTITY_KEYS, D365_ENTITY_LABEL, D365_ENTITY_TARGET, type D365Config, type D365EntityKey, type D365PublicState } from "@/lib/connectors/d365/types";
+import { readbackSchemaReady } from "@/lib/erpInsights/schema";
+import { READBACK_PENDING } from "@/lib/erpInsights/pure";
+import { D365_ENTITY_KEYS, D365_ENTITY_LABEL, D365_ENTITY_TARGET, isReadbackKey, type D365Config, type D365EntityKey, type D365PublicState } from "@/lib/connectors/d365/types";
 import { pushAccountToErp } from "@/lib/accountPush";
 import { middlewareClient } from "./client";
 import { dispatchQuoteOutcome, type DispatchResult } from "./dispatch";
@@ -269,7 +271,7 @@ export async function connectionCheck(admin: SupabaseClient, tenantId: string, o
 
 // ── Sync (Resync tab and Mapping tab) ───────────────────────────────────────
 
-const SCOPE_PLURAL: Record<D365EntityKey, string> = { customers: "customers", contacts: "contacts", vendors: "vendors", products: "products", projects: "projects", fence_projects: "fence projects", sales_orders: "sales orders" };
+const SCOPE_PLURAL: Record<D365EntityKey, string> = { customers: "customers", contacts: "contacts", vendors: "vendors", products: "products", projects: "projects", fence_projects: "fence projects", sales_orders: "sales orders", production_orders: "production orders", item_requirements: "item requirements" };
 
 export const SYNC_SCHEDULES = ["off", "hourly", "daily"] as const;
 export type SyncSchedule = (typeof SYNC_SCHEDULES)[number];
@@ -288,7 +290,11 @@ export async function syncOverview(admin: SupabaseClient, tenantId: string) {
     if (r.status === "running") running.add(e);
   }
   // Sales orders are read from Dataverse only; for the other products the entity does not exist and is not listed.
-  const listed = D365_ENTITY_KEYS.filter((key) => key !== "sales_orders" || !!entityConfig(cfg, key));
+  // The D365 read-back entities are listed for Finance & Operations in a workspace that owns D365 insights, and for nobody else.
+  const { data: feat } = await admin.from("tenants").select("features").eq("id", tenantId).maybeSingle();
+  const insightsOn = (feat?.features as TenantFeatures | null)?.erp_insights === true && cfg.product === "fo";
+  const listed = D365_ENTITY_KEYS.filter((key) => (key !== "sales_orders" || !!entityConfig(cfg, key)) && (!isReadbackKey(key) || insightsOn));
+  const readbackReady = listed.some(isReadbackKey) ? await readbackSchemaReady(admin, tenantId) : true;
   const ordersReady = listed.includes("sales_orders") ? await ordersSchemaReady(admin, tenantId) : true;
   const entities = await Promise.all(listed.map(async (key) => {
     const ec = entityConfig(cfg, key);
@@ -298,8 +304,8 @@ export async function syncOverview(admin: SupabaseClient, tenantId: string) {
       key, label: D365_ENTITY_LABEL[key], direction: D365_ENTITY_TARGET[key].direction, enabled: ec?.enabled === true, entity_set: ec?.entity_set ?? null,
       schedule: (ec?.schedule ?? cfg.schedule) as SyncSchedule, schedule_source: ec?.schedule ? ("entity" as const) : ("connector" as const),
       running: running.has(key), linked: count ?? 0, filters: selectionSupport(cfg.product, ec),
-      blocked: key === "sales_orders" && !ordersReady ? `A database update is needed first (${ERP_DOCUMENTS_BUNDLE}).` : null,
-      scope: key === "fence_projects" || key === "sales_orders" ? null : { summary: scopeSummary(ec?.scope, SCOPE_PLURAL[key]), narrowed: hasScope(ec?.scope), needs_full: hasScope(ec?.scope) && ec?.scope?.needs_full === true },
+      blocked: key === "sales_orders" && !ordersReady ? `A database update is needed first (${ERP_DOCUMENTS_BUNDLE}).` : isReadbackKey(key) && !readbackReady ? READBACK_PENDING : null,
+      scope: key === "fence_projects" || key === "sales_orders" || isReadbackKey(key) ? null : { summary: scopeSummary(ec?.scope, SCOPE_PLURAL[key]), narrowed: hasScope(ec?.scope), needs_full: hasScope(ec?.scope) && ec?.scope?.needs_full === true },
       last_run: run ? { status: run.status, trigger: run.trigger, started_at: run.started_at, finished_at: run.finished_at, counts: run.counts, error: run.error } : null,
     };
   }));

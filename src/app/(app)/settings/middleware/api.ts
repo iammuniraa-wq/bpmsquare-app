@@ -5,7 +5,7 @@
 // Routes live under /api/middleware (see src/app/api/middleware/*); saving,
 // testing and disconnecting a connection reuse the connector's own routes.
 
-import type { D365Config, D365EntityConfig, D365EntityKey, D365PublicState, ScopeCondition } from "@/lib/connectors/d365/types";
+import type { D365Config, D365EntityConfig, D365EntityKey, D365MappedKey, D365PublicState, ScopeCondition } from "@/lib/connectors/d365/types";
 import type { CheckResult, SendResult as ItemPushSendResult } from "@/lib/connectors/d365/itemPush/types";
 import type { ScopeAttribute } from "@/lib/connectors/d365/scope";
 import type { SapAuthMode, SapPublicState } from "@/lib/connectors/sap_s4/types";
@@ -13,7 +13,7 @@ import type { ConnectionConfig as CustomConfig, ConnectionFamily, PublicConnecti
 import type { Direction, EndpointObject, Method, Origin, PublicEndpoint, RunMode, Schedule } from "@/lib/connections/endpointSpec";
 import type { Converter, EngineMappingExtras, MapRow as MapRowT, TryResult, ValueListRow } from "@/lib/middleware/mapping/types";
 
-export type ScopeEntityKey = Exclude<D365EntityKey, "fence_projects" | "sales_orders">;
+export type ScopeEntityKey = D365MappedKey;
 
 // ── Errors ──────────────────────────────────────────────────────────────────
 

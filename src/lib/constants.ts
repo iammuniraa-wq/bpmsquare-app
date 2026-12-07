@@ -883,6 +883,10 @@ export type TenantFeatures = {
   // its Forecast tab, four KPI tiles and three dashboard blocks, and a Reports table. Cost and margin are internal. Platform-admin-only,
   // default OFF, a missing key reads false; needs `contract_projects`. The ERP half shows "Not connected" until a read-back lands.
   project_dashboards: boolean;
+  // D365 insights (docs/design/pcbs-d365-insights-2026-12-07.md): production orders and project item requirements read back from Finance &
+  // Operations into two read-only tables, six dashboard blocks and two Talk to data sources. Nothing is ever written to the ERP. Platform-admin-only,
+  // default OFF, a missing key reads false; needs `contract_projects` and a connected Finance & Operations.
+  erp_insights: boolean;
 };
 
 // WfmConfig — tenant-level WFM (attendance) settings, stored in

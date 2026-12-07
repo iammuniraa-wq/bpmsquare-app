@@ -31,9 +31,11 @@ import { ItemPushCard } from "./ItemPushCard";
 // reads a list of records by id or number, and sends one record by hand. Messages, history and
 // failures are the Monitor's and never appear here.
 
-const ENTITY_WORD: Record<string, string> = { customers: "Customers", contacts: "Contacts", vendors: "Vendors", products: "Products", projects: "Projects", sales_orders: "Sales orders" };
+const ENTITY_WORD: Record<string, string> = { customers: "Customers", contacts: "Contacts", vendors: "Vendors", products: "Products", projects: "Projects", sales_orders: "Sales orders", production_orders: "Production orders", item_requirements: "Item requirements" };
 /** SAP calls what Dynamics calls vendors "suppliers". */
 export const entityWord = (key: string, connectorId?: string): string => (connectorId === "sap_s4" && key === "vendors" ? "Suppliers" : ENTITY_WORD[key] ?? key);
+
+const isReadback = (key: string): boolean => key === "production_orders" || key === "item_requirements";
 
 export type RunLine = { ok: boolean; text: string };
 
@@ -140,8 +142,8 @@ export function EntityRows({ rows, connected, busy, lines, onSync, onSchedule, o
                   <td data-label="Entity"><span className={s.fieldName}>{entityWord(e.key, connectorId)}</span>{!e.enabled && <span className={`${s.small} ${s.muted}`}>Switched off in Links</span>}</td>
                   <td data-label="Scope">
                     <span className={s.scopeCell}>
-                      <span className={s.wrapAny}>{e.key === "sales_orders" ? "All orders" : scopeCell(e)}</span>
-                      {e.key !== "sales_orders" && <button type="button" className={s.linkBtn} data-guide="middleware.scope_edit" onClick={() => onScope?.(e)} disabled={!connected || !onScope} aria-label={`Edit the scope of ${entityWord(e.key, connectorId)}`}>Edit</button>}
+                      <span className={s.wrapAny}>{e.key === "sales_orders" ? "All orders" : isReadback(e.key) ? "Linked projects" : scopeCell(e)}</span>
+                      {e.key !== "sales_orders" && !isReadback(e.key) && <button type="button" className={s.linkBtn} data-guide="middleware.scope_edit" onClick={() => onScope?.(e)} disabled={!connected || !onScope} aria-label={`Edit the scope of ${entityWord(e.key, connectorId)}`}>Edit</button>}
                     </span>
                   </td>
                   <td data-label="Last run"><span className={s.small}>{lastRunLine(e, now)}</span></td>
@@ -178,7 +180,7 @@ export function EntityRows({ rows, connected, busy, lines, onSync, onSchedule, o
 
 function GetRecords({ connected }: { connected: boolean }) {
   const mw = useMw();
-  const entities = mw.sync.data && mw.sync.data.connected ? mw.sync.data.entities.filter((e) => e.key !== "fence_projects" && e.enabled) : [];
+  const entities = mw.sync.data && mw.sync.data.connected ? mw.sync.data.entities.filter((e) => e.key !== "fence_projects" && !isReadback(e.key) && e.enabled) : [];
   const [entity, setEntity] = useState<string>("");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);

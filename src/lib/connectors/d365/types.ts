@@ -46,7 +46,7 @@ export const D365_AUTH_FOR_PRODUCT: Record<D365Product, D365AuthMode[]> = {
 };
 
 /** The BPMSquare objects a pull can fill, and the one a push can send. */
-export const D365_ENTITY_KEYS = ["customers", "contacts", "vendors", "products", "projects", "fence_projects", "sales_orders"] as const;
+export const D365_ENTITY_KEYS = ["customers", "contacts", "vendors", "products", "projects", "fence_projects", "sales_orders", "production_orders", "item_requirements"] as const;
 export type D365EntityKey = (typeof D365_ENTITY_KEYS)[number];
 
 export const D365_ENTITY_LABEL: Record<D365EntityKey, string> = {
@@ -57,7 +57,16 @@ export const D365_ENTITY_LABEL: Record<D365EntityKey, string> = {
   projects: "Projects → Workforce projects",
   fence_projects: "Fence projects → Projects (push)",
   sales_orders: "Sales orders → Sales orders",
+  production_orders: "Production orders → D365 read-back",
+  item_requirements: "Item requirements → D365 read-back",
 };
+
+/** Entities that are read back for display only (Finance & Operations): they fill the erp_* read-back tables, never an object people edit. */
+export const D365_READBACK_KEYS = ["production_orders", "item_requirements"] as const;
+export type D365ReadbackKey = (typeof D365_READBACK_KEYS)[number];
+export const isReadbackKey = (k: string): k is D365ReadbackKey => (D365_READBACK_KEYS as readonly string[]).includes(k);
+/** The entities whose pull goes through a field map into a BPMSquare object (not an order reader, not the push, not the read-back). */
+export type D365MappedKey = Exclude<D365EntityKey, "fence_projects" | "sales_orders" | D365ReadbackKey>;
 
 export const D365_ENTITY_TARGET: Record<D365EntityKey, { table: string; direction: "pull" | "push"; feature: string }> = {
   customers: { table: "accounts", direction: "pull", feature: "accounts" },
@@ -67,6 +76,8 @@ export const D365_ENTITY_TARGET: Record<D365EntityKey, { table: string; directio
   projects: { table: "wfm_projects", direction: "pull", feature: "wfm_projects" },
   fence_projects: { table: "fence_projects", direction: "push", feature: "fence_projects" },
   sales_orders: { table: "sales_orders", direction: "pull", feature: "sales_orders" },
+  production_orders: { table: "erp_production_orders", direction: "pull", feature: "erp_insights" },
+  item_requirements: { table: "erp_item_requirements", direction: "pull", feature: "erp_insights" },
 };
 
 /** What an attribute of the connected system is filtered as. */
@@ -174,6 +185,19 @@ export type D365Config = {
   orders?: D365OrderConfig;
   /** Finance & Operations: how items, bills of materials and routes are pushed (itemPush/). Layered over a generic default and a tenant extension default. */
   item_push?: ItemPushOverride;
+  /** Finance & Operations read-back (erp_insights): what counts as finished or started, an optional filter for open orders,
+   *  how many rows to keep. Absent = the defaults in src/lib/erpInsights/config.ts. */
+  insights?: {
+    finished_statuses?: string[];
+    started_statuses?: string[];
+    /** OData text selecting the open production orders whatever the project (e.g. a status test). Sent to the customer's own F&O. */
+    open_filter?: string;
+    /** An item number starts with the project id plus this (default "-"): how an order is tied to a project when F&O has no project field. */
+    item_separator?: string;
+    max_rows?: number;
+    /** Finished orders are kept for this many months (default 12). */
+    finished_months?: number;
+  };
 };
 
 export type D365PublicState = {

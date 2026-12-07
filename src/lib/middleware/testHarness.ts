@@ -45,7 +45,7 @@ function cond(p: string): (r: Row) => boolean {
   };
 }
 
-export function fakeAdmin(seed: Record<string, Row[]> = {}, opts: { missing?: string[]; failInsert?: (table: string, row: Row) => DbError; failUpdate?: (table: string, patch: Row) => DbError; cloneReads?: boolean } = {}) {
+export function fakeAdmin(seed: Record<string, Row[]> = {}, opts: { missing?: string[]; failInsert?: (table: string, row: Row) => DbError; failUpdate?: (table: string, patch: Row) => DbError; failUpsert?: (table: string) => DbError; cloneReads?: boolean } = {}) {
   const tables: Record<string, Row[]> = {};
   for (const [k, v] of Object.entries(seed)) tables[k] = v.map((r) => ({ ...r }));
   const missing = new Set(opts.missing ?? []);
@@ -69,7 +69,7 @@ export function fakeAdmin(seed: Record<string, Row[]> = {}, opts: { missing?: st
     select(_c?: string, o?: { count?: string; head?: boolean }) { if (o?.count) this.countMode = true; if (o?.head) this.head = true; return this; }
     insert(r: Row) { this.op = "insert"; this.payload = r; return this; }
     update(r: Row) { this.op = "update"; this.payload = r; return this; }
-    upsert(r: Row, o?: { onConflict?: string }) { this.op = "upsert"; this.payload = r; this.conflict = (o?.onConflict ?? "").split(",").filter(Boolean); return this; }
+    upsert(r: Row | Row[], o?: { onConflict?: string }) { this.op = "upsert"; this.payload = r as Row; this.conflict = (o?.onConflict ?? "").split(",").filter(Boolean); return this; }
     delete() { this.op = "delete"; return this; }
     private f(desc: string, fn: (r: Row) => boolean) { this.described.push(desc); this.filters.push(fn); return this; }
     eq(c: string, v: unknown) { return this.f(`${c}=${String(v)}`, (r) => r[c] === v); }
@@ -133,9 +133,13 @@ export function fakeAdmin(seed: Record<string, Row[]> = {}, opts: { missing?: st
         return { data: this.one ? row : [row], error: null };
       }
       if (this.op === "upsert") {
-        const hit = t.find((x) => this.conflict.length > 0 && this.conflict.every((c) => x[c] === this.payload[c]));
-        if (hit) Object.assign(hit, this.payload);
-        else t.push({ id: `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`, ...this.payload });
+        const bad = opts.failUpsert?.(this.table);
+        if (bad) return { data: null, error: bad };
+        for (const p of (Array.isArray(this.payload) ? this.payload : [this.payload]) as Row[]) {
+          const hit = t.find((x) => this.conflict.length > 0 && this.conflict.every((c) => x[c] === p[c]));
+          if (hit) Object.assign(hit, p);
+          else t.push({ id: `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`, ...p });
+        }
         return { data: null, error: null };
       }
       if (this.op === "update") {

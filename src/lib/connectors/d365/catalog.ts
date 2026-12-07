@@ -46,6 +46,20 @@ const FO: Defaults = {
     enabled: false, entity_set: "Projects", id_field: "ProjectID",
     field_map: { ProjectName: "{name}", CustomerAccount: "{account_external_id}" },
   },
+  // The D365 read-back (erp_insights, read only). The entity set and every field name below are the out-of-the-box names and were not all
+  // verified against a live environment: a wrong one is corrected under Mapping (field_map: our column -> the F&O field), never in code, and
+  // a field the environment does not have is left out of the read and named in the run's notes.
+  production_orders: {
+    enabled: false, entity_set: "ProductionOrderHeaders", id_field: "ProductionOrderNumber", modified_field: "ModifiedDateTime",
+    field_map: {
+      order_ref: "ProductionOrderNumber", item_ref: "ItemNumber", status: "ProductionStatus", qty: "ScheduledQuantity", qty_remaining: "RemainingScheduledQuantity",
+      due_date: "ScheduledEndDate", started_at: "ScheduledStartDate",
+    },
+  },
+  item_requirements: {
+    enabled: false, entity_set: "ProjectSalesItemRequirements", id_field: "ItemId",
+    field_map: { project_ref: "ProjectId", item_ref: "ItemId", line_ref: "ReferenceId", qty: "QuantityOrdered", requested_date: "ReceiptDateRequested", shipping_date: "ShippingDateRequested" },
+  },
 };
 
 const DATAVERSE: Defaults = {

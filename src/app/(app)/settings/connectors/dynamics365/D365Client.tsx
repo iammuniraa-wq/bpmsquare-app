@@ -6,7 +6,7 @@ import { cardStyle } from "@/components/Shell";
 import Pill from "@/components/Pill";
 import { inp, lbl, btnGhost } from "@/components/rfq/rfqUi";
 import {
-  D365_PRODUCTS, D365_PRODUCT_LABEL, D365_AUTH_LABEL, D365_AUTH_FOR_PRODUCT, D365_ENTITY_KEYS, D365_ENTITY_LABEL, D365_ENTITY_TARGET,
+  D365_PRODUCTS, D365_PRODUCT_LABEL, D365_AUTH_LABEL, D365_AUTH_FOR_PRODUCT, D365_ENTITY_KEYS, D365_ENTITY_LABEL, D365_ENTITY_TARGET, isReadbackKey,
   type D365Config, type D365EntityConfig, type D365EntityKey, type D365PublicState, type D365Product, type D365AuthMode,
 } from "@/lib/connectors/d365/types";
 import { entityConfig } from "@/lib/connectors/d365/catalog";
@@ -233,7 +233,7 @@ export default function D365Client() {
         <div className="bpm-t-section">What syncs</div>
         <div className="bpm-t-help">Defaults are Microsoft&apos;s standard entities. A customised environment may name things differently — press Preview to see the real field names, adjust the map, Save, then Sync. Pulls create new records and update the mapped fields of records they created before; they never delete anything or touch fields outside the map.</div>
         {/* Sales orders are switched on and run from Integration middleware > Links; they have no field map to edit here. */}
-        {D365_ENTITY_KEYS.filter((k) => k !== "sales_orders").map((k) => (
+        {D365_ENTITY_KEYS.filter((k) => k !== "sales_orders" && !isReadbackKey(k)).map((k) => (
           <EntityCard key={k} k={k} e={ent(k)} linked={linked[k] ?? 0} busy={busy} connected={!!state?.config}
             result={pickResult(results[k], latest[k] ? resultFromRun(latest[k]) : null)}
             onChange={(p) => setEnt(k, p)}

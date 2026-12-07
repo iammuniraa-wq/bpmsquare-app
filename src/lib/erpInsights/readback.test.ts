@@ -1,0 +1,200 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { T1, T2, fakeAdmin, seedMiddleware } from "@/lib/middleware/testHarness";
+import { D365Error } from "@/lib/connectors/d365/odata";
+
+vi.mock("@/lib/changeLog", () => ({ logChange: vi.fn(async () => undefined), logChangeBatch: vi.fn(async () => undefined), diffForLog: vi.fn(() => []) }));
+vi.mock("next/cache", () => ({ revalidateTag: vi.fn(), unstable_cache: (f: unknown) => f }));
+
+import { fieldsToRead, missingProperty, runReadback } from "./readback";
+
+type Row = Record<string, unknown>;
+const PROJECT_A = "aaaaaaaa-0000-4000-8000-000000000001";
+const PROJECT_CLOSED = "aaaaaaaa-0000-4000-8000-000000000002";
+const PROJECT_B = "bbbbbbbb-0000-4000-8000-000000000001";
+
+function seed(over: { features?: Record<string, boolean>; entity?: Record<string, unknown>; cfgExtra?: Record<string, unknown> } = {}) {
+  const base = seedMiddleware({
+    product: "fo", tenantId: T1, features: { erp_insights: true, contract_projects: true, integration_middleware: false, ...(over.features ?? {}) },
+    cfg: { entities: { production_orders: { enabled: true, ...(over.entity ?? {}) }, item_requirements: { enabled: true } }, ...(over.cfgExtra ?? {}) },
+  });
+  return {
+    ...base,
+    contract_projects: [
+      { id: PROJECT_A, tenant_id: T1, erp_id: "P26/29", status: "active", account_id: "acc-1" },
+      { id: PROJECT_CLOSED, tenant_id: T1, erp_id: "P20/01", status: "closed", account_id: null },
+      { id: PROJECT_B, tenant_id: T2, erp_id: "P26/29", status: "active", account_id: null },
+    ],
+    accounts: [{ id: "acc-1", tenant_id: T1, name: "Samsung" }],
+    products: [{ tenant_id: T1, sku: "P26/29-A", name: "Wall panel A" }],
+  } as Record<string, Row[]>;
+}
+
+/** A fake F&O: returns the rows whose filter text matches, records every call. */
+function fakeClient(rows: Row[], opts: { failWith?: unknown; failTimes?: number } = {}) {
+  const calls: { entity: string; filter?: string; select?: string[] }[] = [];
+  let fails = opts.failTimes ?? 0;
+  return {
+    calls,
+    client: {
+      async *list(entity: string, q: { filter?: string; select?: string[] }) {
+        calls.push({ entity, filter: q.filter, select: q.select });
+        if (opts.failWith && fails-- > 0) throw opts.failWith;
+        for (const r of rows) yield r;
+      },
+    },
+  };
+}
+
+const order = (n: string, over: Row = {}): Row => ({ ProductionOrderNumber: n, ItemNumber: "P26/29-A", ProductionStatus: "Scheduled", ScheduledQuantity: 2, ScheduledEndDate: "2026-12-20T00:00:00Z", ...over });
+const run = (db: ReturnType<typeof fakeAdmin>, key: "production_orders" | "item_requirements", client: unknown, extra: Record<string, unknown> = {}) =>
+  runReadback(db.client, T1, key, { trigger: "manual", userId: null, client: client as never, now: () => new Date("2026-12-07T10:00:00Z"), ...extra });
+
+describe("production orders read-back", () => {
+  let db: ReturnType<typeof fakeAdmin>;
+  beforeEach(() => { db = fakeAdmin(seed()); });
+
+  it("copies the live data into the read-back table with the tenant on every row, and ties an order to its project by the item prefix", async () => {
+    const f = fakeClient([order("PO-1"), order("PO-2", { ItemNumber: "OTHER-1" })]);
+    const res = await run(db, "production_orders", f.client);
+    expect(res.error).toBeNull();
+    const rows = db.tables.erp_production_orders;
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => r.tenant_id === T1)).toBe(true);
+    expect(rows.find((r) => r.external_id === "PO-1")).toMatchObject({ project_id: PROJECT_A, project_ref: "P26/29", status: "Scheduled", due_date: "2026-12-20" });
+    expect(rows.find((r) => r.external_id === "PO-2")?.project_id).toBeNull();
+    expect(res.counts).toMatchObject({ read: 2, created: 2, updated: 0 });
+  });
+
+  it("only ever asks for the tenant's own linked projects (never another tenant's project id)", async () => {
+    const f = fakeClient([]);
+    await run(db, "production_orders", f.client);
+    const filter = f.calls.map((c) => c.filter).join(" ");
+    expect(filter).toContain("P26/29-");
+    expect(filter).toContain("P20/01-");
+    expect(f.calls.every((c) => c.entity === "ProductionOrderHeaders")).toBe(true);
+  });
+
+  it("drops an old finished order of a closed project and keeps the rest (copy only live data)", async () => {
+    const f = fakeClient([
+      order("OLD", { ItemNumber: "P20/01-X", ProductionStatus: "Ended", ScheduledEndDate: "2024-01-01T00:00:00Z" }),
+      order("RECENT", { ItemNumber: "P20/01-X", ProductionStatus: "Ended", ScheduledEndDate: "2026-09-01T00:00:00Z" }),
+      order("LIVE-OLD", { ProductionStatus: "Ended", ScheduledEndDate: "2024-01-01T00:00:00Z" }),
+    ]);
+    await run(db, "production_orders", f.client);
+    expect(db.tables.erp_production_orders.map((r) => r.external_id).sort()).toEqual(["LIVE-OLD", "RECENT"]);
+  });
+
+  it("stores no money and no column outside the table", async () => {
+    await run(db, "production_orders", fakeClient([order("PO-1", { CostPrice: 99 })]).client);
+    const cols = Object.keys(db.tables.erp_production_orders[0]);
+    expect(cols.some((c) => /cost|price|amount|margin/i.test(c))).toBe(false);
+  });
+
+  it("is idempotent: a second read updates rows, creates none, and prunes what the ERP no longer has", async () => {
+    await run(db, "production_orders", fakeClient([order("PO-1"), order("PO-2")]).client, { now: () => new Date("2026-12-07T10:00:00Z") });
+    const second = await runReadback(db.client, T1, "production_orders", { trigger: "manual", userId: null, full: true, client: fakeClient([order("PO-1")]).client as never, now: () => new Date("2026-12-08T10:00:00Z") });
+    expect(second.counts).toMatchObject({ created: 0, updated: 1 });
+    expect(db.tables.erp_production_orders.map((r) => r.external_id)).toEqual(["PO-1"]);
+  });
+
+  it("leaves out a field F&O does not have and says so, and refuses when an essential field is missing", async () => {
+    const f = fakeClient([order("PO-1")], { failWith: new D365Error("Could not find a property named 'RemainingScheduledQuantity' on type 'X'.", 400), failTimes: 1 });
+    const res = await run(db, "production_orders", f.client);
+    expect(res.error).toBeNull();
+    expect(res.issues.join(" ")).toContain("RemainingScheduledQuantity");
+    expect(f.calls[1].select).not.toContain("RemainingScheduledQuantity");
+    const bad = fakeClient([], { failWith: new D365Error("Could not find a property named 'ProductionOrderNumber' on type 'X'.", 400), failTimes: 5 });
+    const res2 = await run(fakeAdmin(seed()), "production_orders", bad.client);
+    expect(res2.error).toMatch(/no field "ProductionOrderNumber"/);
+  });
+
+  it("keeps the last good rows when the ERP refuses, and records the failure", async () => {
+    await run(db, "production_orders", fakeClient([order("PO-1")]).client);
+    const res = await run(db, "production_orders", fakeClient([], { failWith: new D365Error("The app user has no permission for this (403)", 403), failTimes: 9 }).client);
+    expect(res.error).toMatch(/403/);
+    expect(db.tables.erp_production_orders).toHaveLength(1);
+    expect(db.tables.project_erp_state.find((s) => s.project_id === PROJECT_A)).toMatchObject({ last_status: "failed" });
+  });
+
+  it("writes the project state and a daily snapshot after a good read", async () => {
+    await run(db, "production_orders", fakeClient([order("PO-1"), order("PO-2", { ScheduledEndDate: "2026-12-01T00:00:00Z" })]).client);
+    expect(db.tables.project_erp_state.find((s) => s.project_id === PROJECT_A && s.kind === "production")).toMatchObject({ last_status: "ok", row_count: 2, tenant_id: T1 });
+    expect(db.tables.project_kpi_snapshots[0]).toMatchObject({ project_id: PROJECT_A, orders_open: 2, orders_late: 1, tenant_id: T1 });
+  });
+
+  it("stops at the configured cap with a plain message", async () => {
+    const small = fakeAdmin(seed({ cfgExtra: { insights: { max_rows: 1000 } } }));
+    const rows = Array.from({ length: 1001 }, (_, i) => order(`PO-${i}`));
+    const res = await run(small, "production_orders", fakeClient(rows).client);
+    expect(res.error).toMatch(/Scope too large/);
+  });
+
+  it("continues from where a run that ran out of time stopped", async () => {
+    const rows = Array.from({ length: 5 }, (_, i) => order(`PO-${i}`));
+    const first = await run(db, "production_orders", fakeClient(rows).client, { maxRows: 2 });
+    expect(first.error).toBeNull();
+    expect(db.tables.erp_production_orders).toHaveLength(2);
+    const mark = db.tables.connector_sync_runs.find((r) => r.status === "succeeded")?.watermark as string;
+    expect(mark.startsWith("p|")).toBe(true);
+    const second = fakeClient(rows.slice(2));
+    await run(db, "production_orders", second.client, { maxRows: 100 });
+    expect(second.calls[0].filter).toContain("ProductionOrderNumber gt 'PO-1'");
+    expect(db.tables.erp_production_orders).toHaveLength(5);
+  });
+});
+
+describe("gates", () => {
+  it("refuses without the flag, without Finance & Operations, with the entity off, or with no linked project", async () => {
+    expect((await run(fakeAdmin(seed({ features: { erp_insights: false } })), "production_orders", fakeClient([]).client)).error).toMatch(/isn't enabled/);
+    expect((await run(fakeAdmin(seed({ entity: { enabled: false } })), "production_orders", fakeClient([]).client)).error).toMatch(/switched off/);
+    const none = seed(); none.contract_projects = [];
+    expect((await run(fakeAdmin(none), "production_orders", fakeClient([]).client)).error).toMatch(/No contract project/);
+    const dv = seedMiddleware({ product: "dataverse", tenantId: T1, features: { erp_insights: true, contract_projects: true } });
+    expect((await run(fakeAdmin(dv), "production_orders", fakeClient([]).client)).error).toMatch(/Finance & Operations only/);
+  });
+
+  it("reads as a pending database update, not a crash, while migration 0270 is not run", async () => {
+    const db = fakeAdmin(seed(), { missing: ["erp_production_orders"] });
+    const res = await run(db, "production_orders", fakeClient([order("PO-1")]).client);
+    expect(res.error).toMatch(/0270_erp_readback/);
+  });
+
+  it("never reads another tenant's projects", async () => {
+    const f = fakeClient([]);
+    await runReadback(fakeAdmin(seed()).client, T2, "production_orders", { trigger: "manual", userId: null, client: f.client as never });
+    expect(f.calls).toHaveLength(0);
+  });
+});
+
+describe("item requirements read-back", () => {
+  it("fills requirements for live projects only, with the customer name from the linked account", async () => {
+    const db = fakeAdmin(seed());
+    const f = fakeClient([{ ProjectId: "P26/29", ItemId: "I1", ReferenceId: "1", QuantityOrdered: 3, ReceiptDateRequested: "2026-12-30T00:00:00Z" }]);
+    const res = await run(db, "item_requirements", f.client);
+    expect(res.error).toBeNull();
+    expect(f.calls[0].filter).toContain("ProjectId eq 'P26/29'");
+    expect(f.calls[0].filter).not.toContain("P20/01");
+    expect(db.tables.erp_item_requirements[0]).toMatchObject({ tenant_id: T1, project_id: PROJECT_A, customer_name: "Samsung", requested_date: "2026-12-30", qty: 3 });
+  });
+  it("reads a repeated key once and says how to tell them apart", async () => {
+    const db = fakeAdmin(seed());
+    const dup = { ProjectId: "P26/29", ItemId: "I1" };
+    const res = await run(db, "item_requirements", fakeClient([dup, dup]).client);
+    expect(db.tables.erp_item_requirements).toHaveLength(1);
+    expect(res.issues.join(" ")).toMatch(/line_ref/);
+  });
+});
+
+describe("helpers", () => {
+  it("reads the property out of an OData 400", () => {
+    expect(missingProperty(new D365Error("Could not find a property named 'Foo' on type 'Bar'.", 400))).toBe("Foo");
+    expect(missingProperty(new D365Error("nope", 500))).toBeNull();
+    expect(missingProperty(new Error("x"))).toBeNull();
+  });
+  it("asks for the mapped fields plus the modified field only when used", () => {
+    const ec = { field_map: { order_ref: "A", status: "B" }, modified_field: "M" };
+    expect(fieldsToRead("production_orders", ec, false).select).toEqual(["A", "B"]);
+    expect(fieldsToRead("production_orders", ec, true).select).toEqual(["A", "B", "M"]);
+    expect(fieldsToRead("production_orders", ec, false).essential).toEqual(["A"]);
+  });
+});

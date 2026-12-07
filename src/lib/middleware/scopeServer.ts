@@ -7,7 +7,7 @@ import { entityConfig } from "@/lib/connectors/d365/catalog";
 import {
   cleanScope, hasScope, scopeAttributes, scopeSignature, scopeSummary, supportsViaCustomer, type ScopeAttribute,
 } from "@/lib/connectors/d365/scope";
-import { D365_ENTITY_KEYS, D365_ENTITY_LABEL, type D365Config, type D365EntityKey, type EntityScope, type ScopeCondition } from "@/lib/connectors/d365/types";
+import { D365_ENTITY_KEYS, D365_ENTITY_LABEL, isReadbackKey, type D365Config, type D365EntityKey, type D365MappedKey, type EntityScope, type ScopeCondition } from "@/lib/connectors/d365/types";
 import { middlewareClient } from "./client";
 import { dataverseLogicalName, entitySetFor, getErpMetadata } from "./metadataServer";
 import { parseDataverseOptions, parseLookupTargets, parseODataEnum, type ErpField, type MetadataEntity, type PickValue } from "./metadata";
@@ -18,7 +18,7 @@ import { parseDataverseOptions, parseLookupTargets, parseODataEnum, type ErpFiel
 // and the kind and option list of a condition always come from here, never from the request.
 
 // Sales orders are read whole (no scope panel): the incremental position and the Resync tab are how a run is narrowed.
-export const SCOPE_ENTITIES = D365_ENTITY_KEYS.filter((k): k is Exclude<D365EntityKey, "fence_projects" | "sales_orders"> => k !== "fence_projects" && k !== "sales_orders");
+export const SCOPE_ENTITIES = D365_ENTITY_KEYS.filter((k): k is D365MappedKey => k !== "fence_projects" && k !== "sales_orders" && !isReadbackKey(k));
 export type ScopeEntity = (typeof SCOPE_ENTITIES)[number];
 export const isScopeEntity = (v: unknown): v is ScopeEntity => typeof v === "string" && (SCOPE_ENTITIES as readonly string[]).includes(v);
 

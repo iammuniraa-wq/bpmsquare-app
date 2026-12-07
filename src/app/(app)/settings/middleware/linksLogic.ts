@@ -26,6 +26,9 @@ export const INBOUND_LINKS: { key: string; bpm: string; erp: string }[] = [
   { key: "projects", bpm: "Projects", erp: "Projects" },
   // Dynamics 365 Sales only: the entity is not listed for other products, so the row does not appear for them.
   { key: "sales_orders", bpm: "Sales orders", erp: "Sales orders" },
+  // Finance & Operations with D365 insights only: read back for display, never an object people edit.
+  { key: "production_orders", bpm: "Production orders (read only)", erp: "Production orders" },
+  { key: "item_requirements", bpm: "Item requirements (read only)", erp: "Item requirements" },
 ];
 
 export const SCHEDULE_WORD: Record<EntitySchedule, string> = { off: "Off", hourly: "Hourly", daily: "Daily" };

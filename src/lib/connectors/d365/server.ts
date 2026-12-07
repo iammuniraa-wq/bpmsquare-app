@@ -10,7 +10,7 @@ import { recordConnectorRun } from "@/lib/middleware/messages";
 import { loadInbound } from "@/lib/middleware/mapping/engineServer";
 import { recordUnknownInbound } from "@/lib/middleware/mapping/valueListStore";
 import { isMappingDoc } from "@/lib/middleware/mappingDoc";
-import { D365Client, D365Error, D365DeadlineError } from "./odata";
+import { D365Client, D365Error, D365DeadlineError, type FetchLike } from "./odata";
 import { buildClientAssertion, certDerFromPem, tokenUrl, validDirectory } from "./jwt";
 import { entityConfig, apiBase, resourceFor, allowedHost, sovereignHost } from "./catalog";
 import {
@@ -172,19 +172,20 @@ export async function exchangeAuthCode(admin: SupabaseClient, tenantId: string, 
   await saveCreds(admin, tenantId, { access_token: tok.access_token!, refresh_token: tok.refresh_token, expires_at: String(Date.now() + (tok.expires_in ?? 3600) * 1000) });
 }
 
-export async function clientFor(admin: SupabaseClient, tenantId: string, cfg: D365Config, creds: Creds, deadline?: number): Promise<D365Client> {
+export async function clientFor(admin: SupabaseClient, tenantId: string, cfg: D365Config, creds: Creds, deadline?: number, fetchImpl?: FetchLike): Promise<D365Client> {
   const base = apiBase(cfg);
   const url = await assertSafeHttpsUrl(base);
   if (!allowedHost(cfg, url.hostname)) throw new D365Error("Environment URL isn't a Dynamics 365 address.", 400);
   return new D365Client(base, () => authHeaderFor(admin, tenantId, cfg, creds), {
     deadline,
+    ...(fetchImpl ? { fetch: fetchImpl } : {}),
     onUnauthorized: async () => { delete creds.access_token; delete creds.expires_at; },
   });
 }
 
 /** F&O reads one legal entity unless told otherwise; cross-company plus a
  *  dataAreaId filter is how a specific company is chosen. */
-function foCompanyQuery(cfg: D365Config): { extraQuery?: Record<string, string>; filter?: string } {
+export function foCompanyQuery(cfg: D365Config): { extraQuery?: Record<string, string>; filter?: string } {
   if (cfg.product !== "fo" || !cfg.company) return {};
   return { extraQuery: { "cross-company": "true" }, filter: `dataAreaId eq ${odataString(cfg.company.toLowerCase())}` };
 }
@@ -330,6 +331,11 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
   if (key === "sales_orders") {
     const { runPullSalesOrders } = await import("./orders");
     return runPullSalesOrders(admin, tenantId, opts);
+  }
+  // The D365 read-back (production orders, item requirements) fills read-only erp_* tables and has its own reader.
+  if (key === "production_orders" || key === "item_requirements") {
+    const { runReadback } = await import("@/lib/erpInsights/readback");
+    return runReadback(admin, tenantId, key, opts);
   }
   const deadline = opts.deadline ?? Date.now() + RUN_BUDGET_MS;
   const maxRows = opts.maxRows ?? MAX_ROWS_PER_RUN;

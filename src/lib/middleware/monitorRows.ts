@@ -42,7 +42,7 @@ export const isRunnableEntity = (v: unknown): v is (typeof D365_ENTITY_KEYS)[num
 export const connectorWord = (id: string | null): string | null => (id === "dynamics365" ? "Dynamics 365" : id === "sap_s4" ? "SAP S/4HANA" : id);
 
 const ENTITY_WORD: Record<string, string> = {
-  customers: "Customers", contacts: "Contacts", vendors: "Suppliers", products: "Products", projects: "Projects", fence_projects: "Fence projects", sales_orders: "Sales orders",
+  customers: "Customers", contacts: "Contacts", vendors: "Suppliers", products: "Products", projects: "Projects", fence_projects: "Fence projects", sales_orders: "Sales orders", production_orders: "Production orders", item_requirements: "Item requirements",
   item_push: "Items and BOM",
 };
 
