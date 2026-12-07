@@ -231,6 +231,8 @@ export default async function AccountHubPage({
   }
 
   const quickCreate = [
+    // A lead for this account: opens the New lead dialog on Leads with the account filled in (leads have no page of their own).
+    ...(features?.leads ? [{ href: `${ROUTES.leads}?new=1&account_id=${id}`, label: "New lead", icon: <ActivityIcon size={13} color={pillar.blue.base} />, bg: pillar.blue.bg }] : []),
     // Same gating as the tabs above and as invoices/projects below --
     // offering "New case" to a tenant without the Cases module sends
     // them to a route the nav doesn't even list (snasquare, 2026-09-22).

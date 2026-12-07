@@ -17,11 +17,12 @@ const SOURCES: { value: string; label: string }[] = [
 ];
 
 /** "+ New Lead": leads are small enough to be created in a dialog rather than on a page. */
-export default function NewLeadButton({ accounts }: { accounts: AccountLite[] }) {
+export default function NewLeadButton({ accounts, startOpen = false, startAccountId = null }: { accounts: AccountLite[]; startOpen?: boolean; startAccountId?: string | null }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  // Opened from an account's "New lead" (?new=1&account_id=…): the dialog starts open with that account, if it is one of this workspace's.
+  const [open, setOpen] = useState(startOpen);
   const [search, setSearch] = useState("");
-  const [accountId, setAccountId] = useState<string | null>(null);
+  const [accountId, setAccountId] = useState<string | null>(startAccountId && accounts.some((a) => a.id === startAccountId) ? startAccountId : null);
   const [title, setTitle] = useState("");
   const [source, setSource] = useState("direct");
   const [saving, setSaving] = useState(false);

@@ -103,7 +103,7 @@ export default async function LeadsPage({
     <ObjectListPage
       title="Leads"
       subtitle={`${filtered.length}${statusFilter ? ` ${STATUS_LABEL[statusFilter as LeadStatus] ?? statusFilter}` : ""} of ${leads.length} total · Marketing & enquiries`}
-      newAction={<NewLeadButton accounts={accounts} />}
+      newAction={<NewLeadButton accounts={accounts} startOpen={params.new === "1"} startAccountId={params.account_id ?? null} />}
       chips={chips}
       beforeTable={scoring ? <LeadsViewSwitch active="all" /> : undefined}
       search={{

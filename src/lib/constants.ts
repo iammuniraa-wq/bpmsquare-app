@@ -338,8 +338,8 @@ export const NAV: NavGroup[] = [
         label: "Sales", href: ROUTES.pipeline, icon: "₹", pillar: "blue",
         children: [
           // Leads sit in Sales: an enquiry becomes a lead, and a lead becomes a deal (PCBS process 2026-12-07). Intelligence keeps signals and ABM.
-          { label: "Leads", href: ROUTES.leads, icon: "✦", pillar: "blue", featureKey: "leads", workcenterKey: "leads" },
           { label: "Pipeline",   href: ROUTES.pipeline,   icon: "▦", pillar: "blue", featureKey: "pipeline", workcenterKey: "pipeline" },
+          { label: "Leads", href: ROUTES.leads, icon: "✦", pillar: "blue", featureKey: "leads", workcenterKey: "leads" },
           // Project Estimator (0131, docs/estimator-architecture.md): template-driven
           // estimate -> BOM, WBS and cost build-up -> Standard Quote.
           { label: "Estimates", href: ROUTES.estimates, icon: "∑", pillar: "blue", featureKey: "estimator", workcenterKey: "estimates" },
