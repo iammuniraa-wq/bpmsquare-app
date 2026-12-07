@@ -23,7 +23,7 @@ import {
   formatCursor, parseCursor, keysetFilter, accountLookupKeys, selectFields, scopedExternalId, splitExternalId, withDataArea, isRawMaterialGroup,
 } from "./mapping";
 import {
-  D365_AUTH_FOR_PRODUCT, D365_ENTITY_TARGET,
+  D365_AUTH_FOR_PRODUCT, d365TargetFor,
   type D365Config, type D365EntityKey, type D365PublicState,
 } from "./types";
 
@@ -232,7 +232,7 @@ export async function previewEntity(admin: SupabaseClient, tenantId: string, cfg
 // ── Pull ────────────────────────────────────────────────────────────────────
 
 const IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const REF_TABLES = new Set<string>(["accounts", "contacts", "suppliers", "products", "wfm_projects"]);
+const REF_TABLES = new Set<string>(["accounts", "contacts", "suppliers", "products", "wfm_projects", "contract_projects"]);
 const MAX_ROWS_PER_RUN = 5000;
 
 export type RunCounts = {
@@ -345,9 +345,9 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
   if (!loaded) return { runId: null, counts, issues, error: "Dynamics 365 isn't connected." };
   const { cfg, creds } = loaded;
   const ec = entityConfig(cfg, key);
-  const target = D365_ENTITY_TARGET[key];
   if (!ec?.enabled) return { runId: null, counts, issues, error: "This entity is switched off." };
   const { data: t } = await admin.from("tenants").select("features, config").eq("id", tenantId).maybeSingle();
+  const target = d365TargetFor(key, t?.features as Record<string, boolean | undefined> | null);
   if (!(t?.features as TenantFeatures | undefined)?.[target.feature as keyof TenantFeatures]) {
     return { runId: null, counts, issues, error: `The ${target.table} module isn't enabled for this workspace.` };
   }
@@ -672,6 +672,20 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
             if (target.table === "contacts" && typeof values.email === "string") await stampContactEmailHash(admin, tenantId, link.object_id, values.email);
             changeRows.push({ tenantId, objectType: target.table, objectId: link.object_id, objectLabel: String(values.name ?? ""), action: "update", actorId: opts.userId, actorEmail: null, changes: [{ field: "synced from Dynamics 365", from: null, to: m.externalKey ?? m.externalId }] });
           } else {
+            // A contract project is matched to the F&O project by its ERP id only (never by name): a match is linked and left as it is, anything else is new.
+            if (target.table === "contract_projects" && typeof values.code === "string" && values.code.trim()) {
+              const { data: have } = await admin.from("contract_projects").select("id, erp_system").eq("tenant_id", tenantId).eq("erp_id", values.code.trim()).limit(1).maybeSingle();
+              if (have) {
+                const { error: linkErr } = await admin.from("connector_links").insert({
+                  tenant_id: tenantId, connector_id: CONNECTOR_ID, entity: key, object_type: target.table, object_id: (have as { id: string }).id,
+                  external_id: m.externalId, external_key: m.externalKey, direction: "pull", content_hash: hash,
+                });
+                if (linkErr) throw new Error(`could not link the project (${linkErr.message})`);
+                linkOf.set(m.externalId, { external_id: m.externalId, object_id: (have as { id: string }).id, content_hash: hash });
+                counts.unchanged++;
+                continue;
+              }
+            }
             const rec = { tenant_id: tenantId, ...toRecord(target.table, values, true) };
             const ins = REF_TABLES.has(target.table)
               ? await insertWithMasterRef<{ id: string }>(admin, target.table as MasterRefTable, tenantId, rec, "id")

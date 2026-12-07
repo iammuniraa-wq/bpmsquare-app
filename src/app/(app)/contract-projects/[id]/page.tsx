@@ -32,6 +32,7 @@ import { getProjectFinance, resolveFinanceAccess } from "@/lib/projectFinance/se
 import ForecastSection from "@/components/projectFinance/ForecastSection";
 import HealthCard from "@/components/projectFinance/HealthCard";
 import ElementItemsPanel from "@/components/contractProjects/ElementItemsPanel";
+import D365ProjectLink from "@/components/contractProjects/D365ProjectLink";
 import { getExtension } from "@/extensions/registry";
 import { resolveConfig } from "@/lib/elementItems/config";
 
@@ -110,7 +111,7 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
       tabs={[
         {
           id: "overview", label: "Overview",
-          content: <ProjectOverview view={view} buyoutOn={buyoutOn} originLinks={links} health={health ? <HealthCard finance={health.finance} isAdmin={role === "admin"} floor={financeAccess?.settings.marginFloor ?? null} forecastTab /> : undefined} editor={view.canEdit && p.status !== "closed" ? <ProjectDetailsForm projectId={p.id} initial={{ name: p.name, contract_value: p.contract_value, planned_start: p.planned_start, planned_end: p.planned_end, manager_id: p.manager_id }} members={members} /> : undefined} />,
+          content: <ProjectOverview view={view} buyoutOn={buyoutOn} originLinks={links} health={health ? <HealthCard finance={health.finance} isAdmin={role === "admin"} floor={financeAccess?.settings.marginFloor ?? null} forecastTab /> : undefined} editor={view.canEdit && p.status !== "closed" ? <><ProjectDetailsForm projectId={p.id} initial={{ name: p.name, contract_value: p.contract_value, planned_start: p.planned_start, planned_end: p.planned_end, manager_id: p.manager_id }} members={members} />{role === "admin" || p.manager_id === userId ? <D365ProjectLink projectId={p.id} /> : null}</> : undefined} />,
         },
         {
           id: "budget", label: "Budget", count: view.totals.lineCount,

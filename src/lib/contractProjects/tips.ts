@@ -29,7 +29,7 @@ export const PROJECT_TIPS = {
   mastersDefaults: "These are starter lists, not your client's own. Import a file to replace or extend them; entries are matched on list and code.",
   mastersFile: "A CSV or Excel file with a header row: Code, Name and optionally Parent. Format the code column as text so leading zeros stay.",
   mastersParents: "A parent code that is not in the file or your list is dropped with a note, and the row is still stored.",
-  erpId: "The project's number in the ERP. It is filled by the connection and cannot be edited here.",
+  erpId: "The project's number in the ERP. Set it with the D365 project link on the Overview tab, or it is filled by the project pull.",
   variations: "Changes the client asks for after the award, priced and approved. An approval moves the contract value and opens a budget revision.",
   billing: "In a contract project you sell to the client here and buy from suppliers in Buy-out. The schedule says when each part is invoiced.",
   budgetTab: "What the work is expected to cost, line by line. It is approved once as the baseline; later changes are revisions.",

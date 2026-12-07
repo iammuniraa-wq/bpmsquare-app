@@ -54,7 +54,7 @@ export const D365_ENTITY_LABEL: Record<D365EntityKey, string> = {
   contacts: "Contacts → Contacts",
   vendors: "Vendors → Suppliers",
   products: "Products / items → Products",
-  projects: "Projects → Workforce projects",
+  projects: "Projects → Projects",
   fence_projects: "Fence projects → Projects (push)",
   sales_orders: "Sales orders → Sales orders",
   production_orders: "Production orders → D365 read-back",
@@ -79,6 +79,15 @@ export const D365_ENTITY_TARGET: Record<D365EntityKey, { table: string; directio
   production_orders: { table: "erp_production_orders", direction: "pull", feature: "erp_insights" },
   item_requirements: { table: "erp_item_requirements", direction: "pull", feature: "erp_insights" },
 };
+
+/**
+ * Where a pull of an entity lands. The Projects pull follows the workspace's modules, never its name: workforce projects when it has that module, else
+ * contract projects (matched by their ERP id), else the default (and the run says the module is not enabled).
+ */
+export function d365TargetFor(key: D365EntityKey, features: Partial<Record<string, boolean | undefined>> | null | undefined): { table: string; direction: "pull" | "push"; feature: string } {
+  if (key === "projects" && features?.wfm_projects !== true && features?.contract_projects === true) return { table: "contract_projects", direction: "pull", feature: "contract_projects" };
+  return D365_ENTITY_TARGET[key];
+}
 
 /** What an attribute of the connected system is filtered as. */
 export type ScopeKind = "option" | "lookup" | "text" | "number" | "boolean";

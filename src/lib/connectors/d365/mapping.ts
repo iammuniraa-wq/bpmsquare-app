@@ -245,7 +245,7 @@ export function keysetFilter(idField: string, lastId: string | null, base?: stri
 /** Tables a pull writes that carry an `updated_at` column. suppliers,
  *  accounts and contacts have none (0000_baseline) -- setting it there makes
  *  every update of that object fail. */
-const HAS_UPDATED_AT = new Set(["products", "wfm_projects"]);
+const HAS_UPDATED_AT = new Set(["products", "wfm_projects", "contract_projects"]);
 const PII_TABLES = new Set(["accounts", "contacts"]);
 
 /** The row a pull inserts or updates. `encryptPii` is the server's
@@ -261,6 +261,13 @@ export function buildTargetRecord(
   for (const [k, v] of Object.entries(values)) {
     if (v === null && !isInsert) continue; // a blank in Dynamics never wipes a value here
     rec[k] = PII_TABLES.has(table) && (k === "phone" || k === "email") ? encryptPii(v === null ? null : String(v)) : v;
+  }
+  if (table === "contract_projects") {
+    // The F&O project number is the link: kept as erp_id. A project people already named here is never renamed by the pull.
+    const code = typeof rec.code === "string" ? rec.code.trim() : "";
+    delete rec.code;
+    if (code) { rec.erp_id = code; rec.erp_system = "dynamics365"; }
+    if (!isInsert) delete rec.name;
   }
   if (isInsert) {
     if (table === "accounts") rec.type = "direct";
