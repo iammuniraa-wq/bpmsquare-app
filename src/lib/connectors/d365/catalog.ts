@@ -50,15 +50,18 @@ const FO: Defaults = {
   // verified against a live environment: a wrong one is corrected under Mapping (field_map: our column -> the F&O field), never in code, and
   // a field the environment does not have is left out of the read and named in the run's notes.
   production_orders: {
-    enabled: false, entity_set: "ProductionOrderHeaders", id_field: "ProductionOrderNumber", modified_field: "ModifiedDateTime",
+    enabled: false, entity_set: "ProductionOrderHeaders", id_field: "ProductionOrderNumber",
     field_map: {
-      order_ref: "ProductionOrderNumber", item_ref: "ItemNumber", status: "ProductionStatus", qty: "ScheduledQuantity", qty_remaining: "RemainingScheduledQuantity",
-      due_date: "ScheduledEndDate", started_at: "ScheduledStartDate",
+      order_ref: "ProductionOrderNumber", item_ref: "ItemNumber", item_name: "ProductionOrderName", status: "ProductionOrderStatus", qty: "ScheduledQuantity",
+      qty_remaining: "RemainingReportAsFinishedQuantity", due_date: "ScheduledEndDate", started_at: "StartedDate",
     },
   },
   item_requirements: {
-    enabled: false, entity_set: "ProjectSalesItemRequirements", id_field: "ItemId",
-    field_map: { project_ref: "ProjectId", item_ref: "ItemId", line_ref: "ReferenceId", qty: "QuantityOrdered", requested_date: "ReceiptDateRequested", shipping_date: "ShippingDateRequested" },
+    enabled: false, entity_set: "ProjectSalesItemRequirements", id_field: "InventTransactionId",
+    field_map: {
+      project_ref: "ProjectId", item_ref: "ItemId", line_ref: "InventTransactionId", qty: "QuantityOrdered", requested_date: "ReceiptDateRequested",
+      shipping_date: "ShippingDateRequested", status: "SalesStatus", production_order_ref: "ReferenceNumber", reference_type: "ReferenceType",
+    },
   },
 };
 
@@ -177,10 +180,43 @@ export const D365_SCOPE_COMMON: Record<D365Product, Partial<Record<D365EntityKey
  *  product default. Field maps are replaced whole, never merged key by key
  *  -- a removed mapping must stay removed. */
 export function entityConfig(cfg: Pick<D365Config, "product" | "entities">, key: D365EntityKey): D365EntityConfig | null {
-  const own = cfg.entities?.[key];
   const def = D365_DEFAULTS[cfg.product]?.[key];
+  const own = upgradeLegacyDefaults(cfg.product, key, cfg.entities?.[key], def);
   if (!own && !def) return null;
   return { ...(def ?? { enabled: false, entity_set: "", id_field: "id", field_map: {} }), ...(own ?? {}) } as D365EntityConfig;
+}
+
+/** What the read-back entities defaulted to before they were checked against a live F&O (2026-12-07): per column, the old field name. */
+const LEGACY_READBACK: Partial<Record<D365EntityKey, { id_field?: string; modified_field?: string; fields: Record<string, string> }>> = {
+  production_orders: {
+    modified_field: "ModifiedDateTime",
+    fields: { status: "ProductionStatus", qty_remaining: "RemainingScheduledQuantity", started_at: "ScheduledStartDate" },
+  },
+  item_requirements: { id_field: "ItemId", fields: { line_ref: "ReferenceId" } },
+};
+
+/**
+ * A stored entity config is a copy of the catalog defaults taken when the Links switch was turned on, so it keeps old default field names after the
+ * catalog is corrected. A stored value equal to an OLD default is a default nobody chose: it becomes the new default. A value a person mapped to
+ * anything else is left alone, and so is a column they removed (only when the whole stored map is still the old default are the new columns added).
+ */
+export function upgradeLegacyDefaults(product: D365Product, key: D365EntityKey, own: Partial<D365EntityConfig> | undefined, def: D365EntityConfig | undefined): Partial<D365EntityConfig> | undefined {
+  const legacy = LEGACY_READBACK[key];
+  if (!own || !legacy || !def || product !== "fo") return own;
+  const out: Partial<D365EntityConfig> = { ...own };
+  if (legacy.id_field && own.id_field === legacy.id_field) out.id_field = def.id_field;
+  if (legacy.modified_field && own.modified_field === legacy.modified_field) delete out.modified_field;
+  if (own.field_map) {
+    const map: Record<string, string> = { ...own.field_map };
+    let untouched = true;
+    for (const [col, value] of Object.entries(own.field_map)) {
+      if (legacy.fields[col] === value) map[col] = def.field_map[col] ?? value;
+      else if (def.field_map[col] !== value) untouched = false;
+    }
+    if (untouched) for (const [col, value] of Object.entries(def.field_map)) if (!(col in map)) map[col] = value;
+    out.field_map = map;
+  }
+  return out;
 }
 
 /** The OAuth resource ("audience") a token must be issued for. */

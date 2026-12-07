@@ -3,7 +3,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { revalidateTag } from "next/cache";
 import { fetchPublic } from "@/lib/net/safeHost";
 import { logChange } from "@/lib/changeLog";
-import { isSchemaPending } from "@/lib/marketing/pending";
 import { recordConnectorRun } from "@/lib/middleware/messages";
 import type { TenantFeatures } from "@/lib/constants";
 import { entityConfig } from "@/lib/connectors/d365/catalog";
@@ -15,7 +14,7 @@ import {
 import type { D365ReadbackKey } from "@/lib/connectors/d365/types";
 import {
   READBACK_PENDING, RUN_ROW_CAP, SCOPE_TOO_LARGE, chunk, finishedCutoff, formatDone, formatProgress, insightsSettings, keepProductionOrder, mapProductionOrder,
-  mapRequirement, parseWatermark, planRequests, projectOfItem, sinceFilter, type ProductionOrderRow, type RequirementRow,
+  isReadbackSchemaPending, mapRequirement, parseWatermark, planRequests, projectOfItem, sinceFilter, type ProductionOrderRow, type RequirementRow,
 } from "./pure";
 import { writeKpiSnapshots } from "./snapshots";
 
@@ -34,6 +33,9 @@ const STATE_KIND: Record<D365ReadbackKey, "production" | "requirements"> = { pro
 const BATCH = 200;
 const IN_CHUNK = 100;
 const TOO_LARGE = new Error(SCOPE_TOO_LARGE);
+
+/** The "update needed" note plus what the database actually said, so the Monitor shows the cause and not only the guess. */
+export const pendingMessage = (e: { message?: string } | null | undefined): string => `${READBACK_PENDING} (${String(e?.message ?? "").slice(0, 300)})`;
 
 export const readbackTag = (tenantId: string): string => `erp-insights:${tenantId}`;
 
@@ -139,7 +141,7 @@ export async function runReadback(admin: SupabaseClient, tenantId: string, key: 
   let lastId: string | null = mark.kind === "progress" ? mark.progress.last : null;
 
   const { count: existingCount, error: probe } = await admin.from(table).select("id", { count: "exact", head: true }).eq("tenant_id", tenantId);
-  if (probe) return stop(isSchemaPending(probe) ? READBACK_PENDING : probe.message);
+  if (probe) return stop(isReadbackSchemaPending(probe) ? pendingMessage(probe) : probe.message.slice(0, 500));
   let total = existingCount ?? 0;
 
   const started = await startRun(admin, tenantId, key, "pull", opts.trigger, opts.userId);
@@ -170,7 +172,7 @@ export async function runReadback(admin: SupabaseClient, tenantId: string, key: 
     const fresh = ids.filter((i) => !had.has(i)).length;
     if (total + fresh > settings.max_rows) throw TOO_LARGE;
     const { error: e } = await admin.from(table).upsert(rows, { onConflict: "tenant_id,connection_id,external_id" });
-    if (e) throw e;
+    if (e) throw isReadbackSchemaPending(e) ? e : new Error(`Saving ${table} failed: ${String(e.message ?? e.code ?? "unknown error").slice(0, 400)}`);
     counts.created += fresh;
     counts.updated += ids.length - fresh;
     total += fresh;
@@ -247,8 +249,8 @@ export async function runReadback(admin: SupabaseClient, tenantId: string, key: 
     } else if (e === TOO_LARGE) {
       error = SCOPE_TOO_LARGE;
       await flush().catch(() => undefined);
-    } else if (isSchemaPending(e as { code?: string; message?: string })) {
-      error = READBACK_PENDING;
+    } else if (isReadbackSchemaPending(e)) {
+      error = pendingMessage(e as { message?: string });
     } else {
       error = ((e as Error).message ?? "The read failed.").slice(0, 500);
       counts.failed++;

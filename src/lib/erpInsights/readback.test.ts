@@ -45,7 +45,7 @@ function fakeClient(rows: Row[], opts: { failWith?: unknown; failTimes?: number 
   };
 }
 
-const order = (n: string, over: Row = {}): Row => ({ ProductionOrderNumber: n, ItemNumber: "P26/29-A", ProductionStatus: "Scheduled", ScheduledQuantity: 2, ScheduledEndDate: "2026-12-20T00:00:00Z", ...over });
+const order = (n: string, over: Row = {}): Row => ({ ProductionOrderNumber: n, ItemNumber: "P26/29-A", ProductionOrderStatus: "Scheduled", ScheduledQuantity: 2, ScheduledEndDate: "2026-12-20T00:00:00Z", ...over });
 const run = (db: ReturnType<typeof fakeAdmin>, key: "production_orders" | "item_requirements", client: unknown, extra: Record<string, unknown> = {}) =>
   runReadback(db.client, T1, key, { trigger: "manual", userId: null, client: client as never, now: () => new Date("2026-12-07T10:00:00Z"), ...extra });
 
@@ -76,9 +76,9 @@ describe("production orders read-back", () => {
 
   it("drops an old finished order of a closed project and keeps the rest (copy only live data)", async () => {
     const f = fakeClient([
-      order("OLD", { ItemNumber: "P20/01-X", ProductionStatus: "Ended", ScheduledEndDate: "2024-01-01T00:00:00Z" }),
-      order("RECENT", { ItemNumber: "P20/01-X", ProductionStatus: "Ended", ScheduledEndDate: "2026-09-01T00:00:00Z" }),
-      order("LIVE-OLD", { ProductionStatus: "Ended", ScheduledEndDate: "2024-01-01T00:00:00Z" }),
+      order("OLD", { ItemNumber: "P20/01-X", ProductionOrderStatus: "Ended", ScheduledEndDate: "2024-01-01T00:00:00Z" }),
+      order("RECENT", { ItemNumber: "P20/01-X", ProductionOrderStatus: "Ended", ScheduledEndDate: "2026-09-01T00:00:00Z" }),
+      order("LIVE-OLD", { ProductionOrderStatus: "Ended", ScheduledEndDate: "2024-01-01T00:00:00Z" }),
     ]);
     await run(db, "production_orders", f.client);
     expect(db.tables.erp_production_orders.map((r) => r.external_id).sort()).toEqual(["LIVE-OLD", "RECENT"]);
@@ -98,11 +98,11 @@ describe("production orders read-back", () => {
   });
 
   it("leaves out a field F&O does not have and says so, and refuses when an essential field is missing", async () => {
-    const f = fakeClient([order("PO-1")], { failWith: new D365Error("Could not find a property named 'RemainingScheduledQuantity' on type 'X'.", 400), failTimes: 1 });
+    const f = fakeClient([order("PO-1")], { failWith: new D365Error("Could not find a property named 'RemainingReportAsFinishedQuantity' on type 'X'.", 400), failTimes: 1 });
     const res = await run(db, "production_orders", f.client);
     expect(res.error).toBeNull();
-    expect(res.issues.join(" ")).toContain("RemainingScheduledQuantity");
-    expect(f.calls[1].select).not.toContain("RemainingScheduledQuantity");
+    expect(res.issues.join(" ")).toContain("RemainingReportAsFinishedQuantity");
+    expect(f.calls[1].select).not.toContain("RemainingReportAsFinishedQuantity");
     const bad = fakeClient([], { failWith: new D365Error("Could not find a property named 'ProductionOrderNumber' on type 'X'.", 400), failTimes: 5 });
     const res2 = await run(fakeAdmin(seed()), "production_orders", bad.client);
     expect(res2.error).toMatch(/no field "ProductionOrderNumber"/);
@@ -169,7 +169,7 @@ describe("gates", () => {
 describe("item requirements read-back", () => {
   it("fills requirements for live projects only, with the customer name from the linked account", async () => {
     const db = fakeAdmin(seed());
-    const f = fakeClient([{ ProjectId: "P26/29", ItemId: "I1", ReferenceId: "1", QuantityOrdered: 3, ReceiptDateRequested: "2026-12-30T00:00:00Z" }]);
+    const f = fakeClient([{ ProjectId: "P26/29", ItemId: "I1", InventTransactionId: "L1", QuantityOrdered: 3, ReceiptDateRequested: "2026-12-30T00:00:00Z" }]);
     const res = await run(db, "item_requirements", f.client);
     expect(res.error).toBeNull();
     expect(f.calls[0].filter).toContain("ProjectId eq 'P26/29'");

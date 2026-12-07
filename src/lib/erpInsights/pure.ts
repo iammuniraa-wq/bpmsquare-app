@@ -16,7 +16,29 @@ export const RUN_ROW_CAP = 20_000;
 export const DEFAULT_FINISHED_MONTHS = 12;
 export const DEFAULT_ITEM_SEPARATOR = "-";
 /** The order statuses in the order F&O walks them, for a stacked bar; anything else follows alphabetically. */
-export const STATUS_ORDER = ["Created", "Estimated", "Scheduled", "Released", "StartedUp", "ReportedFinished", "Ended"];
+export const STATUS_ORDER = ["Created", "Estimated", "Scheduled", "Released", "StartedUp", "Started", "ReportedFinished", "ReportedAsFinished", "Completed", "Ended"];
+
+const STATUS_LABELS: Record<string, string> = { startedup: "Started", started: "Started", reportedfinished: "Reported finished", reportedasfinished: "Reported finished", completed: "Completed", ended: "Ended" };
+/** The words a person reads for an F&O status name ("StartedUp" is "Started"). An unknown one is its own name with the camel-case humps spaced out. */
+export function statusLabel(status: string | null | undefined): string {
+  if (!status || !status.trim()) return "No status";
+  const known = STATUS_LABELS[norm(status)];
+  if (known) return known;
+  return /^[A-Za-z]+$/.test(status.trim()) ? status.trim().replace(/([a-z])([A-Z])/g, "$1 $2") : status.trim();
+}
+
+/** A Postgres/PostgREST error that really is "our read-back tables or columns are missing": the code says so, or the message names one of our tables. A message from F&O or anything else is never one. */
+const OUR_TABLES = /erp_production_orders|erp_item_requirements|project_erp_state|project_kpi_snapshots/;
+export function isReadbackSchemaPending(e: unknown): boolean {
+  if (!e || typeof e !== "object") return false;
+  if ((e as { name?: string }).name === "D365Error" || typeof (e as { status?: unknown }).status === "number") return false;
+  const { code, message } = e as { code?: unknown; message?: unknown };
+  if (typeof code !== "string") return false;
+  const msg = typeof message === "string" ? message : "";
+  if (code === "42P01" || code === "PGRST205") return OUR_TABLES.test(msg) || msg === "";
+  if (code === "42703" || code === "PGRST204") return OUR_TABLES.test(msg);
+  return false;
+}
 
 export const READBACK_PENDING = "A database update is needed first (supabase/migrations/0270_erp_readback.sql).";
 export const SCOPE_TOO_LARGE = "Scope too large: narrow the linked projects.";
@@ -119,11 +141,14 @@ export function mapRequirement(row: Raw, map: Record<string, string>): Requireme
   const item_ref = text(pick(row, map, "item_ref"), 100);
   if (!project_ref || !item_ref) return null;
   const line_ref = text(pick(row, map, "line_ref"), 60);
+  // F&O has one reference number for several kinds of reference; it is a production order only when the reference type says Production (when the type is mapped).
+  const refType = map.reference_type ? text(pick(row, map, "reference_type"), 40) : null;
+  const isProduction = !map.reference_type || (refType !== null && norm(refType) === "production");
   return {
     external_id: [project_ref, item_ref, line_ref ?? ""].join("|").slice(0, 300), project_ref, item_ref, line_ref,
     customer_ref: text(pick(row, map, "customer_ref"), 60), qty: numberOrNull(pick(row, map, "qty")),
     requested_date: dateOnly(pick(row, map, "requested_date")), shipping_date: dateOnly(pick(row, map, "shipping_date")),
-    status: text(pick(row, map, "status"), 60), production_order_ref: text(pick(row, map, "production_order_ref"), 60),
+    status: text(pick(row, map, "status"), 60), production_order_ref: isProduction ? text(pick(row, map, "production_order_ref"), 60) : null,
   };
 }
 
@@ -144,6 +169,9 @@ const FIELD = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** OData string literal. (The connector has the same helper; repeated here so this file stays client-safe.) */
 export const odataLiteral = (v: string): string => `'${v.replace(/'/g, "''")}'`;
+
+/** F&O OData has no startswith(): a prefix is a string equality with a trailing `*`. The text is escaped first, then the `*` is added inside the quotes. */
+export const wildcardLiteral = (prefix: string): string => odataLiteral(prefix + "*");
 
 export function chunk<T>(list: readonly T[], size: number): T[][] {
   const out: T[][] = [];
@@ -175,7 +203,7 @@ export function planRequests(args: {
     for (const g of chunk(ids, group)) {
       const cond = useProject
         ? g.map((id) => `${projectField} eq ${odataLiteral(id)}`).join(" or ")
-        : g.map((id) => `startswith(${itemField},${odataLiteral(id + separator)})`).join(" or ");
+        : g.map((id) => `${itemField} eq ${wildcardLiteral(id + separator)}`).join(" or ");
       requests.push({ label: g.length === 1 ? g[0] : `${g[0]} and ${g.length - 1} more`, filter: and(base, `(${cond})`) });
     }
   }

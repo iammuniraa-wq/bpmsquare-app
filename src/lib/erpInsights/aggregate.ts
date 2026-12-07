@@ -1,6 +1,6 @@
 // D365 insights, aggregation (pure, client-safe): turns the read-back rows into the figures of the blocks. No I/O, so the numbers are tested without a database.
 
-import { isLate, sortStatuses, statusIn } from "./pure";
+import { isLate, sortStatuses, statusIn, statusLabel } from "./pure";
 
 export type OrderLite = { id?: string; project_id: string | null; project_ref?: string | null; status: string | null; due_date: string | null };
 export type RequirementLite = { id?: string; project_id: string | null };
@@ -21,11 +21,11 @@ export function projectCounts(orders: readonly OrderLite[], reqs: readonly Requi
   return out;
 }
 
-export type StatusBar = { status: string; count: number; finished: boolean };
+export type StatusBar = { status: string; label: string; count: number; finished: boolean };
 export function statusBreakdown(orders: readonly OrderLite[], finished: readonly string[]): StatusBar[] {
   const n = new Map<string, number>();
   for (const o of orders) { const s = o.status?.trim() || "No status"; n.set(s, (n.get(s) ?? 0) + 1); }
-  return sortStatuses([...n.keys()]).map((status) => ({ status, count: n.get(status)!, finished: statusIn(status, finished) }));
+  return sortStatuses([...n.keys()]).map((status) => ({ status, label: statusLabel(status), count: n.get(status)!, finished: statusIn(status, finished) }));
 }
 
 // Requirements against orders ---------------------------------------------------------------------------------------------------------------

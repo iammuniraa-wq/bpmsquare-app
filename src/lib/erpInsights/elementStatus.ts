@@ -16,8 +16,8 @@ export const ELEMENT_STATUS_STYLE: Record<ElementStatusKey, { label: string; ton
   scheduled: { label: "Scheduled", tone: "amber", icon: "◑" },
   released: { label: "Released", tone: "teal", icon: "◕" },
   started: { label: "Started", tone: "purple", icon: "▶" },
-  finished: { label: "Reported as finished", tone: "green", icon: "✓" },
-  ended: { label: "Ended", tone: "green", icon: "■" },
+  finished: { label: "Reported finished", tone: "green", icon: "✓" },
+  ended: { label: "Completed", tone: "green", icon: "■" },
   other: { label: "Other status", tone: "blue", icon: "?" },
   none: { label: "No production order", tone: "blue", icon: "–" },
 };

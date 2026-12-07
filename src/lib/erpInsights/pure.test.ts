@@ -61,7 +61,7 @@ describe("planning the requests", () => {
   });
   it("falls back to the item prefix for orders when no project field is mapped", () => {
     const p = planRequests({ key: "production_orders", ec: { field_map: { item_ref: "ItemNumber" } }, projectIds: ["P26/29"], separator: "-", openFilter: null });
-    expect(p.requests[0].filter).toBe("(startswith(ItemNumber,'P26/29-'))");
+    expect(p.requests[0].filter).toBe("(ItemNumber eq 'P26/29-*')");
   });
   it("adds the open-order request only when the workspace gave a filter, and asks for a mapping when there is nothing to tell a project by", () => {
     const withOpen = planRequests({ key: "production_orders", ec: { field_map: { item_ref: "ItemNumber" } }, projectIds: ["P1"], separator: "-", openFilter: "Status ne 'Ended'" });

@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ROUTES, type AnalyticsMetricId } from "@/lib/constants";
+import { statusLabel } from "@/lib/erpInsights/pure";
 import { EI_TIPS } from "@/lib/erpInsights/tips";
 import { isEiBlockId, type EiData, type ErpInsightsAnalytics } from "@/lib/erpInsights/types";
 import { toneTokens } from "@/lib/ui/tone";
@@ -72,15 +73,15 @@ function StatusBlock({ d }: { d: EiData }) {
       {table ? (
         <table className={s.table}>
           <thead><tr><th>Status</th><th className="num">Orders</th></tr></thead>
-          <tbody>{d.statuses.map((x) => <tr key={x.status}><td>{x.status}{x.finished ? " (finished)" : ""}</td><td className="num">{x.count}</td></tr>)}</tbody>
+          <tbody>{d.statuses.map((x) => <tr key={x.status}><td>{x.label}{x.finished ? " (finished)" : ""}</td><td className="num">{x.count}</td></tr>)}</tbody>
         </table>
       ) : (
         <>
-          <div className={s.bar} role="img" aria-label={`Production orders by status: ${d.statuses.map((x) => `${x.count} ${x.status}`).join(", ")}`}>
+          <div className={s.bar} role="img" aria-label={`Production orders by status: ${d.statuses.map((x) => `${x.count} ${x.label}`).join(", ")}`}>
             {d.statuses.map((x, i) => <span key={x.status} className={s.seg} style={{ width: `${(x.count / total) * 100}%`, ...colour(i, x.finished) }} />)}
           </div>
           <ul className={s.legend}>
-            {d.statuses.map((x, i) => <li key={x.status}><span className={s.swatch} style={colour(i, x.finished)} aria-hidden="true" />{x.status} <b className={s.mono}>{x.count}</b></li>)}
+            {d.statuses.map((x, i) => <li key={x.status}><span className={s.swatch} style={colour(i, x.finished)} aria-hidden="true" />{x.label} <b className={s.mono}>{x.count}</b></li>)}
           </ul>
         </>
       )}
@@ -105,7 +106,7 @@ function LateBlock({ d }: { d: EiData }) {
             const inner = (
               <>
                 <span className={s.name}>{r.orderRef} · {r.projectLabel}{r.item ? ` · ${r.item}` : ""}</span>
-                <span className={s.quiet}>due {day(r.due)}{r.status ? ` · ${r.status}` : ""}</span>
+                <span className={s.quiet}>due {day(r.due)}{r.status ? ` · ${statusLabel(r.status)}` : ""}</span>
                 <span className={s.figure} style={{ color: bad.ink }}>{plural(r.daysLate, "day")} late</span>
               </>
             );
