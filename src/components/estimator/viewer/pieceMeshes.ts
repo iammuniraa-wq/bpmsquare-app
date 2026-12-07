@@ -1,8 +1,8 @@
 // One piece -> one three.js group. The shapes follow the piece data exactly: a panel with an opening is drawn
 // as the sill, the two jambs and the lintel around the opening plus a framed window (glazing, mullions, outer
 // ledge) or a door (leaf, frame, handle) in it, a stair as nine steps with a rail, a plank as a slab (the roof
-// slab gets a membrane), a fence piece through fenceMeshes.ts, equipment through equipmentMeshes.ts, everything
-// else as a box. Every part carries its mark (picking) and its design slot (repainting) in userData; the
+// slab gets a membrane), a hollow-core slab with its cores through hollowCoreMeshes.ts, a fence piece through
+// fenceMeshes.ts, equipment through equipmentMeshes.ts, everything else as a box. Every part carries its mark (picking) and its design slot (repainting) in userData; the
 // scene decides the material, so a part is repainted without being rebuilt.
 
 import * as THREE from "three";
@@ -12,6 +12,7 @@ import { PRECAST_VILLA_KEY } from "@/lib/estimator/geometry/precastVilla";
 import { slotForPiece } from "@/lib/estimator/geometry/pieceSlots";
 import { buildEquipment } from "./equipmentMeshes";
 import { buildFencePiece } from "./fenceMeshes";
+import { buildHollowCoreSlab } from "./hollowCoreMeshes";
 import { addPart, mergeGroupParts, sharedGeo } from "./meshKit";
 import type { BuildCtx } from "./meshKit";
 import { hashSeed, metricBoxGeometry } from "./metricGeometry";
@@ -66,6 +67,7 @@ function buildBody(g: THREE.Group, piece: Piece, ctx: BuildCtx): void {
   const villa = ctx.model.geometry === PRECAST_VILLA_KEY;
 
   if (piece.kind === "stair") stair(g, piece, ctx, slot);
+  else if (piece.kind === "hollow_core") buildHollowCoreSlab(g, piece, ctx, slot);
   else if (piece.kind === "plank") {
     body(g, piece, ctx, slot, "plank", w, h, t, [0, 0, 0]);
     if (villa && piece.floor === ctx.roofFloor) {

@@ -10,11 +10,14 @@
 //   count with a run                             markers spread along the run (manholes on a pipe)
 //   area                                         a slab
 //   only a volume                                a block of that volume
+//   form "hollow_core"                           hollow-core slabs on beams and columns (hollowCoreFloor.ts)
 //
 // A pure function that never throws: no usable number gives a model with no pieces, which the page reads as "no picture".
 
 import type { DesignSlot, GeometryModel, Piece, PieceCodeInfo } from "./types";
 import type { VisualMapping } from "../visual";
+import type { VisualForm } from "../types";
+import { HC_FAMILIES, HC_SLOTS, layoutHollowCoreFloor } from "./hollowCoreFloor";
 
 export const GENERIC_KEY = "generic";
 
@@ -55,9 +58,11 @@ export type GenericArgs = {
   volumeKey?: string;
   /** The estimate's cost lines: they colour the pieces and say which lines each piece stands for. */
   lines?: readonly GenericLine[];
+  /** The shape the roles are drawn as (the template's visual.form); absent = plain massing. */
+  form?: VisualForm;
 };
 
-type Roles = { L?: number; W?: number; H?: number; R?: number; N?: number; A?: number; V?: number };
+type Roles = { L?: number; W?: number; H?: number; R?: number; N?: number; A?: number; V?: number; T?: number };
 
 function num(values: GenericArgs["values"], key: string | undefined): number | undefined {
   if (!key) return undefined;
@@ -77,14 +82,27 @@ function resolveRoles(a: GenericArgs): Roles {
   const m = a.mapping;
   const r: Roles = {
     L: num(a.values, m.length), W: num(a.values, m.width), H: num(a.values, m.height),
-    R: num(a.values, m.run), N: num(a.values, m.count), A: num(a.values, m.area),
+    R: num(a.values, m.run), N: num(a.values, m.count), A: num(a.values, m.area), T: num(a.values, m.topping),
   };
   if (r.N !== undefined) r.N = Math.max(1, Math.round(r.N));
   if (!r.L && !r.W && !r.H && !r.R && !r.N && !r.A) r.V = num(a.values, a.volumeKey);
   return r;
 }
 
+/** A hollow-core floor: the same model shape, with its own families, slots, ground and opening camera. */
+function layoutHollowCore(a: GenericArgs): GeometryModel {
+  const { L, W, H, N, A, T } = resolveRoles(a);
+  const floor = layoutHollowCoreFloor({ span: L, width: W, thickness: H, count: N, area: A, topping: T });
+  const model: GeometryModel = {
+    geometry: GENERIC_KEY, pieces: floor?.pieces ?? [], w: floor?.w ?? 0, d: floor?.d ?? 0, step_names: floor?.step_names ?? ["Site"],
+    warnings: floor?.warnings ?? [], families: HC_FAMILIES, slots: HC_SLOTS, view_min_dist: 6, illustrative: true, ground: "ground_paving",
+    ...(floor ? { view: floor.view } : {}),
+  };
+  return model.pieces.length === 0 ? model : tagPieces(model, a.lines ?? []);
+}
+
 export function layoutGeneric(a: GenericArgs): GeometryModel {
+  if (a.form === "hollow_core") return layoutHollowCore(a);
   const warnings: string[] = [];
   const { L, W, H, R, N, A, V } = resolveRoles(a);
   const groups: Group[] = [];
@@ -202,11 +220,12 @@ const AREA_UOM = new Set(["m2", "m²", "sqm"]);
 const VOLUME_UOM = new Set(["m3", "m³", "cum"]);
 const COUNT_UOM = new Set(["nr", "nrs", "nos", "no", "each", "ea", "pcs", "pc", "unit", "units", "set", "sets", "qty"]);
 
+// HC is only ever present in a hollow-core floor, where none of the massing families are, so its place in each list changes nothing else.
 const FAMILIES_FOR: Record<"length" | "area" | "volume" | "count", readonly string[]> = {
-  length: ["RN", "FP", "SL"],
-  area: ["FP", "SL", "BL", "RN"],
-  volume: ["FP", "BL", "SL", "RN", "UN"],
-  count: ["UN"],
+  length: ["RN", "FP", "SL", "HC"],
+  area: ["FP", "SL", "BL", "RN", "HC"],
+  volume: ["FP", "BL", "SL", "RN", "UN", "HC"],
+  count: ["UN", "HC"],
 };
 
 /** The family a cost line is measured on, by its unit; null for a line no piece stands for (labour, lump sums, weights). */
@@ -248,7 +267,7 @@ function tagPieces(model: GeometryModel, lines: readonly GenericLine[]): Geometr
   }
   return {
     ...model,
-    pieces: model.pieces.map((p) => ({ ...p, slot: slots.get(p.code), ...(linesBy.has(p.code) ? { lines: linesBy.get(p.code) } : {}) })),
+    pieces: model.pieces.map((p) => ({ ...p, slot: p.slot ?? slots.get(p.code), ...(linesBy.has(p.code) ? { lines: linesBy.get(p.code) } : {}) })),
   };
 }
 

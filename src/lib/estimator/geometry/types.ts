@@ -12,7 +12,11 @@ export type Vec3 = [number, number, number];
 /** A window or door cut into a panel. Metres, sill measured from the floor. */
 export type PieceOpening = { w: number; h: number; sill: number; door: boolean };
 
-export type PieceKind = "col" | "box" | "panel" | "plank" | "stair" | "equip";
+export type PieceKind = "col" | "box" | "panel" | "plank" | "stair" | "equip" | "hollow_core";
+
+/** The voids of a hollow-core slab, metres: `n` cores of `w` x `h` (a circle, or a stadium when taller than wide), `pitch` apart,
+ *  centred across the slab and at mid-depth. */
+export type PieceCores = { n: number; w: number; h: number; pitch: number };
 
 export type Piece = {
   /** The mark: the code plus a running number, e.g. EW-07. Unique per model. */
@@ -43,7 +47,12 @@ export type Piece = {
   room?: string;
   /** The picture built from the inputs only: codes of the cost lines this piece stands for (a bespoke module links by mark ranges instead). */
   lines?: string[];
+  /** kind "hollow_core" only: the slab runs along x (dims.w is its span, dims.t its width) and these are its voids. */
+  cores?: PieceCores;
 };
+
+/** Where the camera opens: looking at `target` from `dist` metres, `yaw` radians round from +z towards +x, `pitch` above the horizon. */
+export type ModelView = { target: Vec3; dist: number; yaw: number; pitch: number };
 
 /** A part of the model a design attribute can repaint (colour, finish, texture). */
 export type DesignSlot = {
@@ -76,6 +85,10 @@ export type GeometryModel = {
   slots?: readonly DesignSlot[];
   /** True for a to-scale sketch drawn from the inputs, not an exact model the price is summed from. */
   illustrative?: boolean;
+  /** The opening camera, when the model has a view that shows it best (a hollow-core floor: at the slab ends). Absent = fit the whole. */
+  view?: ModelView;
+  /** Material key of the ground (materialCatalog.ts); absent = the viewer's own choice. */
+  ground?: string;
 };
 
 export type GeometryResult = { ok: true; model: GeometryModel } | { ok: false; error: string };

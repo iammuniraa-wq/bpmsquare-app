@@ -54,7 +54,8 @@ export const PCBS_HOLLOW_CORE_STARTER: StarterTemplate = {
   icon: "building",
   keywords: ["hollow core", "hollow-core", "hcs", "slab", "slabs", "floor", "plank", "planks", "precast floor", "span", "topping"],
   quote_granularity: "group",
-  visual: { length: "hc_span_m", area: "hc_area_m2" },
+  // Drawn as real slabs: span, slab width and thickness (the two choices give metres and millimetres), how many, and the topping.
+  visual: { form: "hollow_core", length: "hc_span_m", width: "hc_module", height: "hc_thk", count: "hc_slabs_n", area: "hc_area_m2", topping: "hc_topping_mm" },
 
   inputs: [
     { key: "hc_area_m2", label: "Floor area to cover", type: "number", default: 1200, min: 0, max: 200000, unit: "m²", section: "The slabs", scenario_values: [600, 2400, 4800] },

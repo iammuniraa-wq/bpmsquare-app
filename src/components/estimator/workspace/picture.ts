@@ -3,7 +3,7 @@
 
 import { getGeometry, layoutGeneric, withGenericRefs } from "@/lib/estimator/geometry";
 import type { GeometryModel } from "@/lib/estimator/geometry";
-import { inferVolumeKey, resolveVisualMapping } from "@/lib/estimator/visual";
+import { inferVolumeKey, resolveVisualMapping, visualValues } from "@/lib/estimator/visual";
 import { previewKindFor } from "./layoutKind";
 import type { PreviewKind } from "./layoutKind";
 import type { WorkspaceLine, WorkspaceTemplate } from "./types";
@@ -23,7 +23,8 @@ export function pictureFor(
     return bespoke ? { kind: previewKindFor(t.geometry), model: bespoke, lines: [...lines] } : NONE;
   }
   if (t.visual?.picture === "none") return NONE;
-  const model = layoutGeneric({ values: params, mapping: resolveVisualMapping(t.visual, t.inputs), volumeKey: inferVolumeKey(t.inputs), lines });
+  const mapping = resolveVisualMapping(t.visual, t.inputs);
+  const model = layoutGeneric({ values: visualValues(mapping, t.inputs, params), mapping, form: t.visual?.form, volumeKey: inferVolumeKey(t.inputs), lines });
   if (model.pieces.length === 0) return NONE;
   return { kind: previewKindFor(null, true), model, lines: withGenericRefs(model, lines) };
 }

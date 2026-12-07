@@ -5,19 +5,24 @@ import Field from "@/components/ui/Field";
 import { Input, Select, Textarea } from "@/components/ui/Input";
 import InfoTip from "@/components/ui/InfoTip";
 import { GEOMETRY_KEYS, getGeometry } from "@/lib/estimator/geometry";
-import { ROLE_LABEL, inferVisualMapping } from "@/lib/estimator/visual";
+import { FORM_LABEL, ROLE_LABEL, canServeRole, inferVisualMapping } from "@/lib/estimator/visual";
 import { VISUAL_TIPS } from "@/lib/estimator/visualTips";
 import type { TemplateDraft } from "@/components/estimator/templateDraft";
 import { layoutName } from "@/components/estimator/workspace/layoutKind";
-import { VISUAL_ROLES } from "@/lib/estimator/types";
-import type { QuoteGranularity, TemplateInput } from "@/lib/estimator/types";
+import { VISUAL_FORMS, VISUAL_ROLES } from "@/lib/estimator/types";
+import type { QuoteGranularity, TemplateInput, VisualForm, VisualRole } from "@/lib/estimator/types";
 
 type PictureMode = "bespoke" | "inputs" | "none";
 
-/** The number inputs of the draft, as the picture mapping can name them. */
-function numberInputs(draft: TemplateDraft): TemplateInput[] {
-  return draft.inputs.filter((i) => i.type === "number" && i.key.trim()).map((i) => ({ key: i.key.trim(), label: i.label.trim() || i.key.trim(), type: "number", default: 0, unit: i.unit.trim() || undefined }));
+/** The number and choice inputs of the draft, as the picture mapping can name them (a choice only for a size). */
+function mappableInputs(draft: TemplateDraft): TemplateInput[] {
+  return draft.inputs
+    .filter((i) => (i.type === "number" || i.type === "select") && i.key.trim())
+    .map((i) => ({ key: i.key.trim(), label: i.label.trim() || i.key.trim(), type: i.type, default: 0, unit: i.unit.trim() || undefined }));
 }
+
+/** The topping is only drawn by the hollow-core shape, so it is only offered there. */
+const rolesFor = (form: VisualForm | ""): VisualRole[] => VISUAL_ROLES.filter((r) => r !== "topping" || form === "hollow_core");
 
 export default function DetailsSection({
   draft, onChange, visualAvailable = true,
@@ -29,8 +34,10 @@ export default function DetailsSection({
 }) {
   const mod = getGeometry(draft.geometry);
   const mode: PictureMode = draft.geometry ? "bespoke" : draft.picture_off ? "none" : "inputs";
-  const numbers = numberInputs(draft);
+  const mappable = mappableInputs(draft);
+  const numbers = mappable.filter((i) => i.type === "number");
   const own = VISUAL_ROLES.some((r) => !!draft.visual[r]);
+  const roles = rolesFor(draft.visual_form);
   const shown = own ? draft.visual : inferVisualMapping(numbers);
   const setMode = (m: PictureMode) => {
     if (m === "bespoke") onChange({ geometry: draft.geometry || GEOMETRY_KEYS[0] || "", picture_off: false });
@@ -74,16 +81,22 @@ export default function DetailsSection({
         )}
         {mode === "inputs" && (
           <>
+            <Field label="Drawn as" info={VISUAL_TIPS.form}>
+              <Select value={draft.visual_form} onChange={(e) => onChange({ visual_form: e.target.value as VisualForm | "" })}>
+                <option value="">Plain shapes</option>
+                {VISUAL_FORMS.map((f) => <option key={f} value={f}>{FORM_LABEL[f]}</option>)}
+              </Select>
+            </Field>
             <div className="bpm-t-label" style={{ margin: "4px 0 6px" }}>
               Picture follows <InfoTip label="picture follows">{VISUAL_TIPS.mapping}</InfoTip>
             </div>
             <div className="fg2">
-              {VISUAL_ROLES.map((r) => (
+              {roles.map((r) => (
                 <Field key={r} label={ROLE_LABEL[r]}>
                   <Select value={shown[r] ?? ""} disabled={numbers.length === 0}
                     onChange={(e) => onChange({ visual: Object.fromEntries(VISUAL_ROLES.map((x) => [x, x === r ? e.target.value : shown[x] ?? ""]).filter(([, v]) => !!v)) })}>
                     <option value="">Not used</option>
-                    {numbers.map((i) => <option key={i.key} value={i.key}>{i.label}{i.unit ? ` (${i.unit})` : ""}</option>)}
+                    {mappable.filter((i) => canServeRole(r, i)).map((i) => <option key={i.key} value={i.key}>{i.label}{i.unit ? ` (${i.unit})` : ""}</option>)}
                   </Select>
                 </Field>
               ))}

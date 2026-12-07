@@ -128,15 +128,23 @@ export type DrawingMapRule = {
 };
 
 /** What a number input stands for in the picture built from the inputs (docs/design/estimator-visual-for-every-estimate.md). */
-export const VISUAL_ROLES = ["length", "width", "height", "run", "count", "area"] as const;
+export const VISUAL_ROLES = ["length", "width", "height", "run", "count", "area", "topping"] as const;
 export type VisualRole = (typeof VISUAL_ROLES)[number];
 
 /**
- * The picture of a template that has no bespoke 3D module: which number input is the length, width, height, run, count or
- * area of what is being built (input keys). `picture: "none"` switches the picture off. It only steers how the estimate is drawn;
- * it never changes a calculation, so it is not part of the template's version.
+ * The shape the picture draws the roles as. Absent = plain massing (boxes, runs, slabs). "hollow_core": precast hollow-core slabs
+ * (length = span, width = slab width, height = thickness, count or area = how many, topping = the layer cast on top) laid side by
+ * side on bearing beams and columns.
  */
-export type TemplateVisual = { picture?: "none" } & Partial<Record<VisualRole, string>>;
+export const VISUAL_FORMS = ["hollow_core"] as const;
+export type VisualForm = (typeof VISUAL_FORMS)[number];
+
+/**
+ * The picture of a template that has no bespoke 3D module: which input is the length, width, height, run, count, area or topping
+ * of what is being built (input keys), and optionally the shape it is drawn as. `picture: "none"` switches the picture off. It only
+ * steers how the estimate is drawn; it never changes a calculation, so it is not part of the template's version.
+ */
+export type TemplateVisual = { picture?: "none"; form?: VisualForm } & Partial<Record<VisualRole, string>>;
 
 export type EstimateTemplateBody = {
   /** Geometry module key (e.g. "precast_villa"): the template's pieces, 3D

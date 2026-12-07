@@ -5,7 +5,7 @@ import { buildQuoteLines } from "@/lib/estimator/quoteLines";
 import { toQuoteSource } from "@/lib/estimator/preview";
 import { measuresOf, isBasisLine } from "@/lib/estimator/basis";
 import { layoutGeneric } from "@/lib/estimator/geometry";
-import { resolveVisualMapping, inferVolumeKey } from "@/lib/estimator/visual";
+import { resolveVisualMapping, inferVolumeKey, visualValues } from "@/lib/estimator/visual";
 import { buildLevers, defsForLever, runScenarios, cheapestSound } from "@/lib/estimator/scenarios";
 import pcbs from "@/extensions/pcbs";
 import base from "@/extensions/_base";
@@ -103,6 +103,28 @@ describe("hollow-core slab estimate", () => {
     const params = { hc_area_m2: 1200, hc_span_m: 7.2 };
     const model = layoutGeneric({ values: params, mapping: resolveVisualMapping(HC.visual, HC.inputs), volumeKey: inferVolumeKey(HC.inputs), lines: [] });
     expect(model.pieces.length).toBeGreaterThan(0);
+  });
+  it("is drawn as real hollow-core slabs: the chosen width and thickness, the cores, the beams and the topping", () => {
+    const params = { hc_area_m2: 60, hc_span_m: 6, hc_module: "w12", hc_thk: "t265", hc_slabs_n: 0, hc_topping_mm: 50 };
+    const mapping = resolveVisualMapping(HC.visual, HC.inputs);
+    expect(mapping).toEqual({ length: "hc_span_m", width: "hc_module", height: "hc_thk", count: "hc_slabs_n", area: "hc_area_m2", topping: "hc_topping_mm" });
+    const model = layoutGeneric({ values: visualValues(mapping, HC.inputs, params), mapping, form: HC.visual?.form, lines: [] });
+    const slabs = model.pieces.filter((p) => p.code === "HC");
+    // Same count as the n_slabs rule: ceil(60 / (6 x 1.2)) = 9.
+    expect(slabs).toHaveLength(Math.ceil(60 / 7.2));
+    expect(slabs[0].dims.h).toBeCloseTo(0.265, 6);
+    expect(slabs[0].dims.w).toBeCloseTo(6, 6);
+    expect(slabs[0].cores?.n).toBe(6);
+    expect(model.pieces.filter((p) => p.code === "BM")).toHaveLength(2);
+    expect(model.pieces.find((p) => p.code === "TP")?.dims.h).toBeCloseTo(0.05, 6);
+    const narrow = layoutGeneric({ values: visualValues(mapping, HC.inputs, { ...params, hc_module: "w06", hc_slabs_n: 5 }), mapping, form: "hollow_core" });
+    expect(narrow.pieces.filter((p) => p.code === "HC")).toHaveLength(5);
+    expect(narrow.pieces.find((p) => p.code === "HC")?.cores?.n).toBe(3);
+  });
+  it("keeps its picture settings through the validator", () => {
+    const v = validateTemplate(body(HC));
+    expect(v.ok, JSON.stringify(v.issues)).toBe(true);
+    expect(v.template?.visual).toEqual(HC.visual);
   });
   it("gives the headline measures", () => {
     const m = measuresOf(hc().lines);

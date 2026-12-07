@@ -3,7 +3,7 @@
 // the API validates only when a check or a save is made. Pure, no I/O.
 
 import type {
-  DrawingMapRule, DrawingMeasure, EstimateComponent, EstimateTemplateBody, ProductMatch, QuoteGranularity, TemplateInput, TemplateInputType, TemplateRate, TemplateRule, TemplateVisual, VisualRole,
+  DrawingMapRule, DrawingMeasure, EstimateComponent, EstimateTemplateBody, ProductMatch, QuoteGranularity, TemplateInput, TemplateInputType, TemplateRate, TemplateRule, TemplateVisual, VisualForm, VisualRole,
 } from "@/lib/estimator/types";
 import { groupSlug, VISUAL_ROLES } from "@/lib/estimator/types";
 
@@ -53,6 +53,8 @@ export type TemplateDraft = {
   picture_off: boolean;
   /** The roles the person set; empty = the picture infers them from the inputs. */
   visual: Partial<Record<VisualRole, string>>;
+  /** The shape the picture is drawn as; "" = plain massing. */
+  visual_form: VisualForm | "";
 };
 
 const str = (v: unknown): string => (v === undefined || v === null ? "" : String(v));
@@ -64,6 +66,7 @@ export function toDraft(t: {
   return {
     picture_off: t.visual?.picture === "none",
     visual: Object.fromEntries(VISUAL_ROLES.filter((r) => !!t.visual?.[r]).map((r) => [r, t.visual?.[r] as string])),
+    visual_form: t.visual?.form ?? "",
     drawing_map: (t.drawing_map ?? []).map((r) => ({ input: r.input, measure: r.measure, layers: (r.layers ?? []).join(", "), blocks: (r.blocks ?? []).join(", "), scale: str(r.scale) })),
     name: t.name, description: t.description ?? "", trade: t.trade ?? "", quote_granularity: t.quote_granularity, geometry: t.geometry ?? "",
     inputs: (t.inputs ?? []).map((i) => ({
@@ -129,7 +132,9 @@ export function toBody(d: TemplateDraft): EstimateTemplateBody & { geometry?: st
     return rule;
   });
   const roles = VISUAL_ROLES.filter((r) => !!d.visual[r]);
-  const visual: TemplateVisual | null = d.geometry ? null : d.picture_off ? { picture: "none" } : roles.length > 0 ? Object.fromEntries(roles.map((r) => [r, d.visual[r] as string])) : null;
+  const form = d.visual_form ? { form: d.visual_form } : {};
+  const visual: TemplateVisual | null = d.geometry ? null : d.picture_off ? { picture: "none" }
+    : roles.length > 0 || d.visual_form ? { ...form, ...Object.fromEntries(roles.map((r) => [r, d.visual[r] as string])) } : null;
   return { ...(d.geometry ? { geometry: d.geometry } : {}), inputs, rates, rules, ...(d.drawing_map.length > 0 ? { drawing_map: d.drawing_map.map(toDrawingRule) } : {}), ...(visual ? { visual } : {}) };
 }
 

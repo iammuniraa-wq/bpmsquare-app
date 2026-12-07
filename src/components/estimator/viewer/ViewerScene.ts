@@ -194,7 +194,8 @@ export class ViewerScene {
     if (desert !== this.desert) { this.desert = desert; this.palette = null; this.applyTheme(); }
     this.stepCount = Math.max(1, model.step_names.length);
     this.step = this.stepCount - 1;
-    this.target = [0, maxY / 2, 0];
+    // A model with a view of its own (a hollow-core floor at its slab ends) is looked at there; a recompute keeps the person's angle.
+    this.target = model.view ? [...model.view.target] : [0, maxY / 2, 0];
     // A fence is a long thin shape: frame it tight so the whole run just fits the view.
     const dist = Math.max(model.view_min_dist ?? 30, desert ? (model.w + model.d) * FENCE_FIT_FACTOR + maxY : (model.w + model.d) * 1.25 + maxY * 0.5);
     const maxDist = dist * 3.5;
@@ -205,14 +206,17 @@ export class ViewerScene {
       if (at) this.closeView = { target: [at.pos[0], 1.1, at.pos[2]], dist: CLOSE_UP_DIST_M };
     }
     this.closeUpAvailable = this.closeView !== null;
+    const minDist = Math.min(8, model.view_min_dist ?? 8);
     this.orbit = keepView
       ? { ...this.orbit, maxDist: Math.max(this.orbit.maxDist, maxDist) }
-      : { ...this.orbit, dist, minDist: 8, maxDist };
+      : model.view
+        ? { yaw: model.view.yaw, pitch: model.view.pitch, dist: Math.min(maxDist, Math.max(minDist, model.view.dist)), minDist, maxDist }
+        : { ...this.orbit, dist, minDist: 8, maxDist };
     const reach = Math.max(this.orbit.maxDist, maxDist);
     this.fitAtmosphere(dist, reach, radius, maxY);
 
     const withPlinth = model.geometry !== CHAINLINK_FENCE_KEY;
-    const groundKey = this.desert ? "ground_sand" : "ground_grass";
+    const groundKey = model.ground ?? (this.desert ? "ground_sand" : "ground_grass");
     const ground = new THREE.Mesh(metricGroundGeometry(this.fogFar * 1.05), this.lib.get(groundKey));
     ground.position.y = withPlinth ? -0.41 : 0;
     ground.receiveShadow = true;

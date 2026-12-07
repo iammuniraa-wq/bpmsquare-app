@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasVisualMapping, inferVisualMapping, inferVolumeKey, keyWords, resolveVisualMapping, validateVisual } from "./visual";
+import { hasVisualMapping, inferVisualMapping, inferVolumeKey, keyWords, resolveVisualMapping, validateVisual, visualValues } from "./visual";
 import type { VisualIssue } from "./visual";
 import { validateTemplate } from "./template";
 import { PIPES_FITTINGS_STARTER } from "./starterTemplatesPipes";
@@ -123,5 +123,28 @@ describe("the starter mappings", () => {
   });
   it("the other civil starters can be inferred without error", () => {
     for (const s of CIVIL_STARTERS) expect(() => inferVisualMapping(s.inputs)).not.toThrow();
+  });
+});
+
+describe("sizes from a choice, in millimetres, and the drawn shape", () => {
+  const thk: TemplateInput = { key: "thk", label: "Thickness", type: "select", default: "t200", unit: "mm", options: [{ key: "t200", label: "200", value: 200 }, { key: "t265", label: "265", value: 265 }] };
+  const top: TemplateInput = { key: "top_mm", label: "Topping", type: "number", default: 50, unit: "mm" };
+  const inputs: TemplateInput[] = [num("span_m", "m"), thk, top, num("n", "nr")];
+  const run = (raw: unknown) => { const issues: VisualIssue[] = []; const v = validateVisual(raw, inputs, issues); return { v, issues }; };
+
+  it("lets a size (length, width, height, topping) name a choice input, but not a run, count or area", () => {
+    expect(run({ form: "hollow_core", length: "span_m", height: "thk", topping: "top_mm" })).toEqual({ v: { form: "hollow_core", length: "span_m", height: "thk", topping: "top_mm" }, issues: [] });
+    expect(run({ count: "thk" }).issues[0].path).toBe("visual.count");
+    expect(resolveVisualMapping({ height: "thk", count: "thk" }, inputs)).toEqual({ height: "thk" });
+  });
+  it("refuses a shape it does not know", () => {
+    expect(run({ form: "dome" }).issues[0].path).toBe("visual.form");
+    expect(run({ form: "hollow_core" }).v).toEqual({ form: "hollow_core" });
+  });
+  it("reads a choice as its option's number and a size in mm as metres; other values pass through", () => {
+    const mapping = { length: "span_m", height: "thk", topping: "top_mm" };
+    expect(visualValues(mapping, inputs, { span_m: 7.2, thk: "t265", top_mm: 75, other: 3 })).toEqual({ span_m: 7.2, thk: 0.265, top_mm: 0.075, other: 3 });
+    // Absent: the input's default.
+    expect(visualValues(mapping, inputs, { span_m: 6 })).toEqual({ span_m: 6, thk: 0.2, top_mm: 0.05 });
   });
 });

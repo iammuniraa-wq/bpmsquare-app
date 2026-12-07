@@ -62,6 +62,8 @@ export const MATERIALS: readonly MaterialDef[] = [
   { key: "roof_sheet", label: "Profiled roof sheet", group: "cladding", color: "#9aa0a6", roughness: 0.5, metalness: 0.6, textured: true, repeat_m: 1, source: "polyhaven:corrugated_iron_02" },
   // glass
   { key: "glass", label: "Glass", group: "glass", color: "#b9dbe6", roughness: 0.05, metalness: 0, opacity: 0.45 },
+  // A cast-in-place layer drawn see-through, so the slabs and their joints still show under it.
+  { key: "concrete_topping", label: "Topping (see-through)", group: "glass", color: "#7f8891", roughness: 0.9, metalness: 0, opacity: 0.6 },
   // ground
   { key: "ground_grass", label: "Grass", group: "ground", color: "#6f8f4a", roughness: 1, metalness: 0, textured: true, repeat_m: 4, tint: "#dff0b8", source: "polyhaven:grass_ground" },
   { key: "ground_paving", label: "Paving", group: "ground", color: "#b8b2a6", roughness: 0.9, metalness: 0, textured: true, repeat_m: 2, source: "polyhaven:concrete_pavement_02" },

@@ -18,7 +18,7 @@ import type { GeometryModel, GeometryModule, PieceFamilyTotals } from "./types";
 export { GENERIC_KEY, GENERIC_SLOTS, GENERIC_SLOT_KEYS, GENERIC_FAMILIES, layoutGeneric, withGenericRefs, familyForLine } from "./generic";
 export type { GenericArgs, GenericLine } from "./generic";
 
-export type { GeometryModel, GeometryModule, GeometryResult, Piece, PieceOpening, Vec3, PieceKind, PieceCodeInfo, PieceFamilyTotals } from "./types";
+export type { GeometryModel, GeometryModule, GeometryResult, Piece, PieceOpening, PieceCores, ModelView, Vec3, PieceKind, PieceCodeInfo, PieceFamilyTotals } from "./types";
 
 const MODULES: Readonly<Record<string, GeometryModule>> = {
   [PRECAST_VILLA_MODULE.key]: PRECAST_VILLA_MODULE,
