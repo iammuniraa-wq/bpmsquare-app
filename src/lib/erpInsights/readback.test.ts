@@ -5,7 +5,7 @@ import { D365Error } from "@/lib/connectors/d365/odata";
 vi.mock("@/lib/changeLog", () => ({ logChange: vi.fn(async () => undefined), logChangeBatch: vi.fn(async () => undefined), diffForLog: vi.fn(() => []) }));
 vi.mock("next/cache", () => ({ revalidateTag: vi.fn(), unstable_cache: (f: unknown) => f }));
 
-import { formatProgress, parseWatermark } from "./pure";
+import { formatProgress, parseWatermark, scopeHash } from "./pure";
 import { fieldsToRead, missingProperty, runReadback } from "./readback";
 
 type Row = Record<string, unknown>;
@@ -32,13 +32,13 @@ function seed(over: { features?: Record<string, boolean>; entity?: Record<string
 
 /** A fake F&O: returns the rows whose filter text matches, records every call. */
 function fakeClient(rows: Row[], opts: { failWith?: unknown; failTimes?: number } = {}) {
-  const calls: { entity: string; filter?: string; select?: string[] }[] = [];
+  const calls: { entity: string; filter?: string; select?: string[]; skip?: number; orderby?: string }[] = [];
   let fails = opts.failTimes ?? 0;
   return {
     calls,
     client: {
-      async *list(entity: string, q: { filter?: string; select?: string[] }) {
-        calls.push({ entity, filter: q.filter, select: q.select });
+      async *list(entity: string, q: { filter?: string; select?: string[]; skip?: number; orderby?: string }) {
+        calls.push({ entity, filter: q.filter, select: q.select, skip: q.skip, orderby: q.orderby });
         if (opts.failWith && fails-- > 0) throw opts.failWith;
         for (const r of rows) yield r;
       },
@@ -158,9 +158,11 @@ describe("production orders read-back", () => {
     expect(db.tables.erp_production_orders).toHaveLength(2);
     const mark = db.tables.connector_sync_runs.find((r) => r.status === "succeeded")?.watermark as string;
     expect(/^[pq]\|/.test(mark)).toBe(true);
+    expect(parseWatermark(mark)).toMatchObject({ kind: "progress", progress: { last: "2" } });
     const second = fakeClient(rows.slice(2));
     await run(db, "production_orders", second.client, { maxRows: 100 });
-    expect(second.calls[0].filter).toContain("ProductionOrderNumber gt 'PO-1'");
+    expect(second.calls[0].filter).not.toContain(" gt ");
+    expect(second.calls[0]).toMatchObject({ skip: 2, orderby: "ProductionOrderNumber asc" });
     expect(db.tables.erp_production_orders).toHaveLength(5);
   });
 });
@@ -229,5 +231,33 @@ describe("demo workspaces", () => {
     const res = await run(fakeAdmin(data), "production_orders", f.client);
     expect(res.error).toMatch(/sample production data/);
     expect(f.calls).toHaveLength(0);
+  });
+});
+
+describe("resuming by position", () => {
+  it("restarts the request when the stored position is an old id, and skips a stored count", async () => {
+    const mk = (last: string) => formatProgress({ since: null, passStart: "2026-12-06T00:00:00.000Z", req: 0, last, scope: scopeHash(["P26/29"]) });
+    for (const [last, skip] of [["PO-9", 0], ["15000", 15000]] as const) {
+      const d = fakeAdmin({ ...seed(), connector_sync_runs: [{ id: "old", tenant_id: T1, connector_id: "dynamics365", entity: "production_orders", direction: "pull", status: "succeeded", started_at: "2026-12-06T00:00:00Z", watermark: mk(last) }] });
+      const f = fakeClient([]);
+      await run(d, "production_orders", f.client);
+      expect(f.calls[0].skip).toBe(skip);
+    }
+  });
+});
+
+describe("item requirements resume by position", () => {
+  it("orders by the id field and carries the skip inside a request", async () => {
+    const reqRow = (n: number): Row => ({ ProjectId: "P26/29", ItemId: `P26/29-A${n}`, InventTransactionId: `T${n}`, RequirementDate: "2026-12-20T00:00:00Z", Quantity: 1 });
+    const db = fakeAdmin({ ...seed(), connector_sync_runs: [] });
+    const f = fakeClient(Array.from({ length: 5 }, (_, i) => reqRow(i)));
+    const first = await run(db, "item_requirements", f.client, { maxRows: 2 });
+    expect(first.error).toBeNull();
+    expect(f.calls[0].orderby).toMatch(/ asc$/);
+    const mark = db.tables.connector_sync_runs.find((r) => r.entity === "item_requirements" && r.status === "succeeded")?.watermark as string;
+    expect(parseWatermark(mark)).toMatchObject({ kind: "progress", progress: { req: 0, last: "2" } });
+    const f2 = fakeClient([]);
+    await run(db, "item_requirements", f2.client, { maxRows: 100 });
+    expect(f2.calls[0].skip).toBe(2);
   });
 });

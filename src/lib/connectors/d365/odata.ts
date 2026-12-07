@@ -175,7 +175,7 @@ export class D365Client {
   }
 
   /** Every row of an entity set, page by page, up to `maxRows`. */
-  async *list(entitySet: string, q: { select?: string[]; filter?: string; orderby?: string; top?: number; pageSize?: number; maxRows?: number; extraQuery?: Record<string, string>; /** More Prefer preferences, e.g. the annotations a status label is read from. */ prefer?: string } = {}): AsyncGenerator<Record<string, unknown>> {
+  async *list(entitySet: string, q: { select?: string[]; filter?: string; orderby?: string; top?: number; /** Rows to leave out of the first page (the position of a resumed read; needs a stable orderby). */ skip?: number; pageSize?: number; maxRows?: number; extraQuery?: Record<string, string>; /** More Prefer preferences, e.g. the annotations a status label is read from. */ prefer?: string } = {}): AsyncGenerator<Record<string, unknown>> {
     const maxRows = q.maxRows ?? 5000;
     let seen = 0;
     let next: string | null = null;
@@ -188,6 +188,7 @@ export class D365Client {
             $filter: q.filter,
             $orderby: q.orderby,
             $top: q.top ? String(q.top) : undefined,
+            $skip: q.skip && q.skip > 0 ? String(Math.floor(q.skip)) : undefined,
             ...(q.extraQuery ?? {}),
           }, { Prefer: prefer })
         : await this.get(next!, undefined, { Prefer: prefer })) as { value?: Record<string, unknown>[]; "@odata.nextLink"?: string };

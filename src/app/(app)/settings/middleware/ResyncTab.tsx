@@ -17,7 +17,7 @@ import { useMw } from "./context";
 import { hasOutbound } from "./connectors";
 import { SCOPE_CHANGED_LINE } from "@/lib/connectors/d365/scope";
 import {
-  RESYNC_TABS, RESYNC_TAB_LABEL, SCHEDULE_CHOICES, getButtonLabel, lastRunLine, numbersProblem, parseRecordIds, recordIdsProblem, resultLine, scopeCell, type ResyncTabId,
+  RESYNC_TABS, RESYNC_TAB_LABEL, SCHEDULE_CHOICES, getButtonLabel, lastRunLine, loadPartLine, loadState, numbersProblem, parseRecordIds, recordIdsProblem, resultLine, scopeCell, type ResyncTabId,
 } from "./resyncLogic";
 import ScopePanel from "./ScopePanel";
 import { MIDDLEWARE_TIPS } from "./tips";
@@ -36,6 +36,30 @@ const ENTITY_WORD: Record<string, string> = { customers: "Customers", contacts: 
 export const entityWord = (key: string, connectorId?: string): string => (connectorId === "sap_s4" && key === "vendors" ? "Suppliers" : ENTITY_WORD[key] ?? key);
 
 const isReadback = (key: string): boolean => key === "production_orders" || key === "item_requirements";
+
+/** Progress of a staged first load: a bar, the rows saved, the part it is on, when it started and a rough time left. Polled by the parent. */
+export function LoadBlock({ e }: { e: SyncEntity }) {
+  const l = e.load;
+  if (!l) return null;
+  const started = new Date(l.started_at);
+  return (
+    <div className={s.loadBlock} data-guide="middleware.first_load">
+      <span className="bpm-label-row">
+        <span className={s.small}>Loading {l.percent} %</span>
+        <InfoTip label="First load">{MIDDLEWARE_TIPS.loading}</InfoTip>
+      </span>
+      <div className={s.loadBar} role="progressbar" aria-label={`First load of ${entityWord(e.key)}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={l.percent}>
+        <div className={s.loadFill} style={{ width: `${l.percent}%` }} />
+      </div>
+      <div className={s.loadMeta}>
+        <span>{l.rows.toLocaleString("en")} saved</span>
+        <span>{loadPartLine(l)}</span>
+        {!Number.isNaN(started.getTime()) && <span>Started {started.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit" })}</span>}
+        {l.eta_min != null && <span>About {l.eta_min} min left</span>}
+      </div>
+    </div>
+  );
+}
 
 export type RunLine = { ok: boolean; text: string };
 
@@ -76,7 +100,7 @@ function FullResync({ connected, connectorId }: { connected: boolean; connectorI
   const [lines, setLines] = useState<Record<string, RunLine>>({});
   const [scoping, setScoping] = useState<SyncEntity | null>(null);
   const rows = sync.data && sync.data.connected ? sync.data.entities.filter((e) => e.key !== "fence_projects") : [];
-  const anyRunning = rows.some((e) => e.running);
+  const anyRunning = rows.some((e) => e.running || loadState(e) === "running");
 
   useEffect(() => {
     if (!anyRunning && !busy) return;
@@ -134,7 +158,9 @@ export function EntityRows({ rows, connected, busy, lines, onSync, onSchedule, o
         <thead><tr><th>Entity</th><th>Scope</th><th>Last run</th><th>Automatic</th><th><span className="bpm-sr-only">Run now</span></th></tr></thead>
         <tbody>
           {rows.map((e) => {
-            const off = !connected || !e.enabled || !!busy || e.running;
+            const state = loadState(e, now);
+            const loading = state === "running";
+            const off = !connected || !e.enabled || !!busy || e.running || loading;
             const changed = e.scope?.narrowed && e.scope.needs_full;
             return (
               <Fragment key={e.key}>
@@ -146,17 +172,31 @@ export function EntityRows({ rows, connected, busy, lines, onSync, onSchedule, o
                       {e.key !== "sales_orders" && !isReadback(e.key) && <button type="button" className={s.linkBtn} data-guide="middleware.scope_edit" onClick={() => onScope?.(e)} disabled={!connected || !onScope} aria-label={`Edit the scope of ${entityWord(e.key, connectorId)}`}>Edit</button>}
                     </span>
                   </td>
-                  <td data-label="Last run"><span className={s.small}>{lastRunLine(e, now)}</span></td>
+                  <td data-label="Last run">
+                    {state === "none" ? <span className={s.small}>{lastRunLine(e, now)}</span> : (
+                      <>
+                        <LoadBlock e={e} />
+                        {state !== "running" && <div className={s.issue} role="alert">{e.last_run?.error ?? "The load paused."}</div>}
+                      </>
+                    )}
+                  </td>
                   <td data-label="Automatic">
                     <select className="bpm-input" aria-label={`Automatic sync for ${entityWord(e.key, connectorId)}`} value={e.schedule} onChange={(ev) => onSchedule(e, ev.target.value as EntitySchedule)}>
                       {SCHEDULE_CHOICES.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                     </select>
                   </td>
                   <td className={s.runCell}>
-                    <span className={`${s.row} bpm-tap`}>
-                      <Button size="sm" variant="primary" onClick={() => onSync(e, false)} loading={busy === `${e.key}:now`} disabled={off}>Sync now</Button>
-                      <Button size="sm" onClick={() => onSync(e, true)} loading={busy === `${e.key}:full`} disabled={off}>Full resync</Button>
+                    <span className={`${s.row} bpm-tap`} title={loading ? "Loading… it continues on its own" : undefined}>
+                      {state === "failed" || state === "paused" ? (
+                        <Button size="sm" variant="primary" onClick={() => onSync(e, false)} loading={busy === `${e.key}:now`} disabled={!connected || !e.enabled || !!busy}>Try again</Button>
+                      ) : (
+                        <>
+                          <Button size="sm" variant="primary" onClick={() => onSync(e, false)} loading={busy === `${e.key}:now`} disabled={off}>Sync now</Button>
+                          <Button size="sm" onClick={() => onSync(e, true)} loading={busy === `${e.key}:full`} disabled={off}>Full resync</Button>
+                        </>
+                      )}
                     </span>
+                    {loading && <span className="bpm-sr-only">Loading, it continues on its own</span>}
                   </td>
                 </tr>
                 {(changed || lines[e.key]) && (

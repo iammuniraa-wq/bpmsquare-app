@@ -773,6 +773,8 @@ export type SyncEntity = {
   scope?: { summary: string; narrowed: boolean; needs_full: boolean } | null;
   /** The D365 read-back only: percent of an unfinished first load already read (0-99), null when none is in progress. */
   first_load?: number | null;
+  /** The same load in detail: rows saved, the project part it is on, when it started and a rough time left. */
+  load?: { percent: number; rows: number; projects: { from: number; to: number; total: number } | null; started_at: string; eta_min: number | null } | null;
   last_run: { status: string; trigger: string; started_at: string; finished_at: string | null; counts: Record<string, number> | null; error: string | null } | null;
 };
 export type SyncOverview =

@@ -58,6 +58,7 @@ export const MIDDLEWARE_TIPS = {
   capture: "Keeps the request and the answer of inbound pulls and API calls for 2 days, with personal data and tokens removed. Off unless you switch it on.",
 
   // Resync
+  loading: "A large first load is read in parts. It carries on by itself, even if you close this page, and the buttons are back when it is done.",
   resync: "Moves data from the ERP into BPMSquare on demand. Messages and failures are in the Monitor.",
   schedule: "How often BPMSquare reads this from the ERP by itself. Daily runs at 02:00 UTC.",
   scope: "Narrows what every run reads: Sync now, the schedule and Full resync. Records that later fall outside it stay as they are; nothing is deleted.",

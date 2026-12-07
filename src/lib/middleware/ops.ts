@@ -9,7 +9,7 @@ import { hasScope, scopeSummary } from "@/lib/connectors/d365/scope";
 import { ordersSchemaReady } from "@/lib/connectors/d365/orders";
 import { ERP_DOCUMENTS_BUNDLE } from "@/lib/salesOrders/erpDocs";
 import { readbackSchemaReady } from "@/lib/erpInsights/schema";
-import { firstLoadPercent } from "@/lib/erpInsights/firstLoad";
+import { firstLoadInfo } from "@/lib/erpInsights/firstLoad";
 import { READBACK_PENDING } from "@/lib/erpInsights/pure";
 import { D365_ENTITY_KEYS, D365_ENTITY_LABEL, D365_ENTITY_TARGET, isReadbackKey, type D365Config, type D365EntityKey, type D365PublicState } from "@/lib/connectors/d365/types";
 import { pushAccountToErp } from "@/lib/accountPush";
@@ -301,14 +301,15 @@ export async function syncOverview(admin: SupabaseClient, tenantId: string) {
     const ec = entityConfig(cfg, key);
     const { count } = await admin.from("connector_links").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("connector_id", CONNECTOR_ID).eq("entity", key);
     const run = latest.get(key) ?? null;
-    const firstLoad = isReadbackKey(key) && readbackReady ? await firstLoadPercent(admin, tenantId, key, ec, cfg, await lastWatermark(admin, tenantId, key)) : null;
+    const firstLoad = isReadbackKey(key) && readbackReady ? await firstLoadInfo(admin, tenantId, key, ec, cfg, await lastWatermark(admin, tenantId, key)) : null;
     return {
       key, label: D365_ENTITY_LABEL[key], direction: D365_ENTITY_TARGET[key].direction, enabled: ec?.enabled === true, entity_set: ec?.entity_set ?? null,
       schedule: (ec?.schedule ?? cfg.schedule) as SyncSchedule, schedule_source: ec?.schedule ? ("entity" as const) : ("connector" as const),
       running: running.has(key), linked: count ?? 0, filters: selectionSupport(cfg.product, ec),
       blocked: key === "sales_orders" && !ordersReady ? `A database update is needed first (${ERP_DOCUMENTS_BUNDLE}).` : isReadbackKey(key) && !readbackReady ? READBACK_PENDING : null,
       scope: key === "fence_projects" || key === "sales_orders" || isReadbackKey(key) ? null : { summary: scopeSummary(ec?.scope, SCOPE_PLURAL[key]), narrowed: hasScope(ec?.scope), needs_full: hasScope(ec?.scope) && ec?.scope?.needs_full === true },
-      first_load: firstLoad,
+      first_load: firstLoad?.percent ?? null,
+      load: firstLoad,
       last_run: run ? { status: run.status, trigger: run.trigger, started_at: run.started_at, finished_at: run.finished_at, counts: run.counts, error: run.error } : null,
     };
   }));

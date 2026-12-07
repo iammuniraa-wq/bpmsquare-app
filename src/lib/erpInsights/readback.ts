@@ -158,7 +158,9 @@ export async function runReadback(admin: SupabaseClient, tenantId: string, key: 
   const since = mark.kind === "progress" ? mark.progress.since
     : mark.kind === "done" && ec.modified_field ? new Date(Date.parse(mark.at) - 10 * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z") : null;
   let reqIndex = mark.kind === "progress" ? Math.min(mark.progress.req, planned.requests.length) : 0;
-  let lastId: string | null = mark.kind === "progress" ? mark.progress.last : null;
+  // Where inside the request the read stopped: how many rows of it were already read (a number kept in the watermark's last field; F&O cannot compare strings, so no id keyset). An older id there restarts the request.
+  let skip = mark.kind === "progress" && /^\d+$/.test(mark.progress.last ?? "") ? Number(mark.progress.last) : 0;
+  let readInReq = skip;
 
   await pruneOutOfScope(admin, tenantId, table, projects.filter((p) => p.status === "closed").map((p) => p.id), new Set(covered.map((p) => p.erp_id))).catch(() => undefined);
 
@@ -212,24 +214,25 @@ export async function runReadback(admin: SupabaseClient, tenantId: string, key: 
     const q = foCompanyQuery(cfg);
     for (; reqIndex < planned.requests.length; reqIndex++) {
       const req = planned.requests[reqIndex];
-      const keyset = key === "production_orders" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(ec.id_field);
+      const ordered = /^[A-Za-z_][A-Za-z0-9_]*$/.test(ec.id_field);
+      const startSkip = skip;
       let attempt = 0;
       for (;;) {
         const modifiedOn = !!ec.modified_field && !dropped.has(ec.modified_field) && !!since;
         const fieldPlan = fieldsToRead(key, { field_map: Object.fromEntries(Object.entries(ec.field_map).filter(([, f]) => !dropped.has(f))), modified_field: ec.modified_field }, modifiedOn);
-        const parts = [`(${req.filter})`, q.filter ? `(${q.filter})` : null, modifiedOn ? sinceFilter(ec.modified_field, since) : null,
-          keyset && lastId ? `${ec.id_field} gt '${lastId.replace(/'/g, "''")}'` : null].filter(Boolean).join(" and ");
+        readInReq = startSkip;
+        const parts = [`(${req.filter})`, q.filter ? `(${q.filter})` : null, modifiedOn ? sinceFilter(ec.modified_field, since) : null].filter(Boolean).join(" and ");
         try {
           for await (const raw of client.list(ec.entity_set, {
-            select: fieldPlan.select, filter: parts, orderby: keyset ? `${ec.id_field} asc` : undefined, pageSize: 1000, maxRows: rowCap * 2, extraQuery: q.extraQuery,
+            select: fieldPlan.select, filter: parts, orderby: ordered ? `${ec.id_field} asc` : undefined, skip: ordered ? startSkip : undefined, pageSize: 1000, maxRows: rowCap * 2, extraQuery: q.extraQuery,
           })) {
             counts.read++;
+            readInReq++;
             const map = Object.fromEntries(Object.entries(ec.field_map).filter(([, f]) => !dropped.has(f)));
             const rowBase = { tenant_id: tenantId, connection_id: CONNECTOR_ID, run_id: runId, as_of: now().toISOString() };
             if (key === "production_orders") {
               const o = mapProductionOrder(raw as Row, map);
               if (!o) { counts.skipped++; continue; }
-              if (keyset) lastId = o.external_id;
               const p = resolveProject(o.project_ref, o.item_ref);
               const withProject: ProductionOrderRow = { ...o, project_ref: o.project_ref ?? p?.erp_id ?? null };
               if (!keepProductionOrder(withProject, { finished: settings.finished_statuses, liveProjectRefs: liveRefs, cutoff })) { counts.skipped++; continue; }
@@ -247,7 +250,7 @@ export async function runReadback(admin: SupabaseClient, tenantId: string, key: 
             }
             keptThisRun++;
             if (batch.length >= BATCH) await flush();
-            if (keptThisRun >= rowCap || Date.now() > deadline) { await flush(); watermark = formatProgress({ since, passStart, req: reqIndex, last: keyset ? lastId : null, scope }); throw new D365DeadlineError(); }
+            if (keptThisRun >= rowCap || Date.now() > deadline) { await flush(); watermark = formatProgress({ since, passStart, req: reqIndex, last: ordered ? String(readInReq) : null, scope }); throw new D365DeadlineError(); }
           }
           break;
         } catch (e) {
@@ -260,14 +263,15 @@ export async function runReadback(admin: SupabaseClient, tenantId: string, key: 
           issues.push(`Field "${prop}"${mapped ? ` (${mapped})` : ""} does not exist in ${ec.entity_set} and was left out.`);
         }
       }
-      lastId = null;
+      skip = 0;
+      readInReq = 0;
     }
     await flush();
     finishedAll = true;
   } catch (e) {
     if (e instanceof D365DeadlineError) {
       await flush().catch(() => undefined);
-      watermark ??= formatProgress({ since, passStart, req: reqIndex, last: key === "production_orders" ? lastId : null, scope });
+      watermark ??= formatProgress({ since, passStart, req: reqIndex, last: /^[A-Za-z_][A-Za-z0-9_]*$/.test(ec.id_field) ? String(readInReq) : null, scope });
     } else if (e === TOO_LARGE) {
       error = SCOPE_TOO_LARGE;
       await flush().catch(() => undefined);

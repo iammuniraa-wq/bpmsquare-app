@@ -32,6 +32,27 @@ export function whenWord(iso: string, now: Date = new Date()): string {
   return `${d.getDate()} ${d.toLocaleString("en", { month: "short" })}`;
 }
 
+export type LoadState = "none" | "running" | "failed" | "paused";
+const PAUSED_AFTER_MS = 10 * 60_000;
+
+/**
+ * A staged first load (production orders, item requirements) carries on by itself. "running" while a part is being read or the next one is about to
+ * start, "failed" when the last part failed (or stopped without moving), "paused" when nothing has happened for ten minutes (the hourly run then picks it up).
+ */
+export function loadState(e: Pick<SyncEntity, "running" | "load" | "last_run">, now: Date = new Date()): LoadState {
+  if (!e.load) return "none";
+  if (e.running) return "running";
+  const r = e.last_run;
+  if (r && (r.status === "failed" || r.status === "error")) return "failed";
+  const at = Date.parse(r?.finished_at ?? r?.started_at ?? "");
+  return Number.isFinite(at) && now.getTime() - at < PAUSED_AFTER_MS ? "running" : "paused";
+}
+
+/** "Projects 21-36 of 36", or "Open orders" for the last part. */
+export function loadPartLine(load: NonNullable<SyncEntity["load"]>): string {
+  return load.projects ? `Projects ${load.projects.from}-${load.projects.to} of ${load.projects.total}` : "Open orders";
+}
+
 /** The one line under an entity: "Today 17:29, 6 records", "Not run yet", "Running now", "Today 17:29, failed". */
 export function lastRunLine(e: Pick<SyncEntity, "running" | "last_run" | "first_load">, now: Date = new Date()): string {
   if (e.running) return "Running now";

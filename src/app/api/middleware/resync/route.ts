@@ -1,11 +1,14 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, after, type NextRequest } from "next/server";
 import { guard, jsonBody, fail } from "../_guard";
 import { resync } from "@/lib/middleware/ops";
-import { D365_ENTITY_KEYS, type D365EntityKey } from "@/lib/connectors/d365/types";
+import { D365_ENTITY_KEYS, isReadbackKey, type D365EntityKey } from "@/lib/connectors/d365/types";
 import { parseSelection } from "@/lib/connectors/d365/selection";
 import { wantsSap } from "@/lib/middleware/connectorParam";
 import { runSapPull } from "@/lib/connectors/sap_s4/server";
 import { isSapEntity } from "@/lib/connectors/sap_s4/types";
+import { lastWatermark } from "@/lib/connectors/d365/server";
+import { parseWatermark } from "@/lib/erpInsights/pure";
+import { triggerNextChunk } from "@/lib/erpInsights/chainServer";
 
 // POST { entity, full?, ids? } -- start a sync now, with the same engine, lock and history the connector screen uses.
 //   customers | contacts | vendors | products | projects  -> pull. No ids: incremental, `full:true` reads everything again.
@@ -45,5 +48,13 @@ export async function POST(req: NextRequest) {
   const parsed = parseSelection(body);
   if (!parsed.ok) return fail(422, parsed.error);
   const res = await resync(g.ctx.admin, g.ctx.tenantId, g.ctx.userId, entity, { full: body.full === true, select: parsed.select });
+  // A staged first load (the run stopped at its cap or time limit with a position saved) carries on by itself, in a fresh invocation.
+  if (isReadbackKey(entity) && !res.error && res.runId) {
+    const { admin, tenantId } = g.ctx;
+    const origin = req.nextUrl.origin;
+    after(async () => {
+      if (parseWatermark(await lastWatermark(admin, tenantId, entity)).kind === "progress") await triggerNextChunk(origin, tenantId, entity, 0);
+    });
+  }
   return NextResponse.json(res, { status: res.error ? 400 : 200 });
 }
