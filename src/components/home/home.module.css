@@ -181,3 +181,8 @@ a.projMain:hover, a.projOpen:hover { background: var(--dts-s2); }
   .card { padding: 18px 16px; }
   .chips .chipQ:nth-child(n + 4) { display: none; }
 }
+
+/* The project filter's loading bar (HomeFilterLink). */
+.pendingBar { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 60; background: linear-gradient(90deg, transparent, var(--dts-accent), transparent); background-size: 40% 100%; background-repeat: no-repeat; animation: dtsPending 1s linear infinite; }
+@keyframes dtsPending { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+@media (prefers-reduced-motion: reduce) { .pendingBar { animation: none; background: var(--dts-accent); opacity: 0.6; } }
