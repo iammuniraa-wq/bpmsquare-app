@@ -13,6 +13,7 @@ import { loadStandardQuotesForApi } from "@/lib/api/standardQuoteRows";
 import { DRAWING_API_FIELDS, loadDrawingsForApi } from "@/lib/drawings/apiRows";
 import { loadSalesOrdersForApi } from "@/lib/api/salesOrderRows";
 import { loadEinvoiceSummaries } from "@/lib/einvoicing/listRows";
+import { ERP_INSIGHTS_API_SCOPE, ERP_ITEM_REQUIREMENT_FIELDS, ERP_PRODUCTION_ORDER_FIELDS, loadErpItemRequirements, loadErpProductionOrders } from "@/lib/erpInsights/apiRows";
 
 // One place that defines, per list object, both its queryable-field
 // whitelist and how to load its tenant-scoped, PII-decrypted rows. The v1
@@ -471,6 +472,7 @@ export function askScopeFor(source: string): string {
   if (source === "project_hours") return "projects";
   if (source === "tender_boq_lines") return "tenders";
   if (source === "project_elements") return ELEMENTS_API_SCOPE;
+  if (source === "erp_production_orders" || source === "erp_item_requirements") return ERP_INSIGHTS_API_SCOPE;
   return source;
 }
 
@@ -839,6 +841,21 @@ export const LIST_SOURCES: Record<string, ListSource> = {
       }
       return out;
     },
+  },
+  erp_production_orders: {
+    label: "ERP production orders",
+    description: "Production orders copied from the ERP (read only): order, project, item, status, quantity, remaining quantity, due date, and whether it is late. Only live orders. No cost or price.",
+    relatedWorkcenter: "contract_projects",
+    fields: ERP_PRODUCTION_ORDER_FIELDS,
+    // Asked with the "contract_projects" scope, never the wildcard (api/v1/ask). Empty unless the workspace has the erp_insights module.
+    load: (tenantId) => loadErpProductionOrders(createAdminSupabase(), tenantId),
+  },
+  erp_item_requirements: {
+    label: "ERP item requirements",
+    description: "Item requirements of a project copied from the ERP (read only): item, quantity, requested and shipping dates, and whether a production order covers it and its status. No cost or price.",
+    relatedWorkcenter: "contract_projects",
+    fields: ERP_ITEM_REQUIREMENT_FIELDS,
+    load: (tenantId) => loadErpItemRequirements(createAdminSupabase(), tenantId),
   },
   projects: {
     label: "Projects (workforce, project costing)",
