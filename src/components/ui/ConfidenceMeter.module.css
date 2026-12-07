@@ -1,0 +1,5 @@
+.meter { display: inline-flex; gap: 3px; vertical-align: middle; }
+.bar { width: 6px; height: 14px; border-radius: 3px; background: var(--line); }
+.high .on { background: var(--greenink); }
+.medium .on { background: var(--amberc); }
+.low .on { background: var(--redink); }

@@ -82,3 +82,7 @@
   .tick { min-height: 44px; }
   .sendGrid :global(.bpm-btn) { min-height: 44px; }
 }
+
+/* The approval strip at the top of the review screen once something was sent */
+.approval { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--card-radius, 10px); background: var(--card-bg); font-size: 13px; }
+.approval .warn { flex: 1 1 100%; }

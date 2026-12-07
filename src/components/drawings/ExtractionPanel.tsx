@@ -163,13 +163,13 @@ export default function ExtractionPanel({ drawingId, revisions }: { drawingId: s
   if (!answer.available) return <div style={{ display: "grid", gap: 12 }}>{select}<EmptyState title="Extraction not available yet" text="A database update is needed first. Ask your administrator to apply migration 0268." /></div>;
 
   // A workspace with reading rules for shop drawings can also review a DXF: its product, bill of materials and checks, read from the DXF's own text.
-  const tabs = [{ id: "read", label: "Everything read", guide: "drawings.extraction_view_read" }, { id: "drawing", label: "Drawing", info: <InfoTip label="Drawing">{CAD_TIPS.drawing}</InfoTip>, guide: "drawings.extraction_view_drawing" }, ...(answer.review ? [{ id: "review", label: "Review", info: <InfoTip label="Review">{CAD_TIPS.review}</InfoTip>, guide: "drawings.review_view" }, { id: "send", label: "Send", info: <InfoTip label="Send">{CAD_TIPS.send}</InfoTip>, guide: "drawings.send_view" }] : [])];
+  const tabs = [{ id: "read", label: "Everything read", guide: "drawings.extraction_view_read" }, { id: "drawing", label: "Drawing", info: <InfoTip label="Drawing">{CAD_TIPS.drawing}</InfoTip>, guide: "drawings.extraction_view_drawing" }, ...(answer.review ? [{ id: "review", label: "Review", info: <InfoTip label="Review">{CAD_TIPS.review}</InfoTip>, guide: "drawings.review_view" }]  : [])];
   if (answer.review && (view === "review" || view === "send")) {
     return (
       <div style={{ display: "grid", gap: 12 }}>
         {select}
-        <Tabs tabs={tabs} value={view} onChange={setView} label="Extraction views" />
-        <SheetReview key={rev.id} drawingId={drawingId} revId={rev.id} select={null} fileName={rev.file_name} embedded embeddedView={view} />
+        <Tabs tabs={tabs} value={view === "send" ? "review" : view} onChange={setView} label="Extraction views" />
+        <SheetReview key={rev.id} drawingId={drawingId} revId={rev.id} select={null} fileName={rev.file_name} />
       </div>
     );
   }

@@ -1,0 +1,110 @@
+/* The Extraction review screen: step bar, source panel on the left, one bill-of-materials table on the right, a fixed bar at the bottom.
+   Screen-local; theme variables only, no hex. One column under 900 px, each line becomes a card, tap targets 44 px, nothing scrolls sideways. */
+.screen { display: grid; gap: 12px; }
+.stepsCard { border: 1px solid var(--line); border-radius: var(--card-radius, 10px); background: var(--card-bg); padding: 4px 18px; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.headGrow { flex: 1 1 260px; min-width: 0; }
+.headGrow strong { font-size: 15px; }
+.quiet { color: var(--hint); }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+.grid { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.card { border: 1px solid var(--line); border-radius: var(--card-radius, 10px); background: var(--card-bg); min-width: 0; }
+.cardHead { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 14px; min-height: 48px; font-weight: 600; font-size: 14px; }
+.cardBody { padding: 0 14px 14px; display: grid; gap: 12px; }
+.stack { display: grid; gap: 12px; min-width: 0; }
+
+/* Where it was read */
+.paper { position: relative; border: 1px solid var(--line); border-radius: 8px; background: var(--accentbg, transparent); overflow: hidden; }
+.paper svg { display: block; width: 100%; height: auto; }
+.paperBox { fill: var(--card-bg); stroke: var(--line); stroke-width: 1; }
+.paperHit { fill: var(--amberbg); stroke: var(--amberink); stroke-width: 2; }
+.quote { margin: 0; padding: 8px 10px; border-left: 3px solid var(--accentink, var(--line)); background: var(--accentbg, transparent); border-radius: 0 6px 6px 0; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
+.quoteMeta { display: block; color: var(--hint); font-size: 12px; margin-bottom: 2px; }
+.figures { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; border-top: 1px solid var(--line); padding-top: 10px; }
+.figure { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 14px; flex-wrap: wrap; }
+.figure .fLabel { color: var(--muted); flex: 1 1 auto; }
+.figure strong { font-variant-numeric: tabular-nums; }
+.note { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; padding: 8px 10px; border-radius: 8px; }
+.note svg { width: 16px; height: 16px; flex: none; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.noteOk { background: var(--greenbg); color: var(--greenink); }
+.noteWarn { background: var(--amberbg); color: var(--amberink); }
+.noteBad { background: var(--redbg); color: var(--redink); }
+.noteOpen { background: var(--bluebg); color: var(--blueink); }
+
+/* Filters and table */
+.filters { display: flex; gap: 6px; align-items: center; margin-left: auto; overflow-x: auto; max-width: 100%; padding: 2px 0; }
+.chip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card-bg); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.chip:focus-visible { outline: 2px solid var(--accentink, var(--ink)); outline-offset: 2px; }
+.chip[aria-pressed="true"] { background: var(--accentbg); border-color: var(--accentink, var(--ink)); font-weight: 600; }
+.chip b { font-variant-numeric: tabular-nums; font-weight: 600; }
+.tableWrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.table th { text-align: left; font-weight: 500; font-size: 12.5px; color: var(--hint); padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.table td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.table tr[data-selected="true"] td { background: var(--accentbg); }
+.table tr:last-child td { border-bottom: 0; }
+.cTick { width: 44px; padding-right: 0 !important; }
+.tickBox { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: -10px 0 -10px -12px; cursor: pointer; }
+.tickBox input { width: 20px; height: 20px; }
+.tickBox input:disabled { cursor: not-allowed; }
+.lineBtn { display: block; border: 0; background: none; padding: 0; font: inherit; color: var(--ink); text-align: left; cursor: pointer; min-height: 24px; }
+.lineBtn strong { font-weight: 600; }
+.lineBtn:focus-visible { outline: 2px solid var(--accentink, var(--ink)); outline-offset: 2px; border-radius: 4px; }
+.src { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; overflow-wrap: anywhere; }
+.cQty { text-align: right; }
+.grow { flex: 1 1 auto; min-width: 0; }
+.qty { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; color: var(--muted); }
+.itemName { color: var(--ink); }
+.cMeter { width: 1%; white-space: nowrap; }
+.edit { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.label { display: none; }
+
+.picker { display: grid; gap: 6px; min-width: 200px; }
+.pickTrigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 36px; padding: 0 10px; border: 1.5px solid transparent; border-radius: 8px; background: var(--accentbg, var(--card-bg)); color: var(--hint); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.pickTrigger:focus-visible { outline: 2px solid var(--accentink, var(--ink)); outline-offset: 2px; }
+.pickTrigger svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.results { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--card-bg); max-height: 220px; overflow-y: auto; }
+.results button { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: 8px 10px; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; font-size: 13px; text-align: left; cursor: pointer; color: var(--ink); min-height: 44px; }
+.results li:last-child button { border-bottom: 0; }
+.results button:hover, .results button:focus-visible { background: var(--accentbg); }
+.pickEmpty { padding: 8px 10px; font-size: 13px; color: var(--hint); }
+
+.foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 13px; }
+.footGrow { margin-right: auto; color: var(--muted); }
+
+.convList { list-style: none; margin: 0; padding: 0; display: grid; }
+.conv { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-height: 44px; border-top: 1px solid var(--line); font-size: 14px; }
+.conv:first-child { border-top: 0; }
+.conv .grow { flex: 1 1 auto; }
+
+.checkList { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.checkList li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+
+/* The bar that says what will happen */
+.bar { margin-top: 4px; }
+.barText { display: grid; gap: 2px; min-width: 0; font-size: 14px; }
+.barWarn { color: var(--amberink); font-size: 13px; }
+
+@media (max-width: 900px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .stepsCard { padding: 4px 12px; }
+  .filters { margin-left: 0; width: 100%; }
+  .chip { min-height: 44px; }
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .table, .table tbody { display: block; }
+  .table tr { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 4px 8px; padding: 12px 12px; border-bottom: 1px solid var(--line); }
+  .table td { display: block; padding: 0; border: 0; }
+  .table tr[data-selected="true"] td { background: transparent; }
+  .table tr[data-selected="true"] { background: var(--accentbg); }
+  .cTick { grid-row: 1 / span 3; width: auto; align-self: start; }
+  .cLine { grid-column: 2; }
+  .cMeter { grid-column: 3; grid-row: 1; width: auto; }
+  .cQty, .cItem { grid-column: 2 / span 2; }
+  .cQty { text-align: left; }
+  .label { display: inline; color: var(--hint); font-size: 12px; margin-right: 6px; }
+  .tickBox { margin: -10px 0 0 -8px; }
+  .edit :global(.bpm-btn), .picker :global(.bpm-btn), .foot :global(.bpm-btn), .conv :global(.bpm-btn), .figure :global(.bpm-btn) { min-height: 44px; }
+  .picker { min-width: 0; }
+}
