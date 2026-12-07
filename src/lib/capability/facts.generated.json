@@ -295,6 +295,10 @@
       "doc": "The rule set a workspace starts from for \"Create items and BOM\" (a released drawing element -> a finished item with its components and a route proposal)."
     },
     {
+      "name": "quoteAutoSections",
+      "doc": "Clause items of a framed Standard Quote that print a list taken from the record instead of typed text, found by their heading: \"drawings\" = the drawing register of the quote's deal, \"products\" = the quote's own lines."
+    },
+    {
       "name": "cadMappingDefaults",
       "doc": "How a workspace's shop-drawing sheets (PDF) become a product with a proposed bill of materials: the drawing-number pattern, the types that are not products, the mix, rebar and accessory item tables."
     },
