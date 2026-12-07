@@ -29,6 +29,10 @@ export const INBOUND_LINKS: { key: string; bpm: string; erp: string }[] = [
   // Finance & Operations with D365 insights only: read back for display, never an object people edit.
   { key: "production_orders", bpm: "Production orders (read only)", erp: "Production orders" },
   { key: "item_requirements", bpm: "Item requirements (read only)", erp: "Item requirements" },
+  // Visualize production orders: beds, route jobs and item BOMs, read for the open orders already copied. Run them after production orders.
+  { key: "production_resources", bpm: "Casting beds (read only)", erp: "Resources" },
+  { key: "production_operations", bpm: "Order operations (read only)", erp: "Route jobs" },
+  { key: "production_bom", bpm: "Item BOM (read only)", erp: "BOM versions + lines" },
 ];
 
 export const SCHEDULE_WORD: Record<EntitySchedule, string> = { off: "Off", hourly: "Hourly", daily: "Daily" };
