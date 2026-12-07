@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { getTenant, requireFeature } from "@/lib/tenant";
-import { canEditWorkcenter, canViewWorkcenter, requireWorkcenterView, resolvePermissions } from "@/lib/permissions";
+import { canCreateWorkcenter, canEditWorkcenter, canViewWorkcenter, requireWorkcenterView, resolvePermissions } from "@/lib/permissions";
 import { createAdminSupabase, requireTenantUser } from "@/lib/supabase-server";
 import { ROUTES } from "@/lib/constants";
 import StatusPill from "@/components/ui/StatusPill";
@@ -34,6 +34,7 @@ import HealthCard from "@/components/projectFinance/HealthCard";
 import ElementItemsPanel from "@/components/contractProjects/ElementItemsPanel";
 import ItemRequirementsPanel from "@/components/contractProjects/ItemRequirementsPanel";
 import D365ProjectLink from "@/components/contractProjects/D365ProjectLink";
+import { ProjectCosting, ProjectDrawings } from "@/components/contractProjects/ProjectWorkTabs";
 import { getExtension } from "@/extensions/registry";
 import { resolveConfig } from "@/lib/elementItems/config";
 
@@ -92,6 +93,10 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
     estimate: features?.estimator === true && canViewWorkcenter(perms, "estimates"),
     deal: features?.pipeline === true && canViewWorkcenter(perms, "pipeline"),
   };
+  // Drawings, estimates and RFQs started from this project: each tab only for a workspace that owns the module and a person who may open it.
+  const drawingsTab = features?.drawing_register === true && canViewWorkcenter(perms, "drawing_register");
+  const estAccess = features?.estimator === true && canViewWorkcenter(perms, "estimates") ? { view: true, create: canCreateWorkcenter(perms, "estimates") && p.status !== "closed" } : null;
+  const rfqAccess = features?.rfq === true && canViewWorkcenter(perms, "rfqs") ? { view: true, create: canEditWorkcenter(perms, "rfqs") && p.status !== "closed" } : null;
   const back = sourceType === "tender" && view.source ? { href: ROUTES.pipelineDetail(view.source.id), label: `Tender ${view.source.ref ?? view.source.title}` }
     : qo && links.quote ? { href: qo.type === "standard_quote" ? ROUTES.standardQuote(qo.id) : ROUTES.quotation(qo.id), label: `${qo.type === "standard_quote" ? "Standard quote" : "Quotation"} ${qo.ref ?? ""}`.trim() }
     : { href: ROUTES.contractProjects, label: "All contract projects" };
@@ -135,6 +140,8 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
             />
           ) : <div style={{ fontSize: 13, color: "var(--hint)" }}>There is no budget yet, so there are no lines to group.</div>,
         },
+        ...(drawingsTab ? [{ id: "drawings", label: "Drawings", content: <ProjectDrawings admin={req.admin} tenantId={tenantId} projectId={p.id} canCreate={canEditWorkcenter(perms, "drawing_register") && p.status !== "closed"} /> }] : []),
+        ...(estAccess || rfqAccess ? [{ id: "costing", label: "Estimates & RFQs", content: <ProjectCosting admin={req.admin} tenantId={tenantId} projectId={p.id} projectRef={p.ref ?? p.name} estimates={estAccess} rfqs={rfqAccess} /> }] : []),
         ...(itemsTab ? [{ id: "items", label: "Items and BOM", content: <div style={{ display: "grid", gap: 14 }}><ElementItemsPanel projectId={p.id} /><ItemRequirementsPanel projectId={p.id} /></div> }] : []),
         ...(buyoutOn ? [{ id: "buyout", label: "Buy-out", content: <BuyoutSection projectId={p.id} currency={p.currency} canEdit={view.canEdit && p.status !== "closed"} /> }] : []),
         // Site receipt and Site expenses (0258, 0259): behind their own platform-admin flags, so a workspace without them sees no tab.

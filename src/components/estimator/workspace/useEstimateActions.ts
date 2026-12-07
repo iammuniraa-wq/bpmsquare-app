@@ -51,6 +51,7 @@ export function useEstimateActions(a: { draft: EstimateDraft; savedId?: string; 
         source_email_id: draft.sourceEmailId,
         // From a tender deal's Estimates tab: the server checks the deal belongs to this workspace and attaches the estimate to it.
         ...(draft.opportunityId ? { opportunity_id: draft.opportunityId } : {}),
+        ...(draft.projectId ? { project_id: draft.projectId } : {}),
       }),
     });
     const json = (await res.json().catch(() => ({}))) as Json;

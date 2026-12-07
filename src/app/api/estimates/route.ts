@@ -53,6 +53,18 @@ export async function POST(req: NextRequest) {
       dealCustomer = { account_id: gate.req.opp.account_id ?? null, contact_id: gate.req.opp.contact_id ?? null };
     }
 
+    // An estimate made from a contract project's Estimates tab: the project must be one of this workspace's own.
+    const rawProject = (raw as { project_id?: unknown } | null)?.project_id;
+    let projectId: string | null = null;
+    let projectAccount: string | null = null;
+    if (rawProject !== undefined && rawProject !== null && rawProject !== "") {
+      if (!isUuid(rawProject)) return NextResponse.json({ error: "project_id must be an id." }, { status: 422 });
+      const { data: proj } = await supabase.from("contract_projects").select("id, account_id").eq("id", rawProject).eq("tenant_id", tenantId).maybeSingle();
+      if (!proj) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+      projectId = (proj as { id: string }).id;
+      projectAccount = (proj as { account_id: string | null }).account_id;
+    }
+
     const bad = await verifyForeignIds(supabase, tenantId, { account_id: v.account_id, contact_id: v.contact_id });
     if (bad) return NextResponse.json({ error: bad }, { status: 404 });
 
@@ -65,6 +77,8 @@ export async function POST(req: NextRequest) {
       accountId = acct;
       if (acct && !contactId && dealCustomer.contact_id && !(await verifyForeignIds(supabase, tenantId, { contact_id: dealCustomer.contact_id }))) contactId = dealCustomer.contact_id;
     }
+
+    if (projectId && !accountId && projectAccount && !(await verifyForeignIds(supabase, tenantId, { account_id: projectAccount }))) accountId = projectAccount;
 
     const tpl = await loadTemplate(supabase, tenantId, v.template_id);
     if (tpl.missing) return pendingResponse();
@@ -80,8 +94,11 @@ export async function POST(req: NextRequest) {
       params: v.params, currency: meta.currency, margin_pct: v.margin_pct, notes: v.notes,
       custom_data: Object.keys(v.custom_data).length > 0 ? v.custom_data : null, created_by: userId,
       ...(dealId ? { opportunity_id: dealId } : {}),
+      ...(projectId ? { project_id: projectId } : {}),
     });
     if (error || !created) {
+      const code = (error as { code?: string } | null)?.code;
+      if (projectId && (code === "42703" || code === "PGRST204")) return NextResponse.json({ error: "Estimates from a project need a database update (0276_project_estimates_rfqs.sql).", pending_migration: true }, { status: 503 });
       if (isMissingRelation(error)) return NextResponse.json({ error: PENDING_MESSAGE, pending_migration: true }, { status: 503 });
       return NextResponse.json({ error: error?.message ?? "Insert failed" }, { status: 500 });
     }
@@ -99,6 +116,7 @@ export async function POST(req: NextRequest) {
       changes: [
         ...diffForLog("estimates", {}, { name: v.name, account_id: accountId, template_id: tpl.data.id, margin_pct: v.margin_pct }),
         ...(dealId ? [{ field: "Tender deal", from: null, to: dealId }] : []),
+        ...(projectId ? [{ field: "Project", from: null, to: projectId }] : []),
       ],
     });
     // Started from the shared Inbox: link the email to this estimate and copy its files across (ignored if the person may not).

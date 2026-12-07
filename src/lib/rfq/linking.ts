@@ -7,7 +7,7 @@ import { RFQ_ORIGIN_LABEL, type RfqOriginType } from "./types";
 /** Origins that are a real record, so an RFQ from one must name it. "manual"
  *  (and the legacy "pricing") have no document and stay possible. */
 export const DOCUMENT_ORIGIN_TYPES = [
-  "standard_quote", "quote", "opportunity", "case", "inspection_report", "work_order", "fence_project", "estimate",
+  "standard_quote", "quote", "opportunity", "case", "inspection_report", "work_order", "fence_project", "estimate", "contract_project",
 ] as const satisfies readonly RfqOriginType[];
 
 /** The sales documents whose lines an RFQ line can be stamped onto. */
@@ -67,6 +67,7 @@ export function originHref(type: RfqOriginType, id: string | null, extra?: { cas
     case "work_order": return `/work-orders/${id}`;
     case "fence_project": return `/fence-projects/${id}`;
     case "estimate": return `/estimates/${id}`;
+    case "contract_project": return `/contract-projects/${id}`;
     default: return null;
   }
 }

@@ -116,6 +116,8 @@ const ORIGIN: Partial<Record<RfqOriginType, { table: string; label: string; feat
   work_order: { table: "work_orders", label: "ref", feature: "work_orders" },
   fence_project: { table: "fence_projects", label: "ref", feature: "fence_projects" },
   estimate: { table: "estimates", label: "ref", feature: "estimator" },
+  // An RFQ raised from a contract project (0276): resolveOrigin checks the project is this workspace's own.
+  contract_project: { table: "contract_projects", label: "ref", feature: "contract_projects" },
 };
 
 /**

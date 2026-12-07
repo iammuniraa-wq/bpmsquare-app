@@ -29,7 +29,7 @@ const kindOf = (f: File) => (extensionOf(f.name) || "file").toUpperCase();
 // the same way it does for every later revision, so a failed upload never loses the drawing. The file comes first on screen: its name fills
 // the number and title, and several files are paired into drawings by the number in their names.
 
-export default function NewDrawingForm() {
+export default function NewDrawingForm({ projectId = null }: { projectId?: string | null } = {}) {
   const router = useRouter();
   const [opts, setOpts] = useState<Options | null>(null);
   const [saving, setSaving] = useState(false);
@@ -58,7 +58,8 @@ export default function NewDrawingForm() {
       // The project last used is offered again, so a batch of drawings is not filed under nothing by forgetting it.
       let last = "";
       try { last = localStorage.getItem(LAST_PROJECT) ?? ""; } catch { /* storage may be unavailable */ }
-      const proj = r.data.projects.some((p) => p.id === last) ? last : "";
+      const want = projectId && r.data.projects.some((p) => p.id === projectId) ? projectId : last;
+      const proj = r.data.projects.some((p) => p.id === want) ? want : "";
       setForm((f) => ({ ...f, type_id: f.type_id || def?.id || "", project_id: f.project_id || proj }));
     });
     return () => { live = false; };

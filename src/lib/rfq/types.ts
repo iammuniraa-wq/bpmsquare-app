@@ -17,7 +17,7 @@ export const RFQ_STATUS_LABEL: Record<RfqStatus, string> = {
 };
 
 export const RFQ_ORIGIN_TYPES = [
-  "manual", "standard_quote", "quote", "opportunity", "case", "inspection_report", "work_order", "fence_project", "pricing", "estimate",
+  "manual", "standard_quote", "quote", "opportunity", "case", "inspection_report", "work_order", "fence_project", "pricing", "estimate", "contract_project",
 ] as const;
 export type RfqOriginType = (typeof RFQ_ORIGIN_TYPES)[number];
 
@@ -32,6 +32,7 @@ export const RFQ_ORIGIN_LABEL: Record<RfqOriginType, string> = {
   fence_project: "Fence project",
   pricing: "Pricing",
   estimate: "Estimate",
+  contract_project: "Project",
 };
 
 export type RfqLineStatus = "open" | "awarded" | "no_award" | "cancelled";

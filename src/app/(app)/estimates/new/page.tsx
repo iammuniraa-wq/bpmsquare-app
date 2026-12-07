@@ -23,16 +23,21 @@ import { ESTIMATE_TIPS } from "@/lib/estimator/tips";
 
 type TemplateRow = Pick<EstimateTemplate, "id" | "name" | "description" | "geometry" | "inputs" | "rates" | "rules" | "quote_granularity" | "icon" | "keywords" | "locked" | "visual" | "customer_visible">;
 
-export default async function NewEstimatePage({ searchParams }: { searchParams: Promise<{ account_id?: string; from?: string; template?: string; email?: string; from_email?: string; opportunity?: string }> }) {
+export default async function NewEstimatePage({ searchParams }: { searchParams: Promise<{ account_id?: string; from?: string; template?: string; email?: string; from_email?: string; opportunity?: string; project?: string }> }) {
   await requireWorkcenterView("estimates");
   await requireFeature("estimator");
   const { supabase, tenantId, userId, role } = await requireTenantUser();
-  const { account_id, from, template: templateParam, email: emailParam, from_email: fromEmail, opportunity: opportunityParam } = await searchParams;
+  const { account_id, from, template: templateParam, email: emailParam, from_email: fromEmail, opportunity: opportunityParam, project: projectParam } = await searchParams;
 
   // GCC tender deals (slice 3c-1): "?opportunity=<deal>" makes the estimate for that tender. Only a tender deal of THIS workspace counts
   // (and only with the edition on); anything else is ignored and the page is the ordinary new-estimate page.
   const tenantNow = opportunityParam ? await getTenant() : null;
   const dealCtx = opportunityParam && tenantNow ? await tenderDealContext(createAdminSupabase(), tenantId, tenantNow.features, opportunityParam) : null;
+
+  // "?project=<id>" (a contract project's Estimates tab) makes the estimate for that project, for its customer. Only a project of THIS workspace counts.
+  const projCtx = projectParam && /^[0-9a-f-]{36}$/i.test(projectParam)
+    ? ((await createAdminSupabase().from("contract_projects").select("id, ref, name, account_id").eq("id", projectParam).eq("tenant_id", tenantId).maybeSingle()).data as { id: string; ref: string | null; name: string; account_id: string | null } | null)
+    : null;
 
   const [tpl, accounts, contacts] = await Promise.all([
     // "*": the catalogue columns (icon, keywords, locked) exist only once 0213 is applied.
@@ -112,6 +117,7 @@ export default async function NewEstimatePage({ searchParams }: { searchParams: 
           templates={rows.map((t) => ({ id: t.id, name: t.name, description: t.description, geometry: t.geometry ?? null, icon: t.icon ?? null, keywords: t.keywords ?? null, locked: t.locked === true }))}
           accountId={account_id && (accounts.data ?? []).some((a) => a.id === account_id) ? account_id : undefined}
           opportunityId={dealCtx?.id}
+          projectId={projCtx?.id}
           canPick={aiConfigured()}
         />
       </>
@@ -130,9 +136,10 @@ export default async function NewEstimatePage({ searchParams }: { searchParams: 
   // Duplicate: start from another estimate's template, inputs, margin and account.
   let init: DraftInit = {
     templateId: chosen ?? templates[0].id,
-    accountId: dealAccount ?? fromUrl,
+    accountId: dealAccount ?? fromUrl ?? (projCtx?.account_id && accountList.some((a) => a.id === projCtx.account_id) ? projCtx.account_id : undefined),
     ...(dealContact ? { contactId: dealContact } : {}),
     ...(dealCtx ? { opportunityId: dealCtx.id } : {}),
+    ...(projCtx ? { projectId: projCtx.id } : {}),
   };
   if (from && /^[0-9a-f-]{36}$/i.test(from)) {
     const { data: src } = await supabase
@@ -171,12 +178,17 @@ export default async function NewEstimatePage({ searchParams }: { searchParams: 
     <>
       <TabTitle title="New estimate" />
       {back}
+      {projCtx && (
+        <div data-guide="project.estimate.for" style={{ marginBottom: 10, fontSize: 13 }}>
+          For project <b>{projCtx.ref ?? projCtx.name}</b> · <Link href={`${ROUTES.contractProject(projCtx.id)}?tab=costing`} className="bpm-backlink">Back to the project</Link>
+        </div>
+      )}
       {dealCtx && (
         <div data-guide="tender.estimate.for" style={{ marginBottom: 10, fontSize: 13 }}>
           For tender <b>{dealCtx.ref ?? dealCtx.title}</b> · <Link href={`/pipeline/${dealCtx.id}?tab=estimates`} className="bpm-backlink">Back to the tender</Link>
         </div>
       )}
-      <PageHeader title={templates.length > 1 ? `New estimate: ${templates.find((t) => t.id === init.templateId)?.name ?? ""}` : "New estimate"} info={dealCtx ? ESTIMATE_TIPS.pageTender : ESTIMATE_TIPS.page} action={templates.length > 1 ? <Button href={dealCtx ? `${ROUTES.estimateNew}?opportunity=${dealCtx.id}` : ROUTES.estimateNew} variant="secondary" size="sm">Change template</Button> : undefined} />
+      <PageHeader title={templates.length > 1 ? `New estimate: ${templates.find((t) => t.id === init.templateId)?.name ?? ""}` : "New estimate"} info={dealCtx ? ESTIMATE_TIPS.pageTender : ESTIMATE_TIPS.page} action={templates.length > 1 ? <Button href={dealCtx ? `${ROUTES.estimateNew}?opportunity=${dealCtx.id}` : projCtx ? `${ROUTES.estimateNew}?project=${projCtx.id}` : ROUTES.estimateNew} variant="secondary" size="sm">Change template</Button> : undefined} />
       <NewEstimateScreen
         templates={templates}
         init={init}

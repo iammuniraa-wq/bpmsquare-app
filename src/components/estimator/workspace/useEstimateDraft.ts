@@ -20,6 +20,8 @@ export type DraftInit = {
   sourceEmailId?: string;
   /** GCC tender deals (slice 3c-1): the tender deal this estimate is for; sent with the first save, which attaches the estimate to it. */
   opportunityId?: string;
+  /** The contract project this estimate is for (started from the project's Estimates tab); sent with the first save. */
+  projectId?: string;
 };
 
 /** Everything the person is editing on the working page, held in one place. */
@@ -80,7 +82,7 @@ export function useEstimateDraft(templates: readonly WorkspaceTemplate[], init: 
   return {
     template, templateId, pickTemplate, values, setValue, flags, started, sender, setSender, applyProposal, reset,
     margin, setMargin, customer, setCustomer, accountId, setAccountId, contactId, setContactId, notes, setNotes, customData, setCustomData,
-    brief: init.brief, sourceEmailId: init.sourceEmailId, opportunityId: init.opportunityId,
+    brief: init.brief, sourceEmailId: init.sourceEmailId, opportunityId: init.opportunityId, projectId: init.projectId,
   };
 }
 
