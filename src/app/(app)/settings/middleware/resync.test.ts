@@ -4,7 +4,7 @@ import { renderToString } from "react-dom/server";
 import type { ScopeAttribute } from "@/lib/connectors/d365/scope";
 import type { SyncEntity } from "./api";
 import {
-  RESYNC_TABS, addCondition, draftFromScope, draftToSave, lastRunLine, numbersProblem, parseTypedValues, recordIdsProblem, removeCondition, resultLine, sameDraft, scopeCell,
+  RESYNC_TABS, addCondition, draftFromScope, draftToSave, getButtonLabel, lastRunLine, numbersProblem, parseTypedValues, recordIdsProblem, removeCondition, resultLine, sameDraft, scopeCell,
   scopeProblem, setConditionAttribute, toggleConditionValue,
 } from "./resyncLogic";
 import { EntityRows, runLine } from "./ResyncTab";
@@ -153,5 +153,15 @@ describe("Resync tab: render", () => {
     expect(out).toContain("Read only records where");
     expect(out).toContain("About Scope");
     expect(out).not.toContain("nothing is deleted");
+  });
+});
+
+describe("getButtonLabel", () => {
+  it("names a whole-project pull for what it does", () => {
+    expect(getButtonLabel([])).toBe("Get records");
+    expect(getButtonLabel(["A"])).toBe("Get 1 record");
+    expect(getButtonLabel(["A", "B"])).toBe("Get 2 records");
+    expect(getButtonLabel(["project:P26/29"])).toBe("Get the whole project");
+    expect(getButtonLabel(["project:P26/29", "X"])).toBe("Get the whole project and 1 record");
   });
 });

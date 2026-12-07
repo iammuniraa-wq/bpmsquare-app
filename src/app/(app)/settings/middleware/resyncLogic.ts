@@ -56,6 +56,16 @@ export function parseRecordIds(text: string): string[] {
   return out;
 }
 
+/** The button's words. A "project:" entry reads every item of one ERP project, so it is not counted as one record. */
+export function getButtonLabel(ids: readonly string[]): string {
+  if (ids.length === 0) return "Get records";
+  const projects = ids.filter((i) => /^project:/i.test(i));
+  const plain = ids.length - projects.length;
+  if (projects.length === 0) return `Get ${ids.length} record${ids.length === 1 ? "" : "s"}`;
+  const p = projects.length === 1 ? "Get the whole project" : `Get ${projects.length} whole projects`;
+  return plain > 0 ? `${p} and ${plain} record${plain === 1 ? "" : "s"}` : p;
+}
+
 /** Why the typed ids cannot be sent, or null. The server checks again; this only saves the round trip. */
 export function recordIdsProblem(text: string): string | null {
   const all = new Set(text.split(/[\s,;]+/).map((p) => p.trim()).filter(Boolean));

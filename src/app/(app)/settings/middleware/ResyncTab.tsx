@@ -17,7 +17,7 @@ import { useMw } from "./context";
 import { hasOutbound } from "./connectors";
 import { SCOPE_CHANGED_LINE } from "@/lib/connectors/d365/scope";
 import {
-  RESYNC_TABS, RESYNC_TAB_LABEL, SCHEDULE_CHOICES, lastRunLine, numbersProblem, parseRecordIds, recordIdsProblem, resultLine, scopeCell, type ResyncTabId,
+  RESYNC_TABS, RESYNC_TAB_LABEL, SCHEDULE_CHOICES, getButtonLabel, lastRunLine, numbersProblem, parseRecordIds, recordIdsProblem, resultLine, scopeCell, type ResyncTabId,
 } from "./resyncLogic";
 import ScopePanel from "./ScopePanel";
 import { MIDDLEWARE_TIPS } from "./tips";
@@ -209,7 +209,7 @@ function GetRecords({ connected }: { connected: boolean }) {
             {problem && ids.length > 0 && <div className={s.issue} role="alert">{problem}</div>}
             <div className={`${s.row} bpm-tap`}>
               <Button variant="primary" onClick={() => void get()} loading={busy} disabled={!connected || busy || !current || current.running || ids.length === 0 || !!problem}>
-                {ids.length ? `Get ${ids.length} record${ids.length === 1 ? "" : "s"}` : "Get records"}
+                {getButtonLabel(ids)}
               </Button>
             </div>
             {line && <div className={line.ok ? s.small : s.issue} role={line.ok ? "status" : "alert"}>{line.text}</div>}
