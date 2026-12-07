@@ -11,7 +11,7 @@ const PARALLEL = 5;
 
 export type TableRead<T> = { rows: T[]; pending: boolean; truncated: boolean };
 
-export async function readTable<T>(admin: SupabaseClient, table: "erp_production_orders" | "erp_item_requirements", cols: string, tenantId: string, capArg?: number): Promise<TableRead<T>> {
+export async function readTable<T>(admin: SupabaseClient, table: "erp_production_orders" | "erp_item_requirements" | "erp_production_operations" | "erp_production_resources", cols: string, tenantId: string, capArg?: number): Promise<TableRead<T>> {
   // The workspace's own configured limit (insights.max_rows) applies unless a caller names one.
   let cap = capArg;
   if (cap === undefined) {

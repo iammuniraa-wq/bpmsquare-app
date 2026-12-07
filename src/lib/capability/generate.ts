@@ -78,6 +78,7 @@ export const MODULE_LABEL: Record<Key, string> = {
   site_receipts: "Site receipts", site_expenses: "Site expenses",
   project_dashboards: "Project cost and profitability dashboards",
   erp_insights: "D365 insights (production read-back)",
+  production_visualize: "Visualize production orders",
   crew: "AI automation", crew_tender_watch: "AI automation: Tender Watch", crew_attendance: "AI automation: Attendance Anomalies",
 };
 

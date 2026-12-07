@@ -63,6 +63,29 @@ const FO: Defaults = {
       shipping_date: "ShippingDateRequested", status: "SalesStatus", production_order_ref: "ReferenceNumber", reference_type: "ReferenceType",
     },
   },
+  // "Visualize production orders" (production_visualize). DRAFT. UAT's data entity list has the "Production order route job entity"
+  // (ProdProductionOrderRouteJobEntity): its public collection name (ProductionOrderRouteJobs) and the field names below are NOT verified:
+  // correct them under Mapping (data, not code). Read for the open (not finished) orders already in erp_production_orders only.
+  production_operations: {
+    enabled: false, entity_set: "ProductionOrderRouteJobs", id_field: "ProductionOrderNumber",
+    field_map: {
+      order_ref: "ProductionOrderNumber", operation_no: "OperationNumber", operation_id: "OperationId", operation_name: "OperationName",
+      resource_ref: "ResourceId", resource_group: "ResourceGroupId", hours: "ProcessTimeHours", status: "OperationStatus",
+    },
+  },
+  // There is no standard per-order BOM entity in F&O. This reads the ITEM's active BOM from the master BOM lines (BillOfMaterialsLinesV3) for the
+  // items of the open orders: order_ref here holds the BOM id (assumed equal to the item number; correct under Mapping). Shown as "item BOM".
+  production_bom: {
+    enabled: false, entity_set: "BillOfMaterialsLinesV3", id_field: "BOMId",
+    field_map: {
+      order_ref: "BOMId", line_no: "LineNumber", item_ref: "ItemNumber", item_name: "ProductName", qty: "Quantity",
+      unit: "UnitSymbol",
+    },
+  },
+  production_resources: {
+    enabled: false, entity_set: "OperationsResources", id_field: "ResourceId",
+    field_map: { resource_ref: "ResourceId", name: "Name", type: "ResourceType", resource_group: "ResourceGroupId" },
+  },
 };
 
 const DATAVERSE: Defaults = {

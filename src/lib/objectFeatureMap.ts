@@ -134,6 +134,10 @@ export const OBJECT_FEATURE: Record<string, keyof TenantFeatures | null> = {
   // D365 read-back (0270): owned by the insights module; queryable through Talk to data only, no v1 endpoint or Data Workbench route.
   erp_production_orders: "erp_insights",
   erp_item_requirements: "erp_insights",
+  // Visualize production orders (0275): read-back tables behind the production_visualize module; no v1 endpoint or Data Workbench route in the draft.
+  erp_production_operations: "production_visualize",
+  erp_production_bom_lines: "production_visualize",
+  erp_production_resources: "production_visualize",
   erp_masters: "contract_projects",
   // After award: variations (0231) and invoicing milestones (0232) of a contract project. In-app routes only: they carry internal cost.
   contract_project_variations: "contract_projects",

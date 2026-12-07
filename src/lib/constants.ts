@@ -150,6 +150,7 @@ export const ROUTES = {
   settingsSite: "/settings/site",
   settingsContractProjects: "/settings/contract-projects",
   drawings: "/drawings",
+  productionOrders: "/production-orders",
   drawing: (id: string) => `/drawings/${id}`,
   drawingNew: "/drawings/new",
   settingsDrawingTypes: "/settings/drawing-types",
@@ -353,6 +354,8 @@ export const NAV: NavGroup[] = [
           { label: "Contract Projects", href: ROUTES.contractProjects, icon: "▤", pillar: "blue", featureKey: "contract_projects", workcenterKey: "contract_projects" },
           // Drawing register (0255): numbered drawings with revisions and a release; only Released feeds the BOQ, estimate and handover.
           { label: "Drawings", href: ROUTES.drawings, icon: "◫", pillar: "blue", featureKey: "drawing_register", workcenterKey: "drawing_register" },
+          // Visualize production orders (first draft): the D365 production orders on a 3D shop floor, a list and by project. Read-only.
+          { label: "Visualize production orders", href: ROUTES.productionOrders, icon: "◈", pillar: "blue", featureKey: "production_visualize", workcenterKey: "production_visualize" },
           // Site receipt and Site expenses (0258, 0259): the phone home for site people, and the lists a manager approves from.
           { label: "Site", href: ROUTES.siteHome, icon: "⌂", pillar: "blue", featureAnyOf: ["site_receipts", "site_expenses"], workcenterAnyOf: ["site_receipts", "site_expenses"] },
           { label: "Invoices",   href: ROUTES.invoices,   icon: "⊟", pillar: "blue", featureKey: "invoices", workcenterKey: "invoices" },
@@ -887,6 +890,10 @@ export type TenantFeatures = {
   // Operations into two read-only tables, six dashboard blocks and two Talk to data sources. Nothing is ever written to the ERP. Platform-admin-only,
   // default OFF, a missing key reads false; needs `contract_projects` and a connected Finance & Operations.
   erp_insights: boolean;
+  // Visualize production orders (docs: first draft 2026-12): a 3D shop floor, an orders list and a by-project view of the production orders read back
+  // from Finance & Operations, with route, BOM and resources. Read-only. Platform-admin-only, default OFF, a missing key reads false; needs
+  // `contract_projects` and `erp_insights`.
+  production_visualize: boolean;
 };
 
 // WfmConfig — tenant-level WFM (attendance) settings, stored in

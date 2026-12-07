@@ -46,7 +46,7 @@ export const D365_AUTH_FOR_PRODUCT: Record<D365Product, D365AuthMode[]> = {
 };
 
 /** The BPMSquare objects a pull can fill, and the one a push can send. */
-export const D365_ENTITY_KEYS = ["customers", "contacts", "vendors", "products", "projects", "fence_projects", "sales_orders", "production_orders", "item_requirements"] as const;
+export const D365_ENTITY_KEYS = ["customers", "contacts", "vendors", "products", "projects", "fence_projects", "sales_orders", "production_orders", "item_requirements", "production_operations", "production_bom", "production_resources"] as const;
 export type D365EntityKey = (typeof D365_ENTITY_KEYS)[number];
 
 export const D365_ENTITY_LABEL: Record<D365EntityKey, string> = {
@@ -59,11 +59,20 @@ export const D365_ENTITY_LABEL: Record<D365EntityKey, string> = {
   sales_orders: "Sales orders → Sales orders",
   production_orders: "Production orders → D365 read-back",
   item_requirements: "Item requirements → D365 read-back",
+  production_operations: "Production route operations → D365 read-back",
+  production_bom: "Item BOM lines (open production orders) → D365 read-back",
+  production_resources: "Resources (beds) → D365 read-back",
 };
 
 /** Entities that are read back for display only (Finance & Operations): they fill the erp_* read-back tables, never an object people edit. */
-export const D365_READBACK_KEYS = ["production_orders", "item_requirements"] as const;
+export const D365_READBACK_KEYS = ["production_orders", "item_requirements", "production_operations", "production_bom", "production_resources"] as const;
 export type D365ReadbackKey = (typeof D365_READBACK_KEYS)[number];
+/** The three read-backs of "Visualize production orders" (feature production_visualize): they have their own reader (productionVisualize/read.ts). */
+export const D365_VISUALIZE_KEYS = ["production_operations", "production_bom", "production_resources"] as const;
+export type D365VisualizeKey = (typeof D365_VISUALIZE_KEYS)[number];
+export const isVisualizeKey = (k: string): k is D365VisualizeKey => (D365_VISUALIZE_KEYS as readonly string[]).includes(k);
+/** The two read-backs of D365 insights proper (their own reader, erpInsights/readback.ts). */
+export type D365InsightsKey = Exclude<D365ReadbackKey, D365VisualizeKey>;
 export const isReadbackKey = (k: string): k is D365ReadbackKey => (D365_READBACK_KEYS as readonly string[]).includes(k);
 /** The entities whose pull goes through a field map into a BPMSquare object (not an order reader, not the push, not the read-back). */
 export type D365MappedKey = Exclude<D365EntityKey, "fence_projects" | "sales_orders" | D365ReadbackKey>;
@@ -78,6 +87,9 @@ export const D365_ENTITY_TARGET: Record<D365EntityKey, { table: string; directio
   sales_orders: { table: "sales_orders", direction: "pull", feature: "sales_orders" },
   production_orders: { table: "erp_production_orders", direction: "pull", feature: "erp_insights" },
   item_requirements: { table: "erp_item_requirements", direction: "pull", feature: "erp_insights" },
+  production_operations: { table: "erp_production_operations", direction: "pull", feature: "production_visualize" },
+  production_bom: { table: "erp_production_bom_lines", direction: "pull", feature: "production_visualize" },
+  production_resources: { table: "erp_production_resources", direction: "pull", feature: "production_visualize" },
 };
 
 /**

@@ -11,7 +11,7 @@ import {
   ALREADY_RUNNING, CONNECTOR_ID, RUN_BUDGET_MS, clientFor, finishRun, foCompanyQuery, lastWatermark, loadD365, markStatus, startRun,
   type PullResult, type RunCounts,
 } from "@/lib/connectors/d365/server";
-import type { D365ReadbackKey } from "@/lib/connectors/d365/types";
+import type { D365InsightsKey } from "@/lib/connectors/d365/types";
 import {
   READBACK_PENDING, RUN_ROW_CAP, SCOPE_TOO_LARGE, chunk, finishedCutoff, formatDone, formatProgress, insightsSettings, scopeHash, keepProductionOrder, mapProductionOrder,
   isReadbackSchemaPending, mapRequirement, parseWatermark, planRequests, projectOfItem, sinceFilter, type ProductionOrderRow, type RequirementRow,
@@ -28,8 +28,8 @@ import { writeKpiSnapshots } from "./snapshots";
 type Row = Record<string, unknown>;
 type Linked = { id: string; erp_id: string; status: string; account_id: string | null };
 
-const TABLE: Record<D365ReadbackKey, string> = { production_orders: "erp_production_orders", item_requirements: "erp_item_requirements" };
-const STATE_KIND: Record<D365ReadbackKey, "production" | "requirements"> = { production_orders: "production", item_requirements: "requirements" };
+const TABLE: Record<D365InsightsKey, string> = { production_orders: "erp_production_orders", item_requirements: "erp_item_requirements" };
+const STATE_KIND: Record<D365InsightsKey, "production" | "requirements"> = { production_orders: "production", item_requirements: "requirements" };
 const BATCH = 200;
 const IN_CHUNK = 100;
 const TOO_LARGE = new Error(SCOPE_TOO_LARGE);
@@ -49,7 +49,7 @@ export function missingProperty(e: unknown): string | null {
 export type ReadbackPlan = { select: string[]; essential: string[] };
 
 /** The F&O fields a read asks for, and the ones without which it cannot work. */
-export function fieldsToRead(key: D365ReadbackKey, ec: { field_map: Record<string, string>; modified_field?: string }, withModified: boolean): ReadbackPlan {
+export function fieldsToRead(key: D365InsightsKey, ec: { field_map: Record<string, string>; modified_field?: string }, withModified: boolean): ReadbackPlan {
   const map = ec.field_map;
   const select = [...new Set([...Object.values(map), ...(withModified && ec.modified_field ? [ec.modified_field] : [])])];
   const essential = key === "production_orders" ? [map.order_ref].filter(Boolean) : [map.project_ref, map.item_ref].filter(Boolean);
@@ -117,7 +117,7 @@ export type ReadbackOpts = {
   now?: () => Date;
 };
 
-export async function runReadback(admin: SupabaseClient, tenantId: string, key: D365ReadbackKey, opts: ReadbackOpts): Promise<PullResult> {
+export async function runReadback(admin: SupabaseClient, tenantId: string, key: D365InsightsKey, opts: ReadbackOpts): Promise<PullResult> {
   const counts: RunCounts = { read: 0, created: 0, updated: 0, unchanged: 0, skipped: 0, failed: 0 };
   const issues: string[] = [];
   const stop = (error: string): PullResult => ({ runId: null, counts, issues, error });

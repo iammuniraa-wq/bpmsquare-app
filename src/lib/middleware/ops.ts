@@ -11,7 +11,7 @@ import { ERP_DOCUMENTS_BUNDLE } from "@/lib/salesOrders/erpDocs";
 import { readbackSchemaReady } from "@/lib/erpInsights/schema";
 import { firstLoadInfo } from "@/lib/erpInsights/firstLoad";
 import { READBACK_PENDING } from "@/lib/erpInsights/pure";
-import { D365_ENTITY_KEYS, D365_ENTITY_LABEL, D365_ENTITY_TARGET, isReadbackKey, type D365Config, type D365EntityKey, type D365PublicState } from "@/lib/connectors/d365/types";
+import { D365_ENTITY_KEYS, D365_ENTITY_LABEL, D365_ENTITY_TARGET, isReadbackKey, isVisualizeKey, type D365Config, type D365EntityKey, type D365PublicState } from "@/lib/connectors/d365/types";
 import { pushAccountToErp } from "@/lib/accountPush";
 import { middlewareClient } from "./client";
 import { dispatchQuoteOutcome, type DispatchResult } from "./dispatch";
@@ -272,7 +272,7 @@ export async function connectionCheck(admin: SupabaseClient, tenantId: string, o
 
 // ── Sync (Resync tab and Mapping tab) ───────────────────────────────────────
 
-const SCOPE_PLURAL: Record<D365EntityKey, string> = { customers: "customers", contacts: "contacts", vendors: "vendors", products: "products", projects: "projects", fence_projects: "fence projects", sales_orders: "sales orders", production_orders: "production orders", item_requirements: "item requirements" };
+const SCOPE_PLURAL: Record<D365EntityKey, string> = { customers: "customers", contacts: "contacts", vendors: "vendors", products: "products", projects: "projects", fence_projects: "fence projects", sales_orders: "sales orders", production_orders: "production orders", item_requirements: "item requirements", production_operations: "route operations", production_bom: "item BOM lines", production_resources: "resources" };
 
 export const SYNC_SCHEDULES = ["off", "hourly", "daily"] as const;
 export type SyncSchedule = (typeof SYNC_SCHEDULES)[number];
@@ -301,7 +301,7 @@ export async function syncOverview(admin: SupabaseClient, tenantId: string) {
     const ec = entityConfig(cfg, key);
     const { count } = await admin.from("connector_links").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("connector_id", CONNECTOR_ID).eq("entity", key);
     const run = latest.get(key) ?? null;
-    const firstLoad = isReadbackKey(key) && readbackReady ? await firstLoadInfo(admin, tenantId, key, ec, cfg, await lastWatermark(admin, tenantId, key)) : null;
+    const firstLoad = isReadbackKey(key) && !isVisualizeKey(key) && readbackReady ? await firstLoadInfo(admin, tenantId, key, ec, cfg, await lastWatermark(admin, tenantId, key)) : null;
     return {
       key, label: D365_ENTITY_LABEL[key], direction: D365_ENTITY_TARGET[key].direction, enabled: ec?.enabled === true, entity_set: ec?.entity_set ?? null,
       schedule: (ec?.schedule ?? cfg.schedule) as SyncSchedule, schedule_source: ec?.schedule ? ("entity" as const) : ("connector" as const),

@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { D365EntityConfig, D365ReadbackKey } from "@/lib/connectors/d365/types";
+import type { D365EntityConfig, D365InsightsKey } from "@/lib/connectors/d365/types";
 import { RUN_ROW_CAP, insightsSettings, parseWatermark, planRequests, scopeHash } from "./pure";
 
 export type FirstLoadInfo = {
@@ -21,7 +21,7 @@ const GROUP = { production_orders: 20, item_requirements: 5 } as const;
  * How far an unfinished first load has got, for the Resync row. null when nothing is in progress (never started or finished). It is the share of the
  * planned requests already read; the plan is rebuilt from this tenant's linked projects, the same way the read builds it.
  */
-export async function firstLoadInfo(admin: SupabaseClient, tenantId: string, key: D365ReadbackKey, ec: D365EntityConfig | null | undefined, cfg: Parameters<typeof insightsSettings>[0], watermark: string | null, now: Date = new Date()): Promise<FirstLoadInfo | null> {
+export async function firstLoadInfo(admin: SupabaseClient, tenantId: string, key: D365InsightsKey, ec: D365EntityConfig | null | undefined, cfg: Parameters<typeof insightsSettings>[0], watermark: string | null, now: Date = new Date()): Promise<FirstLoadInfo | null> {
   const mark = parseWatermark(watermark);
   if (mark.kind !== "progress" || !ec) return null;
   const { data } = await admin.from("contract_projects").select("erp_id, status").eq("tenant_id", tenantId).not("erp_id", "is", null).limit(2000);
@@ -47,6 +47,6 @@ export async function firstLoadInfo(admin: SupabaseClient, tenantId: string, key
   return { percent, rows: count ?? 0, projects, started_at: mark.progress.passStart, eta_min: eta };
 }
 
-export async function firstLoadPercent(admin: SupabaseClient, tenantId: string, key: D365ReadbackKey, ec: D365EntityConfig | null | undefined, cfg: Parameters<typeof insightsSettings>[0], watermark: string | null): Promise<number | null> {
+export async function firstLoadPercent(admin: SupabaseClient, tenantId: string, key: D365InsightsKey, ec: D365EntityConfig | null | undefined, cfg: Parameters<typeof insightsSettings>[0], watermark: string | null): Promise<number | null> {
   return (await firstLoadInfo(admin, tenantId, key, ec, cfg, watermark))?.percent ?? null;
 }

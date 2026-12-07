@@ -333,6 +333,10 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
     return runPullSalesOrders(admin, tenantId, opts);
   }
   // The D365 read-back (production orders, item requirements) fills read-only erp_* tables and has its own reader.
+  if (key === "production_operations" || key === "production_bom" || key === "production_resources") {
+    const { runVisualizeRead } = await import("@/lib/productionVisualize/read");
+    return runVisualizeRead(admin, tenantId, key, opts);
+  }
   if (key === "production_orders" || key === "item_requirements") {
     const { runReadback } = await import("@/lib/erpInsights/readback");
     return runReadback(admin, tenantId, key, opts);
