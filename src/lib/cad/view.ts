@@ -75,6 +75,8 @@ export type ProductAnswer = {
   in_sync: boolean;
   /** D365's answer about the BOM and route approval, and the lock. Null before anything was sent or while migration 0273 is pending. */
   fo?: FoView | null;
+  /** Where the item was sent: the F&O legal entity and the environment address, for the "In D365" card. Present only once something was sent. */
+  d365?: { company: string | null; url: string | null } | null;
 };
 
 /** What the Send tab and the drawing page show about approval in D365. */

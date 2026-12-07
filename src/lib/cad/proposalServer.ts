@@ -209,7 +209,7 @@ export async function proposeProduct(ctx: DrawingCtx, drawing: DrawingRow, rev: 
 const SKU_RE = /^[A-Za-z0-9][A-Za-z0-9._\- ]{0,39}$/;
 const MAX_QTY = 1_000_000;
 
-export type EditBody = { path?: unknown; value?: unknown; accept?: unknown; tick?: unknown; tickAll?: unknown };
+export type EditBody = { path?: unknown; value?: unknown; accept?: unknown; tick?: unknown; tickAll?: unknown; addLine?: unknown };
 
 /** One change by a person, or the acceptance of the product. The proposal is rebuilt from the stored readings, so nothing is downloaded and the change is logged. */
 export async function editProposal(ctx: DrawingCtx, drawing: DrawingRow, rev: RevisionRow, cfg: CadMappingConfig, body: EditBody): Promise<Out<{ proposal: ProductProposal }>> {
@@ -240,6 +240,27 @@ export async function editProposal(ctx: DrawingCtx, drawing: DrawingRow, rev: Re
       ticks = ticks.includes(key) ? ticks : [...ticks, key];
     } else ticks = ticks.filter((k) => k !== key);
     logged = { field: `Proposal ${old.base}: ${key}`, from: t.on ? "not ticked" : "ticked", to: t.on ? "ticked" : "not ticked" };
+  } else if (body.addLine && typeof body.addLine === "object") {
+    const a0 = body.addLine as { sku?: unknown; label?: unknown; qty?: unknown; unit?: unknown };
+    const sku = typeof a0.sku === "string" ? a0.sku.trim() : "";
+    if (sku && !SKU_RE.test(sku)) return fail(422, "An item code uses letters, digits and . _ - only");
+    const qty = typeof a0.qty === "number" ? a0.qty : Number.NaN;
+    if (!Number.isFinite(qty) || qty <= 0 || qty > MAX_QTY) return fail(422, "Enter a quantity above zero");
+    let label = typeof a0.label === "string" ? a0.label.trim().slice(0, 120) : "";
+    let unit = typeof a0.unit === "string" ? a0.unit.trim().slice(0, 12) : "";
+    if (sku) {
+      const { data: item } = await ctx.admin.from("products").select("sku, name, uom").eq("tenant_id", ctx.tenantId).eq("sku", sku).maybeSingle();
+      const row = item as { sku: string; name: string | null; uom: string | null } | null;
+      if (!row) return fail(422, "That item code is not in your items");
+      label ||= row.name ?? row.sku;
+      unit ||= row.uom ?? "";
+    }
+    if (!label) return fail(422, "Give the line a description or an item code");
+    const id = `m${Math.random().toString(36).slice(2, 8)}`;
+    const path = `manual.${id}`;
+    const value = JSON.stringify({ label, sku: sku || null, qty, unit: unit || "pc" });
+    edits = [...old.edits, { path, value, by: a.id, at } satisfies Edit];
+    logged = { field: `Proposal ${old.base}: line added`, from: "none", to: `${label}${sku ? ` (${sku})` : ""} x ${qty}` };
   } else if (typeof body.accept === "boolean") {
     accepted = body.accept ? { by: a.id, at } : null;
     logged = { field: `Proposal ${old.base}`, from: old.accepted ? "accepted" : "not accepted", to: body.accept ? "accepted" : "not accepted" };

@@ -12,9 +12,9 @@ import RecordActivity from "@/components/page/RecordActivity";
 import ExternalRecordSlot from "@/components/ExternalRecordSlot";
 import ObjectSections from "@/components/fields/ObjectSections";
 import RevisionsPanel from "@/components/drawings/RevisionsPanel";
-import ElementsPanel from "@/components/drawings/ElementsPanel";
-import ComparePanel from "@/components/drawings/ComparePanel";
-import ExtractionPanel from "@/components/drawings/ExtractionPanel";
+import ExtractTab from "@/components/drawings/ExtractTab";
+import PushPanel from "@/components/drawings/PushPanel";
+import CompareSection from "@/components/drawings/CompareSection";
 import UsedByPanel from "@/components/drawings/UsedByPanel";
 import FiledUnderCard from "@/components/drawings/FiledUnderCard";
 import { STATUS_TONE, fmtDate, type RevisionView } from "@/components/drawings/view";
@@ -22,10 +22,12 @@ import { loadDrawing, loadElementCounts, loadRevisions, loadType, namesFor } fro
 import { loadPinsOfDrawing } from "@/lib/drawings/boqPins";
 import { headlineRevision, mayRelease, mayReturn } from "@/lib/drawings/rules";
 import { STATUS_LABEL } from "@/lib/drawings/types";
-import { cadKindOfName } from "@/lib/cad/sniff";
 import { loadCadMapping } from "@/lib/cad/proposalServer";
 import { loadFoStates } from "@/lib/drawings/foStateServer";
 import { bomChip, listStatus, LIST_STATUS_LABEL, LOCK_TEXT, routeChip } from "@/lib/drawings/foState";
+
+// Links made before the tabs were simplified still land on the right one.
+const LEGACY_TAB: Record<string, string> = { extraction: "extract", elements: "extract", compare: "revisions", usedby: "details" };
 
 export default async function DrawingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
   await requireWorkcenterView("drawing_register");
@@ -62,11 +64,8 @@ export default async function DrawingPage({ params, searchParams }: { params: Pr
   const hasOpen = revisions.some((r) => r.status === "draft" || r.status === "in_review");
   const released = revisions.find((r) => r.id === drawing.current_rev_id);
   const basePath = ROUTES.drawing(id);
-  // The Extraction tab exists only when a revision carries a DXF, DWG, Revit or PDF file (the tab itself explains what is readable).
-  // A PDF sheet counts only in a workspace whose extension carries reading rules for shop drawings (the Review view).
-  const hasPdf = revisions.some((r) => /\.pdf$/i.test(r.file_name ?? "")) && !!(await loadCadMapping(admin, tenantId));
-  const hasCad = revisions.some((r) => cadKindOfName(r.file_name) !== null) || hasPdf;
-
+  // Reading rules for shop drawings (the workspace's extension): without them a PDF is only kept, and there is nothing to push to D365.
+  const hasRules = !!(await loadCadMapping(admin, tenantId));
   // What D365 says about the BOM of the item sent from this drawing (the revision read last); empty before anything was sent or while 0273 is pending.
   const foRows = (await loadFoStates(admin, tenantId, { drawingIds: [id] })).rows.sort((a, b) => String(b.checked_at).localeCompare(String(a.checked_at)));
   const fo = foRows[0] ?? null;
@@ -104,19 +103,27 @@ export default async function DrawingPage({ params, searchParams }: { params: Pr
       ]}
       externalLine={<ExternalRecordSlot objectType="drawings" objectId={id} />}
       basePath={basePath}
-      activeTab={tab}
+      activeTab={LEGACY_TAB[tab ?? ""] ?? tab}
       tabs={[
-        { id: "revisions", label: "Revisions", count: revisions.length, content: <RevisionsPanel drawingId={id} revisions={views} canEdit={canEdit} hasOpen={hasOpen} /> },
-        { id: "elements", label: "Elements", content: <ElementsPanel drawingId={id} revisions={views} canEdit={canEdit} isAdmin={role === "admin"} /> },
-        ...(hasCad ? [{ id: "extraction", label: "Extraction", content: <ExtractionPanel drawingId={id} revisions={views} /> }] : []),
-        { id: "compare", label: "Compare", content: <ComparePanel drawingId={id} revisions={views} /> },
-        { id: "usedby", label: "Used by", count: pins.length, content: <UsedByPanel drawingId={id} opportunityId={drawing.opportunity_id} pins={pins} canEdit={canEdit} hasRelease={!!drawing.current_rev_id} /> },
+        { id: "extract", label: "Extract", content: <ExtractTab drawingId={id} revisions={views} canEdit={canEdit} hasRules={hasRules} hasOpen={hasOpen} pushHref={`${basePath}?tab=push`} /> },
+        ...(hasRules ? [{ id: "push", label: "Push to D365", content: <PushPanel drawingId={id} revisions={views} extractHref={basePath} /> }] : []),
+        {
+          id: "revisions", label: "Revisions", count: revisions.length,
+          content: (
+            <div style={{ display: "grid", gap: 12 }}>
+              <RevisionsPanel drawingId={id} revisions={views} canEdit={canEdit} hasOpen={hasOpen} />
+              <CompareSection drawingId={id} revisions={views} />
+            </div>
+          ),
+        },
         {
           id: "details", label: "Details",
           content: (
             <div style={{ display: "grid", gap: 12 }}>
-            <FiledUnderCard drawingId={id} opportunityId={drawing.opportunity_id} projectId={drawing.project_id} wbsItemId={drawing.wbs_item_id} canEdit={canEdit} />
-            <ObjectSections objectType="drawing" record={{ ...drawing, released_rev: released?.rev_label ?? "" } as unknown as Record<string, unknown>} patchUrl={`/api/drawings/${id}`} exclude={[]} />
+              <FiledUnderCard drawingId={id} opportunityId={drawing.opportunity_id} projectId={drawing.project_id} wbsItemId={drawing.wbs_item_id} canEdit={canEdit} />
+              <ObjectSections objectType="drawing" record={{ ...drawing, released_rev: released?.rev_label ?? "" } as unknown as Record<string, unknown>} patchUrl={`/api/drawings/${id}`} exclude={[]} />
+              <h2 className="bpm-t-section" style={{ margin: "8px 0 0" }}>Used by {pins.length > 0 ? `(${pins.length})` : ""}</h2>
+              <UsedByPanel drawingId={id} opportunityId={drawing.opportunity_id} pins={pins} canEdit={canEdit} hasRelease={!!drawing.current_rev_id} />
             </div>
           ),
         },

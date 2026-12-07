@@ -46,7 +46,7 @@ export type SendFlow = {
   /** The check ran with no blocker. */
   clean: boolean;
   /** Accept and create in BPMSquare, then check against D365: the one action of step 1. */
-  checkFlow: () => Promise<void>;
+  checkFlow: () => Promise<boolean>;
   /** Accept and create in BPMSquare only (a person who may not send to D365). */
   create: () => Promise<boolean>;
   send: () => Promise<void>;
@@ -94,7 +94,7 @@ export function useSendFlow({ base, proposal, onChanged }: { base: string; propo
     return true;
   }
 
-  async function run(mode: "check" | "send") {
+  async function run(mode: "check" | "send"): Promise<boolean> {
     setBusy(mode); setError("");
     const r = await call<Record<string, unknown>>(`${base}/proposal/send`, "POST", { mode });
     setBusy("");
@@ -102,20 +102,25 @@ export function useSendFlow({ base, proposal, onChanged }: { base: string; propo
     if (!r.ok) {
       const headline = typeof body.headline === "string" ? body.headline : r.error;
       setError([headline, typeof body.fix === "string" ? body.fix : ""].filter(Boolean).join(" "));
-      return;
+      return false;
     }
-    if (body.ok === false) { setError([body.headline, body.fix].filter((x): x is string => typeof x === "string" && x !== "").join(" ")); return; }
-    if (mode === "check") { setCheck(body.result as CheckResult); setSent(null); return; }
+    if (body.ok === false) { setError([body.headline, body.fix].filter((x): x is string => typeof x === "string" && x !== "").join(" ")); return false; }
+    if (mode === "check") {
+      const res = body.result as CheckResult;
+      setCheck(res); setSent(null);
+      return res.ok && !!res.rows[0] && res.rows[0].blockers.length === 0;
+    }
     setSent({ result: body.result as SendResult, item_number: (body.item_number as string | null) ?? null, bom_id: (body.bom_id as string | null) ?? null });
     if (body.fo) setFoRow(body.fo as FoStateRow);
     await load();
     feel.toast({ text: "Sent to D365", tone: "success" });
+    return true;
   }
 
-  async function checkFlow() {
+  async function checkFlow(): Promise<boolean> {
     const ready = !!proposal?.accepted && !!product && inSync;
-    if (!ready && !(await create())) return;
-    await run("check");
+    if (!ready && !(await create())) return false;
+    return run("check");
   }
 
   async function foAction(action: "refresh" | "approve") {
@@ -132,7 +137,7 @@ export function useSendFlow({ base, proposal, onChanged }: { base: string; propo
   return {
     state, made, check, sent, busy, foBusy, foRow: row0, error, inSync, locked, names,
     clean: !!check && check.ok && !!row && row.blockers.length === 0,
-    checkFlow, create, send: () => run("send"), foAction, reload: load,
+    checkFlow, create, send: async () => { await run("send"); }, foAction, reload: load,
   };
 }
 
@@ -190,19 +195,12 @@ function CompareRows({ row }: { row: CheckRow }) {
 }
 
 /** Steps 2 and 3 in one panel: what the product was made from, what D365 holds beside it, and what the send did. */
-export function FlowResults({ flow, ticked }: { flow: SendFlow; ticked: number }) {
+export function FlowResults({ flow }: { flow: SendFlow }) {
   const { state, made, check, sent } = flow;
   const row = check?.rows[0] ?? null;
   const product = state?.product ?? null;
-  const nothing = !made && !check && !sent && !product;
   return (
     <div className={s.sendGrid}>
-      <div className={s.ids}>
-        <StatTile label="Ticked" value={`${ticked} lines`} tone={ticked > 0 ? "good" : "neutral"} info={CAD_TIPS.ticks} />
-        <StatTile label="In BPMSquare" value={product ? product.sku : "Not made"} sub={product ? (flow.inSync ? `${product.lines.length} lines` : "Ticks changed since") : undefined} tone={product && flow.inSync ? "good" : product ? "warn" : "neutral"} info={CAD_TIPS.createProduct} />
-        <StatTile label="In D365" value={state?.sent?.item_number ?? (state?.erp_linked ? "Linked" : "Not sent")} sub={state?.sent?.bom_id ? `BOM ${state.sent.bom_id}${state.sent.at ? `, ${fmtDate(state.sent.at)}` : ""}` : undefined} tone={state?.sent ? "good" : "neutral"} info={CAD_TIPS.sendErp} />
-      </div>
-      {nothing && <div className={s.quiet}>Nothing has been checked yet. Press Check against Dynamics 365 in step 1.</div>}
       {made && (
         <ul className={s.checks}>
           <li><strong>{made.sku}</strong><span>{made.locked ? "Already in D365: not changed from here" : made.created ? "created" : "updated"}</span></li>
@@ -210,7 +208,7 @@ export function FlowResults({ flow, ticked }: { flow: SendFlow; ticked: number }
           {made.left_out.map((l) => <li key={l.sku}><StatusPill label="Left out" tone="amber" /><strong>{l.label}</strong><span className={s.mono}>{l.sku}</span><span className={s.quiet}>{l.reason}</span></li>)}
         </ul>
       )}
-      {product && !flow.inSync && <div className={s.warn}>The ticks changed after the product was made. Check again to update it.</div>}
+      {product && !flow.inSync && <div className={s.warn}>The lines changed after the product was made. Press Looks right again, then push.</div>}
       {check && (
         <div style={{ display: "grid", gap: 10 }}>
           <div className={check.ok ? "" : s.warn}><strong>{check.headline}</strong>{check.environment ? <span className={s.quiet}> {check.company} on {check.environment}{check.prefix ? `, item numbers start with ${check.prefix}` : ""}</span> : null}</div>

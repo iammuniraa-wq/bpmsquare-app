@@ -201,10 +201,49 @@ function LineRow({ line, name, selected, editable, busy, ticked, why, findItems,
   );
 }
 
-export default function ReviewBoard({ p, editable, busy, names, findItems, onSave, onTick, onTickAll, onAccept, footer }: {
+export type NewLine = { sku: string; label: string; qty: number; unit: string };
+
+/** The form behind "+ Add line": an item code (suggested from the workspace's items), a description, a quantity and a unit. The server checks the code. */
+function AddLine({ busy, findItems, onAdd, onClose }: { busy: boolean; findItems: (q: string) => Promise<ItemOpt[]>; onAdd: (l: NewLine) => Promise<boolean>; onClose: () => void }) {
+  const [sku, setSku] = useState("");
+  const [label, setLabel] = useState("");
+  const [qty, setQty] = useState("");
+  const [unit, setUnit] = useState("");
+  const [opts, setOpts] = useState<ItemOpt[]>([]);
+  useEffect(() => {
+    let live = true;
+    const t = setTimeout(() => { void findItems(sku.trim()).then((x) => { if (live) setOpts(x); }); }, 150);
+    return () => { live = false; clearTimeout(t); };
+  }, [sku, findItems]);
+  const n = Number(qty);
+  const ok = Number.isFinite(n) && n > 0 && (sku.trim() !== "" || label.trim() !== "");
+  const pick = (code: string) => { setSku(code); const hit = opts.find((o) => o.sku === code); if (hit) { if (!label.trim()) setLabel(hit.name); if (!unit.trim() && hit.uom) setUnit(hit.uom); } };
+  return (
+    <form className={r.edit} style={{ padding: 12, borderTop: "1px solid var(--line)", alignItems: "flex-end" }} onSubmit={async (e) => { e.preventDefault(); if (ok && (await onAdd({ sku: sku.trim(), label: label.trim(), qty: n, unit: unit.trim() }))) onClose(); }} data-guide="drawings.add_line_form">
+      <label className="bpm-t-label" style={{ display: "grid", gap: 2 }}>Item code
+        <Input value={sku} onChange={(e) => pick(e.target.value)} list="add-line-items" placeholder="Item code" autoFocus style={{ maxWidth: 160 }} data-guide="drawings.add_line_sku" />
+        <datalist id="add-line-items">{opts.map((o) => <option key={o.sku} value={o.sku}>{o.name}</option>)}</datalist>
+      </label>
+      <label className="bpm-t-label" style={{ display: "grid", gap: 2, flex: "1 1 160px" }}>Description
+        <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Description" data-guide="drawings.add_line_label" />
+      </label>
+      <label className="bpm-t-label" style={{ display: "grid", gap: 2 }}>Quantity
+        <Input value={qty} onChange={(e) => setQty(e.target.value)} inputMode="decimal" placeholder="Quantity" style={{ maxWidth: 100 }} data-guide="drawings.add_line_qty" />
+      </label>
+      <label className="bpm-t-label" style={{ display: "grid", gap: 2 }}>Unit
+        <Input value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="Unit" style={{ maxWidth: 80 }} data-guide="drawings.add_line_unit" />
+      </label>
+      <Button type="submit" size="sm" variant="primary" loading={busy} disabled={!ok} data-guide="drawings.add_line_save">Add</Button>
+      <Button size="sm" variant="quiet" onClick={onClose}>Cancel</Button>
+    </form>
+  );
+}
+
+export default function ReviewBoard({ p, editable, busy, names, findItems, onSave, onTick, onTickAll, onAccept, onAddLine, footer }: {
   p: ProductProposal; editable: boolean; busy: boolean; names: Map<string, string>; findItems: (q: string) => Promise<ItemOpt[]>;
-  onSave: Save; onTick: (path: string, on: boolean) => void; onTickAll: (on: boolean) => void; onAccept: (v: boolean) => void; footer?: ReactNode;
+  onSave: Save; onTick: (path: string, on: boolean) => void; onTickAll: (on: boolean) => void; onAccept: (v: boolean) => void; onAddLine?: (l: NewLine) => Promise<boolean>; footer?: ReactNode;
 }) {
+  const [adding, setAdding] = useState(false);
   const [filter, setFilter] = useState<LineFilter>("all");
   const [showAll, setShowAll] = useState(false);
   const [selId, setSelId] = useState<string | null>(null);
@@ -218,9 +257,9 @@ export default function ReviewBoard({ p, editable, busy, names, findItems, onSav
     <div className={r.grid}>
       <SourcePanel p={p} line={selected} editable={editable} busy={busy} onSave={onSave} onTick={onTick} />
       <div className={r.stack}>
-        <section className={r.card} aria-label="Bill of materials" data-guide="drawings.review_table">
+        <section className={r.card} aria-label="Lines" data-guide="drawings.review_table">
           <div className={r.cardHead}>
-            Bill of materials <InfoTip label="Bill of materials">{CAD_TIPS.review}</InfoTip>
+            Lines <InfoTip label="Bill of materials">{CAD_TIPS.review}</InfoTip>
             <div className={r.filters} role="group" aria-label="Show lines">
               {FILTERS.map((f) => <button key={f} type="button" className={r.chip} aria-pressed={filter === f} onClick={() => { setFilter(f); setShowAll(false); }} data-guide={`drawings.review_filter_${f}`}>{FILTER_LABEL[f]} <b>{counts[f]}</b></button>)}
             </div>
@@ -249,6 +288,7 @@ export default function ReviewBoard({ p, editable, busy, names, findItems, onSav
             <span className={r.footGrow}>{shown.length < lines.length ? `${shown.length} of ${lines.length} lines shown` : `${lines.length} ${lines.length === 1 ? "line" : "lines"}`}</span>
             {lines.length > shown.length && <Button size="sm" variant="quiet" onClick={() => setShowAll(true)} data-guide="drawings.review_show_all">Show all</Button>}
             {showAll && lines.length > 11 && <Button size="sm" variant="quiet" onClick={() => setShowAll(false)}>Show fewer</Button>}
+            {editable && onAddLine && <Button size="sm" variant="secondary" onClick={() => setAdding(true)} disabled={adding} data-guide="drawings.add_line">+ Add line</Button>}
             {editable && (
               <>
                 <Button size="sm" variant="secondary" disabled={busy || readyCount === 0} onClick={() => onTickAll(true)} data-guide="drawings.review_tick_all">Tick all ready</Button>
@@ -257,6 +297,7 @@ export default function ReviewBoard({ p, editable, busy, names, findItems, onSav
               </>
             )}
           </div>
+          {adding && onAddLine && <AddLine busy={busy} findItems={findItems} onAdd={onAddLine} onClose={() => setAdding(false)} />}
         </section>
 
         {(p.conversions ?? []).length > 0 && (
@@ -266,9 +307,9 @@ export default function ReviewBoard({ p, editable, busy, names, findItems, onSav
         )}
 
         <div className={r.chips} style={{ fontSize: 13 }}>
-          {p.accepted ? <StatusPill label="Accepted" tone="green" /> : <span className={r.quiet}>Not accepted yet</span>}
-          {editable && <Button size="sm" variant="quiet" loading={busy} onClick={() => onAccept(!p.accepted)} data-guide="drawings.review_accept">{p.accepted ? "Withdraw acceptance" : "Accept"}</Button>}
-          <InfoTip label="Accept">{CAD_TIPS.accept}</InfoTip>
+          {p.accepted && <StatusPill label="Accepted" tone="green" />}
+          {editable && p.accepted && <Button size="sm" variant="quiet" loading={busy} onClick={() => onAccept(false)} data-guide="drawings.review_accept">Withdraw acceptance</Button>}
+          {p.accepted && <InfoTip label="Accept">{CAD_TIPS.accept}</InfoTip>}
           {footer}
         </div>
       </div>

@@ -7,6 +7,7 @@ import { createProductFromProposal, productStateOf, sendSelection } from "@/lib/
 import { flagOn } from "@/lib/middleware/ops";
 import { loadFoStates } from "@/lib/drawings/foStateServer";
 import { readItemPushSettings } from "@/lib/connectors/d365/itemPush/server";
+import { loadD365 } from "@/lib/connectors/d365/server";
 import type { ProductAnswer } from "@/lib/cad/view";
 
 // The product made from an accepted proposal (docs/design/pcbs-cad-extraction.md section 12, slice 4).
@@ -32,7 +33,9 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
   const states = state.sent ? await loadFoStates(admin, tenantId, { revisionIds: [opened.revision.id] }) : null;
   const settings = canSend && state.sent ? await readItemPushSettings(admin, tenantId) : null;
   const fo = states ? { row: states.rows[0] ?? null, approver: settings?.ok === true && settings.resolved.approval.approver.trim() !== "", canApprove: canSend, pending: states.pending } : null;
-  return NextResponse.json({ canSend, ...state, in_sync: sel?.ok === true && sel.inSync, fo } satisfies ProductAnswer);
+  const conn = state.sent ? await loadD365(admin, tenantId) : null;
+  const d365 = conn ? { company: conn.cfg.company ?? null, url: /^https:\/\//i.test(conn.cfg.environment_url ?? "") ? conn.cfg.environment_url.replace(/\/+$/, "") : null } : null;
+  return NextResponse.json({ canSend, ...state, in_sync: sel?.ok === true && sel.inSync, fo, d365 } satisfies ProductAnswer);
 }
 
 export async function POST(_request: NextRequest, { params }: Ctx) {

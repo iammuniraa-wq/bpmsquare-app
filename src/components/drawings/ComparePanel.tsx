@@ -1,14 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import InfoTip from "@/components/ui/InfoTip";
 import EmptyState from "@/components/ui/EmptyState";
 import StatTile from "@/components/ui/StatTile";
-import { Select, Textarea } from "@/components/ui/Input";
-import { useFeel } from "@/components/FeelProvider";
+import { Select } from "@/components/ui/Input";
 import { STATUS_LABEL } from "@/lib/drawings/types";
 import { COMPARED_FIELDS } from "@/lib/drawings/types";
 import type { Comparison, CompareRow } from "@/lib/drawings/compare";
@@ -28,8 +26,6 @@ type Filter = "all" | "added" | "removed" | "changed";
 const FIELD_LABEL: Record<(typeof COMPARED_FIELDS)[number], string> = { qty: "Pieces", unit: "Unit", volume_m3: "Volume m3", area_m2: "Area m2", length_m: "Length m", weight_t: "Weight t", element_type: "Type", building: "Building", level: "Level" };
 
 export default function ComparePanel({ drawingId, revisions }: { drawingId: string; revisions: RevisionView[] }) {
-  const router = useRouter();
-  const feel = useFeel();
   const ordered = useMemo(() => [...revisions].sort((a, b) => b.rev_no - a.rev_no), [revisions]);
   const [to, setTo] = useState(ordered[0]?.id ?? "");
   const [from, setFrom] = useState("");
@@ -37,9 +33,6 @@ export default function ComparePanel({ drawingId, revisions }: { drawingId: stri
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [all, setAll] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [returning, setReturning] = useState(false);
-  const [reason, setReason] = useState("");
 
   const load = useCallback(async () => {
     if (!to) return;
@@ -52,25 +45,9 @@ export default function ComparePanel({ drawingId, revisions }: { drawingId: stri
 
   if (ordered.length < 2) return <EmptyState title="Nothing to compare yet" text="A comparison needs two revisions. It opens here when a new revision has elements." />;
 
-  const toRev = ordered.find((r) => r.id === to);
   const rows = data?.comparison.rows.filter((r) => filter === "all" || r.kind === filter) ?? [];
   const counts = data?.comparison.counts;
   const t = data?.comparison.totals;
-
-  async function act(kind: "release" | "return") {
-    if (!toRev) return;
-    if (kind === "release") {
-      const ok = await feel.confirm({ title: `Release revision ${toRev.rev_label}?`, body: "It supersedes the revision released before it. This cannot be undone.", confirmLabel: "Release" });
-      if (!ok) return;
-    }
-    setBusy(true);
-    const r = await call(`/api/drawings/${drawingId}/revisions/${toRev.id}/${kind}`, "POST", kind === "return" ? { reason } : {});
-    setBusy(false);
-    if (!r.ok) { setError(r.error); return; }
-    feel.toast({ text: kind === "release" ? `Revision ${toRev.rev_label} released` : "Returned to draft", tone: "success" });
-    setReturning(false);
-    router.refresh();
-  }
 
   return (
     <div style={{ display: "grid", gap: 12 }}>
@@ -161,20 +138,6 @@ export default function ComparePanel({ drawingId, revisions }: { drawingId: stri
         </>
       )}
 
-      {toRev && toRev.status === "in_review" && (toRev.canRelease || toRev.canReturn) && (
-        <Card padding={14}>
-          <div className={s.actions}>
-            {toRev.canRelease && <Button variant="primary" loading={busy} onClick={() => act("release")} data-guide="drawings.compare_release">Release revision {toRev.rev_label}</Button>}
-            {toRev.canReturn && <Button onClick={() => setReturning((v) => !v)}>Return to draft</Button>}
-          </div>
-          {returning && (
-            <div className={s.returnBox} style={{ marginTop: 10 }}>
-              <Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} placeholder="What needs to change" aria-label="Reason for returning" />
-              <div className={s.actions}><Button size="sm" variant="primary" disabled={!reason.trim()} loading={busy} onClick={() => act("return")}>Return</Button></div>
-            </div>
-          )}
-        </Card>
-      )}
     </div>
   );
 }

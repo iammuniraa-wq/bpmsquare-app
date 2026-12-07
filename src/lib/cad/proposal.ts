@@ -310,7 +310,7 @@ export function buildProposal(i: BuildInput): ProductProposal | null {
 
   // The user's edits sit on top of what was read; they are re-applied every time the sheets are read again.
   const spec: Spec = { ...page.spec };
-  const edits = (i.edits ?? []).filter((e) => e.path.startsWith("spec.") || e.path.startsWith("line.") || e.path.startsWith("conv."));
+  const edits = (i.edits ?? []).filter((e) => e.path.startsWith("spec.") || e.path.startsWith("line.") || e.path.startsWith("conv.") || e.path.startsWith("manual."));
   for (const e of edits) {
     const f = e.path.slice(5) as SpecNumberField;
     if (e.path.startsWith("spec.") && EDITABLE_SPEC.includes(f) && typeof e.value === "number") spec[f] = { value: e.value, evidence: { page: spec[f]?.evidence.page ?? page.page, quote: spec[f]?.evidence.quote ?? "Entered by a person", origin: "user" } };
@@ -321,6 +321,7 @@ export function buildProposal(i: BuildInput): ProductProposal | null {
     ...(rp?.rebar ? rebarLines(rp.rebar.rows, i.cfg, i.rebar!.read.reader === "text" ? "text" : "ai") : []),
     ...meshLines(rp, page, i.cfg, !!rp, origin),
     ...accessoryLines(catalogue, i.cfg, origin),
+    ...manualLines(edits),
   ];
   lines = applyLineEdits(lines, edits, i.cfg);
 
@@ -333,6 +334,28 @@ export function buildProposal(i: BuildInput): ProductProposal | null {
   base.ticks = cleanTicks(base, i.ticks);
   base.checks = runChecks(base, i.cfg, { hasRebarDrawing: !!rp?.rebar, rebar: rp?.rebar ?? null, registerRev: i.main.ref.rev_label, catalogue });
   return base;
+}
+
+/** A line a person added by hand: an edit at `manual.<id>` whose value is the JSON of { label, sku, qty, unit }. It is kept whenever the sheets are read again. */
+export const MANUAL_ID_RE = /^m[a-z0-9]{3,12}$/;
+export type ManualLine = { label: string; sku: string | null; qty: number | null; unit: string };
+
+function manualLines(edits: Edit[]): BomProposalLine[] {
+  const out: BomProposalLine[] = [];
+  for (const e of edits) {
+    const m = /^manual\.([^.]+)$/.exec(e.path);
+    if (!m || typeof e.value !== "string") continue;
+    let v: Partial<ManualLine>;
+    try { v = JSON.parse(e.value) as Partial<ManualLine>; } catch { continue; }
+    const qty = typeof v.qty === "number" && v.qty > 0 ? v.qty : null;
+    const sku = typeof v.sku === "string" && v.sku ? v.sku : null;
+    const unit = typeof v.unit === "string" && v.unit ? v.unit : "pc";
+    out.push({
+      id: m[1], kind: "accessory", label: typeof v.label === "string" && v.label ? v.label : sku ?? "Added line", source: "Added by a person", qty, unit, sku,
+      bom_qty: sku && qty ? qty : null, bom_uom: sku ? unit : null, status: !qty ? "qty_needed" : sku ? "mapped" : "code_needed", confidence: "high", origin: "user", evidence: [], edited: true,
+    });
+  }
+  return out;
 }
 
 function applyLineEdits(lines: BomProposalLine[], edits: Edit[], cfg: CadMappingConfig): BomProposalLine[] {

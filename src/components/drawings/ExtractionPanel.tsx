@@ -5,22 +5,17 @@ import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import InfoTip from "@/components/ui/InfoTip";
 import EmptyState from "@/components/ui/EmptyState";
-import StatTile from "@/components/ui/StatTile";
 import StatusPill from "@/components/ui/StatusPill";
 import Tabs from "@/components/ui/Tabs";
 import { useUrlTab } from "@/components/ui/useUrlTab";
-import { Input, Select } from "@/components/ui/Input";
-import { useFeel } from "@/components/FeelProvider";
+import { Input } from "@/components/ui/Input";
 import { CAD_TIPS, type CadTipKey } from "@/lib/cad/tips";
 import { EXTRACT_GROUPS, GROUP_LABEL, type ExtractGroup, type Confidence } from "@/lib/cad/types";
-import { EXPORT_INSTRUCTION, cadKindOfName } from "@/lib/cad/sniff";
 import type { ExtractionAnswer, ItemView } from "@/lib/cad/view";
-import { STATUS_LABEL } from "@/lib/drawings/types";
 import { call } from "./api";
 import DrawingViewer, { type Focus } from "./DrawingViewer";
-import SheetReview from "./SheetReview";
 import { useUrlParam } from "./useUrlParam";
-import { fmtBytes, fmtDate, type RevisionView } from "./view";
+import { fmtDate } from "./view";
 import s from "./Extraction.module.css";
 
 // The Extraction tab (docs/design/pcbs-cad-extraction.md section 4): "Everything read" and "Drawing". The other two views of the design (Review,
@@ -29,9 +24,8 @@ import s from "./Extraction.module.css";
 // row with its source and confidence, searchable, paged, and they remember which of them are open.
 
 const PAGE = 50;
-const isPdf = (name: string | null | undefined): boolean => /\.pdf$/i.test(name ?? "");
 const OPEN_KEY = "bpm.cad.open";
-const VIEWS = ["review", "drawing", "read", "send"] as const;
+const VIEWS = ["read", "drawing"] as const;
 const HANDLE_OK = /^[0-9A-Za-z]{1,32}$/;
 const TONE: Record<Confidence, "green" | "amber" | "red"> = { high: "green", medium: "amber", low: "red" };
 const TIP_OF: Partial<Record<ExtractGroup, CadTipKey>> = {
@@ -59,23 +53,15 @@ function Row({ it, hit, onShow }: { it: ItemView; hit: boolean; onShow: (it: Ite
   );
 }
 
-export default function ExtractionPanel({ drawingId, revisions }: { drawingId: string; revisions: RevisionView[] }) {
-  const feel = useFeel();
-  const candidates = [...revisions].filter((r) => cadKindOfName(r.file_name) || isPdf(r.file_name)).sort((a, b) => b.rev_no - a.rev_no);
-  const initial = candidates.find((r) => r.status === "draft") ?? candidates.find((r) => r.status === "released") ?? candidates[0];
-  const [revId, setRevId] = useState(initial?.id ?? "");
-  const rev = candidates.find((r) => r.id === revId) ?? initial;
+export default function ExtractionExplorer({ revId, drawingId, reloadKey }: { drawingId: string; revId: string; reloadKey: number }) {
   const [answer, setAnswer] = useState<ExtractionAnswer | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [data, setData] = useState<Record<string, GroupData>>({});
   const base = `/api/drawings/${drawingId}/revisions/${revId}/extraction`;
   const [viewRaw, setView] = useUrlTab(VIEWS, "view");
-  // A workspace with reading rules opens on Review (the reading lives behind "Show everything read"); only the Drawing view is a second tab.
-  // Without reading rules there is no review, and the raw list is the one view.
-  const view = answer?.review ? (viewRaw === "drawing" && answer.extraction ? "drawing" : "review") : viewRaw === "drawing" ? "drawing" : "read";
+  const view = viewRaw === "drawing" ? "drawing" : "read";
   const [handle, setHandle] = useUrlParam("h");
   const [focus, setFocus] = useState<Focus | null>(null);
   const [seen, setSeen] = useState(view === "drawing");
@@ -98,7 +84,7 @@ export default function ExtractionPanel({ drawingId, revisions }: { drawingId: s
   useEffect(() => {
     const t = setTimeout(() => { void loadSummary(q.trim()); }, q.trim() ? 300 : 0);
     return () => clearTimeout(t);
-  }, [q, loadSummary]);
+  }, [q, loadSummary, reloadKey]);
 
   // The rows read from the selected shape, across every group.
   useEffect(() => {
@@ -130,96 +116,18 @@ export default function ExtractionPanel({ drawingId, revisions }: { drawingId: s
     for (const g of EXTRACT_GROUPS) if (open[g] && !data[g]) void loadGroup(g, 0);
   }, [open, data, answer, loadGroup]);
 
-  async function run(force: boolean) {
-    setBusy(true); setError("");
-    const r = await call<{ unchanged: boolean }>(base, "POST", force ? { force: true } : {});
-    setBusy(false);
-    if (!r.ok) { setError(r.error); return; }
-    feel.toast({ text: r.data.unchanged ? "Same file, nothing changed" : "The file was read", tone: "success" });
-    await loadSummary(q.trim());
-  }
+  if (!answer) return <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>{error ? <div role="alert" className={s.alert}>{error}</div> : <div className={s.quiet}>Loading</div>}</div>;
+  if (!answer.available) return <EmptyState title="Not available yet" text="A database update is needed first. Ask your administrator to apply migration 0268." />;
 
-  if (!rev) return <EmptyState title="No CAD file yet" text="Attach a DXF or a PDF sheet to a revision to read it here. DWG and Revit files are kept as they are." />;
-  const select = (
-    <div className={s.toolbar}>
-      <label className="bpm-t-label" htmlFor="cad-rev">Revision</label>
-      <Select id="cad-rev" value={revId} onChange={(e) => { setRevId(e.target.value); setQ(""); setAnswer(null); setData({}); setHandle(null); setSelRows([]); }} style={{ maxWidth: 260 }} data-guide="drawings.extraction_revision">
-        {candidates.map((r) => <option key={r.id} value={r.id}>{r.rev_label} ({STATUS_LABEL[r.status]}) {r.file_name}</option>)}
-      </Select>
-      <InfoTip label="Extraction">{CAD_TIPS.tab}</InfoTip>
-    </div>
-  );
-
-  if (isPdf(rev.file_name)) return <SheetReview key={rev.id} drawingId={drawingId} revId={rev.id} select={select} fileName={rev.file_name} />;
-
-  const kind = cadKindOfName(rev.file_name);
-  if (kind && kind !== "dxf") {
-    return (
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
-        {select}
-        <EmptyState title={`${rev.file_name} is a ${kind.toUpperCase()} file`} text={EXPORT_INSTRUCTION} />
-      </div>
-    );
-  }
-  if (!answer) return <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>{select}{error ? <div role="alert" className={s.alert}>{error}</div> : <div className={s.quiet}>Loading</div>}</div>;
-  if (!answer.available) return <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>{select}<EmptyState title="Extraction not available yet" text="A database update is needed first. Ask your administrator to apply migration 0268." /></div>;
-
-  // A workspace with reading rules for shop drawings reviews a DXF: its product, bill of materials and checks, read from the DXF's own text.
-  const tabs = answer.review
-    ? (answer.extraction ? [{ id: "review", label: "Review", info: <InfoTip label="Review">{CAD_TIPS.review}</InfoTip>, guide: "drawings.review_view" }, { id: "drawing", label: "Drawing", info: <InfoTip label="Drawing">{CAD_TIPS.drawing}</InfoTip>, guide: "drawings.extraction_view_drawing" }] : [])
-    : [{ id: "read", label: "Everything read", guide: "drawings.extraction_view_read" }, { id: "drawing", label: "Drawing", info: <InfoTip label="Drawing">{CAD_TIPS.drawing}</InfoTip>, guide: "drawings.extraction_view_drawing" }];
-  if (answer.review && view === "review") {
-    return (
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
-        {select}
-        {tabs.length > 1 && <Tabs tabs={tabs} value="review" onChange={setView} label="Extraction views" />}
-        <SheetReview key={rev.id} drawingId={drawingId} revId={rev.id} select={null} fileName={rev.file_name} />
-      </div>
-    );
-  }
-
+  const tabs = [{ id: "read", label: "Everything read", guide: "drawings.extraction_view_read" }, { id: "drawing", label: "Drawing", info: <InfoTip label="Drawing">{CAD_TIPS.drawing}</InfoTip>, guide: "drawings.extraction_view_drawing" }];
   const ex = answer.extraction;
-  const capMb = Math.round(answer.file.cap / 1024 / 1024);
-  if (!ex) {
-    return (
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
-        {select}
-        <Card title="Read this file" info={CAD_TIPS.reader} padding={14}>
-          <div className={s.toolbar}>
-            <span>{rev.file_name} <span className={s.quiet}>{fmtBytes(answer.file.size)}</span></span>
-            {answer.canRun && <Button size="sm" variant="primary" loading={busy} disabled={answer.file.tooLarge} onClick={() => run(false)} data-guide="drawings.extraction_read">Read the file</Button>}
-            <span className={s.quiet}>Up to {capMb} MB</span><InfoTip label="File size">{CAD_TIPS.size}</InfoTip>
-          </div>
-          {answer.file.tooLarge && <div role="alert" className={s.alert} style={{ marginTop: 10 }}>This file is larger than {capMb} MB, so it is kept as it is and not read here.</div>}
-          {!answer.canRun && <div className={s.quiet} style={{ marginTop: 8 }}>You can view drawings but not read files.</div>}
-          {error && <div role="alert" className={s.alert} style={{ marginTop: 10 }}>{error}</div>}
-        </Card>
-      </div>
-    );
-  }
-
-  const cov = ex.coverage;
-  const total = cov.total ?? 0;
-  const read = (cov.read ?? 0) + (cov.counted ?? 0);
-  const notRead = cov.notRead ?? 0;
-  const units = ex.header.units;
   const counts = answer.counts ?? {};
-  const failed = ex.status === "unreadable" || ex.status === "unsupported";
+  const failed = ex?.status === "unreadable" || ex?.status === "unsupported";
+  if (!ex) return <EmptyState title="Nothing extracted yet" text={answer.canRun ? "Press Extract again to read the file." : "Nothing has been extracted from this file yet."} />;
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
-      {select}
       {error && <div role="alert" className={s.alert}>{error}</div>}
-      <div className={s.strip} data-guide="drawings.extraction_headline">
-        <StatTile label="File" value={ex.file_name ?? rev.file_name ?? ""} sub={`${ex.header.versionName ?? "DXF"}, ${fmtBytes(ex.file_size)}, reader ${ex.reader_version}`} info={CAD_TIPS.reader} />
-        {!failed && <StatTile label="Coverage" value={`${read} of ${total}`} sub={`entities read${cov.counted ? `, ${cov.counted} counted only` : ""}`} info={CAD_TIPS.coverage} tone={notRead === 0 ? "good" : "neutral"} />}
-        {!failed && (
-          <StatTile label="Not read" value={notRead} tone={notRead > 0 ? "warn" : "good"} info={CAD_TIPS.notRead}
-            sub={<Button size="sm" variant="quiet" onClick={() => { toggle("not_read", true); setTimeout(() => document.getElementById("cad-group-not_read")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }} data-guide="drawings.extraction_not_read">Show the list</Button>} />
-        )}
-        {!failed && units && <StatTile label="Units" value={units.name ?? ""} sub={units.assumed ? "not stated in the file" : "stated in the file"} info={CAD_TIPS.units} tone={units.assumed ? "warn" : "neutral"} />}
-      </div>
-
       {failed && <div role="alert" className={s.alert}>{ex.message}</div>}
       {ex.status === "partial" && <div role="alert" className={s.warn}>The file ends early, so only the part before that point was read.</div>}
       {ex.warnings.length > 0 && !failed && (
@@ -241,8 +149,6 @@ export default function ExtractionPanel({ drawingId, revisions }: { drawingId: s
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search names, values, layers, handles" aria-label="Search the extraction" data-guide="drawings.extraction_search" />
         </div>
         <InfoTip label="Search">{CAD_TIPS.search}</InfoTip>
-        {answer.canRun && <Button size="sm" loading={busy} onClick={() => run(true)} data-guide="drawings.extraction_again">Read again</Button>}
-        <InfoTip label="Read again">{CAD_TIPS.readAgain}</InfoTip>
         <span className={s.quiet}>Read {fmtDate(ex.updated_at)}</span>
         <span className="bpm-t-label">Source <InfoTip label="Source">{CAD_TIPS.source}</InfoTip></span>
         <span className="bpm-t-label">Confidence <InfoTip label="Confidence">{CAD_TIPS.confidence}</InfoTip></span>

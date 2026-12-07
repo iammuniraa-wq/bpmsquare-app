@@ -25,3 +25,9 @@ export const fmtBytes = (n: number | null | undefined): string => {
 };
 
 export const fmtNum = (n: number | null | undefined, digits = 2): string => (n == null ? "" : Number(n).toLocaleString("en-GB", { maximumFractionDigits: digits }));
+
+/** The revision the Extract and Push tabs work on: the open draft, else the one in review, else the newest. */
+export function pickRevision<T extends { status: string; rev_no: number }>(revisions: readonly T[]): T | undefined {
+  const ordered = [...revisions].sort((a, b) => b.rev_no - a.rev_no);
+  return ordered.find((x) => x.status === "draft") ?? ordered.find((x) => x.status === "in_review") ?? ordered[0];
+}
