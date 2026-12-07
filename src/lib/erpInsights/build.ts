@@ -2,7 +2,7 @@
 
 import { projectCounts, requirementProgress, statusBreakdown, overallState, type StateRow } from "./aggregate";
 import { isLate } from "./pure";
-import type { EiData, EiLateRow } from "./types";
+import type { EiData, EiLateRow, EiProjectDetail } from "./types";
 
 export type BuildOrder = { project_id: string | null; order_ref: string; item_ref: string | null; status: string | null; due_date: string | null };
 export type BuildRequirement = { project_id: string | null; item_ref: string | null; requested_date?: string | null; customer_name?: string | null };
@@ -37,10 +37,11 @@ export function buildEiData(i: BuildInput): EiData {
   const { state, asOf } = overallState(i.states, i.now);
 
   const lateOrders = i.orders.filter((o) => isLate(o, i.finished, today)).sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)));
-  const lateRows: EiLateRow[] = lateOrders.slice(0, 5).map((o) => ({
+  const lateRowOf = (o: BuildOrder): EiLateRow => ({
     orderRef: o.order_ref, projectId: o.project_id, projectLabel: labelOf(o.project_id ? byId.get(o.project_id) : undefined, "No project"), item: o.item_ref,
     due: o.due_date!, daysLate: Math.max(1, Math.round((Date.parse(today) - Date.parse(o.due_date!)) / DAY)), status: o.status,
-  }));
+  });
+  const lateRows: EiLateRow[] = lateOrders.slice(0, 5).map(lateRowOf);
 
   const counts = projectCounts(i.orders, i.reqs, i.finished, today);
   const progress = requirementProgress(i.orders.map((o) => ({ ...o })), i.reqs, i.finished).map((r) => ({ ...r, label: labelOf(byId.get(r.id), "Project") }));
@@ -57,12 +58,24 @@ export function buildEiData(i: BuildInput): EiData {
   for (const r of i.reqs) { const n = slot(r.requested_date); if (n >= 0) weeks[n].requirements++; }
   for (const o of i.orders) { if (i.finished.some((f) => f.toLowerCase() === (o.status ?? "").toLowerCase())) continue; const n = slot(o.due_date); if (n >= 0) weeks[n].orders++; }
 
+  const perProject: Record<string, EiProjectDetail> = {};
+  const ordersOf = new Map<string, BuildOrder[]>();
+  for (const o of i.orders) if (o.project_id) ordersOf.set(o.project_id, [...(ordersOf.get(o.project_id) ?? []), o]);
+  for (const p of i.projects) {
+    const mine = ordersOf.get(p.id) ?? [];
+    const late = mine.filter((o) => isLate(o, i.finished, today)).sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)));
+    const dueWeeks = Array.from({ length: 8 }, () => 0);
+    for (const o of mine) { if (i.finished.some((f) => f.toLowerCase() === (o.status ?? "").toLowerCase())) continue; const n = slot(o.due_date); if (n >= 0) dueWeeks[n]++; }
+    const c = counts.get(p.id);
+    perProject[p.id] = { statuses: statusBreakdown(mine, i.finished), orders: mine.length, open: c?.open ?? 0, ended: c?.ended ?? 0, late: late.length, lateRows: late.slice(0, 5).map(lateRowOf), dueWeeks };
+  }
+
   const snapshot = i.projects.map((p) => {
     const c = counts.get(p.id);
     const orders = c ? c.open + c.ended : 0;
     const prev = i.previousOpen?.get(p.id);
     return {
-      id: p.id, label: labelOf(p, "Project"), customer: p.customer, contract: p.erp_id, requirements: c?.requirements ?? 0, orders,
+      id: p.id, ref: p.ref, name: p.name, label: labelOf(p, "Project"), customer: p.customer, contract: p.erp_id, requirements: c?.requirements ?? 0, orders,
       endedShare: orders > 0 && c ? c.ended / orders : null, trend: c && prev != null ? c.open - prev : null,
     };
   }).sort((a, b) => b.orders - a.orders || b.requirements - a.requirements);
@@ -71,6 +84,6 @@ export function buildEiData(i: BuildInput): EiData {
     status: "ok", state, asOf, sample: i.sample, truncated: i.truncated, isAdmin: i.isAdmin,
     statuses: statusBreakdown(i.orders, i.finished), totalOrders: i.orders.length,
     late: { count: lateOrders.length, rows: lateRows },
-    progress, byProject, weeks, snapshot,
+    progress, byProject, weeks, snapshot, perProject,
   };
 }

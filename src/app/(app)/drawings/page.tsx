@@ -8,6 +8,7 @@ import StatusPill from "@/components/ui/StatusPill";
 import ObjectListPage, { type ListColumn } from "@/components/page/ObjectListPage";
 import { paginate } from "@/lib/paginate";
 import { sortRows, readSortParams, type SortExtractor } from "@/lib/listSort";
+import { weekStartIso } from "@/lib/home/dts";
 import { loadDrawingList, type DrawingListRow } from "@/lib/drawings/list";
 import { DRAWING_TIPS } from "@/lib/drawings/tips";
 import { STATUS_LABEL } from "@/lib/drawings/types";
@@ -50,24 +51,31 @@ export default async function DrawingsPage({ searchParams }: { searchParams: Pro
   const params = await searchParams;
   const { sort, dir } = readSortParams(params);
   const page = Math.max(1, Number(params.page) || 1);
-  const view = ["waiting", "released", "draft", "d365"].includes(params.view ?? "") ? (params.view as string) : "all";
+  const view = ["waiting", "released", "draft", "d365", "not_sent", "week"].includes(params.view ?? "") ? (params.view as string) : "all";
+  // The home's project filter: a project id, matched against this workspace's own drawings only (an unknown id simply matches nothing).
+  const project = params.project?.trim() || undefined;
 
   const list = await loadDrawingList(createAdminSupabase(), tenantId);
-  const live = list.rows.filter((d) => !d.archived_at);
+  const live = list.rows.filter((d) => !d.archived_at && (!project || d.project_id === project));
+  const weekStart = weekStartIso(new Date());
   const q = params.q?.trim().toLowerCase();
   const filtered = live.filter((d) => {
     if (view === "waiting" && !d.waiting) return false;
     if (view === "released" && !d.released) return false;
     if (view === "d365" && d.fo_status !== "waiting") return false;
+    if (view === "not_sent" && !(d.released && d.fo_status === "none")) return false;
+    if (view === "week" && d.created_at < weekStart) return false;
     if (view === "draft" && (d.released || d.at_status !== "draft")) return false;
     return !q || `${d.drawing_no} ${d.title} ${d.ref ?? ""} ${d.external_no ?? ""}`.toLowerCase().includes(q);
   });
   const sorted = sortRows(filtered, sort, dir, SORT);
-  const href = (v: string) => `${ROUTES.drawings}?view=${v}${params.q ? `&q=${encodeURIComponent(params.q)}` : ""}`;
+  const href = (v: string) => `${ROUTES.drawings}?view=${v}${params.q ? `&q=${encodeURIComponent(params.q)}` : ""}${project ? `&project=${encodeURIComponent(project)}` : ""}`;
   const chips = [
     { id: "all", label: `All (${live.length})` },
     { id: "waiting", label: `Waiting for release (${live.filter((d) => d.waiting).length})` },
     { id: "d365", label: `Waiting for approval in D365 (${live.filter((d) => d.fo_status === "waiting").length})` },
+    { id: "not_sent", label: `Not sent to D365 (${live.filter((d) => d.released && d.fo_status === "none").length})` },
+    { id: "week", label: `Added this week (${live.filter((d) => d.created_at >= weekStart).length})` },
     { id: "released", label: `Released (${live.filter((d) => d.released).length})` },
     { id: "draft", label: `Draft only (${live.filter((d) => !d.released && d.at_status === "draft").length})` },
   ].map((ch) => ({ ...ch, href: href(ch.id), active: view === ch.id }));
@@ -80,7 +88,7 @@ export default async function DrawingsPage({ searchParams }: { searchParams: Pro
       newLabel="Drawing"
       newHref={ROUTES.drawingNew}
       chips={chips}
-      search={{ value: params.q, placeholder: "Search by number, title or ID…", hiddenParams: { view: view === "all" ? undefined : view } }}
+      search={{ value: params.q, placeholder: "Search by number, title or ID…", hiddenParams: { view: view === "all" ? undefined : view, project } }}
       columns={COLUMNS}
       rows={paginate(sorted, page)}
       rowKey={(d) => d.id}
@@ -90,8 +98,8 @@ export default async function DrawingsPage({ searchParams }: { searchParams: Pro
       baseHref={ROUTES.drawings}
       sort={sort}
       dir={dir}
-      linkParams={{ q: params.q, view: view === "all" ? undefined : view }}
-      filtered={!!(params.q || view !== "all")}
+      linkParams={{ q: params.q, view: view === "all" ? undefined : view, project }}
+      filtered={!!(params.q || view !== "all" || project)}
       columnSearch={false}
       beforeTable={list.pending ? (
         <div role="alert" data-guide="drawings.pending_migration" style={{ fontSize: 13, color: "var(--amberink)", marginBottom: 10 }}>

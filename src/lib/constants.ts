@@ -1448,6 +1448,9 @@ export type TenantConfig = {
   // Order of items inside a menu group: listed hrefs come first in this order, the rest keep their NAV order after them.
   // Lets a workspace put its starting point first without touching NAV (see orderNavItems in lib/navVisibility.ts).
   nav_order_hrefs?: string[];
+  // The home screen a workspace gets instead of the classic dashboard (platform-admin only, set in the database, never by a workspace admin).
+  // "drawing_to_site": the drawing-to-site desk (src/lib/home/preset.ts); it also needs contract_projects, drawing_register and erp_insights on.
+  home?: { preset?: "drawing_to_site" };
   // Tenant-wide appearance defaults. Accent colour is NOT here — tenants.accent_color
   // (a real top-level column, editable by both platform admin and tenant admin) is
   // the single source of truth for that; a second accent setting here would always
