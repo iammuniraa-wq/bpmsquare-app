@@ -1456,6 +1456,13 @@ export type TenantConfig = {
   // Order of items inside a menu group: listed hrefs come first in this order, the rest keep their NAV order after them.
   // Lets a workspace put its starting point first without touching NAV (see orderNavItems in lib/navVisibility.ts).
   nav_order_hrefs?: string[];
+  // A workspace's own words for a won Standard Quote, e.g. { accepted: "Awarded", accept_action: "PO received" }. Missing = "Accepted" / "Mark accepted".
+  standard_quote_terms?: { accepted?: string; accept_action?: string };
+  // A workspace's own contract-project tabs, in order (ids: overview, boq, budget, wbs, drawings, costing, items, buyout, site-receipts,
+  // site-expenses, variations, invoicing, forecast, revisions, handover, activity), plus label overrides. Missing = every tab it is entitled to.
+  // "boq" exists only through this list. A listed tab still needs its own feature and access.
+  contract_project_tabs?: string[];
+  contract_project_tab_labels?: Record<string, string>;
   // The home screen a workspace gets instead of the classic dashboard (platform-admin only, set in the database, never by a workspace admin).
   // "drawing_to_site": the drawing-to-site desk (src/lib/home/preset.ts); it also needs contract_projects, drawing_register and erp_insights on.
   home?: { preset?: "drawing_to_site" };

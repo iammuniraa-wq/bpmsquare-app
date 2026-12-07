@@ -6,6 +6,7 @@ import StatusPill from "@/components/ui/StatusPill";
 import CreateRfqButton from "@/components/rfq/CreateRfqButton";
 import { STATUS_LABEL } from "@/lib/drawings/types";
 import { RFQ_STATUS_LABEL } from "@/lib/rfq/types";
+import { estimateRefOf, stripEstimateTag } from "@/lib/estimator/lineEstimate";
 
 // The project's own engineering and costing: its drawings, and the estimates and RFQs started from it. Every read names the tenant
 // (service-role client) and the project, so a project id from another workspace finds nothing.
@@ -56,6 +57,61 @@ export async function ProjectDrawings({ admin, tenantId, projectId, canCreate }:
     <Section title={`Drawings${rows.length ? ` · ${rows.length}` : ""}`} action={canCreate ? <Link href={`${ROUTES.drawingNew}?project=${projectId}`} style={btn} data-guide="project.drawing.new">New drawing</Link> : undefined}>
       <List rows={rows} empty="No drawings for this project yet." />
     </Section>
+  );
+}
+
+// The BOQ: what the client bought, read from the quote the project was made from, with each line's price source. Read-only here; the
+// quote stays the record of what was sold. The estimates and RFQs of the project sit under it.
+export async function ProjectBoq({ admin, tenantId, quote, currency, children }: {
+  admin: SupabaseClient; tenantId: string; quote: { type: "standard_quote" | "quotation"; id: string; ref: string | null } | null; currency: string; children?: React.ReactNode;
+}) {
+  type Line = { id: string; sl_no: string | null; description: string | null; uom: string | null; qty: number | string | null; rate: number | string | null; amount: number | string | null; rfq_line_id?: string | null };
+  let lines: Line[] = [];
+  if (quote) {
+    const q = quote.type === "standard_quote"
+      ? admin.from("standard_quote_lines").select("*").eq("tenant_id", tenantId).eq("standard_quote_id", quote.id)
+      : admin.from("quote_lines").select("*").eq("tenant_id", tenantId).eq("quote_id", quote.id);
+    const { data } = await q.order("sl_no").limit(500);
+    lines = (data ?? []) as Line[];
+  }
+  const money = new Intl.NumberFormat("en", { style: "currency", currency: currency || "SAR", maximumFractionDigits: 0 });
+  const num = (v: unknown) => Number(v ?? 0) || 0;
+  const total = lines.reduce((a, l) => a + num(l.amount ?? num(l.qty) * num(l.rate)), 0);
+  const quoteHref = quote ? (quote.type === "standard_quote" ? ROUTES.standardQuote(quote.id) : ROUTES.quotation(quote.id)) : null;
+  const th: React.CSSProperties = { textAlign: "left", fontSize: 12, fontWeight: 600, color: c.muted, padding: "8px 6px", borderBottom: `1px solid ${c.line}` };
+  const td: React.CSSProperties = { fontSize: 14, padding: "10px 6px", borderBottom: `1px solid ${c.line}`, verticalAlign: "top" };
+  return (
+    <div style={{ display: "grid", gap: 14 }}>
+      <Section title={`BOQ${lines.length ? ` · ${lines.length} lines · ${money.format(total)}` : ""}`} action={quoteHref ? <Link href={quoteHref} style={{ color: c.accent, fontWeight: 600, fontSize: 14 }}>Quote {quote?.ref ?? ""}</Link> : undefined}>
+        {!quote ? <div style={{ fontSize: 14, color: c.muted }}>This project was not made from a quote, so it has no BOQ.</div>
+          : lines.length === 0 ? <div style={{ fontSize: 14, color: c.muted }}>The quote has no lines.</div>
+          : (
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 560 }}>
+                <thead><tr><th style={th}>#</th><th style={th}>Description</th><th style={th}>Unit</th><th style={{ ...th, textAlign: "right" }}>Qty</th><th style={{ ...th, textAlign: "right" }}>Rate</th><th style={{ ...th, textAlign: "right" }}>Amount</th><th style={th}>Priced by</th></tr></thead>
+                <tbody>
+                  {lines.map((l, i) => {
+                    const est = estimateRefOf(l.description ?? "");
+                    const by = est ? `Estimate ${est}` : l.rfq_line_id ? "RFQ" : num(l.rate) > 0 ? "Typed" : "Not priced";
+                    return (
+                      <tr key={l.id}>
+                        <td style={{ ...td, color: c.muted }}>{l.sl_no ?? i + 1}</td>
+                        <td style={td}>{stripEstimateTag(l.description ?? "")}</td>
+                        <td style={td}>{l.uom ?? ""}</td>
+                        <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{num(l.qty).toLocaleString("en")}</td>
+                        <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{money.format(num(l.rate))}</td>
+                        <td style={{ ...td, textAlign: "right", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{money.format(num(l.amount ?? num(l.qty) * num(l.rate)))}</td>
+                        <td style={td}><StatusPill label={by} tone={est ? "purple" : l.rfq_line_id ? "amber" : num(l.rate) > 0 ? "blue" : "red"} /></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+      </Section>
+      {children}
+    </div>
   );
 }
 

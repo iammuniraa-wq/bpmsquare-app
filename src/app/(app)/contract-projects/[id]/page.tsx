@@ -34,7 +34,7 @@ import HealthCard from "@/components/projectFinance/HealthCard";
 import ElementItemsPanel from "@/components/contractProjects/ElementItemsPanel";
 import ItemRequirementsPanel from "@/components/contractProjects/ItemRequirementsPanel";
 import D365ProjectLink from "@/components/contractProjects/D365ProjectLink";
-import { ProjectCosting, ProjectDrawings } from "@/components/contractProjects/ProjectWorkTabs";
+import { ProjectBoq, ProjectCosting, ProjectDrawings } from "@/components/contractProjects/ProjectWorkTabs";
 import { getExtension } from "@/extensions/registry";
 import { resolveConfig } from "@/lib/elementItems/config";
 
@@ -114,7 +114,15 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
       externalLine={<><ProjectPathBar path={view.path} /><ProjectKpiStrip view={view} buyoutOn={buyoutOn} /></>}
       basePath={ROUTES.contractProject(p.id)}
       activeTab={tab}
-      tabs={[
+      tabs={pickTabs(tenant?.config?.contract_project_tabs, tenant?.config?.contract_project_tab_labels, [
+        ...(tenant?.config?.contract_project_tabs?.includes("boq") ? [{
+          id: "boq", label: "BOQ",
+          content: (
+            <ProjectBoq admin={req.admin} tenantId={tenantId} quote={qo ? { type: qo.type, id: qo.id, ref: qo.ref ?? null } : null} currency={p.currency ?? "SAR"}>
+              {estAccess || rfqAccess ? <ProjectCosting admin={req.admin} tenantId={tenantId} projectId={p.id} projectRef={p.ref ?? p.name} estimates={estAccess} rfqs={rfqAccess} /> : null}
+            </ProjectBoq>
+          ),
+        }] : []),
         {
           id: "overview", label: "Overview",
           content: <ProjectOverview view={view} buyoutOn={buyoutOn} originLinks={links} health={health ? <HealthCard finance={health.finance} isAdmin={role === "admin"} floor={financeAccess?.settings.marginFloor ?? null} forecastTab /> : undefined} editor={view.canEdit && p.status !== "closed" ? <><ProjectDetailsForm projectId={p.id} initial={{ name: p.name, contract_value: p.contract_value, planned_start: p.planned_start, planned_end: p.planned_end, manager_id: p.manager_id }} members={members} />{role === "admin" || p.manager_id === userId ? <D365ProjectLink projectId={p.id} /> : null}</> : undefined} />,
@@ -153,7 +161,16 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
         { id: "revisions", label: "Revisions", count: view.revisions.length, content: <RevisionsPanel view={view} /> },
         { id: "handover", label: "ERP handover", content: <HandoverPanel projectId={p.id} revisionId={rev?.id ?? null} revLabel={revLabel} hasBudget={!!rev && view.lines.length > 0} buyoutOn={buyoutOn} /> },
         { id: "activity", label: "Activity", content: <RecordActivity objectType="contract_projects" objectId={p.id} isAdmin={role === "admin"} /> },
-      ]}
+      ])}
     />
   );
+}
+
+type TabDef = { id: string; label: string; content: React.ReactNode; count?: number };
+// A workspace's own tab list (config.contract_project_tabs): only the listed tabs, in that order, with its own labels. No list = all tabs.
+function pickTabs(order: string[] | undefined, labels: Record<string, string> | undefined, all: TabDef[]): TabDef[] {
+  const named = (t: TabDef) => (labels?.[t.id]?.trim() ? { ...t, label: labels[t.id].trim() } : t);
+  if (!order?.length) return all.filter((t) => t.id !== "boq").map(named);
+  const byId = new Map(all.map((t) => [t.id, t]));
+  return order.map((id) => byId.get(id)).filter((t): t is TabDef => !!t).map(named);
 }

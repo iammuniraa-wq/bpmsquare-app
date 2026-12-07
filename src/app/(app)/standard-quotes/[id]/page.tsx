@@ -149,7 +149,8 @@ export default async function StandardQuoteDetailPage({
     redirectTo: ROUTES.invoice("{id}"), errorText: "Failed to create the invoice",
   };
   const base = `/api/standard-quotes/${quote.id}`;
-  const accept: RecordAction = { label: "Mark accepted", endpoint: base, body: { status: "accepted" }, errorText: "Failed to update status" };
+  const terms = tenant?.config?.standard_quote_terms;
+  const accept: RecordAction = { label: terms?.accept_action?.trim() || "Mark accepted", endpoint: base, body: { status: "accepted" }, errorText: "Failed to update status" };
   const actions: RecordAction[] = [
     { label: "Mark as sent", endpoint: base, body: { status: "sent" }, hidden: !isDraft || (revActive && !locked), errorText: "Failed to update status" },
     { label: "Copy to a new quotation", endpoint: `${base}/copy`, method: "POST", redirectTo: ROUTES.standardQuote("{id}"), successText: "Copied as {ref}", errorText: "Failed to copy the quotation" },
@@ -162,7 +163,7 @@ export default async function StandardQuoteDetailPage({
       backLabel="All standard quotes"
       title={quote.ref}
       meta={`Standard Quote${account?.name ? ` · ${account.name}` : ""}${revActive ? ` · ${locked ? `${revLabel(printedRevisionNo(quote))} issued` : `${revLabel(workingRev)} in preparation`}` : ""}`}
-      status={<StatusPill label={STATUS_LABEL[quote.status]} tone={STATUS_TONE[quote.status]} />}
+      status={<StatusPill label={quote.status === "accepted" && terms?.accepted?.trim() ? terms.accepted.trim() : STATUS_LABEL[quote.status]}tone={STATUS_TONE[quote.status]} />}
       primaryAction={(() => {
         // With revisions on, a working copy is issued before it is sent: Issue replaces the send step until then.
         if (revActive && !locked) return <RevisionActions quoteId={quote.id} mode="issue" workingRevision={workingRev} pendingReason={quote.pending_revision_reason ?? null} />;

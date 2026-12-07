@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireWorkcenterView } from "@/lib/permissions";
 import { requireTenantUser } from "@/lib/supabase-server";
-import { requireFeature, getTenantCurrency } from "@/lib/tenant";
+import { requireFeature, getTenantCurrency, getTenant } from "@/lib/tenant";
 import { moneyFormatter } from "@/lib/currency";
 import { listStandardQuotes } from "@/lib/data/live";
 import type { StandardQuoteRow } from "@/lib/data/live";
@@ -52,7 +52,9 @@ export default async function StandardQuotesPage({
   const cfParams = colFilterQueryParams(colFilters);
   const { sort, dir } = readSortParams(params);
   const page = Math.max(1, Number(params.page) || 1);
-  const [quotes, { role }] = await Promise.all([listStandardQuotes(), requireTenantUser()]);
+  const [quotes, { role }, tenant] = await Promise.all([listStandardQuotes(), requireTenantUser(), getTenant()]);
+  const wonWord = tenant?.config?.standard_quote_terms?.accepted?.trim();
+  const labels: Record<StandardQuoteStatus, string> = wonWord ? { ...STATUS_LABEL, accepted: wonWord } : STATUS_LABEL;
 
   const summary = SUMMARY_STATUSES.map((s) => ({
     status: s,
@@ -83,7 +85,7 @@ export default async function StandardQuotesPage({
     { id: "account_name", label: "Account", sortKey: "account_name", render: (qt) => qt.account_name },
     {
       id: "status", label: "Status", sortKey: "status",
-      render: (qt) => <StatusPill label={STATUS_LABEL[qt.status as StandardQuoteStatus] ?? qt.status} tone={STATUS_TONE[qt.status as StandardQuoteStatus] ?? "blue"} />,
+      render: (qt) => <StatusPill label={labels[qt.status as StandardQuoteStatus] ?? qt.status} tone={STATUS_TONE[qt.status as StandardQuoteStatus] ?? "blue"} />,
     },
     { id: "total", label: "Total", sortKey: "total", cellStyle: { fontWeight: 700 }, render: (qt) => inr(qt.total) },
     { id: "valid_until", label: "Valid until", sortKey: "valid_until", cellStyle: { color: c.muted }, render: (qt) => (qt.valid_until ? fmtDate(qt.valid_until) : "—") },
@@ -96,7 +98,7 @@ export default async function StandardQuotesPage({
         <Link key={status} href={statusFilter === status ? ROUTES.standardQuotes : `${ROUTES.standardQuotes}?status=${status}`} style={{ textDecoration: "none" }}>
           <div style={{ ...CARD_SURFACE, padding: 14, textAlign: "center", borderColor: statusFilter === status ? pillar[STATUS_TONE[status]].base : undefined }}>
             <div style={{ fontSize: 11, fontWeight: 700, color: c.hint, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 4 }}>
-              {STATUS_LABEL[status]}
+              {labels[status]}
             </div>
             <div style={{ fontSize: 18, fontWeight: 700, color: pillar[STATUS_TONE[status]].base }}>{inr(total)}</div>
             <div style={{ fontSize: 11, color: c.hint, marginTop: 2 }}>{count} quote{count !== 1 ? "s" : ""}</div>
@@ -113,7 +115,7 @@ export default async function StandardQuotesPage({
   return (
     <ObjectListPage
       title="Standard Quotes"
-      subtitle={`${filtered.length}${statusFilter ? ` ${STATUS_LABEL[statusFilter as StandardQuoteStatus] ?? statusFilter}` : ""} of ${quotes.length} total`}
+      subtitle={`${filtered.length}${statusFilter ? ` ${labels[statusFilter as StandardQuoteStatus] ?? statusFilter}` : ""} of ${quotes.length} total`}
       newLabel="Standard Quote"
       newHref={ROUTES.standardQuoteNew}
       menuItems={menuItems}
