@@ -27,6 +27,27 @@ export default function NewLeadButton({ accounts, startOpen = false, startAccoun
   const [source, setSource] = useState("direct");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // Paste the customer's email and let the AI propose the title and find the account (used while no mailbox is connected).
+  const [emailText, setEmailText] = useState("");
+  const [reading, setReading] = useState(false);
+  const [read, setRead] = useState<{ summary: string; company: string; contact: string; matched: boolean } | null>(null);
+
+  async function readEmail() {
+    setError(""); setReading(true);
+    try {
+      const res = await fetch("/api/leads/ai-read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: emailText }) });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error || "The email could not be read.");
+      if (j.title) setTitle(String(j.title).slice(0, 200));
+      const acc = j.account && accounts.some((a) => a.id === j.account.id) ? (j.account.id as string) : null;
+      if (acc) { setAccountId(acc); setSearch(""); } else if (!accountId && j.company) setSearch(String(j.company));
+      setRead({ summary: j.summary ?? "", company: j.company ?? "", contact: [j.contact_name, j.contact_email].filter(Boolean).join(" · "), matched: !!acc });
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "The email could not be read.");
+    } finally {
+      setReading(false);
+    }
+  }
 
   const selectedAccount = useMemo(() => accounts.find((a) => a.id === accountId) ?? null, [accounts, accountId]);
   const searchResults = useMemo(() => {
@@ -36,7 +57,7 @@ export default function NewLeadButton({ accounts, startOpen = false, startAccoun
   }, [search, accounts, selectedAccount]);
 
   function reset() {
-    setSearch(""); setAccountId(null); setTitle(""); setSource("direct"); setError("");
+    setSearch(""); setAccountId(null); setTitle(""); setSource("direct"); setError(""); setEmailText(""); setRead(null);
   }
 
   async function save() {
@@ -73,6 +94,19 @@ export default function NewLeadButton({ accounts, startOpen = false, startAccoun
         >
           <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label="New lead" style={{ width: 420, maxWidth: "90vw" }}>
             <Card padding={22} title="New lead">
+              <Field label="Customer email" info="Paste the customer's email. The AI fills the title and finds the account; check both before saving.">
+                <textarea className="bpm-input" value={emailText} onChange={(e) => setEmailText(e.target.value)} placeholder="Paste the email here…" rows={4} style={{ width: "100%", resize: "vertical", minHeight: 88 }} data-guide="lead.new.email" />
+              </Field>
+              <div style={{ display: "flex", justifyContent: "flex-end", marginTop: -6, marginBottom: 12 }}>
+                <Button variant="secondary" size="sm" onClick={readEmail} loading={reading} disabled={reading || emailText.trim().length < 20} data-guide="lead.new.read">{reading ? "Reading…" : "Read with AI"}</Button>
+              </div>
+              {read && (
+                <div role="status" style={{ fontSize: 12.5, color: c.ink, background: c.panel, border: `1px solid ${c.line}`, borderRadius: 8, padding: "8px 10px", marginBottom: 14 }}>
+                  {read.summary && <div style={{ marginBottom: 4 }}>{read.summary}</div>}
+                  {read.contact && <div style={{ color: c.muted }}>{read.contact}</div>}
+                  {!read.matched && read.company && <div style={{ color: "var(--err-ink)", marginTop: 4 }}>New customer: no account named “{read.company}”. Create the account first, then come back.</div>}
+                </div>
+              )}
               <div style={{ marginBottom: 16, position: "relative" }}>
                 <Field label="Account" style={{ marginBottom: 0 }}>
                   {selectedAccount ? (
