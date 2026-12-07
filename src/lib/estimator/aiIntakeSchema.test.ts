@@ -117,3 +117,19 @@ describe("answers read from attached files", () => {
     expect(plain).toContain("Inputs:");
   });
 });
+
+describe("choice inputs", () => {
+  const inputs = [
+    { key: "hc_thk", label: "Thickness", type: "select" as const, default: "t265", unit: "mm", options: [{ key: "t200", label: "200 mm", value: 200 }, { key: "t265", label: "265 mm", value: 265 }] },
+  ];
+  const email = "slab thickness 200 mm";
+  it("lists the option keys in the prompt", () => {
+    expect(buildIntakePromptV2("Hollow core", inputs, email)).toContain("t200 = 200 mm");
+  });
+  it("accepts an answer written as the option's label or value and stores the key", () => {
+    for (const choice of ["t200", "200 mm", "200"]) {
+      const out = clampIntakeV2(inputs, { answers: [{ key: "hc_thk", status: "found", number: 0, choice, yes: false, source: "thickness 200 mm", file: "", page: 0 }] }, email);
+      expect(out.values.hc_thk).toBe("t200");
+    }
+  });
+});

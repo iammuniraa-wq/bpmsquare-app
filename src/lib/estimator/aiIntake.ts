@@ -79,7 +79,10 @@ export function buildIntakePromptV2(templateName: string, inputs: readonly Templ
   const text = email.slice(0, MAX_BRIEF_CHARS);
   const list = inputs.map((i) => {
     const range = i.type === "number" && (i.min !== undefined || i.max !== undefined) ? `, between ${i.min ?? "any"} and ${i.max ?? "any"}` : "";
-    return `- ${i.key}: ${i.label}${i.unit ? ` in ${i.unit}` : ""}${range}`;
+    // A choice input is answered with an option key; without the keys listed the model can only guess one (it answered "200"
+    // for a thickness whose key is "t200", and the answer was dropped as not an option).
+    const choices = i.type === "select" && i.options?.length ? `, choose the key of one option: ${i.options.map((o) => `${o.key} = ${o.label}`).join("; ")}` : "";
+    return `- ${i.key}: ${i.label}${i.unit ? ` in ${i.unit}` : ""}${range}${choices}`;
   }).join("\n");
   const fileRules = files.length === 0 ? "" : `The customer also attached these files (shown above, as documents, images or <file> text):
 ${files.map((f) => `- "${f.name}" (${f.kind === "image" ? "photo" : f.kind.toUpperCase()})`).join("\n")}
@@ -107,6 +110,17 @@ ${text}
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+
+/** The option an answer names: its key, else its label or value written out ("200 mm", "200", 200). Null when none fits. */
+function matchOption<O extends { key: string; label: string; value?: unknown }>(options: readonly O[], v: unknown): O | null {
+  if (typeof v !== "string" && typeof v !== "number") return null;
+  const s = norm(String(v));
+  if (!s) return null;
+  return options.find((o) => o.key === String(v))
+    ?? options.find((o) => norm(o.label) === s)
+    ?? options.find((o) => o.value !== undefined && o.value !== null && norm(String(o.value)) === s.replace(/\s*[a-z²³/]+$/i, ""))
+    ?? null;
+}
 const clip = (v: unknown, max: number): string | null => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
 
 /**
@@ -156,8 +170,9 @@ export function clampIntakeV2(inputs: readonly TemplateInput[], raw: unknown, em
       if (typeof v !== "boolean") { notes.push(`${i.label}: the answer was not yes or no, so it was left blank.`); adjusted.push(i.key); fields[i.key] = { status: "missing", source: null }; continue; }
       accepted = v;
     } else {
-      if (typeof v !== "string" || !(i.options ?? []).some((o) => o.key === v)) { notes.push(`${i.label}: "${String(v).slice(0, 40)}" is not one of the options, so it was left blank.`); adjusted.push(i.key); fields[i.key] = { status: "missing", source: null }; continue; }
-      accepted = v;
+      const opt = matchOption(i.options ?? [], v);
+      if (!opt) { notes.push(`${i.label}: "${String(v).slice(0, 40)}" is not one of the options, so it was left blank.`); adjusted.push(i.key); fields[i.key] = { status: "missing", source: null }; continue; }
+      accepted = opt.key;
     }
 
     let source = clip(entry?.source, 240);
