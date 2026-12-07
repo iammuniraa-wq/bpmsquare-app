@@ -86,7 +86,7 @@ describe("production visualize: pure", () => {
     const beds = bedsFrom([r("P201", "Machine"), r("Joe", "Personnel"), r("Idle", "Machine")], ops);
     expect(beds.map((b) => b.id)).toEqual(["P201"]);
     expect(bedOfOrder("PO1", ops, new Set(["P201"]))).toBe("P201");
-    expect(operationLabel("PO1", ops)).toBe("20 – P201");
+    expect(operationLabel("PO1", ops)).toBe("20 â€“ P201");
     expect(plannedHours("PO1", ops)).toBe(5.5);
     expect(layoutBeds(beds).slots).toHaveLength(1);
   });

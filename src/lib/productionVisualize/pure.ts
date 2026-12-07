@@ -128,14 +128,14 @@ export function bedOfOrder(orderRef: string, ops: readonly VOperation[], bedIds?
   return (sorted.find((o) => !opDone(o.status)) ?? sorted[0]).resource_ref;
 }
 
-/** "10 – PC Form": the next open operation of an order, for the stat tile and the Overview. */
+/** "10 â€“ PC Form": the next open operation of an order, for the stat tile and the Overview. */
 export function operationLabel(orderRef: string, ops: readonly VOperation[]): string | null {
   const mine = ops.filter((o) => o.order_ref === orderRef);
   if (!mine.length) return null;
   const sorted = [...mine].sort((a, b) => (numberOrNull(a.operation_no) ?? 0) - (numberOrNull(b.operation_no) ?? 0));
   const op = sorted.find((o) => !opDone(o.status)) ?? sorted[0];
   const what = op.resource_ref ?? op.operation_name ?? op.operation_id;
-  return [op.operation_no, what].filter(Boolean).join(" – ") || null;
+  return [op.operation_no, what].filter(Boolean).join(" â€“ ") || null;
 }
 
 export function plannedHours(orderRef: string, ops: readonly Pick<VOperation, "order_ref" | "hours">[]): number | null {
