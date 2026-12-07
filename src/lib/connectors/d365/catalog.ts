@@ -34,7 +34,7 @@ const FO: Defaults = {
   },
   projects: {
     enabled: false, entity_set: "Projects", id_field: "ProjectID", key_field: "ProjectID",
-    field_map: { name: "ProjectName", code: "ProjectID", account_external_id: "CustomerAccount" },
+    field_map: { name: "ProjectName", code: "ProjectID", account_external_id: "CustomerAccount", status: "ProjectStage" },
   },
   contacts: {
     enabled: false, entity_set: "ContactPersons", id_field: "ContactPersonId", key_field: "ContactPersonId",
@@ -188,6 +188,8 @@ export function entityConfig(cfg: Pick<D365Config, "product" | "entities">, key:
 
 /** What the read-back entities defaulted to before they were checked against a live F&O (2026-12-07): per column, the old field name. */
 const LEGACY_READBACK: Partial<Record<D365EntityKey, { id_field?: string; modified_field?: string; fields: Record<string, string> }>> = {
+  // Projects gained `status <- ProjectStage` (2026-12-07): a stored map that is still the untouched default picks it up.
+  projects: { fields: {} },
   production_orders: {
     modified_field: "ModifiedDateTime",
     fields: { status: "ProductionStatus", qty_remaining: "RemainingScheduledQuantity", started_at: "ScheduledStartDate" },

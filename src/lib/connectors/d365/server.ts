@@ -20,7 +20,7 @@ import {
 import { SCOPE_CHANGED_LINE, buildScopeFilter, hasScope, scopeWords } from "./scope";
 import {
   mapPullRow, fingerprint, buildPushBody, modifiedSinceFilter, odataString, buildTargetRecord, normalizeModified, nextModifiedWatermark,
-  formatCursor, parseCursor, keysetFilter, accountLookupKeys, selectFields, scopedExternalId, splitExternalId, withDataArea, isRawMaterialGroup,
+  formatCursor, parseCursor, keysetFilter, accountLookupKeys, selectFields, scopedExternalId, splitExternalId, withDataArea, isRawMaterialGroup, projectStageKind,
 } from "./mapping";
 import {
   D365_AUTH_FOR_PRODUCT, d365TargetFor,
@@ -668,6 +668,10 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
             link.content_hash = hash;
             link.synced_at = new Date().toISOString();
             counts.updated++;
+            // The ERP says the project is running again: reopen it only if it is closed (never touches draft / baseline pending / a project left open).
+            if (target.table === "contract_projects" && projectStageKind(values.status) === "running") {
+              await admin.from("contract_projects").update({ status: "active" }).eq("id", link.object_id).eq("tenant_id", tenantId).eq("status", "closed");
+            }
             if (bomPlan) await applyBom(link.object_id, bomPlan);
             if (target.table === "contacts" && typeof values.email === "string") await stampContactEmailHash(admin, tenantId, link.object_id, values.email);
             changeRows.push({ tenantId, objectType: target.table, objectId: link.object_id, objectLabel: String(values.name ?? ""), action: "update", actorId: opts.userId, actorEmail: null, changes: [{ field: "synced from Dynamics 365", from: null, to: m.externalKey ?? m.externalId }] });

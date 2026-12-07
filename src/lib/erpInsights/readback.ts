@@ -13,7 +13,7 @@ import {
 } from "@/lib/connectors/d365/server";
 import type { D365ReadbackKey } from "@/lib/connectors/d365/types";
 import {
-  READBACK_PENDING, RUN_ROW_CAP, SCOPE_TOO_LARGE, chunk, finishedCutoff, formatDone, formatProgress, insightsSettings, keepProductionOrder, mapProductionOrder,
+  READBACK_PENDING, RUN_ROW_CAP, SCOPE_TOO_LARGE, chunk, finishedCutoff, formatDone, formatProgress, insightsSettings, scopeHash, keepProductionOrder, mapProductionOrder,
   isReadbackSchemaPending, mapRequirement, parseWatermark, planRequests, projectOfItem, sinceFilter, type ProductionOrderRow, type RequirementRow,
 } from "./pure";
 import { writeKpiSnapshots } from "./snapshots";
@@ -61,6 +61,22 @@ async function liveLinkedProjects(admin: SupabaseClient, tenantId: string): Prom
   return ((data ?? []) as { id: string; erp_id: string; status: string; account_id: string | null }[])
     .filter((r) => typeof r.erp_id === "string" && r.erp_id.trim() !== "")
     .map((r) => ({ id: r.id, erp_id: r.erp_id.trim(), status: r.status, account_id: r.account_id }));
+}
+
+/**
+ * The tables are a read-only copy of ERP data, so rows that fell out of scope are simply removed: rows of a closed contract project, and rows
+ * whose project ref is no longer a linked live project. Every delete names the tenant. Rows with no project at all are left (nothing says they are old).
+ */
+export async function pruneOutOfScope(admin: SupabaseClient, tenantId: string, table: string, closedProjectIds: string[], liveRefs: ReadonlySet<string>): Promise<void> {
+  for (const part of chunk(closedProjectIds, IN_CHUNK)) await admin.from(table).delete().eq("tenant_id", tenantId).in("project_id", part);
+  const stale = new Set<string>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await admin.from(table).select("project_ref").eq("tenant_id", tenantId).not("project_ref", "is", null).order("id").range(from, from + 999);
+    if (error) return;
+    for (const r of (data ?? []) as { project_ref: string | null }[]) if (r.project_ref && !liveRefs.has(r.project_ref)) stale.add(r.project_ref);
+    if ((data?.length ?? 0) < 1000) break;
+  }
+  for (const part of chunk([...stale], IN_CHUNK)) await admin.from(table).delete().eq("tenant_id", tenantId).in("project_ref", part);
 }
 
 async function namesFor(admin: SupabaseClient, tenantId: string, table: "accounts" | "products", col: "id" | "sku", values: string[]): Promise<Map<string, string>> {
@@ -125,20 +141,26 @@ export async function runReadback(admin: SupabaseClient, tenantId: string, key: 
   const table = TABLE[key];
   const settings = insightsSettings(cfg);
   const projects = await liveLinkedProjects(admin, tenantId);
-  // Item requirements describe work still to be done: only the projects that are not closed. Orders also read closed projects (the keep rule drops old finished ones).
-  const covered = key === "item_requirements" ? projects.filter((p) => p.status !== "closed") : projects;
+  // Both reads cover only the linked projects that are not closed: finished projects are never read, and what was read of them earlier is removed below.
+  const covered = projects.filter((p) => p.status !== "closed");
+  const scope = scopeHash(covered.map((p) => p.erp_id));
   const planned = planRequests({ key, ec, projectIds: covered.map((p) => p.erp_id), separator: settings.item_separator, openFilter: settings.open_filter });
   if (planned.problem) return stop(planned.problem);
   if (!planned.requests.length) return stop("No contract project has a Finance & Operations project id yet. Add it on the project, then run again.");
 
   // Where this read starts: a finished earlier read (incremental, if the entity has a modified field), an unfinished one (continue), or the top.
-  const mark = parseWatermark(opts.full ? null : await lastWatermark(admin, tenantId, key));
+  // A stored position belongs to the project list it was made for; when the list has changed (a project closed or added) the read starts again from the top.
+  const stored = parseWatermark(opts.full ? null : await lastWatermark(admin, tenantId, key));
+  const stale = (stored.kind === "progress" && stored.progress.scope !== scope) || (stored.kind === "done" && stored.scope !== scope);
+  const mark = stale ? parseWatermark(null) : stored;
   const startedAt = now();
   const passStart = mark.kind === "progress" ? mark.progress.passStart : startedAt.toISOString();
   const since = mark.kind === "progress" ? mark.progress.since
     : mark.kind === "done" && ec.modified_field ? new Date(Date.parse(mark.at) - 10 * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z") : null;
   let reqIndex = mark.kind === "progress" ? Math.min(mark.progress.req, planned.requests.length) : 0;
   let lastId: string | null = mark.kind === "progress" ? mark.progress.last : null;
+
+  await pruneOutOfScope(admin, tenantId, table, projects.filter((p) => p.status === "closed").map((p) => p.id), new Set(covered.map((p) => p.erp_id))).catch(() => undefined);
 
   const { count: existingCount, error: probe } = await admin.from(table).select("id", { count: "exact", head: true }).eq("tenant_id", tenantId);
   if (probe) return stop(isReadbackSchemaPending(probe) ? pendingMessage(probe) : probe.message.slice(0, 500));
@@ -152,9 +174,9 @@ export async function runReadback(admin: SupabaseClient, tenantId: string, key: 
   const capture = (t?.config as { integration_middleware?: { payload_capture?: boolean } } | null)?.integration_middleware?.payload_capture === true;
   const note = (error: string | null) => (mw ? recordConnectorRun(admin, tenantId, { runId, entity: key, direction: "pull", trigger: opts.trigger, counts: { ...counts }, issues, error, startedAtMs: startedMs, entitySet: ec.entity_set, capture, selection: null, scope: null }) : Promise.resolve());
 
-  const byErp = new Map(projects.map((p) => [p.erp_id, p]));
-  const liveRefs = new Set(projects.filter((p) => p.status !== "closed").map((p) => p.erp_id));
-  const accountNames = await namesFor(admin, tenantId, "accounts", "id", projects.map((p) => p.account_id ?? ""));
+  const byErp = new Map(covered.map((p) => [p.erp_id, p]));
+  const liveRefs = new Set(covered.map((p) => p.erp_id));
+  const accountNames = await namesFor(admin, tenantId, "accounts", "id", covered.map((p) => p.account_id ?? ""));
   const cutoff = finishedCutoff(startedAt, settings.finished_months);
   const dropped = new Set<string>();
   let watermark: string | null = null;
@@ -225,7 +247,7 @@ export async function runReadback(admin: SupabaseClient, tenantId: string, key: 
             }
             keptThisRun++;
             if (batch.length >= BATCH) await flush();
-            if (keptThisRun >= rowCap || Date.now() > deadline) { await flush(); watermark = formatProgress({ since, passStart, req: reqIndex, last: keyset ? lastId : null }); throw new D365DeadlineError(); }
+            if (keptThisRun >= rowCap || Date.now() > deadline) { await flush(); watermark = formatProgress({ since, passStart, req: reqIndex, last: keyset ? lastId : null, scope }); throw new D365DeadlineError(); }
           }
           break;
         } catch (e) {
@@ -245,7 +267,7 @@ export async function runReadback(admin: SupabaseClient, tenantId: string, key: 
   } catch (e) {
     if (e instanceof D365DeadlineError) {
       await flush().catch(() => undefined);
-      watermark ??= formatProgress({ since, passStart, req: reqIndex, last: key === "production_orders" ? lastId : null });
+      watermark ??= formatProgress({ since, passStart, req: reqIndex, last: key === "production_orders" ? lastId : null, scope });
     } else if (e === TOO_LARGE) {
       error = SCOPE_TOO_LARGE;
       await flush().catch(() => undefined);
@@ -261,7 +283,7 @@ export async function runReadback(admin: SupabaseClient, tenantId: string, key: 
 
   const doneAt = now().toISOString();
   if (finishedAll) {
-    watermark = formatDone(passStart);
+    watermark = formatDone(passStart, scope);
     // A complete read from the top: whatever it did not see again is gone from the ERP or is older history than the keep rule. An incremental read never prunes.
     if (!since && counts.read > 0) await admin.from(table).delete().eq("tenant_id", tenantId).eq("connection_id", CONNECTOR_ID).lt("as_of", passStart);
   }

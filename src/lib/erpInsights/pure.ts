@@ -236,20 +236,36 @@ export function keepProductionOrder(o: ProductionOrderRow, a: { finished: readon
 
 // ── The progress of a read, kept in the run's watermark ─────────────────────
 
-export type Progress = { since: string | null; passStart: string; req: number; last: string | null };
+export type Progress = { since: string | null; passStart: string; req: number; last: string | null; scope?: string };
 
-/** `p|since|passStart|req|lastId` while a read is unfinished, `d|iso` once it has finished. */
-export function formatProgress(p: Progress): string { return ["p", p.since ?? "", p.passStart, String(p.req), p.last ?? ""].join("|"); }
-export const formatDone = (iso: string): string => `d|${iso}`;
+/** A short stable fingerprint of the project ids a read covers: a stored position is only valid for the same list. */
+export function scopeHash(projectIds: readonly string[]): string {
+  const s = JSON.stringify([...new Set(projectIds)].sort());
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return `${(h >>> 0).toString(16).padStart(8, "0")}${s.length.toString(16)}`;
+}
 
-export function parseWatermark(w: string | null | undefined): { kind: "none" } | { kind: "done"; at: string } | { kind: "progress"; progress: Progress } {
+/** `p|since|passStart|req|lastId` (or `q|scope|since|passStart|req|lastId`) while a read is unfinished, `d|iso` (or `d|iso|scope`) once it has finished. */
+export function formatProgress(p: Progress): string {
+  const body = [p.since ?? "", p.passStart, String(p.req), p.last ?? ""];
+  return (p.scope ? ["q", p.scope, ...body] : ["p", ...body]).join("|");
+}
+export const formatDone = (iso: string, scope?: string): string => (scope ? `d|${iso}|${scope}` : `d|${iso}`);
+
+export function parseWatermark(w: string | null | undefined): { kind: "none" } | { kind: "done"; at: string; scope?: string } | { kind: "progress"; progress: Progress } {
   if (!w) return { kind: "none" };
-  if (w.startsWith("d|")) return /^\d{4}-/.test(w.slice(2)) ? { kind: "done", at: w.slice(2) } : { kind: "none" };
-  if (w.startsWith("p|")) {
-    const [, since, passStart, req, ...rest] = w.split("|");
+  if (w.startsWith("d|")) {
+    const [at, scope] = w.slice(2).split("|");
+    return /^\d{4}-/.test(at) ? { kind: "done", at, ...(scope ? { scope } : {}) } : { kind: "none" };
+  }
+  if (w.startsWith("p|") || w.startsWith("q|")) {
+    const parts = w.split("|");
+    const scope = parts[0] === "q" ? parts.splice(1, 1)[0] : undefined;
+    const [, since, passStart, req, ...rest] = parts;
     const n = Number(req);
     if (!passStart || !Number.isInteger(n) || n < 0) return { kind: "none" };
-    return { kind: "progress", progress: { since: since || null, passStart, req: n, last: rest.join("|") || null } };
+    return { kind: "progress", progress: { since: since || null, passStart, req: n, last: rest.join("|") || null, ...(scope ? { scope } : {}) } };
   }
   return { kind: "none" };
 }

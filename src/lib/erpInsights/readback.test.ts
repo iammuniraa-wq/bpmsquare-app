@@ -5,6 +5,7 @@ import { D365Error } from "@/lib/connectors/d365/odata";
 vi.mock("@/lib/changeLog", () => ({ logChange: vi.fn(async () => undefined), logChangeBatch: vi.fn(async () => undefined), diffForLog: vi.fn(() => []) }));
 vi.mock("next/cache", () => ({ revalidateTag: vi.fn(), unstable_cache: (f: unknown) => f }));
 
+import { formatProgress, parseWatermark } from "./pure";
 import { fieldsToRead, missingProperty, runReadback } from "./readback";
 
 type Row = Record<string, unknown>;
@@ -70,18 +71,39 @@ describe("production orders read-back", () => {
     await run(db, "production_orders", f.client);
     const filter = f.calls.map((c) => c.filter).join(" ");
     expect(filter).toContain("P26/29-");
-    expect(filter).toContain("P20/01-");
+    expect(filter).not.toContain("P20/01-");
     expect(f.calls.every((c) => c.entity === "ProductionOrderHeaders")).toBe(true);
   });
 
-  it("drops an old finished order of a closed project and keeps the rest (copy only live data)", async () => {
-    const f = fakeClient([
-      order("OLD", { ItemNumber: "P20/01-X", ProductionOrderStatus: "Ended", ScheduledEndDate: "2024-01-01T00:00:00Z" }),
-      order("RECENT", { ItemNumber: "P20/01-X", ProductionOrderStatus: "Ended", ScheduledEndDate: "2026-09-01T00:00:00Z" }),
-      order("LIVE-OLD", { ProductionOrderStatus: "Ended", ScheduledEndDate: "2024-01-01T00:00:00Z" }),
-    ]);
+  it("reads only projects that are not closed, for orders and requirements alike", async () => {
+    const f = fakeClient([]);
     await run(db, "production_orders", f.client);
-    expect(db.tables.erp_production_orders.map((r) => r.external_id).sort()).toEqual(["LIVE-OLD", "RECENT"]);
+    await run(db, "item_requirements", f.client);
+    expect(f.calls.map((c) => c.filter).join(" ")).not.toContain("P20/01");
+  });
+
+  it("removes rows already stored for a closed project or an unlinked project ref, only in its own tenant", async () => {
+    db = fakeAdmin({ ...seed(), erp_production_orders: [] });
+    db.tables.erp_production_orders.push(
+      { id: "r1", tenant_id: T1, connection_id: "dynamics365", external_id: "OLD-1", project_id: PROJECT_CLOSED, project_ref: "P20/01" },
+      { id: "r2", tenant_id: T1, connection_id: "dynamics365", external_id: "OLD-2", project_id: null, project_ref: "P19/03" },
+      { id: "r3", tenant_id: T2, connection_id: "dynamics365", external_id: "OTHER", project_id: null, project_ref: "P19/03" },
+    );
+    await run(db, "production_orders", fakeClient([order("PO-1")]).client);
+    const ids = db.tables.erp_production_orders.map((r) => r.external_id).sort();
+    expect(ids).toEqual(["OTHER", "PO-1"]);
+  });
+
+  it("starts again from the top when the project list changed since a half-finished first load", async () => {
+    const stale = formatProgress({ since: null, passStart: "2026-12-06T00:00:00.000Z", req: 5, last: "PO-9", scope: "old-list" });
+    db = fakeAdmin({ ...seed(), connector_sync_runs: [] });
+    db.tables.connector_sync_runs.push({ id: "old", tenant_id: T1, connector_id: "dynamics365", entity: "production_orders", direction: "pull", status: "succeeded", started_at: "2026-12-06T00:00:00Z", watermark: stale });
+    const f = fakeClient([order("PO-1")]);
+    await run(db, "production_orders", f.client);
+    expect(f.calls[0].filter).not.toContain("PO-9");
+    const wm = String(db.tables.connector_sync_runs.find((r) => r.id !== "old")?.watermark);
+    expect(parseWatermark(wm)).toMatchObject({ kind: "done" });
+    expect((parseWatermark(wm) as { scope?: string }).scope).toBeTruthy();
   });
 
   it("stores no money and no column outside the table", async () => {
@@ -135,7 +157,7 @@ describe("production orders read-back", () => {
     expect(first.error).toBeNull();
     expect(db.tables.erp_production_orders).toHaveLength(2);
     const mark = db.tables.connector_sync_runs.find((r) => r.status === "succeeded")?.watermark as string;
-    expect(mark.startsWith("p|")).toBe(true);
+    expect(/^[pq]\|/.test(mark)).toBe(true);
     const second = fakeClient(rows.slice(2));
     await run(db, "production_orders", second.client, { maxRows: 100 });
     expect(second.calls[0].filter).toContain("ProductionOrderNumber gt 'PO-1'");

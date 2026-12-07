@@ -27,8 +27,23 @@ const TARGET_FIELDS: Record<D365MappedKey, Record<string, "text" | "email" | "nu
   contacts: { name: "text", phone: "text", email: "email", role: "text" },
   vendors: { name: "text", city: "text", phone: "text", email: "email" },
   products: { name: "text", sku: "text", uom: "text", list_price: "number", cost_price: "number", description: "text", category: "text" },
-  projects: { name: "text", code: "text" },
+  projects: { name: "text", code: "text", status: "text" },
 };
+
+/**
+ * What an ERP project stage means for a contract project's own status. Finished stages close it; "in process" may reopen one that was closed; every
+ * other stage (Created, Estimated, Scheduled) says nothing about a project that already exists. The lists are the F&O defaults; a different system
+ * maps its own field to `status` (or leaves it unmapped) under Mapping.
+ */
+export const PROJECT_FINISHED_STAGES: readonly string[] = ["completed", "finished"];
+export const PROJECT_RUNNING_STAGES: readonly string[] = ["inprocess", "in process", "inprogress", "in progress"];
+export function projectStageKind(stage: unknown): "finished" | "running" | "other" | null {
+  if (typeof stage !== "string" || !stage.trim()) return null;
+  const s = stage.trim().toLowerCase();
+  if (PROJECT_FINISHED_STAGES.includes(s)) return "finished";
+  if (PROJECT_RUNNING_STAGES.includes(s)) return "running";
+  return "other";
+}
 
 function read(row: Record<string, unknown>, path: string): unknown {
   if (!path) return undefined;
@@ -268,6 +283,14 @@ export function buildTargetRecord(
     delete rec.code;
     if (code) { rec.erp_id = code; rec.erp_system = "dynamics365"; }
     if (!isInsert) delete rec.name;
+    // The ERP stage (raw text in `status`) becomes the project's own status. A missing stage changes nothing. On an existing project only "finished" is
+    // written here; reopening a closed project is a separate guarded update (reopenProject) so a hand-closed project stays closed.
+    const kind = projectStageKind(rec.status);
+    delete rec.status;
+    if (kind === "finished") rec.status = "closed";
+    else if (kind && isInsert) rec.status = "active";
+  } else if (table === "wfm_projects") {
+    delete rec.status; // the stage only drives contract projects
   }
   if (isInsert) {
     if (table === "accounts") rec.type = "direct";

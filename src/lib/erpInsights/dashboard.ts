@@ -44,6 +44,9 @@ export async function loadEiData(admin: SupabaseClient, tenantId: string, now: D
     admin.from("contract_projects").select("id, ref, name, erp_id, account_id, status").eq("tenant_id", tenantId).not("erp_id", "is", null).limit(2000),
   ]);
   const projectRows = ((projects.data ?? []) as { id: string; ref: string | null; name: string; erp_id: string | null; account_id: string | null; status: string }[]).filter((p) => p.erp_id && p.status !== "closed");
+  // Rows of a project that is closed (or no longer linked) are not counted, whether or not the read-back has removed them yet.
+  const liveIds = new Set(projectRows.map((p) => p.id));
+  const inScope = <T extends { project_id: string | null }>(rows: T[]): T[] => rows.filter((r) => r.project_id === null || liveIds.has(r.project_id));
   const accountIds = [...new Set(projectRows.map((p) => p.account_id).filter((x): x is string => !!x))];
   const names = new Map<string, string>();
   if (accountIds.length) {
@@ -52,7 +55,7 @@ export async function loadEiData(admin: SupabaseClient, tenantId: string, now: D
   }
   const previousOpen = await openAWeekAgo(admin, tenantId, now);
   const input: BuildInput = {
-    orders: orders.rows, reqs: reqs.rows, finished: settings.finished_statuses, now, sample: false, isAdmin: false, truncated: orders.truncated || reqs.truncated,
+    orders: inScope(orders.rows), reqs: inScope(reqs.rows), finished: settings.finished_statuses, now, sample: false, isAdmin: false, truncated: orders.truncated || reqs.truncated,
     projects: projectRows.map((p) => ({ id: p.id, ref: p.ref, name: p.name, erp_id: p.erp_id, customer: p.account_id ? names.get(p.account_id) ?? null : null })),
     states: states.error ? [] : ((states.data ?? []) as BuildInput["states"][number][]),
     previousOpen,

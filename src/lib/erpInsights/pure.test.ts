@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_FINISHED_STATUSES, dateOnly, finishedCutoff, formatDone, formatProgress, insightsSettings, isLate, keepProductionOrder, mapProductionOrder, mapRequirement,
-  parseWatermark, planRequests, projectOfItem, sinceFilter, sortStatuses, statusIn,
+  parseWatermark, scopeHash, planRequests, projectOfItem, sinceFilter, sortStatuses, statusIn,
 } from "./pure";
 
 const POMAP = { order_ref: "ProductionOrderNumber", item_ref: "ItemNumber", status: "ProductionStatus", qty: "ScheduledQuantity", due_date: "ScheduledEndDate" };
@@ -98,6 +98,11 @@ describe("settings and watermark", () => {
     expect(parseWatermark(w)).toEqual({ kind: "progress", progress: { since: null, passStart: "2026-12-07T01:00:00.000Z", req: 3, last: "PO|9" } });
     expect(parseWatermark(formatDone("2026-12-07T01:00:00.000Z"))).toEqual({ kind: "done", at: "2026-12-07T01:00:00.000Z" });
     expect(parseWatermark("garbage")).toEqual({ kind: "none" });
+    const q = formatProgress({ since: null, passStart: "2026-12-07T01:00:00.000Z", req: 2, last: "A|B", scope: "abc" });
+    expect(parseWatermark(q)).toEqual({ kind: "progress", progress: { since: null, passStart: "2026-12-07T01:00:00.000Z", req: 2, last: "A|B", scope: "abc" } });
+    expect(parseWatermark(formatDone("2026-12-07T01:00:00.000Z", "abc"))).toEqual({ kind: "done", at: "2026-12-07T01:00:00.000Z", scope: "abc" });
+    expect(scopeHash(["B", "A"])).toBe(scopeHash(["A", "B", "A"]));
+    expect(scopeHash(["A"])).not.toBe(scopeHash(["A", "B"]));
   });
   it("builds the since filter only from a plain field and an ISO time", () => {
     expect(sinceFilter("ModifiedDateTime", "2026-12-07T01:00:00Z")).toBe("ModifiedDateTime ge 2026-12-07T01:00:00Z");
