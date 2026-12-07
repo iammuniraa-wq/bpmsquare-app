@@ -24,6 +24,7 @@
 
 import "server-only";
 import { createAdminSupabase } from "@/lib/supabase-server";
+import { defaultQuoteLayoutId } from "@/lib/standardQuoteLayout";
 import { generateNextStandardQuoteRef } from "@/lib/standardQuoteRef";
 import { computeStandardQuoteTotals } from "@/lib/standardQuoteTotals";
 import { derivePricingFlags, withPricingColumns, insertLinesTolerant, writeHeaderTolerant } from "@/lib/pricing/quoteLineFlags";
@@ -77,6 +78,7 @@ export async function assembleFenceStandardQuote(tenantId: string, params: Assem
   let quoteId: string | null = null;
   let ref: string | null = null;
   let quoteErr: { message: string } | null = null;
+  const layoutId = await defaultQuoteLayoutId(admin, tenantId);
   for (let attempt = 0; attempt < 3 && !quoteId; attempt++) {
     const candidateRef = await generateNextStandardQuoteRef(admin, tenantId);
     const result = await writeHeaderTolerant(
@@ -92,6 +94,7 @@ export async function assembleFenceStandardQuote(tenantId: string, params: Assem
         subtotal: 0,
         total: 0,
         created_by: params.createdBy ?? null,
+        template_id: layoutId,
       },
       async (row) => await admin.from("standard_quotes").insert(row).select("id, ref").single()
     );

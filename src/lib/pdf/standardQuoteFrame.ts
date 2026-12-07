@@ -5,6 +5,7 @@ import type { Tenant } from "@/lib/tenant";
 
 export type FrameTenant = Pick<Tenant, "name" | "logo_url" | "company_info" | "config">;
 import { defaultStandardQuoteBlocks } from "@/lib/standardQuoteTemplateBlocks";
+import { loadQuoteLayout } from "@/lib/standardQuoteLayout";
 import { frameTitleParts } from "./framedQuote";
 import { buildDocFrame, readPdfDesign } from "./frameServer";
 import type { PdfFrame } from "./frame";
@@ -39,9 +40,7 @@ export async function loadStandardQuoteForFrame(admin: SupabaseClient, tenantId:
   const q = quote as StandardQuote;
   const [{ data: account }, { data: template }] = await Promise.all([
     admin.from("accounts").select("*").eq("id", q.account_id).eq("tenant_id", tenantId).maybeSingle(),
-    q.template_id
-      ? admin.from("standard_quote_templates").select("*").eq("id", q.template_id).eq("tenant_id", tenantId).maybeSingle()
-      : Promise.resolve({ data: null }),
+    loadQuoteLayout(admin, tenantId, q.template_id).then((data) => ({ data })),
   ]);
   return { quote: q, account: (account as { print_ids?: string[] | null } | null) ?? null, blocks: quoteBlocks(template as StandardQuoteTemplate | null) };
 }

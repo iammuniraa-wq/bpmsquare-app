@@ -1,4 +1,5 @@
 import "server-only";
+import { defaultQuoteLayoutId } from "@/lib/standardQuoteLayout";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireTenantUser, createAdminSupabase, getAuthUser } from "@/lib/supabase-server";
 import { resolvePermissions, canViewWorkcenter, canCreateWorkcenter, canEditWorkcenter, canDeleteWorkcenter } from "@/lib/permissions";
@@ -817,15 +818,16 @@ export async function assembleEstimateQuote(tenantId: string, estimateId: string
   let quoteId: string | null = null;
   let ref: string | null = null;
   let headerErr: { message: string } | null = null;
+  const layoutId = await defaultQuoteLayoutId(admin, tenantId);
   for (let attempt = 0; attempt < 3 && !quoteId; attempt++) {
     const candidate = await generateNextStandardQuoteRef(admin, tenantId);
     const result = await writeHeaderTolerant(
       {
         tenant_id: tenantId, ref: candidate, account_id: estimate.account_id, contact_id: estimate.contact_id ?? null,
         status: "draft", header_discount_pct: 0, tax_pct: taxPct, shipping_amount: 0, subtotal: 0, total: 0,
-        created_by: opts.userId ?? null,
-        // Where it was made from (0251); dropped by writeHeaderTolerant while that migration is pending.
-        source_type: "estimate", source_id: estimate.id,
+        created_by: opts.userId ?? null, template_id: layoutId,
+        // Where it was made from (0251), and the estimate's name as the project line; dropped by writeHeaderTolerant while 0251 is pending.
+        source_type: "estimate", source_id: estimate.id, project_title: estimate.name?.trim() || null,
       },
       async (row) => await admin.from("standard_quotes").insert(row).select("id, ref").single()
     );

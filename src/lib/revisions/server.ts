@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { decrypt, decryptAccount, decryptContact, encrypt } from "@/lib/encryption";
 import { logChange } from "@/lib/changeLog";
+import { loadQuoteLayout } from "@/lib/standardQuoteLayout";
 import type { TenantConfig } from "@/lib/constants";
 import type { Account, Contact, StandardQuote, StandardQuoteTemplate } from "@/lib/types";
 import { resolveCurrency } from "@/lib/currency";
@@ -115,7 +116,7 @@ export async function issueStandardQuote(
   const [{ data: account }, { data: contact }, { data: template }] = await Promise.all([
     admin.from("accounts").select("*").eq("id", quote.account_id).eq("tenant_id", tenantId).maybeSingle(),
     quote.contact_id ? admin.from("contacts").select("*").eq("id", quote.contact_id).eq("tenant_id", tenantId).maybeSingle() : Promise.resolve({ data: null }),
-    quote.template_id ? admin.from("standard_quote_templates").select("*").eq("id", quote.template_id).eq("tenant_id", tenantId).maybeSingle() : Promise.resolve({ data: null }),
+    loadQuoteLayout(admin, tenantId, quote.template_id).then((data) => ({ data })),
   ]);
   const tpl = (template as StandardQuoteTemplate | null) ?? null;
   const currency = resolveCurrency(tenant.config ?? undefined);

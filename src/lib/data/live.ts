@@ -1,5 +1,6 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
+import { loadQuoteLayout } from "@/lib/standardQuoteLayout";
 import { createAdminSupabase, resolveViewerTenantId, getAuthUser } from "@/lib/supabase-server";
 import { decryptAccount, decryptContact, decrypt } from "@/lib/encryption";
 import { getAccountNews, getBusinessNews, DEFAULT_NEWS_TOPICS, type AccountNewsItem } from "@/lib/data/news";
@@ -162,9 +163,7 @@ export async function getStandardQuoteLive(id: string) {
     quote.contact_id
       ? supabase.from("contacts").select("*").eq("id", quote.contact_id).maybeSingle()
       : Promise.resolve({ data: null }),
-    quote.template_id
-      ? supabase.from("standard_quote_templates").select("*").eq("id", quote.template_id).eq("tenant_id", tenantId).maybeSingle()
-      : Promise.resolve({ data: null }),
+    loadQuoteLayout(supabase, tenantId, quote.template_id).then((data) => ({ data })),
   ]);
 
   const decryptedAccount = account ? decryptAccount(account as Account) : null;
