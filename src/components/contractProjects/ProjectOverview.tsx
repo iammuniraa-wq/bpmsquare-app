@@ -92,7 +92,7 @@ export default function ProjectOverview({ view, editor, health, buyoutOn = false
 
       {health}
 
-      <Card title="Where the budget goes" info={PROJECT_TIPS.whereBudgetGoes} padding={16}>
+      {!view.hideBudget && <Card title="Where the budget goes" info={PROJECT_TIPS.whereBudgetGoes} padding={16}>
         {totals.total <= 0 ? (
           <div style={{ fontSize: 13, color: c.hint }}>Add budget lines on the Budget tab.</div>
         ) : (
@@ -122,7 +122,7 @@ export default function ProjectOverview({ view, editor, health, buyoutOn = false
             {over > 0 && <div role="status" data-guide="cp.over" style={{ fontSize: 13, color: pillar.red.fg, fontWeight: 600 }}>Over by {money(over, cur)}</div>}
           </div>
         )}
-      </Card>
+      </Card>}
 
       {buyoutOn && <BuyoutProgressCard projectId={p.id} currency={cur} />}
 
@@ -139,10 +139,10 @@ export default function ProjectOverview({ view, editor, health, buyoutOn = false
             <Detail label="ERP id" info={PROJECT_TIPS.erpId} value={p.erp_id ? `${p.erp_system ?? "ERP"} · ${p.erp_id}` : null} />
             <Detail label="Status" value={<StatusPill label={p.status === "baseline_pending" ? "Baseline waiting" : p.status === "active" ? "Active" : p.status === "closed" ? "Closed" : "Draft"} tone={p.status === "active" ? "green" : p.status === "baseline_pending" ? "amber" : "blue"} />} />
           </dl>
-          <ApprovalControls
+          {!view.noApproval && <ApprovalControls
             mode="status" projectId={p.id} revisionId={revision?.id ?? null} revisionStatus={revision?.status ?? null}
             canEdit={view.canEdit} approval={view.approval} closed={p.status === "closed"}
-          />
+          />}
           {editor}
         </div>
       </SettingsSection>

@@ -414,7 +414,7 @@ describe("the record page", () => {
     // "items" (Items and BOM) only for a workspace with the drawing register and element rules; "buyout" is spread in only for a project made from a tender (buyoutVisible), so most projects have the list without it; "forecast" only for a
     // workspace with project_dashboards and a person who may see cost and margin.
     // "boq" exists only when a workspace lists it in config.contract_project_tabs (pickTabs drops it otherwise).
-    expect(ids).toEqual(["boq", "overview", "budget", "wbs", "drawings", "costing", "items", "buyout", "variations", "invoicing", "forecast", "revisions", "handover", "activity"]);
+    expect(ids).toEqual(["boq", "overview", "budget", "wbs", "drawings", "costing", "requirements", "items", "buyout", "variations", "invoicing", "forecast", "revisions", "handover", "activity"]);
     expect(page).toContain("<VariationsSection");
     expect(page).toContain("<InvoicingSection");
     const sections = src("AfterAwardSections.tsx");

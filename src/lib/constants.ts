@@ -77,6 +77,7 @@ export const ROUTES = {
   pipelineDetail: (id: string) => `/pipeline/${id}`,
   dashboard: "/",
   leads: "/leads",
+  lead: (id: string) => `/leads/${id}`,
   partners: "/partners",
   marketing: "/marketing",
   marketingEmail: "/marketing/email",
@@ -1463,6 +1464,10 @@ export type TenantConfig = {
   // "boq" exists only through this list. A listed tab still needs its own feature and access.
   contract_project_tabs?: string[];
   contract_project_tab_labels?: Record<string, string>;
+  // Cost lives in the ERP: the project header and Overview show the contract value only, no budget or margin.
+  contract_project_hide_budget?: boolean;
+  // The workspace does not approve project budgets: no "Ask for approval" or approval status on a project.
+  contract_project_no_approval?: boolean;
   // The home screen a workspace gets instead of the classic dashboard (platform-admin only, set in the database, never by a workspace admin).
   // "drawing_to_site": the drawing-to-site desk (src/lib/home/preset.ts); it also needs contract_projects, drawing_register and erp_insights on.
   home?: { preset?: "drawing_to_site" };

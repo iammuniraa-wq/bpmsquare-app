@@ -72,7 +72,7 @@ export default async function LeadsPage({
   ];
 
   const columns: ListColumn<LeadRow>[] = [
-    { id: "title", label: "Name", card: "title", cellStyle: { fontWeight: 600 }, render: (lead) => lead.title ?? "—" },
+    { id: "title", label: "Name", card: "title", cellStyle: { fontWeight: 600 }, render: (lead) => <Link href={ROUTES.lead(lead.id)} style={{ color: c.accent, textDecoration: "none" }}>{lead.title ?? "—"}</Link> },
     { id: "account", label: "Account", render: (lead) => lead.account_name ?? "—" },
     {
       id: "source", label: "Source", cellStyle: { color: c.muted },

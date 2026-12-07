@@ -7,6 +7,7 @@ import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import Field from "@/components/ui/Field";
 import { Input, Select } from "@/components/ui/Input";
+import { ROUTES } from "@/lib/constants";
 
 type AccountLite = { id: string; name: string };
 
@@ -30,7 +31,7 @@ export default function NewLeadButton({ accounts, startOpen = false, startAccoun
   // Paste the customer's email and let the AI propose the title and find the account (used while no mailbox is connected).
   const [emailText, setEmailText] = useState("");
   const [reading, setReading] = useState(false);
-  const [read, setRead] = useState<{ summary: string; company: string; contact: string; matched: boolean } | null>(null);
+  const [read, setRead] = useState<{ summary: string; company: string; contact: string; contactName: string; contactEmail: string; matched: boolean } | null>(null);
 
   async function readEmail() {
     setError(""); setReading(true);
@@ -41,7 +42,7 @@ export default function NewLeadButton({ accounts, startOpen = false, startAccoun
       if (j.title) setTitle(String(j.title).slice(0, 200));
       const acc = j.account && accounts.some((a) => a.id === j.account.id) ? (j.account.id as string) : null;
       if (acc) { setAccountId(acc); setSearch(""); } else if (!accountId && j.company) setSearch(String(j.company));
-      setRead({ summary: j.summary ?? "", company: j.company ?? "", contact: [j.contact_name, j.contact_email].filter(Boolean).join(" · "), matched: !!acc });
+      setRead({ summary: j.summary ?? "", company: j.company ?? "", contact: [j.contact_name, j.contact_email].filter(Boolean).join(" · "), contactName: j.contact_name ?? "", contactEmail: j.contact_email ?? "", matched: !!acc });
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "The email could not be read.");
     } finally {
@@ -94,13 +95,16 @@ export default function NewLeadButton({ accounts, startOpen = false, startAccoun
       const res = await fetch("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ account_id: accId, title, source }),
+        body: JSON.stringify({
+          account_id: accId, title, source,
+          ...(read || emailText.trim() ? { enquiry: { summary: read?.summary ?? "", company: read?.company ?? "", contact_name: read?.contactName ?? "", contact_email: read?.contactEmail ?? "", email: emailText } } : {}),
+        }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to create lead");
       setOpen(false);
       reset();
-      router.refresh();
+      if (json?.id) router.push(`${ROUTES.leads}/${json.id}`); else router.refresh();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to create lead");
     } finally {

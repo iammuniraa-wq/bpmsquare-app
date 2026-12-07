@@ -52,6 +52,10 @@ export type ProjectView = {
   quoteOrigin?: QuoteOrigin | null;
   /** Set by the page for a person who may not see cost and margin (project_dashboards, finance_visibility "granted"): the key figures draw no margin. */
   hideMargin?: boolean;
+  /** The workspace keeps cost in its ERP (config.contract_project_hide_budget): no budget or margin figure in the header or Overview. */
+  hideBudget?: boolean;
+  /** The workspace does not approve project budgets (config.contract_project_no_approval): no approval control anywhere. */
+  noApproval?: boolean;
 };
 
 export async function buildProjectView(req: ProjectCtx, project: ProjectRow, opts: { revisionId?: string | null; withPackages?: boolean } = {}): Promise<ProjectView> {

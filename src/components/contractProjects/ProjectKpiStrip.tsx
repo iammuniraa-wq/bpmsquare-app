@@ -24,7 +24,16 @@ export default function ProjectKpiStrip({ view, buyoutOn = false, initialBuyout 
   const cur = p.currency;
   // Cost and margin are granted (project_dashboards, finance_visibility "granted") and this person does not hold the grant: no margin figure here.
   const hideMargin = view.hideMargin === true;
-  const words = hideMargin ? { value: "not shared with you", sub: null, partial: false } : marginWords(margin, marginCoverage(view.lines));
+  if (view.hideBudget) {
+    return (
+      <div style={{ marginBottom: 14 }}>
+        <StatStrip guide="cp.kpis">
+          <StatTile tone="info" label="Contract value" info={PROJECT_TIPS.contractValue} value={money(p.contract_value, cur)} sub={projectSourceNote(sourceTypeOf(p), view.quoteOrigin?.ref)} />
+        </StatStrip>
+      </div>
+    );
+  }
+  const words = hideMargin ?{ value: "not shared with you", sub: null, partial: false } : marginWords(margin, marginCoverage(view.lines));
   return (
     <div style={{ marginBottom: 14 }}>
       <SettingsSection id="cp.key_figures" title="Key figures" defaultOpen defaultOpenNarrow={false} summary={`${money(p.contract_value, cur)} · margin ${words.partial ? "not complete" : words.value === "Not allocated yet" ? "not allocated yet" : words.value}`}>

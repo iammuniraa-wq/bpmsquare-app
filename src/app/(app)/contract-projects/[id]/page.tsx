@@ -75,6 +75,8 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
     : null;
   const financeVisible = !!financeAccess && canSeeProjectFinance(financeAccess.caller, p, userId);
   if (financeAccess?.caller.visibility === "granted" && !financeVisible) view.hideMargin = true;
+  if (tenant?.config?.contract_project_hide_budget === true) { view.hideBudget = true; view.hideMargin = true; }
+  if (tenant?.config?.contract_project_no_approval === true) { view.approval = null; view.needsApprovalUpdate = false; view.noApproval = true; }
   const health = financeAccess && financeVisible && (!tab || tab === "overview")
     ? await getProjectFinance({ admin: req.admin, tenantId, userId, access: financeAccess, features: tenant?.features, project: p })
     : null;
@@ -94,6 +96,7 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
     deal: features?.pipeline === true && canViewWorkcenter(perms, "pipeline"),
   };
   // Drawings, estimates and RFQs started from this project: each tab only for a workspace that owns the module and a person who may open it.
+  const splitReq = tenant?.config?.contract_project_tabs?.includes("requirements") === true;
   const drawingsTab = features?.drawing_register === true && canViewWorkcenter(perms, "drawing_register");
   const estAccess = features?.estimator === true && canViewWorkcenter(perms, "estimates") ? { view: true, create: canCreateWorkcenter(perms, "estimates") && p.status !== "closed" } : null;
   const rfqAccess = features?.rfq === true && canViewWorkcenter(perms, "rfqs") ? { view: true, create: canEditWorkcenter(perms, "rfqs") && p.status !== "closed" } : null;
@@ -150,7 +153,9 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
         },
         ...(drawingsTab ? [{ id: "drawings", label: "Drawings", content: <ProjectDrawings admin={req.admin} tenantId={tenantId} projectId={p.id} canCreate={canEditWorkcenter(perms, "drawing_register") && p.status !== "closed"} /> }] : []),
         ...(estAccess || rfqAccess ? [{ id: "costing", label: "Estimates & RFQs", content: <ProjectCosting admin={req.admin} tenantId={tenantId} projectId={p.id} projectRef={p.ref ?? p.name} estimates={estAccess} rfqs={rfqAccess} /> }] : []),
-        ...(itemsTab ? [{ id: "items", label: "Items and BOM", content: <div style={{ display: "grid", gap: 14 }}><ElementItemsPanel projectId={p.id} /><ItemRequirementsPanel projectId={p.id} /></div> }] : []),
+        // A workspace that lists "requirements" gets Item requirements as its own tab; everyone else keeps both panels on Items and BOM.
+        ...(itemsTab && splitReq ? [{ id: "requirements", label: "Item requirements", content: <ItemRequirementsPanel projectId={p.id} /> }] : []),
+        ...(itemsTab ? [{ id: "items", label: "Items and BOM", content: splitReq ? <ElementItemsPanel projectId={p.id} /> : <div style={{ display: "grid", gap: 14 }}><ElementItemsPanel projectId={p.id} /><ItemRequirementsPanel projectId={p.id} /></div> }] : []),
         ...(buyoutOn ? [{ id: "buyout", label: "Buy-out", content: <BuyoutSection projectId={p.id} currency={p.currency} canEdit={view.canEdit && p.status !== "closed"} /> }] : []),
         // Site receipt and Site expenses (0258, 0259): behind their own platform-admin flags, so a workspace without them sees no tab.
         ...(features?.site_receipts === true ? [{ id: "site-receipts", label: "Receipts", content: <ProjectSiteReceipts projectId={p.id} /> }] : []),
