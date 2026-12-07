@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pairSheets, titleFor } from "./pairing";
+import { pairSheets, titleFor, withRoleOverrides } from "./pairing";
 import { PCBS_CAD_MAPPING } from "@/extensions/pcbs/cadMapping";
 
 const numbers = PCBS_CAD_MAPPING.numbers;
@@ -25,4 +25,17 @@ describe("titleFor", () => {
     expect(titleFor({ drawing_no: "V2C-IPL-1001", tail: "EXTERNAL_WALL" })).toBe("EXTERNAL WALL");
     expect(titleFor({ drawing_no: "V2C-IPL-1001R", tail: null })).toBe("V2C-IPL-1001R");
   });
+});
+
+describe("withRoleOverrides", () => {
+  const base = pairSheets(["V2C-IPL-1001-C-WALL.pdf", "V2C-IPL-1001R.dxf"], numbers);
+  it("moves a sheet to the other role and renumbers it", () => {
+    const out = withRoleOverrides(pairSheets(["V2C-IPL-1002-B.pdf"], numbers), { 0: "rebar" }, numbers);
+    expect(out.products[0].entries.map((e) => [e.drawing_no, e.role])).toEqual([["V2C-IPL-1002R", "rebar"]]);
+  });
+  it("ignores a change that would give two sheets one number", () => {
+    const out = withRoleOverrides(base, { 0: "rebar" }, numbers);
+    expect(out.products[0].entries.map((e) => [e.drawing_no, e.role])).toEqual([["V2C-IPL-1001", "main"], ["V2C-IPL-1001R", "rebar"]]);
+  });
+  it("changes nothing without overrides", () => expect(withRoleOverrides(base, {}, numbers)).toEqual(base));
 });

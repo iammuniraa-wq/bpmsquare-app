@@ -48,3 +48,26 @@ export function titleFor(e: Pick<PairEntry, "drawing_no" | "tail">): string {
   const t = (e.tail ?? "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
   return (t || e.drawing_no).slice(0, 200);
 }
+
+/**
+ * The person's own call on a sheet's role: a file the name says is a main sheet can be marked the rebar drawing, and the other way round.
+ * The drawing number follows the role (the product's base, or the base plus the workspace's first rebar suffix). A change that would make
+ * two sheets share one number is ignored, so the saved set can never collide. Keyed by index in the dropped list.
+ */
+export function withRoleOverrides(pairing: Pairing, overrides: Readonly<Record<number, "main" | "rebar">>, numbers: CadMappingConfig["numbers"]): Pairing {
+  const rebarSuffix = numbers.rebarSuffixes[0]?.toUpperCase();
+  const used = new Set(pairing.products.flatMap((p) => p.entries.map((e) => e.drawing_no.toUpperCase())));
+  const products = pairing.products.map((p) => {
+    const entries = p.entries.map((e) => {
+      const want = overrides[e.index];
+      if (!want || want === e.role || (want === "rebar" && !rebarSuffix)) return e;
+      const no = want === "rebar" ? `${p.base}${rebarSuffix}` : p.base;
+      if (used.has(no.toUpperCase())) return e;
+      used.delete(e.drawing_no.toUpperCase());
+      used.add(no.toUpperCase());
+      return { ...e, drawing_no: no, role: want };
+    });
+    return { ...p, entries: entries.sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.drawing_no.localeCompare(b.drawing_no)) };
+  });
+  return { ...pairing, products };
+}

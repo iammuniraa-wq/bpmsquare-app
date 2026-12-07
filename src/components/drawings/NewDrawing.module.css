@@ -1,0 +1,51 @@
+/* The New drawing screen: files first, then the drawing, with what was read beside them. Theme variables only. */
+.root { min-width: 0; }
+.cols { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.limit { font-size: 12.5px; color: var(--hint); font-weight: 500; }
+.list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.chip { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card-bg); min-width: 0; }
+.badge { flex: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-size: 11px; font-weight: 700; letter-spacing: 0.03em; background: var(--accentbg); color: var(--accent); }
+.fname { min-width: 0; flex: 1; }
+.fname b { display: block; font-weight: 600; overflow-wrap: anywhere; font-size: 14px; }
+.fmeta { display: block; font-size: 12.5px; color: var(--hint); }
+.fbad { display: block; font-size: 12.5px; color: var(--err-ink); }
+.seg { flex: none; display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.seg button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 500; padding: 0 12px; min-height: 36px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent, white); font-weight: 600; }
+.seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.role { flex: none; font-size: 12.5px; color: var(--muted); }
+.x { flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+.x:hover, .x:focus-visible { background: var(--panel2, var(--accentbg)); color: var(--ink); }
+.x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.paired { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; padding: 10px 14px; border-radius: 12px; margin-top: 12px; background: var(--ok-bg, var(--accentbg)); color: var(--ok-ink, var(--ink)); }
+.paired svg { width: 18px; height: 18px; flex: none; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.filled { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; padding: 2px 10px; border-radius: 999px; background: var(--accentbg); color: var(--accent); white-space: nowrap; }
+.filled::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.more { border: 0; background: none; padding: 0; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.more svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s; }
+.more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.fg2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.read { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; margin: 0; font-size: 14px; }
+.read dt { color: var(--muted); }
+.read dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.preview { display: flex; align-items: center; gap: 12px; padding: 16px; border: 1px dashed var(--line); border-radius: 12px; margin-bottom: 14px; min-width: 0; }
+.preview .badge { width: 52px; height: 64px; border-radius: 8px; font-size: 13px; }
+.empty { padding: 20px 8px; text-align: center; }
+.empty b { display: block; font-weight: 600; font-size: 16px; }
+.empty span { display: block; color: var(--muted); font-size: 14px; margin-top: 6px; }
+.sheetLine { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+
+@media (max-width: 900px) {
+  .cols { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 780px) {
+  .chip { flex-wrap: wrap; }
+  .fname { flex-basis: calc(100% - 100px); }
+  .seg { order: 5; width: 100%; }
+  .seg button { flex: 1; min-height: 44px; }
+  .x { width: 44px; height: 44px; }
+  .fg2 { grid-template-columns: minmax(0, 1fr); }
+  .root :global(.bpm-input) { min-height: 44px; }
+  .root :global(.bpm-btn) { min-height: 44px; }
+}

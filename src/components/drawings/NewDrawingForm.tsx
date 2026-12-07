@@ -2,35 +2,49 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { ROUTES } from "@/lib/constants";
-import ObjectFormPage from "@/components/page/ObjectFormPage";
+import PageHeader from "@/components/PageHeader";
+import FormFooter from "@/components/ui/FormFooter";
+import FileDrop from "@/components/ui/FileDrop";
+import { fmtSize } from "@/components/ui/fileDropFilter";
 import Card from "@/components/ui/Card";
 import Field from "@/components/ui/Field";
 import { Input, Select, Textarea } from "@/components/ui/Input";
-import { ACCEPT_ATTR } from "@/lib/drawings/files";
+import { ACCEPT_ATTR, MAX_FILE_BYTES, extensionOf } from "@/lib/drawings/files";
 import { DRAWING_TIPS } from "@/lib/drawings/tips";
-import { pairSheets, titleFor } from "@/lib/cad/pairing";
+import { pairSheets, titleFor, withRoleOverrides } from "@/lib/cad/pairing";
+import { parseDrawingNumber } from "@/lib/cad/drawingNumbers";
 import type { CadMappingConfig } from "@/lib/cad/config";
-import StatusPill from "@/components/ui/StatusPill";
 import { attachFile, call } from "./api";
+import s from "./NewDrawing.module.css";
 
 type Options = { types: { id: string; name: string; numbering_pattern: string | null }[]; tenders: { id: string; label: string }[]; projects: { id: string; label: string }[]; buildings: { id: string; label: string }[]; sheetNumbers?: CadMappingConfig["numbers"] | null };
 
-const ROLE_LABEL = { main: "Main sheet", rebar: "Rebar drawing", sheet: "Extra sheet" } as const;
+const fileKey = (f: File) => `${f.name}|${f.size}|${f.lastModified}`;
+const kindOf = (f: File) => (extensionOf(f.name) || "file").toUpperCase();
 
 // A drawing needs a number, a title, a type and (soon) a file; everything else defaults. The file goes up straight after the drawing is made,
-// the same way it does for every later revision, so a failed upload never loses the drawing.
+// the same way it does for every later revision, so a failed upload never loses the drawing. The file comes first on screen: its name fills
+// the number and title, and several files are paired into drawings by the number in their names.
 
 export default function NewDrawingForm() {
   const router = useRouter();
   const [opts, setOpts] = useState<Options | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const fileRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [made, setMade] = useState<Set<string>>(new Set());
+  const [roles, setRoles] = useState<Record<string, "main" | "rebar">>({});
+  const [more, setMore] = useState(false);
+  // Number and title that came from the file name: replaced when the file is, left alone once the person typed over them.
+  const auto = useRef({ no: false, title: false });
+  const [filled, setFilled] = useState(false);
   const [form, setForm] = useState({ drawing_no: "", title: "", type_id: "", external_no: "", opportunity_id: "", project_id: "", wbs_item_id: "", notes: "" });
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+    if (k === "drawing_no" || k === "title") { auto.current[k === "drawing_no" ? "no" : "title"] = false; setFilled(auto.current.no || auto.current.title); }
+    setForm((f) => ({ ...f, [k]: e.target.value }));
+  };
 
   useEffect(() => {
     let live = true;
@@ -46,10 +60,44 @@ export default function NewDrawingForm() {
   }, [form.opportunity_id]);
 
   // Several files dropped at once are paired by the drawing number in their names; each becomes one drawing, shown before anything is saved.
-  const pairing = useMemo(() => (opts?.sheetNumbers && files.length > 1 ? pairSheets(files.map((f) => f.name), opts.sheetNumbers) : null), [opts?.sheetNumbers, files]);
+  const pairing = useMemo(() => {
+    if (!opts?.sheetNumbers || files.length < 2) return null;
+    const overrides: Record<number, "main" | "rebar"> = {};
+    files.forEach((f, i) => { const r = roles[fileKey(f)]; if (r) overrides[i] = r; });
+    return withRoleOverrides(pairSheets(files.map((f) => f.name), opts.sheetNumbers), overrides, opts.sheetNumbers);
+  }, [opts?.sheetNumbers, files, roles]);
   const pending = pairing ? pairing.products.flatMap((p) => p.entries).filter((e) => !made.has(e.drawing_no)) : [];
+  const entryOf = useMemo(() => new Map((pairing?.products ?? []).flatMap((p) => p.entries).map((e) => [e.index, e])), [pairing]);
+  const leftOutOf = useMemo(() => new Map((pairing?.leftOut ?? []).map((l) => [l.index, l.reason])), [pairing]);
+  const roleCount = (r: "main" | "rebar" | "sheet") => [...entryOf.values()].filter((e) => e.role === r).length;
+  const paired = roleCount("main") > 0 && roleCount("rebar") > 0;
+  const single = opts?.sheetNumbers && files.length === 1 ? parseDrawingNumber(files[0].name, opts.sheetNumbers, null) : null;
 
   const pattern = opts?.types.find((t) => t.id === (form.type_id || opts.types[0]?.id))?.numbering_pattern ?? null;
+
+  function changeFiles(next: File[]) {
+    setFiles(next);
+    if (next.length === 0) setMade(new Set());
+    const parsed = opts?.sheetNumbers && next.length === 1 ? parseDrawingNumber(next[0].name, opts.sheetNumbers, null) : null;
+    setForm((f) => {
+      const out = { ...f };
+      if (parsed) {
+        const no = `${parsed.base}${parsed.suffix ?? ""}`;
+        if (!f.drawing_no.trim() || auto.current.no) { out.drawing_no = no; auto.current.no = true; }
+        if (!f.title.trim() || auto.current.title) { out.title = titleFor({ drawing_no: no, tail: parsed.tail }); auto.current.title = true; }
+      } else {
+        if (auto.current.no) { out.drawing_no = ""; auto.current.no = false; }
+        if (auto.current.title) { out.title = ""; auto.current.title = false; }
+      }
+      return out;
+    });
+    setFilled(auto.current.no || auto.current.title);
+  }
+  function addFiles(added: File[]) {
+    if (!opts?.sheetNumbers) { changeFiles(added.slice(0, 1)); return; }
+    const seen = new Set(files.map(fileKey));
+    changeFiles([...files, ...added.filter((f) => !seen.has(fileKey(f)))]);
+  }
 
   async function submitMany(e: React.FormEvent) {
     e.preventDefault();
@@ -81,7 +129,7 @@ export default function NewDrawingForm() {
       ...form, type_id: form.type_id || undefined, opportunity_id: form.opportunity_id || undefined, project_id: form.project_id || undefined, wbs_item_id: form.wbs_item_id || undefined,
     });
     if (!made.ok) { setSaving(false); setError(made.error); return; }
-    const file = fileRef.current?.files?.[0];
+    const file = files[0];
     if (file) {
       const up = await attachFile(made.data.id, made.data.revision.id, file);
       if (!up.ok) { setSaving(false); router.push(`${ROUTES.drawing(made.data.id)}?note=file`); return; }
@@ -89,82 +137,140 @@ export default function NewDrawingForm() {
     router.push(ROUTES.drawing(made.data.id));
   }
 
+  // What is known about the sheet before anything is saved: only what the file name and the workspace's number rule can say.
+  const firstEntry = pairing?.products[0]?.entries[0] ?? null;
+  const numberRead = pairing ? (pairing.products.length > 1 ? `${pairing.products.length} drawings` : pairing.products[0]?.base) : single ? `${single.base}${single.suffix ?? ""}` : null;
+  const revRead = pairing ? firstEntry?.rev : single?.rev;
+  const typeRead = single?.typeCode ?? (firstEntry && opts?.sheetNumbers ? parseDrawingNumber(firstEntry.name, opts.sheetNumbers, null)?.typeCode : null);
+  const sheetsRead = pairing ? [roleCount("main") ? "main" : "", roleCount("rebar") ? "rebar" : "", roleCount("sheet") ? "extra" : ""].filter(Boolean).join(" + ") : "";
+  const figures = ([["Number", numberRead], ["Revision", revRead], ["Element", typeRead], ["Sheets", sheetsRead]] as [string, string | null | undefined][]).filter((x): x is [string, string] => !!x[1]);
+  const summary = files.length === 0 ? "No files yet" : `${files.length} ${files.length === 1 ? "file" : "files"} · ${fmtSize(files.reduce((a, f) => a + f.size, 0))}`;
+  const pick = (f: File, role: "main" | "rebar") => setRoles((r) => ({ ...r, [fileKey(f)]: role }));
+
   return (
-    <ObjectFormPage backHref={ROUTES.drawings} backLabel="All drawings" title="New drawing" subtitle="A number, a title and the file" onSubmit={submit} saving={saving} saveLabel="Save" error={error}>
-      <Card title="Drawing" padding={18}>
-        <div className="fg2">
-          <Field label="Drawing number" required={!pairing} info={pattern ? `${DRAWING_TIPS.drawingNo} Pattern: ${pattern}` : DRAWING_TIPS.drawingNo} guide="drawings.field.drawing_no">
-            <Input value={form.drawing_no} onChange={set("drawing_no")} required={!pairing} disabled={!!pairing} placeholder={pattern ?? "e.g. PRJ1-ARC-001"} />
-          </Field>
-          <Field label="Type" info={DRAWING_TIPS.type} guide="drawings.field.type">
-            <Select value={form.type_id} onChange={set("type_id")}>
-              {opts?.types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </Select>
-          </Field>
-        </div>
-        <Field label="Title" required={!pairing} guide="drawings.field.title">
-          <Input value={form.title} onChange={set("title")} required={!pairing} placeholder={pairing ? "From each file name" : "e.g. Ground floor slab layout"} />
-        </Field>
-        <Field label="File" info={DRAWING_TIPS.file} guide="drawings.field.file">
-          <input ref={fileRef} type="file" accept={ACCEPT_ATTR} multiple={!!opts?.sheetNumbers} onChange={(e) => { setFiles([...(e.target.files ?? [])]); setMade(new Set()); }} style={{ minHeight: 44 }} />
-        </Field>
-        {pairing && (
-          <div role="region" aria-label="How the files are paired" data-guide="drawings.pairing" style={{ display: "grid", gap: 8 }}>
-            {pairing.products.map((p) => (
-              <div key={p.base} style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 10 }}>
-                <strong>{p.base}</strong>
-                <ul style={{ margin: "6px 0 0", padding: 0, listStyle: "none", display: "grid", gap: 4 }}>
-                  {p.entries.map((en) => (
-                    <li key={en.drawing_no} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", minHeight: 32 }}>
-                      <StatusPill label={made.has(en.drawing_no) ? "Saved" : ROLE_LABEL[en.role]} tone={made.has(en.drawing_no) ? "green" : en.role === "main" ? "blue" : en.role === "rebar" ? "teal" : "purple"} />
-                      <span>{en.drawing_no}</span><span style={{ color: "var(--hint)", overflowWrap: "anywhere" }}>{en.name}</span>
-                    </li>
-                  ))}
+    <div className={s.root}>
+      <div style={{ marginBottom: 8 }}><Link href={ROUTES.drawings} className="bpm-backlink">← All drawings</Link></div>
+      <PageHeader title="New drawing" />
+      <form onSubmit={submit} className="bpm-form-page">
+        <div className={s.cols}>
+          <div className={s.stack}>
+            <Card title="Files" info={DRAWING_TIPS.file} padding={18} action={<span className={s.limit}>PDF, DXF, DWG · up to 50 MB each</span>}>
+              <FileDrop onFiles={addFiles} accept={ACCEPT_ATTR} maxBytes={MAX_FILE_BYTES} multiple={!!opts?.sheetNumbers} formats={["PDF", "DXF", "DWG"]}
+                title="Drop the drawing here" prompt={opts?.sheetNumbers ? "or choose files" : "or choose a file"} ariaLabel="Add drawing files" guide="drawings.field.file" />
+              {files.length > 0 && (
+                <ul className={s.list} style={{ listStyle: "none", padding: 0, marginBottom: 0 }} aria-label="Files to save" data-guide="drawings.pairing">
+                  {files.map((f, i) => {
+                    const en = entryOf.get(i);
+                    const bad = leftOutOf.get(i);
+                    const saved = en ? made.has(en.drawing_no) : false;
+                    return (
+                      <li key={fileKey(f)} className={s.chip}>
+                        <span className={s.badge} aria-hidden="true">{kindOf(f)}</span>
+                        <span className={s.fname}>
+                          <b>{f.name}</b>
+                          <span className={s.fmeta}>{kindOf(f)} · {fmtSize(f.size)}{en ? ` · ${saved ? "Saved" : "Saves"} as ${en.drawing_no}` : ""}</span>
+                          {bad && <span className={s.fbad} role="alert">{bad}</span>}
+                        </span>
+                        {en && en.role !== "sheet" && (
+                          <span className={s.seg} role="group" aria-label={`Role of ${f.name}`}>
+                            <button type="button" aria-pressed={en.role === "main"} disabled={saving || saved} onClick={() => pick(f, "main")}>Main sheet</button>
+                            <button type="button" aria-pressed={en.role === "rebar"} disabled={saving || saved} onClick={() => pick(f, "rebar")}>Rebar sheet</button>
+                          </span>
+                        )}
+                        {en?.role === "sheet" && <span className={s.role}>Extra sheet</span>}
+                        <button type="button" className={s.x} aria-label={`Remove ${f.name}`} disabled={saving} onClick={() => changeFiles(files.filter((_, j) => j !== i))}>
+                          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
+              )}
+              {paired && (
+                <div className={s.paired} role="status">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1" /></svg>
+                  <div><b>Paired.</b> The rebar sheet is saved as its own drawing and read together with the main sheet.</div>
+                </div>
+              )}
+            </Card>
+
+            <Card title="Drawing" padding={18} action={filled || pairing ? <span className={s.filled}>{pairing ? "Filled from the file names" : "Filled from the file"}</span> : undefined}>
+              <div className={s.fg2}>
+                <Field label="Drawing number" required={!pairing} info={pattern ? `${DRAWING_TIPS.drawingNo} Pattern: ${pattern}` : DRAWING_TIPS.drawingNo} guide="drawings.field.drawing_no">
+                  <Input value={form.drawing_no} onChange={set("drawing_no")} required={!pairing} disabled={!!pairing} placeholder={pairing ? "From each file name" : (pattern ?? "e.g. PRJ1-ARC-001")} />
+                </Field>
+                <Field label="Type" info={DRAWING_TIPS.type} guide="drawings.field.type">
+                  <Select value={form.type_id} onChange={set("type_id")}>
+                    {opts?.types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  </Select>
+                </Field>
               </div>
-            ))}
-            {pairing.leftOut.length > 0 && (
-              <div role="alert" style={{ color: "var(--redink)" }}>
-                Left out:
-                <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{pairing.leftOut.map((l) => <li key={l.index}>{l.name}: {l.reason}</li>)}</ul>
+              <Field label="Title" required={!pairing} guide="drawings.field.title">
+                <Input value={form.title} onChange={set("title")} required={!pairing} placeholder={pairing ? "From each file name" : "e.g. Ground floor slab layout"} />
+              </Field>
+              <div className={s.fg2}>
+                <Field label="Project" info={DRAWING_TIPS.filedUnder} guide="drawings.field.project">
+                  <Select value={form.project_id} onChange={set("project_id")}>
+                    <option value="">None</option>
+                    {opts?.projects.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                  </Select>
+                </Field>
+                <Field label="Building" info="A building comes from the tender's work breakdown, so pick the tender first (under More).">
+                  <Select value={form.wbs_item_id} onChange={set("wbs_item_id")} disabled={!form.opportunity_id}>
+                    <option value="">{form.opportunity_id ? "None" : "Pick a tender first"}</option>
+                    {opts?.buildings.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+                  </Select>
+                </Field>
               </div>
-            )}
+              <button type="button" className={s.more} aria-expanded={more} aria-controls="newdrawing-more" onClick={() => setMore((m) => !m)}>
+                {more ? "Fewer options" : "More: external number, tender, note"}
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+              </button>
+              {more && (
+                <div id="newdrawing-more" style={{ marginTop: 8 }}>
+                  <div className={s.fg2}>
+                    <Field label="Tender" info={DRAWING_TIPS.filedUnder}>
+                      <Select value={form.opportunity_id} onChange={(e) => setForm((f) => ({ ...f, opportunity_id: e.target.value, wbs_item_id: "" }))}>
+                        <option value="">None</option>
+                        {opts?.tenders.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                      </Select>
+                    </Field>
+                    <Field label="External number" info={DRAWING_TIPS.externalNo}>
+                      <Input value={form.external_no} onChange={set("external_no")} />
+                    </Field>
+                  </div>
+                  <Field label="Note on the first revision" style={{ marginBottom: 0 }}>
+                    <Textarea value={form.notes} onChange={set("notes")} rows={3} />
+                  </Field>
+                </div>
+              )}
+            </Card>
           </div>
+
+          <div className={s.stack}>
+            <Card title="What we read" info="After saving, the sheet is read into elements, BOM lines and rebar. You review before anything goes to Dynamics 365." padding={18}>
+              {files[0] ? (
+                <>
+                  <div className={s.preview}>
+                    <span className={s.badge} aria-hidden="true">{kindOf(files[0])}</span>
+                    <span className={s.fname}><b>{files[0].name}</b><span className={s.fmeta}>{fmtSize(files[0].size)}</span></span>
+                  </div>
+                  {figures.length > 0 && (
+                    <dl className={s.read}>{figures.map(([k, v]) => <div key={k} style={{ display: "contents" }}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+                  )}
+                </>
+              ) : (
+                <div className={s.empty}><b>Nothing read yet</b><span>Add a drawing and its number, revision and quantities show here.</span></div>
+              )}
+            </Card>
+          </div>
+        </div>
+
+        {error && (
+          <div role="alert" style={{ marginTop: 14, background: "var(--err-bg)", border: "1px solid var(--err-line)", borderRadius: 8, padding: "10px 14px", fontSize: 12.5, color: "var(--err-ink)" }}>{error}</div>
         )}
-      </Card>
-      <details style={{ marginTop: 12 }}>
-        <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer", fontWeight: 600 }}>More: where it is filed</summary>
-        <Card padding={18}>
-          <div className="fg2">
-            <Field label="Tender" info={DRAWING_TIPS.filedUnder}>
-              <Select value={form.opportunity_id} onChange={(e) => setForm((f) => ({ ...f, opportunity_id: e.target.value, wbs_item_id: "" }))}>
-                <option value="">None</option>
-                {opts?.tenders.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-              </Select>
-            </Field>
-            <Field label="Building">
-              <Select value={form.wbs_item_id} onChange={set("wbs_item_id")} disabled={!form.opportunity_id}>
-                <option value="">None</option>
-                {opts?.buildings.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
-              </Select>
-            </Field>
-          </div>
-          <div className="fg2">
-            <Field label="Project">
-              <Select value={form.project_id} onChange={set("project_id")}>
-                <option value="">None</option>
-                {opts?.projects.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-              </Select>
-            </Field>
-            <Field label="External number" info={DRAWING_TIPS.externalNo}>
-              <Input value={form.external_no} onChange={set("external_no")} />
-            </Field>
-          </div>
-          <Field label="Note on the first revision" style={{ marginBottom: 0 }}>
-            <Textarea value={form.notes} onChange={set("notes")} rows={3} />
-          </Field>
-        </Card>
-      </details>
-    </ObjectFormPage>
+        <FormFooter cancelHref={ROUTES.drawings} saving={saving} saveLabel={files.length > 0 ? "Save and read the sheet" : "Save"} left={<span>{summary}</span>} />
+      </form>
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
@@ -9,7 +9,8 @@ import StatusPill from "@/components/ui/StatusPill";
 import EmptyState from "@/components/ui/EmptyState";
 import { Textarea } from "@/components/ui/Input";
 import { useFeel } from "@/components/FeelProvider";
-import { ACCEPT_ATTR } from "@/lib/drawings/files";
+import FileDrop from "@/components/ui/FileDrop";
+import { ACCEPT_ATTR, MAX_FILE_BYTES } from "@/lib/drawings/files";
 import { STATUS_LABEL } from "@/lib/drawings/types";
 import { summaryText } from "@/lib/drawings/compare";
 import { DRAWING_TIPS } from "@/lib/drawings/tips";
@@ -29,8 +30,6 @@ export default function RevisionsPanel({ drawingId, revisions, canEdit, hasOpen 
   const [problems, setProblems] = useState<string[]>([]);
   const [returning, setReturning] = useState<string | null>(null);
   const [reason, setReason] = useState("");
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [fileFor, setFileFor] = useState<string | null>(null);
   const ordered = [...revisions].sort((a, b) => b.rev_no - a.rev_no);
 
   async function run(key: string, fn: () => Promise<{ ok: boolean; error?: string; problems?: string[] }>, done?: string) {
@@ -42,11 +41,7 @@ export default function RevisionsPanel({ drawingId, revisions, canEdit, hasOpen 
     router.refresh();
   }
 
-  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0];
-    const rev = fileFor;
-    e.target.value = "";
-    if (!f || !rev) return;
+  async function onFile(rev: string, f: File) {
     await run(`file:${rev}`, () => attachFile(drawingId, rev, f), "File attached");
   }
 
@@ -64,7 +59,6 @@ export default function RevisionsPanel({ drawingId, revisions, canEdit, hasOpen 
 
   return (
     <div style={{ display: "grid", gap: 12 }}>
-      <input ref={fileRef} type="file" accept={ACCEPT_ATTR} hidden onChange={onFile} data-guide="drawings.file_input" />
       {error && (
         <div role="alert" className={s.alert}>
           <strong>{error}</strong>
@@ -102,7 +96,6 @@ export default function RevisionsPanel({ drawingId, revisions, canEdit, hasOpen 
             </div>
             <div className={s.actions}>
               {r.file_path && <Button size="sm" variant="quiet" href={`/api/drawings/${drawingId}/revisions/${r.id}/file`} data-guide="drawings.download">Download</Button>}
-              {r.status === "draft" && r.canEdit && <Button size="sm" loading={busy === `file:${r.id}`} onClick={() => { setFileFor(r.id); fileRef.current?.click(); }} data-guide="drawings.attach">{r.file_path ? "Replace file" : "Attach file"}</Button>}
               {r.status === "draft" && r.canEdit && <Button size="sm" variant="primary" loading={busy === `submit:${r.id}`} onClick={() => run(`submit:${r.id}`, () => call(`/api/drawings/${drawingId}/revisions/${r.id}/submit`, "POST", {}), "Submitted for review")} data-guide="drawings.submit">Submit for review</Button>}
               {r.status === "draft" && r.canEdit && !r.submitted_at && ordered.length > 1 && <Button size="sm" variant="quiet" onClick={() => remove(r)}>Delete draft</Button>}
               {r.status === "in_review" && r.canRelease && <Button size="sm" variant="primary" loading={busy === `release:${r.id}`} onClick={() => release(r)} data-guide="drawings.release">Release</Button>}
@@ -122,6 +115,14 @@ export default function RevisionsPanel({ drawingId, revisions, canEdit, hasOpen 
           {r.notes && <p className={s.note}>{r.notes}</p>}
           {r.status === "draft" && r.return_reason && <p className={s.returned} role="status">Returned: {r.return_reason}</p>}
           {r.status === "released" && <p className={s.quiet} style={{ margin: "8px 0 0", fontSize: 12 }}>A released revision is a record. <InfoTip label="Released revision">{DRAWING_TIPS.immutable}</InfoTip></p>}
+
+          {r.status === "draft" && r.canEdit && (
+            <div style={{ marginTop: 10 }}>
+              <FileDrop compact accept={ACCEPT_ATTR} maxBytes={MAX_FILE_BYTES} disabled={busy === `file:${r.id}`} guide="drawings.attach"
+                title={r.file_path ? "Replace the file" : "Attach a file"} prompt="drop it here or choose a file" ariaLabel={`${r.file_path ? "Replace" : "Attach"} the file of revision ${r.rev_label}`}
+                onFiles={(f) => onFile(r.id, f[0])} />
+            </div>
+          )}
 
           {returning === r.id && (
             <div className={s.returnBox}>
