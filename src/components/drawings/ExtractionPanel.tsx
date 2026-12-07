@@ -155,14 +155,14 @@ export default function ExtractionPanel({ drawingId, revisions }: { drawingId: s
   const kind = cadKindOfName(rev.file_name);
   if (kind && kind !== "dxf") {
     return (
-      <div style={{ display: "grid", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
         {select}
         <EmptyState title={`${rev.file_name} is a ${kind.toUpperCase()} file`} text={EXPORT_INSTRUCTION} />
       </div>
     );
   }
-  if (!answer) return <div style={{ display: "grid", gap: 12 }}>{select}{error ? <div role="alert" className={s.alert}>{error}</div> : <div className={s.quiet}>Loading</div>}</div>;
-  if (!answer.available) return <div style={{ display: "grid", gap: 12 }}>{select}<EmptyState title="Extraction not available yet" text="A database update is needed first. Ask your administrator to apply migration 0268." /></div>;
+  if (!answer) return <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>{select}{error ? <div role="alert" className={s.alert}>{error}</div> : <div className={s.quiet}>Loading</div>}</div>;
+  if (!answer.available) return <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>{select}<EmptyState title="Extraction not available yet" text="A database update is needed first. Ask your administrator to apply migration 0268." /></div>;
 
   // A workspace with reading rules for shop drawings reviews a DXF: its product, bill of materials and checks, read from the DXF's own text.
   const tabs = answer.review
@@ -170,7 +170,7 @@ export default function ExtractionPanel({ drawingId, revisions }: { drawingId: s
     : [{ id: "read", label: "Everything read", guide: "drawings.extraction_view_read" }, { id: "drawing", label: "Drawing", info: <InfoTip label="Drawing">{CAD_TIPS.drawing}</InfoTip>, guide: "drawings.extraction_view_drawing" }];
   if (answer.review && view === "review") {
     return (
-      <div style={{ display: "grid", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
         {select}
         {tabs.length > 1 && <Tabs tabs={tabs} value="review" onChange={setView} label="Extraction views" />}
         <SheetReview key={rev.id} drawingId={drawingId} revId={rev.id} select={null} fileName={rev.file_name} />
@@ -182,7 +182,7 @@ export default function ExtractionPanel({ drawingId, revisions }: { drawingId: s
   const capMb = Math.round(answer.file.cap / 1024 / 1024);
   if (!ex) {
     return (
-      <div style={{ display: "grid", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
         {select}
         <Card title="Read this file" info={CAD_TIPS.reader} padding={14}>
           <div className={s.toolbar}>
@@ -207,7 +207,7 @@ export default function ExtractionPanel({ drawingId, revisions }: { drawingId: s
   const failed = ex.status === "unreadable" || ex.status === "unsupported";
 
   return (
-    <div style={{ display: "grid", gap: 12 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
       {select}
       {error && <div role="alert" className={s.alert}>{error}</div>}
       <div className={s.strip} data-guide="drawings.extraction_headline">

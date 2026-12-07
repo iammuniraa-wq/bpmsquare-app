@@ -382,7 +382,8 @@ describe("the tender page at 375 px", () => {
   });
 
   it("the key facts stack one to a row on a phone, and a select in them keeps its width", () => {
-    expect(read("src/components/page/RecordFacts.tsx")).toContain('className="kpi-grid bpm-record-facts"');
+    expect(read("src/components/page/RecordFacts.tsx")).toContain('"kpi-grid bpm-record-facts"');
+    expect(read("src/app/(app)/pipeline/[id]/OpportunityDetailClient.tsx")).toMatch(/<RecordFacts\s+stack/);
     expect(flat(css)).toMatch(/@media \(max-width: 520px\) \{ \.kpi-grid\.bpm-record-facts[^}]*grid-template-columns: minmax\(0, 1fr\) !important;/);
     expect(flat(css)).toMatch(/\.bpm-record-facts select\.bpm-input \{ width: 100%; min-width: 0;/);
   });

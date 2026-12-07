@@ -471,6 +471,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
 
   const factsRow = (
     <RecordFacts
+      stack
       facts={[
         { label: "Amount", value: <>{inr(Number(opp.amount || 0))}<div style={{ fontSize: 11, fontWeight: 400, color: c.hint }}>{quotes.length > 0 ? "latest quote" : tender && lines.length === 0 && Number(opp.amount) > 0 ? "expected value" : "lines total"}</div></> },
         {

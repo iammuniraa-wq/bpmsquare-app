@@ -173,10 +173,10 @@ export default function SheetReview({ drawingId, revId, select, fileName }: { dr
   const afterSend = async () => { await flow.send(); setStepView("results"); };
   const canSend = flow.state?.canSend === true;
   const sendWhy = !mine?.accepted || !flow.state?.product ? "Check first: that makes the product" : !flow.inSync ? "The ticks changed: check again" : !canSend ? "Only a workspace admin can send to D365" : null;
-  const primary: { label: string; run: () => void; busy: boolean; disabled: boolean; guide: string } | null = !mine || !canWrite || sentNow || flow.locked ? null
-    : steps.current === 3 ? { label: "Create item and BOM", run: afterSend, busy: flow.busy === "send", disabled: !canSend || !flow.clean || flow.busy !== "" || !!sendWhy && !flow.clean, guide: "drawings.send_send" }
-    : canSend ? { label: steps.current === 2 ? "Check again" : "Check against Dynamics 365", run: afterCheck, busy: flow.busy === "create" || flow.busy === "check", disabled: flow.busy !== "" || !flow.state, guide: "drawings.send_check" }
-    : { label: "Accept and create in BPMSquare", run: afterCreate, busy: flow.busy === "create", disabled: flow.busy !== "" || !flow.state, guide: "drawings.send_create" };
+  const primary: { label: string; short: string; run: () => void; busy: boolean; disabled: boolean; guide: string } | null = !mine || !canWrite || sentNow || flow.locked ? null
+    : steps.current === 3 ? { label: "Create item and BOM", short: "Create in D365", run: afterSend, busy: flow.busy === "send", disabled: !canSend || !flow.clean || flow.busy !== "" || !!sendWhy && !flow.clean, guide: "drawings.send_send" }
+    : canSend ? { label: steps.current === 2 ? "Check again" : "Check against Dynamics 365", short: steps.current === 2 ? "Check again" : "Check in D365", run: afterCheck, busy: flow.busy === "create" || flow.busy === "check", disabled: flow.busy !== "" || !flow.state, guide: "drawings.send_check" }
+    : { label: "Accept and create in BPMSquare", short: "Accept", run: afterCreate, busy: flow.busy === "create", disabled: flow.busy !== "" || !flow.state, guide: "drawings.send_create" };
   const err = flow.error;
 
   return frame(
@@ -237,7 +237,7 @@ export default function SheetReview({ drawingId, revId, select, fileName }: { dr
                 {ticked === 0 && <span className={`${r.barWarn} ${r.barFull}`}>No line is ticked. The product would be made without a bill of materials.</span>}
               </div>
               <Button className={r.barSave} variant="secondary" onClick={async () => { await load(); await flow.reload(); feel.toast({ text: "Progress saved", tone: "success" }); }} data-guide="drawings.review_save_progress">Save progress</Button>
-              {primary && <Button variant="primary" loading={primary.busy} disabled={primary.disabled} onClick={primary.run} data-guide={primary.guide}>{primary.label}</Button>}
+              {primary && <Button variant="primary" loading={primary.busy} disabled={primary.disabled} onClick={primary.run} data-guide={primary.guide} aria-label={primary.label}><span className={r.barFull}>{primary.label}</span><span className={r.barShort}>{primary.short}</span></Button>}
             </div>
           )}
           {summary && canWrite && steps.current === 3 && sendWhy && !flow.clean && <div className={s.quiet}>{sendWhy}</div>}

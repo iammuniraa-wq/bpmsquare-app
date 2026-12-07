@@ -1,6 +1,7 @@
 /* The Extraction review screen: step bar, source panel on the left, one bill-of-materials table on the right, a fixed bar at the bottom.
    Screen-local; theme variables only, no hex. One column under 900 px, each line becomes a card, tap targets 44 px, nothing scrolls sideways. */
-.screen { display: grid; gap: 12px; }
+.screen { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.screen > * { min-width: 0; }
 .stepsCard { border: 1px solid var(--line); border-radius: var(--card-radius, 10px); background: var(--card-bg); padding: 4px 18px; }
 .head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .headGrow { flex: 1 1 260px; min-width: 0; }
@@ -11,7 +12,7 @@
 .grid { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 14px; align-items: start; }
 .card { border: 1px solid var(--line); border-radius: var(--card-radius, 10px); background: var(--card-bg); min-width: 0; }
 .cardHead { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 14px; min-height: 48px; font-weight: 600; font-size: 14px; }
-.cardBody { padding: 0 14px 14px; display: grid; gap: 12px; }
+.cardBody { padding: 0 14px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .stack { display: grid; gap: 12px; min-width: 0; }
 
 /* Where it was read */
@@ -23,7 +24,8 @@
 .quoteMeta { display: block; color: var(--hint); font-size: 12px; margin-bottom: 2px; }
 .figures { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; border-top: 1px solid var(--line); padding-top: 10px; }
 .figure { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 14px; flex-wrap: wrap; }
-.figure .fLabel { color: var(--muted); flex: 1 1 auto; }
+.figure .fLabel { color: var(--muted); flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.figure strong { overflow-wrap: anywhere; }
 .figure strong { font-variant-numeric: tabular-nums; }
 .note { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; padding: 8px 10px; border-radius: 8px; }
 .note svg { width: 16px; height: 16px; flex: none; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -91,9 +93,11 @@
 @media (max-width: 900px) {
   /* One line on a phone: how many are ticked and the one button. The warnings sit once above the table; ticks save as they are made. */
   .bar { flex-wrap: nowrap; padding: 8px 12px; }
-  .barText { flex: 1 1 auto; overflow: hidden; }
+  .barText { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+  .bar > :global(.bpm-btn) { flex: none; }
   .barFull, .barSave { display: none; }
-  .barShort { display: inline; white-space: nowrap; font-weight: 600; }
+  .barShort { display: inline; white-space: nowrap; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+  .bar :global(.bpm-btn) .barShort { overflow: visible; }
   .bar :global(.bpm-btn) { min-height: 44px; white-space: nowrap; }
   .phoneWarn { display: grid; gap: 4px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--amberink); font-size: 13px; }
   .grid { grid-template-columns: minmax(0, 1fr); }

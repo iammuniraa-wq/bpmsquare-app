@@ -1,0 +1,5 @@
+/* The record page's key-facts strip. Under 900 px the cards sit two to a row with tighter padding (the shared .kpi-grid rule gives the two columns). */
+.fact { padding: 10px 14px; min-width: 0; }
+@media (max-width: 899px) {
+  .fact { padding: 8px 10px; }
+}
