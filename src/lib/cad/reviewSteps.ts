@@ -60,6 +60,22 @@ export function actionSummary(i: { ticked: number; total: number; item: string; 
   return { text, leftOut: left === 0 ? null : `${left} ${left === 1 ? "line is" : "lines are"} left out. You can send ${left === 1 ? "it" : "them"} later.` };
 }
 
+/** The one-line version for a phone: "3 of 9 ticked". */
+export const tickedShort = (ticked: number, total: number): string => `${ticked} of ${total} ticked`;
+
+const norm = (s: string): string => s.toLowerCase().replace(/\s+/g, " ").trim();
+/** Notes the checks already say (a note becomes a "Reading" check with the same words), so the panel shows each sentence once. */
+export function uniqueNotes(notes: readonly string[], checks: readonly { detail: string }[]): string[] {
+  const said = checks.map((c) => norm(c.detail));
+  const seen = new Set<string>();
+  return notes.filter((n) => {
+    const k = norm(n);
+    if (!k || seen.has(k) || said.some((d) => d === k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
 /** Rows to show before "Show all". */
 export const ROWS_SHOWN = 10;
 export const visibleRows = <T,>(rows: readonly T[], all: boolean): T[] => (all || rows.length <= ROWS_SHOWN + 1 ? [...rows] : rows.slice(0, ROWS_SHOWN));

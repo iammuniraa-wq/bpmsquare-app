@@ -86,8 +86,16 @@
 .bar { margin-top: 4px; }
 .barText { display: grid; gap: 2px; min-width: 0; font-size: 14px; }
 .barWarn { color: var(--amberink); font-size: 13px; }
+.barShort, .phoneWarn { display: none; }
 
 @media (max-width: 900px) {
+  /* One line on a phone: how many are ticked and the one button. The warnings sit once above the table; ticks save as they are made. */
+  .bar { flex-wrap: nowrap; padding: 8px 12px; }
+  .barText { flex: 1 1 auto; overflow: hidden; }
+  .barFull, .barSave { display: none; }
+  .barShort { display: inline; white-space: nowrap; font-weight: 600; }
+  .bar :global(.bpm-btn) { min-height: 44px; white-space: nowrap; }
+  .phoneWarn { display: grid; gap: 4px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--amberink); font-size: 13px; }
   .grid { grid-template-columns: minmax(0, 1fr); }
   .stepsCard { padding: 4px 12px; }
   .filters { margin-left: 0; width: 100%; }

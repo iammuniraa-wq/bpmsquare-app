@@ -12,7 +12,7 @@ import { useFeel } from "@/components/FeelProvider";
 import { CAD_TIPS } from "@/lib/cad/tips";
 import { GROUP_LABEL, type Confidence, type ExtractGroup } from "@/lib/cad/types";
 import { overallStatus, summaryOf, tickedLines, type CheckStatus } from "@/lib/cad/proposal";
-import { actionSummary, stepState } from "@/lib/cad/reviewSteps";
+import { actionSummary, stepState, tickedShort } from "@/lib/cad/reviewSteps";
 import type { ExtractionAnswer, ItemView, ProposalAnswer } from "@/lib/cad/view";
 import { ROUTES } from "@/lib/constants";
 import { bomChip, LOCK_TEXT, routeChip } from "@/lib/drawings/foState";
@@ -215,6 +215,13 @@ export default function SheetReview({ drawingId, revId, select, fileName }: { dr
             <StepBar steps={stepDefs} label="Review steps" onSelect={(id) => setStepView(id === "lines" ? "lines" : "results")} />
           </div>
 
+          {stepView === "lines" && summary && canWrite && !flow.locked && (summary.leftOut || ticked === 0) && (
+            <div className={r.phoneWarn} role="status">
+              {summary.leftOut && <span>{summary.leftOut}</span>}
+              {ticked === 0 && <span>No line is ticked. The product would be made without a bill of materials.</span>}
+            </div>
+          )}
+
           {stepView === "lines" ? (
             <ReviewBoard p={mine} editable={canWrite} busy={busy === "edit"} names={flow.names} findItems={findItems} onSave={save} onTick={tick} onTickAll={tickAll} onAccept={accept} />
           ) : (
@@ -224,11 +231,12 @@ export default function SheetReview({ drawingId, revId, select, fileName }: { dr
           {summary && canWrite && !flow.locked && (
             <div className={`bpm-form-footer ${r.bar}`} data-guide="drawings.review_bar">
               <div className={`bpm-form-footer-left ${r.barText}`}>
-                <span>{summary.text}</span>
-                {summary.leftOut && <span className={r.barWarn}>{summary.leftOut}</span>}
-                {ticked === 0 && <span className={r.barWarn}>No line is ticked. The product would be made without a bill of materials.</span>}
+                <span className={r.barFull}>{summary.text}</span>
+                <span className={r.barShort}>{tickedShort(ticked, mine.lines.length)}</span>
+                {summary.leftOut && <span className={`${r.barWarn} ${r.barFull}`}>{summary.leftOut}</span>}
+                {ticked === 0 && <span className={`${r.barWarn} ${r.barFull}`}>No line is ticked. The product would be made without a bill of materials.</span>}
               </div>
-              <Button variant="secondary" onClick={async () => { await load(); await flow.reload(); feel.toast({ text: "Progress saved", tone: "success" }); }} data-guide="drawings.review_save_progress">Save progress</Button>
+              <Button className={r.barSave} variant="secondary" onClick={async () => { await load(); await flow.reload(); feel.toast({ text: "Progress saved", tone: "success" }); }} data-guide="drawings.review_save_progress">Save progress</Button>
               {primary && <Button variant="primary" loading={primary.busy} disabled={primary.disabled} onClick={primary.run} data-guide={primary.guide}>{primary.label}</Button>}
             </div>
           )}

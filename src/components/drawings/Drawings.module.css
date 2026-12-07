@@ -13,6 +13,15 @@
 .railItem[data-status="released"] { border-color: var(--greenink); background: var(--greenbg); }
 .railItem[data-status="in_review"] { border-color: var(--amberink); background: var(--amberbg); }
 .railItem[data-status="superseded"] { opacity: 0.75; }
+/* The compact revision chooser: one pill per revision with a status dot. */
+.revPills { display: flex; flex-wrap: wrap; gap: 8px; }
+.revPill { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel2); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.revPill[aria-pressed="true"] { border-color: var(--accent, var(--ink)); background: var(--accentbg, var(--panel2)); box-shadow: 0 0 0 1px var(--accent, var(--ink)) inset; }
+.revPillState { color: var(--muted); font-size: 12px; }
+.revDot { width: 9px; height: 9px; border-radius: 50%; background: var(--hint); flex: 0 0 auto; }
+.revPill[data-status="draft"] .revDot { background: var(--blueink, var(--hint)); }
+.revPill[data-status="in_review"] .revDot { background: var(--amberink); }
+.revPill[data-status="released"] .revDot { background: var(--greenink); }
 .railLabel { font-size: 22px; font-weight: 700; color: var(--ink); line-height: 1; }
 .railWho { font-size: 11.5px; color: var(--muted); }
 

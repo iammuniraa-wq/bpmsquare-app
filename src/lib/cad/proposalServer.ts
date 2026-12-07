@@ -9,6 +9,7 @@ import { readPdfText, buildLines } from "@/lib/drawings/pdfText";
 import { loadRevisions, loadType, type DrawingCtx, type Failure } from "@/lib/drawings/server";
 import { loadProposal, loadProposalsOf, needsProposalUpdate, saveProposal, type StoredProposal } from "@/lib/drawings/proposalStore";
 import type { DrawingRow, RevisionRow } from "@/lib/drawings/types";
+import { revLabelProblem } from "@/lib/drawings/rules";
 import { loadExtraction, needsExtractionUpdate, persistExtraction } from "./extractionServer";
 import { parseDrawingNumber, siblingNumbers } from "./drawingNumbers";
 import { revisionLocked } from "@/lib/drawings/foStateServer";
@@ -137,6 +138,26 @@ async function siblingReads(ctx: DrawingCtx, drawing: DrawingRow, base: string, 
   return { ok: true, rebar, sheets };
 }
 
+/**
+ * A brand-new drawing (one revision, still a draft, never submitted) takes the revision its sheet's title block prints, instead of the register's
+ * default "A". Anything else (a later revision, a label already used, a label the register refuses) is left as it is and the Revision check says so.
+ * Mutates the proposal so its source and checks agree with the new label. Never throws.
+ */
+async function adoptTitleRevision(ctx: DrawingCtx, drawing: DrawingRow, rev: RevisionRow, proposal: ProductProposal): Promise<void> {
+  try {
+    const printed = proposal.title.rev?.value?.trim();
+    if (!printed || rev.status !== "draft" || rev.submitted_at || rev.rev_label.toUpperCase() === printed.toUpperCase() || revLabelProblem(printed)) return;
+    const { rows } = await loadRevisions(ctx.admin, ctx.tenantId, drawing.id);
+    if (rows.length !== 1 || rows[0].id !== rev.id) return;
+    const { error } = await ctx.admin.from("drawing_revisions").update({ rev_label: printed }).eq("id", rev.id).eq("drawing_id", drawing.id).eq("tenant_id", ctx.tenantId).eq("status", "draft");
+    if (error) return;
+    proposal.sources.main = { ...proposal.sources.main, rev_label: printed };
+    proposal.checks = proposal.checks.filter((c) => c.id !== "revision");
+    const a = await actor(ctx);
+    await logChange(ctx.supabase, { tenantId: ctx.tenantId, objectType: "drawings", objectId: drawing.id, objectLabel: `${drawing.drawing_no} ${drawing.title}`.trim(), action: "update", actorId: a.id, actorEmail: a.email, changes: [{ field: "Revision label", from: rev.rev_label, to: printed }] });
+  } catch { /* the register's label stays and the Revision check shows the difference */ }
+}
+
 // ── Propose ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 async function actor(ctx: DrawingCtx): Promise<{ id: string; email: string | null }> {
@@ -175,6 +196,7 @@ export async function proposeProduct(ctx: DrawingCtx, drawing: DrawingRow, rev: 
     edits: old?.edits ?? [], accepted: null, ticks: old?.ticks,
   });
   if (!proposal) return fail(422, main.read.file === "dxf" ? "No specification table was found among the texts of this DXF. Check that the sheet's text is in the file, or attach the PDF sheet." : "No specification table was found on the main sheet. Use \"Read with AI\" to read it with the model.", { noSpec: true });
+  await adoptTitleRevision(ctx, drawing, rev, proposal);
   const saved = await saveProposal(ctx, rev, proposal, prior.kind === "ok" ? prior.stored.id : null);
   if (!saved.ok) return saved;
   const s = summaryOf(proposal);

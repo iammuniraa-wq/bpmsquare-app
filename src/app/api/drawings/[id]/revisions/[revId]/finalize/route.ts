@@ -2,7 +2,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { failResponse, jsonBody } from "@/lib/drawings/http";
 import { openRevision } from "@/lib/drawings/open";
 import { finalizeUpload } from "@/lib/drawings/writes";
-import { claimAutoRead, runAutoRead } from "@/lib/cad/autoReadServer";
+import { claimAutoRead, rereadMainOf, runAutoRead } from "@/lib/cad/autoReadServer";
 
 // POST { name, sha256 } -> the revision with its file recorded: step 2 of attaching a file. The server reads the first bytes of what is in
 // storage, decides what it really is (SVG and HTML are refused whatever the name), takes the size from storage, and keeps the fingerprint the
@@ -23,6 +23,9 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   const claim = await claimAutoRead(opened.req, opened.drawing, out.revision);
   if (claim) {
     try { after(() => runAutoRead(claim)); } catch { /* no request scope (a test); the row is shown as failed once stale and a person reads by hand */ }
+  } else {
+    // A rebar drawing or extra sheet landing after its main drawing was read: the main drawing's review is made again so it sees this sheet.
+    try { after(() => rereadMainOf(opened.req, opened.drawing, out.revision)); } catch { /* as above */ }
   }
   return NextResponse.json(out.revision);
 }

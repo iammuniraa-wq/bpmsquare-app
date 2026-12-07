@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionSummary, confidenceBars, filterCounts, filterLines, lineGroup, ROWS_SHOWN, stepState, visibleRows } from "./reviewSteps";
+import { tickedShort, uniqueNotes, actionSummary, confidenceBars, filterCounts, filterLines, lineGroup, ROWS_SHOWN, stepState, visibleRows } from "./reviewSteps";
 
 const L = (status: "mapped" | "code_needed" | "mix_needed" | "qty_needed") => ({ status });
 const none = { checked: false, blocked: false, sent: false, locked: false, waiting: false, approved: false };
@@ -52,4 +52,11 @@ describe("rows shown", () => {
     expect(visibleRows(rows, true)).toHaveLength(15);
   });
   it("does not hide a single row behind Show all", () => expect(visibleRows(rows.slice(0, ROWS_SHOWN + 1), false)).toHaveLength(ROWS_SHOWN + 1));
+});
+
+describe("phone summary and notes", () => {
+  it("says ticked of total", () => expect(tickedShort(0, 9)).toBe("0 of 9 ticked"));
+  it("drops a note a check already says, and repeats", () => {
+    expect(uniqueNotes(["A  b", "C", "C"], [{ detail: "a b" }])).toEqual(["C"]);
+  });
 });

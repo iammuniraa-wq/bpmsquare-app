@@ -31,6 +31,9 @@ export default function RevisionsPanel({ drawingId, revisions, canEdit, hasOpen 
   const [returning, setReturning] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const ordered = [...revisions].sort((a, b) => b.rev_no - a.rev_no);
+  const [picked, setPicked] = useState<string | null>(null);
+  // The open revision is the one people come for; else the newest.
+  const r = ordered.find((x) => x.id === picked) ?? ordered.find((x) => x.status === "draft") ?? ordered.find((x) => x.status === "in_review") ?? ordered[0];
 
   async function run(key: string, fn: () => Promise<{ ok: boolean; error?: string; problems?: string[] }>, done?: string) {
     setBusy(key); setError(""); setProblems([]);
@@ -66,52 +69,51 @@ export default function RevisionsPanel({ drawingId, revisions, canEdit, hasOpen 
         </div>
       )}
 
-      <Card title="Revisions" info={DRAWING_TIPS.rail} padding={14}
+      <Card title="Revision" info={DRAWING_TIPS.rail} padding={14}
         action={canEdit ? (
           <span title={hasOpen ? "Release or delete the open revision first" : undefined}>
             <Button size="sm" disabled={hasOpen || busy !== null} loading={busy === "new"} data-guide="drawings.new_revision"
               onClick={() => run("new", () => call(`/api/drawings/${drawingId}/revisions`, "POST", {}), "Revision started")}>New revision</Button>
           </span>
         ) : undefined}>
-        {ordered.length === 0 ? <EmptyState title="No revisions yet" text="Start the first revision, attach its file, then submit it." /> : (
-          <ol className={s.rail} aria-label="Revisions, newest first" data-guide="drawings.rail">
-            {[...ordered].reverse().map((r) => (
-              <li key={r.id} className={s.railItem} data-status={r.status}>
-                <span className={s.railLabel}>{r.rev_label}</span>
+        {ordered.length === 0 || !r ? <EmptyState title="No revisions yet" text="Start the first revision, attach its file, then submit it." /> : (
+          <>
+            <div className={s.revPills} role="group" aria-label="Revisions" data-guide="drawings.rail">
+              {[...ordered].reverse().map((x) => (
+                <button key={x.id} type="button" className={s.revPill} data-status={x.status} aria-pressed={x.id === r.id} onClick={() => { setPicked(x.id); setReturning(null); }}
+                  aria-label={`Revision ${x.rev_label}, ${STATUS_LABEL[x.status]}`}>
+                  <span className={s.revDot} aria-hidden="true" />
+                  <b>{x.rev_label}</b>
+                  <span className={s.revPillState}>{STATUS_LABEL[x.status]}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className={s.revHead} style={{ marginTop: 12 }}>
+              <div>
+                <span className={s.revTitle}>Revision {r.rev_label}</span>{" "}
                 <StatusPill label={STATUS_LABEL[r.status]} tone={STATUS_TONE[r.status]} />
-                <span className={s.railWho}>{r.status === "released" ? `${r.released_by_name ?? ""} ${fmtDate(r.released_at)}` : r.status === "in_review" ? `${r.submitted_by_name ?? ""} ${fmtDate(r.submitted_at)}` : fmtDate(r.created_at)}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-      </Card>
-
-      {ordered.map((r) => (
-        <Card key={r.id} padding={14} tone={r.status === "released" ? "good" : r.status === "in_review" ? "warn" : undefined}>
-          <div className={s.revHead}>
-            <div>
-              <span className={s.revTitle}>Revision {r.rev_label}</span>{" "}
-              <StatusPill label={STATUS_LABEL[r.status]} tone={STATUS_TONE[r.status]} />
-              <InfoTip label={STATUS_LABEL[r.status]}>{DRAWING_TIPS[r.status === "in_review" ? "inReview" : r.status]}</InfoTip>
+                <InfoTip label={STATUS_LABEL[r.status]}>{DRAWING_TIPS[r.status === "in_review" ? "inReview" : r.status]}</InfoTip>
+                <span className={s.railWho} style={{ marginLeft: 8 }}>{r.status === "released" ? `${r.released_by_name ?? ""} ${fmtDate(r.released_at)}` : r.status === "in_review" ? `${r.submitted_by_name ?? ""} ${fmtDate(r.submitted_at)}` : fmtDate(r.created_at)}</span>
+              </div>
+              <div className={s.actions}>
+                {r.file_path && <Button size="sm" variant="quiet" href={`/api/drawings/${drawingId}/revisions/${r.id}/file`} data-guide="drawings.download">Download</Button>}
+                {r.status === "draft" && r.canEdit && <Button size="sm" variant="primary" loading={busy === `submit:${r.id}`} onClick={() => run(`submit:${r.id}`, () => call(`/api/drawings/${drawingId}/revisions/${r.id}/submit`, "POST", {}), "Submitted for review")} data-guide="drawings.submit">Submit for review</Button>}
+                {r.status === "draft" && r.canEdit && !r.submitted_at && ordered.length > 1 && <Button size="sm" variant="quiet" onClick={() => remove(r)}>Delete draft</Button>}
+                {r.status === "in_review" && r.canRelease && <Button size="sm" variant="primary" loading={busy === `release:${r.id}`} onClick={() => release(r)} data-guide="drawings.release">Release</Button>}
+                {r.status === "in_review" && !r.canRelease && <span className={s.quiet} role="status" data-guide="drawings.release_blocked" style={{ fontSize: 12.5 }}>Waiting for another approver</span>}
+                {r.status === "in_review" && r.canReturn && <Button size="sm" onClick={() => { setReturning(returning === r.id ? null : r.id); setReason(""); }} data-guide="drawings.return">Return to draft</Button>}
+              </div>
             </div>
-            <div className={s.actions}>
-              {r.file_path && <Button size="sm" variant="quiet" href={`/api/drawings/${drawingId}/revisions/${r.id}/file`} data-guide="drawings.download">Download</Button>}
-              {r.status === "draft" && r.canEdit && <Button size="sm" variant="primary" loading={busy === `submit:${r.id}`} onClick={() => run(`submit:${r.id}`, () => call(`/api/drawings/${drawingId}/revisions/${r.id}/submit`, "POST", {}), "Submitted for review")} data-guide="drawings.submit">Submit for review</Button>}
-              {r.status === "draft" && r.canEdit && !r.submitted_at && ordered.length > 1 && <Button size="sm" variant="quiet" onClick={() => remove(r)}>Delete draft</Button>}
-              {r.status === "in_review" && r.canRelease && <Button size="sm" variant="primary" loading={busy === `release:${r.id}`} onClick={() => release(r)} data-guide="drawings.release">Release</Button>}
-              {r.status === "in_review" && !r.canRelease && <span className={s.quiet} role="status" data-guide="drawings.release_blocked" style={{ fontSize: 12.5 }}>Waiting for another approver</span>}
-              {r.status === "in_review" && r.canReturn && <Button size="sm" onClick={() => { setReturning(returning === r.id ? null : r.id); setReason(""); }} data-guide="drawings.return">Return to draft</Button>}
-            </div>
-          </div>
 
-          <dl className={s.facts}>
-            <div><dt>File</dt><dd>{r.file_name ? `${r.file_name} (${fmtBytes(r.file_size)})` : <span className={s.quiet}>none yet</span>}{r.status === "draft" && /\.(pdf|dxf)$/i.test(r.file_name ?? "") && <> <AutoReadLine drawingId={drawingId} revId={r.id} fileKey={r.file_sha256} canRun={r.canEdit} /></>}</dd></div>
-            {r.file_sha256 && <div><dt>Fingerprint <InfoTip label="Fingerprint">{DRAWING_TIPS.fingerprint}</InfoTip></dt><dd className={s.mono}>{r.file_sha256.slice(0, 12)}</dd></div>}
-            <div><dt>Elements</dt><dd>{r.elementCount > 0 ? `${r.elementCount} loaded` : <span className={s.quiet}>none</span>}</dd></div>
-            {r.submitted_at && <div><dt>Submitted</dt><dd>{r.submitted_by_name ?? ""} {fmtDate(r.submitted_at)}</dd></div>}
-            {r.released_at && <div><dt>Released</dt><dd>{r.released_by_name ?? ""} {fmtDate(r.released_at)}{r.effective_from ? `, effective ${fmtDate(r.effective_from)}` : ""}</dd></div>}
-            {(r.change_summary?.added || r.change_summary?.removed || r.change_summary?.changed) ? <div><dt>Against the release</dt><dd>{summaryText(r.change_summary)}</dd></div> : null}
-          </dl>
+            <dl className={s.facts} style={{ marginTop: 8 }}>
+              <div><dt>File</dt><dd>{r.file_name ? `${r.file_name} (${fmtBytes(r.file_size)})` : <span className={s.quiet}>none yet</span>}{r.status === "draft" && /\.(pdf|dxf)$/i.test(r.file_name ?? "") && <> <AutoReadLine drawingId={drawingId} revId={r.id} fileKey={r.file_sha256} canRun={r.canEdit} /></>}</dd></div>
+              {r.file_sha256 && <div><dt>Fingerprint <InfoTip label="Fingerprint">{DRAWING_TIPS.fingerprint}</InfoTip></dt><dd className={s.mono}>{r.file_sha256.slice(0, 12)}</dd></div>}
+              <div><dt>Elements</dt><dd>{r.elementCount > 0 ? `${r.elementCount} loaded` : <span className={s.quiet}>none</span>}</dd></div>
+              {r.submitted_at && <div><dt>Submitted</dt><dd>{r.submitted_by_name ?? ""} {fmtDate(r.submitted_at)}</dd></div>}
+              {r.released_at && <div><dt>Released</dt><dd>{r.released_by_name ?? ""} {fmtDate(r.released_at)}{r.effective_from ? `, effective ${fmtDate(r.effective_from)}` : ""}</dd></div>}
+              {(r.change_summary?.added || r.change_summary?.removed || r.change_summary?.changed) ? <div><dt>Against the release</dt><dd>{summaryText(r.change_summary)}</dd></div> : null}
+            </dl>
           {r.notes && <p className={s.note}>{r.notes}</p>}
           {r.status === "draft" && r.return_reason && <p className={s.returned} role="status">Returned: {r.return_reason}</p>}
           {r.status === "released" && <p className={s.quiet} style={{ margin: "8px 0 0", fontSize: 12 }}>A released revision is a record. <InfoTip label="Released revision">{DRAWING_TIPS.immutable}</InfoTip></p>}
@@ -134,8 +136,9 @@ export default function RevisionsPanel({ drawingId, revisions, canEdit, hasOpen 
               </div>
             </div>
           )}
-        </Card>
-      ))}
+          </>
+        )}
+      </Card>
     </div>
   );
 }

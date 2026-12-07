@@ -8,7 +8,7 @@ import StatusPill from "@/components/ui/StatusPill";
 import { Input } from "@/components/ui/Input";
 import { CAD_TIPS } from "@/lib/cad/tips";
 import { EDITABLE_SPEC, tickProblem, tickableKeys, type BomProposalLine, type Check, type ProductProposal } from "@/lib/cad/proposal";
-import { filterCounts, filterLines, visibleRows, type LineFilter } from "@/lib/cad/reviewSteps";
+import { filterCounts, filterLines, uniqueNotes, visibleRows, type LineFilter } from "@/lib/cad/reviewSteps";
 import { SPEC_LABEL, SPEC_UNIT, type Evidence } from "@/lib/cad/sheetTypes";
 import ConversionsBlock from "./ConversionsBlock";
 import r from "./ExtractionReview.module.css";
@@ -35,7 +35,7 @@ function NoteIcon({ status }: { status: Check["status"] }) {
 /** A small sheet with the selected line's region marked, only when the reader stored one. The extents come from every region read on that page. */
 function Paper({ evidence, all }: { evidence: Evidence; all: Evidence[] }) {
   const reg = evidence.region;
-  if (!reg) return null;
+  if (!reg || !reg.every(Number.isFinite) || reg[2] <= reg[0] || reg[3] <= reg[1]) return null;
   const same = all.filter((e) => e.page === evidence.page && e.region).map((e) => e.region as [number, number, number, number]);
   const minX = Math.min(0, ...same.map((x) => x[0])), minY = Math.min(0, ...same.map((x) => x[1]));
   const maxX = Math.max(...same.map((x) => x[2])) * 1.08, maxY = Math.max(...same.map((x) => x[3])) * 1.08;
@@ -64,7 +64,7 @@ function SourcePanel({ p, line, editable, busy, onSave, onTick }: { p: ProductPr
       <div className={r.cardBody}>
         {line ? (
           <>
-            {line.evidence[0] && <Paper evidence={line.evidence[0]} all={all} />}
+            {line.evidence[0]?.region && <Paper evidence={line.evidence[0]} all={all} />}
             {line.evidence.length > 0
               ? line.evidence.slice(0, 3).map((e, i) => <p key={i} className={r.quote}><span className={r.quoteMeta}>{where(e)}{e.origin === "ai" ? ", read by the model" : ""}</span>&ldquo;{e.quote}&rdquo;</p>)
               : <p className={r.quote}><span className={r.quoteMeta}>{line.label}</span>Entered by a person.</p>}
@@ -96,7 +96,7 @@ function SourcePanel({ p, line, editable, busy, onSave, onTick }: { p: ProductPr
 
         {weight && <div className={`${r.note} ${CHECK_NOTE[weight.status]}`} role="status"><NoteIcon status={weight.status} /><div>{weight.status === "pass" ? weight.detail : `${weight.label}: ${weight.detail}`}</div></div>}
         {others.map((c) => <div key={c.id} className={`${r.note} ${CHECK_NOTE[c.status]}`}><NoteIcon status={c.status} /><div><strong>{c.label}.</strong> {c.detail}</div></div>)}
-        {p.notes.map((n, i) => <div key={i} className={`${r.note} ${r.noteWarn}`}><NoteIcon status="warn" /><div>{n}</div></div>)}
+        {uniqueNotes(p.notes, p.checks).map((n, i) => <div key={i} className={`${r.note} ${r.noteWarn}`}><NoteIcon status="warn" /><div>{n}</div></div>)}
       </div>
     </section>
   );

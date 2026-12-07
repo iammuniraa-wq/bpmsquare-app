@@ -1,9 +1,9 @@
 import "server-only";
-import { isMissingSchema, loadType, type DrawingCtx } from "@/lib/drawings/server";
+import { isMissingSchema, loadRevisions, loadType, type DrawingCtx } from "@/lib/drawings/server";
 import type { DrawingRow, RevisionRow } from "@/lib/drawings/types";
 import { autoReadKey, effectiveState, shortReason, shouldAutoRead, type AutoReadKind, type AutoReadView, type StoredAutoRead } from "./autoRead";
 import { parseDrawingNumber } from "./drawingNumbers";
-import { isDxfName, isPdfName, loadCadMapping, proposeProduct } from "./proposalServer";
+import { isDxfName, isPdfName, isSheetName, loadCadMapping, proposeProduct } from "./proposalServer";
 import type { CadMappingConfig } from "./config";
 
 // The read that follows a sheet upload: when a file lands on a draft revision, the same read the engineer starts with "Read the sheet" runs in
@@ -96,4 +96,28 @@ export async function noteManualRead(ctx: DrawingCtx, rev: RevisionRow, outcome:
     const patch = outcome.ok ? { status: "read", line_count: outcome.lines, message: null } : { status: "failed", line_count: null, message: shortReason(outcome.error) };
     await ctx.admin.from("drawing_auto_reads").update({ ...patch, finished_at: now, updated_at: now }).eq("tenant_id", ctx.tenantId).eq("revision_id", rev.id);
   } catch { /* best effort */ }
+}
+
+/**
+ * A rebar drawing or an extra sheet that arrives AFTER its main drawing was read changes what the main drawing's review should say (the rebar
+ * rows, the "No rebar drawing" warning). Reads the main drawing again when this file is its sibling. Same project and tender only, a draft
+ * revision with a file only, every query names the tenant. Never throws.
+ */
+export async function rereadMainOf(ctx: DrawingCtx, drawing: DrawingRow, rev: RevisionRow): Promise<void> {
+  try {
+    if (!isDxfName(rev.file_name) && !isPdfName(rev.file_name)) return;
+    const cfg = await loadCadMapping(ctx.admin, ctx.tenantId);
+    if (!cfg) return;
+    const type = await loadType(ctx.admin, ctx.tenantId, drawing.type_id);
+    const parsed = parseDrawingNumber(drawing.drawing_no, cfg.numbers, type?.name ?? null);
+    if (!parsed || parsed.skip || parsed.role === "main") return;
+    const { data } = await ctx.admin.from("drawings").select("id, drawing_no, project_id, opportunity_id, current_rev_id, archived_at, type_id, title, ref").eq("tenant_id", ctx.tenantId).ilike("drawing_no", parsed.base).limit(5);
+    const main = ((data ?? []) as unknown as DrawingRow[]).find((d) => !d.archived_at && d.id !== drawing.id && d.project_id === drawing.project_id && d.opportunity_id === drawing.opportunity_id && d.drawing_no.toUpperCase() === parsed.base.toUpperCase());
+    if (!main) return;
+    const { rows } = await loadRevisions(ctx.admin, ctx.tenantId, main.id);
+    const draft = [...rows].sort((a, b) => b.rev_no - a.rev_no).find((r) => r.status === "draft" && r.file_name && isSheetName(r.file_name));
+    if (!draft) return;
+    const outcome = await proposeProduct(ctx, main, draft, cfg, { ai: false, force: false });
+    await noteManualRead(ctx, draft, outcome.ok ? { ok: true, lines: outcome.proposal.lines.length } : { ok: false, error: outcome.error });
+  } catch { /* the main drawing keeps the review it had; "Read again" refreshes it */ }
 }

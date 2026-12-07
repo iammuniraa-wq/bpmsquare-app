@@ -22,6 +22,7 @@ import s from "./NewDrawing.module.css";
 type Options = { types: { id: string; name: string; numbering_pattern: string | null }[]; tenders: { id: string; label: string }[]; projects: { id: string; label: string }[]; buildings: { id: string; label: string }[]; sheetNumbers?: CadMappingConfig["numbers"] | null };
 
 const fileKey = (f: File) => `${f.name}|${f.size}|${f.lastModified}`;
+const LAST_PROJECT = "bpm.drawings.lastProject";
 const kindOf = (f: File) => (extensionOf(f.name) || "file").toUpperCase();
 
 // A drawing needs a number, a title, a type and (soon) a file; everything else defaults. The file goes up straight after the drawing is made,
@@ -54,7 +55,11 @@ export default function NewDrawingForm() {
       setOpts(r.data);
       // Show the type the server would pick (the one called Drawing, else the first), so what the person sees is what is saved.
       const def = r.data.types.find((t) => t.name.trim().toLowerCase() === "drawing") ?? r.data.types[0];
-      if (def) setForm((f) => (f.type_id ? f : { ...f, type_id: def.id }));
+      // The project last used is offered again, so a batch of drawings is not filed under nothing by forgetting it.
+      let last = "";
+      try { last = localStorage.getItem(LAST_PROJECT) ?? ""; } catch { /* storage may be unavailable */ }
+      const proj = r.data.projects.some((p) => p.id === last) ? last : "";
+      setForm((f) => ({ ...f, type_id: f.type_id || def?.id || "", project_id: f.project_id || proj }));
     });
     return () => { live = false; };
   }, [form.opportunity_id]);
@@ -66,7 +71,8 @@ export default function NewDrawingForm() {
     files.forEach((f, i) => { const r = roles[fileKey(f)]; if (r) overrides[i] = r; });
     return withRoleOverrides(pairSheets(files.map((f) => f.name), opts.sheetNumbers), overrides, opts.sheetNumbers);
   }, [opts?.sheetNumbers, files, roles]);
-  const pending = pairing ? pairing.products.flatMap((p) => p.entries).filter((e) => !made.has(e.drawing_no)) : [];
+  // The main sheet is saved last: its automatic read looks for the rebar drawing and extra sheets of the product, so they must exist (with their files) by then.
+  const pending = pairing ? pairing.products.flatMap((p) => [...p.entries].sort((a, b) => Number(a.role === "main") - Number(b.role === "main"))).filter((e) => !made.has(e.drawing_no)) : [];
   const entryOf = useMemo(() => new Map((pairing?.products ?? []).flatMap((p) => p.entries).map((e) => [e.index, e])), [pairing]);
   const leftOutOf = useMemo(() => new Map((pairing?.leftOut ?? []).map((l) => [l.index, l.reason])), [pairing]);
   const roleCount = (r: "main" | "rebar" | "sheet") => [...entryOf.values()].filter((e) => e.role === r).length;
@@ -99,11 +105,14 @@ export default function NewDrawingForm() {
     changeFiles([...files, ...added.filter((f) => !seen.has(fileKey(f)))]);
   }
 
+  function rememberProject() { try { if (form.project_id) localStorage.setItem(LAST_PROJECT, form.project_id); } catch { /* storage may be unavailable */ } }
+
   async function submitMany(e: React.FormEvent) {
     e.preventDefault();
     if (pending.length === 0) { setError("No file has a drawing number the workspace can read"); return; }
     setSaving(true); setError("");
     let first: string | null = null;
+    let firstMain: string | null = null;
     const done = new Set(made);
     for (const entry of pending) {
       const r = await call<{ id: string; revision: { id: string } }>("/api/drawings", "POST", {
@@ -113,10 +122,13 @@ export default function NewDrawingForm() {
       if (!r.ok) { setMade(done); setSaving(false); setError(`${entry.drawing_no}: ${r.error}. The sheets above this one were saved; fix this and save again.`); return; }
       done.add(entry.drawing_no);
       first ??= r.data.id;
+      if (entry.role === "main") firstMain ??= r.data.id;
       const up = await attachFile(r.data.id, r.data.revision.id, files[entry.index]);
       if (!up.ok) { setMade(done); setSaving(false); setError(`${entry.drawing_no} was saved but its file could not be sent (${up.error}). Attach it from the drawing.`); return; }
     }
-    router.push(first ? ROUTES.drawing(first) : ROUTES.drawings);
+    const open = firstMain ?? first;
+    rememberProject();
+    router.push(open ? ROUTES.drawing(open) : ROUTES.drawings);
   }
 
   async function submit(e: React.FormEvent) {
@@ -132,8 +144,9 @@ export default function NewDrawingForm() {
     const file = files[0];
     if (file) {
       const up = await attachFile(made.data.id, made.data.revision.id, file);
-      if (!up.ok) { setSaving(false); router.push(`${ROUTES.drawing(made.data.id)}?note=file`); return; }
+      if (!up.ok) { setSaving(false); rememberProject(); router.push(`${ROUTES.drawing(made.data.id)}?note=file`); return; }
     }
+    rememberProject();
     router.push(ROUTES.drawing(made.data.id));
   }
 
@@ -209,9 +222,9 @@ export default function NewDrawingForm() {
                 <Input value={form.title} onChange={set("title")} required={!pairing} placeholder={pairing ? "From each file name" : "e.g. Ground floor slab layout"} />
               </Field>
               <div className={s.fg2}>
-                <Field label="Project" info={DRAWING_TIPS.filedUnder} guide="drawings.field.project">
-                  <Select value={form.project_id} onChange={set("project_id")}>
-                    <option value="">None</option>
+                <Field label="Project" required={(opts?.projects.length ?? 0) > 0} info={`${DRAWING_TIPS.filedUnder} Sheets are only paired with a rebar drawing of the same project.`} guide="drawings.field.project">
+                  <Select value={form.project_id} onChange={set("project_id")} aria-invalid={!form.project_id && (opts?.projects.length ?? 0) > 0 ? true : undefined}>
+                    <option value="">{(opts?.projects.length ?? 0) > 0 ? "Choose a project" : "None"}</option>
                     {opts?.projects.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
                   </Select>
                 </Field>
