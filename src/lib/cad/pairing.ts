@@ -1,0 +1,50 @@
+// Pairing several dropped files into products by the drawing number in their names (V2C-IPL-1001-C-EXTERNAL WALL.pdf is the main sheet of
+// V2C-IPL-1001, V2C-IPL-1001R.dxf its rebar drawing). Pure: the number rules are the workspace's own data (CadMappingConfig["numbers"]).
+// Each file becomes ONE drawing with that number; the reading step later finds a product's rebar and extra sheets by the same numbers.
+
+import { parseDrawingNumber, type NumberRole } from "./drawingNumbers";
+import type { CadMappingConfig } from "./config";
+
+export type PairEntry = {
+  /** Position in the list that was dropped. */
+  index: number;
+  name: string;
+  /** The number the drawing is made under: the product's base plus its suffix letter. */
+  drawing_no: string;
+  role: NumberRole;
+  rev: string | null;
+  tail: string | null;
+};
+export type PairProduct = { base: string; entries: PairEntry[] };
+export type PairLeftOut = { index: number; name: string; reason: string };
+export type Pairing = { products: PairProduct[]; leftOut: PairLeftOut[] };
+
+const ROLE_ORDER: Record<NumberRole, number> = { main: 0, rebar: 1, sheet: 2 };
+
+export function pairSheets(names: readonly string[], numbers: CadMappingConfig["numbers"]): Pairing {
+  const byBase = new Map<string, PairEntry[]>();
+  const leftOut: PairLeftOut[] = [];
+  const taken = new Map<string, string>();
+  names.forEach((name, index) => {
+    const parsed = parseDrawingNumber(name, numbers, null);
+    if (!parsed) { leftOut.push({ index, name, reason: "No drawing number found in the file name" }); return; }
+    const drawing_no = `${parsed.base}${parsed.suffix ?? ""}`;
+    const key = drawing_no.toUpperCase();
+    const first = taken.get(key);
+    if (first) { leftOut.push({ index, name, reason: `Same drawing number as ${first}` }); return; }
+    taken.set(key, name);
+    const list = byBase.get(parsed.base.toUpperCase()) ?? [];
+    list.push({ index, name, drawing_no, role: parsed.role, rev: parsed.rev, tail: parsed.tail });
+    byBase.set(parsed.base.toUpperCase(), list);
+  });
+  const products = [...byBase.values()]
+    .map((entries) => ({ base: entries[0].drawing_no.slice(0, entries[0].drawing_no.length - (entries[0].role === "main" ? 0 : 1)), entries: [...entries].sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.drawing_no.localeCompare(b.drawing_no)) }))
+    .sort((a, b) => a.base.localeCompare(b.base));
+  return { products, leftOut };
+}
+
+/** A title for a drawing made from a file: the description its name carried, else the number. */
+export function titleFor(e: Pick<PairEntry, "drawing_no" | "tail">): string {
+  const t = (e.tail ?? "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
+  return (t || e.drawing_no).slice(0, 200);
+}

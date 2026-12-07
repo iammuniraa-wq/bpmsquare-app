@@ -14,6 +14,7 @@ import { STATUS_LABEL } from "@/lib/drawings/types";
 import { summaryText } from "@/lib/drawings/compare";
 import { DRAWING_TIPS } from "@/lib/drawings/tips";
 import { attachFile, call } from "./api";
+import AutoReadLine from "./AutoReadLine";
 import { STATUS_TONE, fmtBytes, fmtDate, type RevisionView } from "./view";
 import s from "./Drawings.module.css";
 
@@ -111,7 +112,7 @@ export default function RevisionsPanel({ drawingId, revisions, canEdit, hasOpen 
           </div>
 
           <dl className={s.facts}>
-            <div><dt>File</dt><dd>{r.file_name ? `${r.file_name} (${fmtBytes(r.file_size)})` : <span className={s.quiet}>none yet</span>}</dd></div>
+            <div><dt>File</dt><dd>{r.file_name ? `${r.file_name} (${fmtBytes(r.file_size)})` : <span className={s.quiet}>none yet</span>}{r.status === "draft" && /\.(pdf|dxf)$/i.test(r.file_name ?? "") && <> <AutoReadLine drawingId={drawingId} revId={r.id} fileKey={r.file_sha256} canRun={r.canEdit} /></>}</dd></div>
             {r.file_sha256 && <div><dt>Fingerprint <InfoTip label="Fingerprint">{DRAWING_TIPS.fingerprint}</InfoTip></dt><dd className={s.mono}>{r.file_sha256.slice(0, 12)}</dd></div>}
             <div><dt>Elements</dt><dd>{r.elementCount > 0 ? `${r.elementCount} loaded` : <span className={s.quiet}>none</span>}</dd></div>
             {r.submitted_at && <div><dt>Submitted</dt><dd>{r.submitted_by_name ?? ""} {fmtDate(r.submitted_at)}</dd></div>}

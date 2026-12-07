@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { failResponse } from "@/lib/drawings/http";
+import { loadCadMapping } from "@/lib/cad/proposalServer";
 import { ensureDefaultType, listTypes, openDrawingRequest, UUID_RE } from "@/lib/drawings/server";
 
 // GET /api/drawings/options[?opportunity_id=]  what the new-drawing form offers: the active drawing types, the tenders and projects of this
@@ -24,7 +25,10 @@ export async function GET(request: NextRequest) {
     const { data } = await admin.from("tender_wbs_items").select("id, code, name").eq("tenant_id", tenantId).eq("opportunity_id", oppId).order("sort_order", { ascending: true }).limit(500);
     buildings = ((data ?? []) as { id: string; code: string; name: string }[]).map((b) => ({ id: b.id, label: `${b.code} ${b.name}`.trim() }));
   }
+  // The workspace's rule for reading a drawing number out of a file name: with it the form can pair several dropped sheets. Null: one file at a time.
+  const cfg = await loadCadMapping(admin, tenantId);
   return NextResponse.json({
+    sheetNumbers: cfg ? cfg.numbers : null,
     types: types.filter((t) => t.active).map((t) => ({ id: t.id, name: t.name, numbering_pattern: t.numbering_pattern })),
     tenders: ((opps ?? []) as { id: string; ref: string | null; title: string }[]).map((o) => ({ id: o.id, label: `${o.ref ?? ""} ${o.title}`.trim() })),
     projects: ((projects ?? []) as { id: string; ref: string | null; name: string }[]).map((p) => ({ id: p.id, label: `${p.ref ?? ""} ${p.name}`.trim() })),

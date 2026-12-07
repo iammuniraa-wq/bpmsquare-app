@@ -10,6 +10,9 @@ import { Select } from "@/components/ui/Input";
 import { useFeel } from "@/components/FeelProvider";
 import { ELEMENT_FIELDS, ELEMENT_FIELD_LABEL, type ElementField, type Quantity } from "@/lib/drawings/schedule";
 import { DRAWING_TIPS } from "@/lib/drawings/tips";
+import { ELEMENT_STATUS_STYLE, type ElementStatusAnswer, type ElementStatusKey } from "@/lib/erpInsights/elementStatus";
+import { pillar } from "@/lib/theme";
+import StatusPill from "@/components/ui/StatusPill";
 import type { ElementRow } from "@/lib/drawings/types";
 import { STATUS_LABEL } from "@/lib/drawings/types";
 import { attachFile, call } from "./api";
@@ -61,6 +64,16 @@ export default function ElementsPanel({ drawingId, revisions, canEdit, isAdmin }
     setRows(r.ok ? r.data.elements : []);
   }, [drawingId, revId]);
   useEffect(() => { void load(); }, [load]);
+
+  // The D365 production status of each element (read-back, never the ERP itself). Anything that goes wrong leaves the table uncoloured.
+  const [prod, setProd] = useState<ElementStatusAnswer | null>(null);
+  useEffect(() => {
+    let live = true;
+    setProd(null);
+    if (!revId) return;
+    void call<ElementStatusAnswer>(`/api/drawings/${drawingId}/revisions/${revId}/production-status`, "GET").then((r) => { if (live && r.ok && r.data.available) setProd(r.data); });
+    return () => { live = false; };
+  }, [drawingId, revId, rows !== null]);
 
   async function send(mode: "preview" | "load", f: File, m = map, u = units) {
     setBusy(true); setError("");
@@ -252,7 +265,8 @@ export default function ElementsPanel({ drawingId, revisions, canEdit, isAdmin }
           <EmptyState title="No elements loaded" text={isDraft ? "Load a schedule exported from the model to compare this revision with the last release." : "This revision declares no elements."} />
         ) : (
           <>
-            <ElementTable rows={rows.slice(0, shown)} />
+            {prod && <StatusLegend prod={prod} />}
+            <ElementTable rows={rows.slice(0, shown)} status={prod?.byId} />
             {rows.length > shown && <div style={{ marginTop: 10 }}><Button size="sm" onClick={() => setShown((n) => n + 400)}>Show more ({rows.length - shown} left)</Button></div>}
           </>
         )}
@@ -261,19 +275,36 @@ export default function ElementsPanel({ drawingId, revisions, canEdit, isAdmin }
   );
 }
 
-function ElementTable({ rows, caption }: { rows: Partial<ElementRow>[]; caption?: string }) {
+/** One chip per production status that occurs, with its count: the glyph and the words carry the meaning, the tone only helps. */
+function StatusLegend({ prod }: { prod: ElementStatusAnswer }) {
+  const keys = (Object.keys(ELEMENT_STATUS_STYLE) as ElementStatusKey[]).filter((k) => prod.counts[k] > 0);
+  return (
+    <div role="group" aria-label="Production status of the elements" data-guide="drawings.production_legend" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 10 }}>
+      {keys.map((k) => <StatusChip key={k} status={k} count={prod.counts[k]} />)}
+      <InfoTip label="Production status">{DRAWING_TIPS.productionStatus}</InfoTip>
+    </div>
+  );
+}
+
+function StatusChip({ status, count }: { status: ElementStatusKey; count?: number }) {
+  const st = ELEMENT_STATUS_STYLE[status];
+  return <StatusPill label={`${st.icon} ${st.label}${count === undefined ? "" : `: ${count}`}`} tone={st.tone} />;
+}
+
+function ElementTable({ rows, caption, status }: { rows: Partial<ElementRow>[]; caption?: string; status?: Record<string, ElementStatusKey> }) {
   if (rows.length === 0) return null;
   return (
     <div className={s.tableWrap}>
       <table className={s.table}>
         {caption && <caption style={{ textAlign: "left", padding: "6px 10px", fontSize: 12, color: "var(--hint)" }}>{caption}</caption>}
-        <thead><tr><th>Code</th><th>Type</th><th>Building</th><th>Level</th><th className={s.num}>Pieces</th><th className={s.num}>m3</th><th className={s.num}>t</th></tr></thead>
+        <thead><tr><th>Code</th><th>Type</th><th>Building</th><th>Level</th><th className={s.num}>Pieces</th><th className={s.num}>m3</th><th className={s.num}>t</th>{status && <th>Production</th>}</tr></thead>
         <tbody>
           {rows.map((e, i) => (
-            <tr key={e.id ?? `${e.element_code}-${i}`}>
+            <tr key={e.id ?? `${e.element_code}-${i}`} style={status && e.id && status[e.id] && status[e.id] !== "none" ? { boxShadow: `inset 3px 0 0 ${pillar[ELEMENT_STATUS_STYLE[status[e.id]].tone].base}` } : undefined}>
               <td>{e.element_code ?? e.model_uid ?? ""}</td><td>{e.element_type ?? ""}</td><td>{e.building ?? ""}</td><td>{e.level ?? ""}</td>
               <td className={s.num}>{fmtNum(e.qty, 3)}</td><td className={s.num}>{fmtNum(e.volume_m3, 3)}</td>
               <td className={s.num} title={e.weight_calculated ? "Calculated from the volume" : undefined}>{fmtNum(e.weight_t, 3)}{e.weight_calculated ? " (calc.)" : ""}</td>
+              {status && <td>{e.id ? <StatusChip status={status[e.id] ?? "none"} /> : null}</td>}
             </tr>
           ))}
         </tbody>

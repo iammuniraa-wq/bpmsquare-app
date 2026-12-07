@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { failResponse, jsonBody } from "@/lib/drawings/http";
 import { openRevision } from "@/lib/drawings/open";
 import { loadProposal } from "@/lib/drawings/proposalStore";
+import { noteManualRead } from "@/lib/cad/autoReadServer";
 import { editProposal, isDxfName, isPdfName, listProducts, loadCadMapping, proposeProduct } from "@/lib/cad/proposalServer";
 import type { ProposalAnswer } from "@/lib/cad/view";
 
@@ -37,6 +38,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   if (!cfg) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const body = (await jsonBody(request)) ?? {};
   const done = await proposeProduct(opened.req, opened.drawing, opened.revision, cfg, { ai: body.ai === true, force: body.force === true });
+  await noteManualRead(opened.req, opened.revision, done.ok ? { ok: true, lines: done.proposal.lines.length } : { ok: false, error: done.error });
   if (!done.ok) return failResponse(done);
   return NextResponse.json({ proposal: done.proposal }, { status: 201 });
 }

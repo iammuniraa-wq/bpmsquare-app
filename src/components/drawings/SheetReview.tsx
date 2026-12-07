@@ -19,6 +19,7 @@ import { ROUTES } from "@/lib/constants";
 import { call } from "./api";
 import { fmtDate } from "./view";
 import SendPanel from "./SendPanel";
+import AutoReadLine from "./AutoReadLine";
 import s from "./Extraction.module.css";
 
 // The Review view of a PDF sheet (docs/design/pcbs-cad-extraction.md section 5): one short row per product, a row opens to its bill of materials with
@@ -253,6 +254,7 @@ export default function SheetReview({ drawingId, revId, select, fileName, embedd
             {answer.file === "dxf" && <InfoTip label="DXF">{CAD_TIPS.fromDxf}</InfoTip>}
             {answer.canRun && <Button size="sm" variant={mine ? "secondary" : "primary"} loading={busy === "read"} disabled={!answer.draft} onClick={() => read(false)} data-guide="drawings.review_read">{mine ? "Read again" : "Read the sheet"}</Button>}
             <InfoTip label="Read the sheet">{CAD_TIPS.readSheet}</InfoTip>
+            {answer.draft && <AutoReadLine drawingId={drawingId} revId={revId} fileKey={fileName} canRun={answer.canRun} onSettled={load} />}
             {answer.canRun && answer.file !== "dxf" && <Button size="sm" loading={busy === "ai"} disabled={!answer.draft} onClick={() => read(true)} data-guide="drawings.review_ai">Read with AI</Button>}
             {answer.file !== "dxf" && <InfoTip label="Read with AI">{CAD_TIPS.readAi}</InfoTip>}
           </div>
