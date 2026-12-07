@@ -31,7 +31,7 @@ import s from "./Extraction.module.css";
 const PAGE = 50;
 const isPdf = (name: string | null | undefined): boolean => /\.pdf$/i.test(name ?? "");
 const OPEN_KEY = "bpm.cad.open";
-const VIEWS = ["read", "drawing", "review"] as const;
+const VIEWS = ["read", "drawing", "review", "send"] as const;
 const HANDLE_OK = /^[0-9A-Za-z]{1,32}$/;
 const TONE: Record<Confidence, "green" | "amber" | "red"> = { high: "green", medium: "amber", low: "red" };
 const TIP_OF: Partial<Record<ExtractGroup, CadTipKey>> = {
@@ -73,7 +73,7 @@ export default function ExtractionPanel({ drawingId, revisions }: { drawingId: s
   const [data, setData] = useState<Record<string, GroupData>>({});
   const base = `/api/drawings/${drawingId}/revisions/${revId}/extraction`;
   const [viewRaw, setView] = useUrlTab(VIEWS, "view");
-  const view = viewRaw === "review" && !answer?.review ? "read" : viewRaw;
+  const view = (viewRaw === "review" || viewRaw === "send") && !answer?.review ? "read" : viewRaw;
   const [handle, setHandle] = useUrlParam("h");
   const [focus, setFocus] = useState<Focus | null>(null);
   const [seen, setSeen] = useState(view === "drawing");
@@ -163,13 +163,13 @@ export default function ExtractionPanel({ drawingId, revisions }: { drawingId: s
   if (!answer.available) return <div style={{ display: "grid", gap: 12 }}>{select}<EmptyState title="Extraction not available yet" text="A database update is needed first. Ask your administrator to apply migration 0268." /></div>;
 
   // A workspace with reading rules for shop drawings can also review a DXF: its product, bill of materials and checks, read from the DXF's own text.
-  const tabs = [{ id: "read", label: "Everything read", guide: "drawings.extraction_view_read" }, { id: "drawing", label: "Drawing", info: <InfoTip label="Drawing">{CAD_TIPS.drawing}</InfoTip>, guide: "drawings.extraction_view_drawing" }, ...(answer.review ? [{ id: "review", label: "Review", info: <InfoTip label="Review">{CAD_TIPS.review}</InfoTip>, guide: "drawings.review_view" }] : [])];
-  if (answer.review && view === "review") {
+  const tabs = [{ id: "read", label: "Everything read", guide: "drawings.extraction_view_read" }, { id: "drawing", label: "Drawing", info: <InfoTip label="Drawing">{CAD_TIPS.drawing}</InfoTip>, guide: "drawings.extraction_view_drawing" }, ...(answer.review ? [{ id: "review", label: "Review", info: <InfoTip label="Review">{CAD_TIPS.review}</InfoTip>, guide: "drawings.review_view" }, { id: "send", label: "Send", info: <InfoTip label="Send">{CAD_TIPS.send}</InfoTip>, guide: "drawings.send_view" }] : [])];
+  if (answer.review && (view === "review" || view === "send")) {
     return (
       <div style={{ display: "grid", gap: 12 }}>
         {select}
         <Tabs tabs={tabs} value={view} onChange={setView} label="Extraction views" />
-        <SheetReview key={rev.id} drawingId={drawingId} revId={rev.id} select={null} fileName={rev.file_name} embedded />
+        <SheetReview key={rev.id} drawingId={drawingId} revId={rev.id} select={null} fileName={rev.file_name} embedded embeddedView={view} />
       </div>
     );
   }

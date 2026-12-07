@@ -83,6 +83,15 @@ export function readRoute(customData: Record<string, unknown> | null | undefined
   return { ops, problems };
 }
 
+/** The stored lines a send may carry: a product named in the allow-list keeps only the components listed for it, every other product keeps all of its own. */
+export function allowLines<T extends { parent_product_id: string; component_product_id: string }>(lines: readonly T[], allow: Record<string, readonly string[]> | undefined): T[] {
+  if (!allow) return [...lines];
+  return lines.filter((l) => {
+    const ok = Object.prototype.hasOwnProperty.call(allow, l.parent_product_id) ? allow[l.parent_product_id] : null;
+    return ok === null || ok.includes(l.component_product_id);
+  });
+}
+
 // ── The plan for one product ─────────────────────────────────────────────────
 
 export type PlannedLine = { line_no: number; component_sku: string; vars: Vars };

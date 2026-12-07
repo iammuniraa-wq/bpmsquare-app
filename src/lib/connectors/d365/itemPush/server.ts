@@ -11,9 +11,9 @@ import { odataString, scopedExternalId } from "../mapping";
 import { D365DeadlineError } from "../odata";
 import type { D365Config } from "../types";
 import { cleanItemPushOverride, itemPrefix, resolveItemPushConfig } from "./config";
-import { bomWarehouseSet, keyPath, planProduct, stepBody, WAREHOUSE_NOT_SET, type ProductPlan } from "./bodies";
+import { allowLines, bomWarehouseSet, keyPath, planProduct, stepBody, WAREHOUSE_NOT_SET, type ProductPlan } from "./bodies";
 import type {
-  BomLineForPush, CheckResult, CheckRow, ItemPushConfig, ItemPushOverride, ItemPushSelection, PartState, ProductForPush, PushStep, SendResult, StepName,
+  BomLineForPush, BomLineView, CheckResult, CheckRow, ItemPushConfig, ItemPushOverride, ItemPushSelection, PartState, ProductForPush, PushStep, SendResult, StepName,
 } from "./types";
 
 // Items, bills of materials and routes, BPMSquare -> Finance & Operations.
@@ -62,6 +62,8 @@ type Prepared = {
   objectId: string | null;
   tenantFeatures: TenantFeatures | null;
   capture: boolean;
+  /** The check also reads F&O's BOM lines. */
+  detail: boolean;
 };
 
 async function resolveProducts(admin: Admin, tenantId: string, sel: ItemPushSelection, max: number): Promise<{ products: ProductForPush[]; label: string; objectType: Prepared["objectType"]; objectId: string | null } | Failure> {
@@ -118,6 +120,9 @@ async function prepare(admin: Admin, tenantId: string, sel: ItemPushSelection): 
     const { data } = await admin.from("product_bom_lines").select("parent_product_id, component_product_id, qty, uom, scrap_pct, sort_order").eq("tenant_id", tenantId).in("parent_product_id", part);
     lineRows.push(...((data ?? []) as typeof lineRows));
   }
+  const allowed = allowLines(lineRows, sel.bom_allow);
+  lineRows.length = 0;
+  lineRows.push(...allowed);
   const compIds = [...new Set(lineRows.map((l) => l.component_product_id))];
   const comp = new Map<string, { sku: string | null; uom: string | null }>();
   for (const part of chunks(compIds, 100)) {
@@ -139,14 +144,14 @@ async function prepare(admin: Admin, tenantId: string, sel: ItemPushSelection): 
     ok: true,
     prep: {
       cfg, creds, area: cfg.company.toLowerCase(), conf, prefix, demo: tenant.is_demo === true, plans, outside, label: picked.label,
-      objectType: picked.objectType, objectId: picked.objectId, tenantFeatures: tenant.features, capture: tenant.config?.integration_middleware?.payload_capture === true,
+      objectType: picked.objectType, objectId: picked.objectId, tenantFeatures: tenant.features, capture: tenant.config?.integration_middleware?.payload_capture === true, detail: sel.detail === true,
     },
   };
 }
 
 // ── What F&O has ─────────────────────────────────────────────────────────────
 
-type FoState = { items: Set<string>; boms: Map<string, string[]>; routes: Map<string, string[]> };
+type FoState = { items: Set<string>; boms: Map<string, string[]>; routes: Map<string, string[]>; bomLines: Map<string, BomLineView[]> };
 
 async function readFo(client: ErpHttp, p: Prepared): Promise<FoState> {
   const extra = { "cross-company": "true" };
@@ -181,7 +186,16 @@ async function readFo(client: ErpHttp, p: Prepared): Promise<FoState> {
       if (item && typeof r.RouteId === "string") routes.set(item, [...new Set([...(routes.get(item) ?? []), r.RouteId])]);
     }
   }
-  return { items, boms, routes };
+  // The lines of the first BOM F&O holds for each item, only when the screen asked to compare.
+  const bomLines = new Map<string, BomLineView[]>();
+  if (p.detail) {
+    for (const [item, ids] of boms) {
+      if (!ids[0]) continue;
+      const rows = await list(p.conf.entities.bom_line.entity_set, ["BOMId", "ItemNumber", "Quantity", "ProductUnitSymbol", "LineNumber"], where([ids[0]], "BOMId"));
+      bomLines.set(item, rows.sort((a, b) => Number(a.LineNumber ?? 0) - Number(b.LineNumber ?? 0)).map((r) => ({ item: String(r.ItemNumber ?? ""), qty: Number(r.Quantity ?? 0), uom: String(r.ProductUnitSymbol ?? "") })));
+    }
+  }
+  return { items, boms, routes, bomLines };
 }
 
 type LinkRow = { id: string; object_id: string; external_id: string; external_key: string | null; content_hash: string | null };
@@ -253,7 +267,15 @@ function rowsFor(p: Prepared, fo: FoState | null, links: Awaited<ReturnType<type
     if (item === "changed") warnings.push("The product changed since it was sent. F&O is not changed from here: edit the item there.");
     if (bom === "changed") warnings.push("The BOM changed since it was sent. F&O is not changed from here: add a new BOM version there.");
     if (route === "changed") warnings.push("The route changed since it was sent. F&O is not changed from here.");
-    return { product_id: pl.productId, sku: pl.sku, item_number: pl.itemNumber, name: pl.name, item, bom, route, blockers, warnings };
+    const row: CheckRow = { product_id: pl.productId, sku: pl.sku, item_number: pl.itemNumber, name: pl.name, item, bom, route, blockers, warnings };
+    if (p.detail && pl.bom) {
+      const held = fo?.bomLines.get(pl.itemNumber) ?? null;
+      row.compare = {
+        sending: pl.bom.lines.map((l) => ({ item: String(l.vars.component), qty: Number(l.vars.qty), uom: String(l.vars.uom ?? "") })),
+        in_fo: fo ? held : null, fo_bom_id: fo?.boms.get(pl.itemNumber)?.[0] ?? null,
+      };
+    }
+    return row;
   });
 }
 

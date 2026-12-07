@@ -11,7 +11,7 @@ import { loadProposal, loadProposalsOf, needsProposalUpdate, saveProposal, type 
 import type { DrawingRow, RevisionRow } from "@/lib/drawings/types";
 import { loadExtraction, needsExtractionUpdate, persistExtraction } from "./extractionServer";
 import { parseDrawingNumber, siblingNumbers } from "./drawingNumbers";
-import { buildProposal, EDITABLE_SPEC, summaryOf, type Edit, type ProductProposal, type SourceRef } from "./proposal";
+import { buildProposal, EDITABLE_SPEC, summaryOf, tickableKeys, tickProblem, type Edit, type ProductProposal, type SourceRef } from "./proposal";
 import { readSheet } from "./sheetParse";
 import { readDxf } from "./dxf";
 import { readDxfSheet } from "./dxfSheet";
@@ -169,7 +169,7 @@ export async function proposeProduct(ctx: DrawingCtx, drawing: DrawingRow, rev: 
   const old = prior.kind === "ok" ? prior.stored.proposal : null;
   const proposal = buildProposal({
     cfg, base: parsed.base, typeCode: parsed.typeCode, main: { ref: refOf(drawing, rev), read: main.read }, sheets: sib.sheets, rebar: sib.rebar,
-    edits: old?.edits ?? [], accepted: null,
+    edits: old?.edits ?? [], accepted: null, ticks: old?.ticks,
   });
   if (!proposal) return fail(422, main.read.file === "dxf" ? "No specification table was found among the texts of this DXF. Check that the sheet's text is in the file, or attach the PDF sheet." : "No specification table was found on the main sheet. Use \"Read with AI\" to read it with the model.", { noSpec: true });
   const saved = await saveProposal(ctx, rev, proposal, prior.kind === "ok" ? prior.stored.id : null);
@@ -184,7 +184,7 @@ export async function proposeProduct(ctx: DrawingCtx, drawing: DrawingRow, rev: 
 const SKU_RE = /^[A-Za-z0-9][A-Za-z0-9._\- ]{0,39}$/;
 const MAX_QTY = 1_000_000;
 
-export type EditBody = { path?: unknown; value?: unknown; accept?: unknown };
+export type EditBody = { path?: unknown; value?: unknown; accept?: unknown; tick?: unknown; tickAll?: unknown };
 
 /** One change by a person, or the acceptance of the product. The proposal is rebuilt from the stored readings, so nothing is downloaded and the change is logged. */
 export async function editProposal(ctx: DrawingCtx, drawing: DrawingRow, rev: RevisionRow, cfg: CadMappingConfig, body: EditBody): Promise<Out<{ proposal: ProductProposal }>> {
@@ -198,9 +198,23 @@ export async function editProposal(ctx: DrawingCtx, drawing: DrawingRow, rev: Re
 
   let edits = old.edits;
   let accepted = old.accepted;
+  let ticks = old.ticks ?? [];
   let logged: { field: string; from: unknown; to: unknown };
 
-  if (typeof body.accept === "boolean") {
+  if (typeof body.tickAll === "boolean") {
+    ticks = body.tickAll ? tickableKeys(old) : [];
+    logged = { field: `Proposal ${old.base}: ticks`, from: `${(old.ticks ?? []).length} ticked`, to: `${ticks.length} ticked` };
+  } else if (body.tick && typeof body.tick === "object") {
+    const t = body.tick as { path?: unknown; on?: unknown };
+    const key = typeof t.path === "string" ? t.path : "";
+    if (typeof t.on !== "boolean") return fail(422, "Say whether to tick or untick");
+    if (t.on) {
+      const why = tickProblem(old, key);
+      if (why) return fail(422, why);
+      ticks = ticks.includes(key) ? ticks : [...ticks, key];
+    } else ticks = ticks.filter((k) => k !== key);
+    logged = { field: `Proposal ${old.base}: ${key}`, from: t.on ? "not ticked" : "ticked", to: t.on ? "ticked" : "not ticked" };
+  } else if (typeof body.accept === "boolean") {
     accepted = body.accept ? { by: a.id, at } : null;
     logged = { field: `Proposal ${old.base}`, from: old.accepted ? "accepted" : "not accepted", to: body.accept ? "accepted" : "not accepted" };
   } else {
@@ -238,7 +252,7 @@ export async function editProposal(ctx: DrawingCtx, drawing: DrawingRow, rev: Re
   if (!main.ok) return main;
   const sib = await siblingReads(ctx, drawing, old.base, cfg, {});
   if (!sib.ok) return sib;
-  const proposal = buildProposal({ cfg, base: old.base, typeCode: old.type, main: { ref: old.sources.main, read: main.read }, sheets: sib.sheets, rebar: sib.rebar, edits, accepted });
+  const proposal = buildProposal({ cfg, base: old.base, typeCode: old.type, main: { ref: old.sources.main, read: main.read }, sheets: sib.sheets, rebar: sib.rebar, edits, accepted, ticks });
   if (!proposal) return fail(422, "The sheet no longer has a specification table. Read it again");
   const saved = await saveProposal(ctx, rev, proposal, prior.stored.id);
   if (!saved.ok) return saved;

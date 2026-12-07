@@ -38,6 +38,11 @@ export const CAD_TIPS = {
   mixNeeded: "Concrete is volume times a mix, and the mix code for this strength has not been given yet.",
   qtyNeeded: "The sheet does not state this quantity, for example mesh printed as a picture. Enter it, or use Read with AI.",
   accept: "Accepting says an engineer has looked at this product. It does not send anything; the bill of materials is approved in the ERP.",
+  ticks: "Tick what goes on to the product. Only a line with an item code and a quantity can be ticked; fix the others with Edit first.",
+  send: "Accept and create makes the product in BPMSquare from what you ticked. Check shows what D365 holds, and Send creates only what is missing.",
+  createProduct: "The drawing number is the item number, so pressing it again updates the same product. Lines you did not tick are removed from it.",
+  checkErp: "Reads Dynamics 365 and writes nothing. It shows the item and the bill of materials that would be sent beside what D365 holds now.",
+  sendErp: "Creates the item and its bill of materials in D365 as a draft. Something already there is left as it is; approve the BOM in D365.",
   evidence: "The page and the words the value was read from. A value read by the model that is not in the sheet text is marked low confidence.",
 } as const;
 

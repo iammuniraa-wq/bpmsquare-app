@@ -72,9 +72,15 @@ export type CheckRow = {
   route: PartState;
   /** Stops the send of this product. */
   blockers: string[];
+  /** Only when the check was asked for the detail: the BOM lines that would be sent beside the lines F&O holds now. */
+  compare?: BomCompare;
   /** Does not stop it. */
   warnings: string[];
 };
+
+/** One BOM line in words: the F&O item number, the quantity per one made, the unit. */
+export type BomLineView = { item: string; qty: number; uom: string };
+export type BomCompare = { sending: BomLineView[]; in_fo: BomLineView[] | null; fo_bom_id: string | null };
 
 export type CheckResult = {
   ok: boolean;
@@ -99,4 +105,12 @@ export type SendResult = {
 };
 
 /** Which products a check or send covers: a contract project's items, or named products. */
-export type ItemPushSelection = { project_id?: string; product_ids?: string[] };
+export type ItemPushSelection = {
+  project_id?: string;
+  product_ids?: string[];
+  /** Server callers only. Per product id: the component product ids whose BOM lines may be sent. A product named here sends exactly these lines and no
+   *  other, whatever else its stored bill of materials holds. A product not named is unrestricted. */
+  bom_allow?: Record<string, string[]>;
+  /** Server callers only. The check also reads the BOM lines F&O holds, so the screen can show them beside what would be sent. */
+  detail?: boolean;
+};

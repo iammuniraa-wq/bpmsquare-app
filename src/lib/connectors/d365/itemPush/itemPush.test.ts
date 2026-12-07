@@ -10,7 +10,8 @@ vi.mock("@/lib/middleware/messages", () => ({ recordMessage: async (_a: unknown,
 
 import type { ErpHttp } from "@/lib/middleware/erp";
 import { checkItemPush, sendItemPush, plainError, erpNumberOfSteps } from "./server";
-import { itemNumberOf, keyPath, missingFields, planProduct, readRoute, renderBody, renderValue } from "./bodies";
+import { allowLines, itemNumberOf, keyPath, missingFields, planProduct, readRoute, renderBody, renderValue } from "./bodies";
+import { diffBomLines, erpNumbersOf } from "./compare";
 import { cleanItemPushOverride, itemPrefix, resolveItemPushConfig, ITEM_PUSH_DEFAULTS } from "./config";
 import { PCBS_ITEM_PUSH } from "@/extensions/pcbs/erpItemPush";
 import { fakeDb, seedConnector, TENANT, type Row } from "../syncHarness";
@@ -453,5 +454,98 @@ describe("send", () => {
     expect(messages[0]).toMatchObject({ entity: "item_push", objectType: "products", status: "failed", connectorId: "dynamics365" });
     const row = { id: "m1", direction: "out", channel: "connector", entity: "item_push", status: "failed", error: "bad version", object_type: "products", object_id: P_TEST, connector_id: "dynamics365", summary: (messages[0] as { summary: unknown }).summary } as never;
     expect(classifyIntegrationRow(row)).toBe("item_push");
+  });
+});
+
+// ── An allow-list of BOM lines (the CAD Send tab: only ticked lines go) ───────
+
+describe("allowLines", () => {
+  const l = (parent: string, comp: string) => ({ parent_product_id: parent, component_product_id: comp });
+  it("keeps only the listed components of a product named in the list, and every line of a product that is not", () => {
+    const lines = [l("A", "x"), l("A", "y"), l("B", "x"), l("B", "z")];
+    expect(allowLines(lines, { A: ["y"] })).toEqual([l("A", "y"), l("B", "x"), l("B", "z")]);
+    expect(allowLines(lines, { A: [] }).map((r) => r.parent_product_id)).toEqual(["B", "B"]);
+    expect(allowLines(lines, undefined)).toHaveLength(4);
+  });
+});
+
+describe("a send with an allow-list", () => {
+  const allowOne = { product_ids: [P_TEST], bom_allow: { [P_TEST]: [P_RM1] } };
+
+  it("never sends a BOM line that is not on the list, though the product holds it", async () => {
+    const db = workspace();
+    const fo = fakeFo(FO_WITH_COMPONENTS);
+    const r = await sendItemPush(db.client, TENANT, null, allowOne, { http: fo.http });
+    expect(r.ok && r.result.ok).toBe(true);
+    const lines = fo.writes.filter((w) => w.target === "BillOfMaterialsLinesV3").map((w) => (w.body as { ItemNumber: string }).ItemNumber);
+    expect(lines).toEqual(["0101020001"]);
+    expect(JSON.stringify(fo.writes)).not.toContain("0101010003");
+    expect(r.ok && r.result.counts.boms_created).toBe(1);
+  });
+
+  it("an empty list sends the item and no bill of materials at all", async () => {
+    const db = workspace();
+    const fo = fakeFo(FO_WITH_COMPONENTS);
+    const r = await sendItemPush(db.client, TENANT, null, { product_ids: [P_TEST], bom_allow: { [P_TEST]: [] } }, { http: fo.http });
+    expect(r.ok && r.result.counts).toMatchObject({ items_created: 1, boms_created: 0 });
+    expect(fo.writes.some((w) => w.target.startsWith("BillOfMaterials"))).toBe(false);
+  });
+
+  it("the check is made on the same allowed lines, and a component outside the list cannot block it", async () => {
+    const db = workspace();
+    const fo = fakeFo({ ReleasedProductsV2: [{ ItemNumber: "0101020001", dataAreaId: "pcbs" }] });
+    const r = await checkItemPush(db.client, TENANT, allowOne, { http: fo.http });
+    if (!r.ok) throw new Error("check failed");
+    expect(r.result.rows[0].blockers).toEqual([]);
+  });
+
+  it("a request body cannot widen the list: the public route passes no allow-list and the stored lines all go", async () => {
+    const db = workspace();
+    const fo = fakeFo(FO_WITH_COMPONENTS);
+    await sendItemPush(db.client, TENANT, null, sel, { http: fo.http });
+    expect(fo.writes.filter((w) => w.target === "BillOfMaterialsLinesV3")).toHaveLength(2);
+  });
+});
+
+describe("check with the detail", () => {
+  it("puts the lines to send beside the lines F&O holds", async () => {
+    const db = workspace();
+    const fo = fakeFo({
+      ...FO_WITH_COMPONENTS,
+      ReleasedProductsV2: [...FO_WITH_COMPONENTS.ReleasedProductsV2, { ItemNumber: "ZZ-BPM-TEST-01", dataAreaId: "pcbs" }],
+      BillOfMaterialsVersionsV4: [{ ManufacturedItemNumber: "ZZ-BPM-TEST-01", BOMId: "PCBS-9", dataAreaId: "pcbs" }],
+      BillOfMaterialsLinesV3: [
+        { BOMId: "PCBS-9", LineNumber: 1, ItemNumber: "0101020001", Quantity: 0.4, ProductUnitSymbol: "t", dataAreaId: "pcbs" },
+        { BOMId: "PCBS-9", LineNumber: 2, ItemNumber: "9999", Quantity: 1, ProductUnitSymbol: "t", dataAreaId: "pcbs" },
+      ],
+    });
+    const r = await checkItemPush(db.client, TENANT, { product_ids: [P_TEST], detail: true }, { http: fo.http });
+    if (!r.ok) throw new Error("check failed");
+    const c = r.result.rows[0].compare;
+    expect(c?.fo_bom_id).toBe("PCBS-9");
+    expect(c?.sending.map((x) => x.item)).toEqual(["0101020001", "0101010003"]);
+    const rows = diffBomLines(c!);
+    expect(rows.map((x) => [x.item, x.state])).toEqual([["0101020001", "differs"], ["0101010003", "only_here"], ["9999", "only_fo"]]);
+    expect(fo.writes).toHaveLength(0);
+  });
+
+  it("reads no BOM lines unless asked", async () => {
+    const db = workspace();
+    const fo = fakeFo(FO_WITH_COMPONENTS);
+    const r = await checkItemPush(db.client, TENANT, sel, { http: fo.http });
+    if (!r.ok) throw new Error("check failed");
+    expect(r.result.rows[0].compare).toBeUndefined();
+  });
+});
+
+describe("the numbers a send reports", () => {
+  it("names the item and the BOM of the product", () => {
+    const steps = [
+      { sku: "A", step: "item" as const, key: "ZZ-A", status: "created" as const },
+      { sku: "A", step: "bom_header" as const, key: "PCBS-101", status: "created" as const },
+      { sku: "B", step: "bom_header" as const, key: "PCBS-102", status: "created" as const },
+    ];
+    expect(erpNumbersOf(steps, "A")).toEqual({ item_number: "ZZ-A", bom_id: "PCBS-101" });
+    expect(erpNumbersOf([{ sku: "A", step: "item" as const, key: "ZZ-A", status: "failed" as const }], "A")).toEqual({ item_number: null, bom_id: null });
   });
 });

@@ -12,19 +12,20 @@ import { Input } from "@/components/ui/Input";
 import { useFeel } from "@/components/FeelProvider";
 import { CAD_TIPS } from "@/lib/cad/tips";
 import { GROUP_LABEL, type Confidence, type ExtractGroup } from "@/lib/cad/types";
-import { EDITABLE_SPEC, overallStatus, summaryOf, type BomProposalLine, type CheckStatus, type LineStatus, type ProductProposal } from "@/lib/cad/proposal";
+import { EDITABLE_SPEC, overallStatus, summaryOf, tickProblem, tickableKeys, type BomProposalLine, type CheckStatus, type LineStatus, type ProductProposal } from "@/lib/cad/proposal";
 import { SPEC_LABEL, SPEC_UNIT } from "@/lib/cad/sheetTypes";
 import type { ExtractionAnswer, ItemView, ProposalAnswer } from "@/lib/cad/view";
 import { ROUTES } from "@/lib/constants";
 import { call } from "./api";
 import { fmtDate } from "./view";
+import SendPanel from "./SendPanel";
 import s from "./Extraction.module.css";
 
 // The Review view of a PDF sheet (docs/design/pcbs-cad-extraction.md section 5): one short row per product, a row opens to its bill of materials with
 // where each value was read. A person can change a code, a quantity or a headline value and accept the product; every change is logged on the server and
 // nothing is sent to the ERP from here. "Everything read" lists each value the reader found, with its page and quote.
 
-const VIEWS = ["review", "read"] as const;
+const VIEWS = ["review", "send", "read"] as const;
 const CHECK_TONE: Record<CheckStatus, "green" | "amber" | "red" | "blue"> = { pass: "green", warn: "amber", fail: "red", open: "blue" };
 const CHECK_LABEL: Record<CheckStatus, string> = { pass: "Checks pass", warn: "Look at this", fail: "Fails a check", open: "Open" };
 const LINE_TONE: Record<LineStatus, "green" | "amber" | "blue"> = { mapped: "green", code_needed: "amber", mix_needed: "amber", qty_needed: "amber" };
@@ -39,7 +40,7 @@ const FILE_LABEL = { pdf: "PDF", dxf: "DXF" } as const;
 
 type Edit = { path: string; label: string; value: string };
 
-function LineRow({ line, editable, busy, onSave }: { line: BomProposalLine; editable: boolean; busy: boolean; onSave: (path: string, value: number | string | null) => Promise<boolean> }) {
+function LineRow({ line, editable, busy, ticked, why, onSave, onTick }: { line: BomProposalLine; editable: boolean; busy: boolean; ticked: boolean; why: string | null; onSave: (path: string, value: number | string | null) => Promise<boolean>; onTick: (on: boolean) => void }) {
   const [show, setShow] = useState(false);
   const [edit, setEdit] = useState<{ sku: string; qty: string } | null>(null);
   const tip = NEED_TIP[line.status];
@@ -53,6 +54,11 @@ function LineRow({ line, editable, busy, onSave }: { line: BomProposalLine; edit
   return (
     <li className={s.line}>
       <span className={s.lineMain}>
+        {editable && (
+          <label className={s.tick} title={why ?? undefined}>
+            <input type="checkbox" checked={ticked} disabled={busy || (!ticked && why !== null)} onChange={(e) => onTick(e.target.checked)} aria-label={`Send ${line.label} to the product`} data-guide="drawings.review_tick" />
+          </label>
+        )}{" "}
         <strong>{line.label}</strong>
         <span className={s.quiet}> {line.source}</span>
       </span>
@@ -89,9 +95,11 @@ function LineRow({ line, editable, busy, onSave }: { line: BomProposalLine; edit
   );
 }
 
-function ProductBody({ p, editable, busy, onSave, onAccept }: { p: ProductProposal; editable: boolean; busy: boolean; onSave: (path: string, value: number | string | null) => Promise<boolean>; onAccept: (v: boolean) => void }) {
+function ProductBody({ p, editable, busy, onSave, onAccept, onTick, onTickAll }: { p: ProductProposal; editable: boolean; busy: boolean; onSave: (path: string, value: number | string | null) => Promise<boolean>; onAccept: (v: boolean) => void; onTick: (path: string, on: boolean) => void; onTickAll: (on: boolean) => void }) {
   const [edit, setEdit] = useState<Edit | null>(null);
   const specs = EDITABLE_SPEC.map((f) => ({ f, v: p.spec[f] })).filter((x) => x.v);
+  const ticks = new Set(p.ticks ?? []);
+  const readyCount = tickableKeys(p).length;
   return (
     <div className={s.pBody}>
       <div>
@@ -99,6 +107,7 @@ function ProductBody({ p, editable, busy, onSave, onAccept }: { p: ProductPropos
         <ul className={s.checks}>
           {specs.map(({ f, v }) => (
             <li key={f}>
+              {editable && <label className={s.tick}><input type="checkbox" checked={ticks.has(`spec.${f}`)} disabled={busy} onChange={(e) => onTick(`spec.${f}`, e.target.checked)} aria-label={`Carry ${SPEC_LABEL[f]} to the product`} data-guide="drawings.review_tick_value" /></label>}
               <span>{SPEC_LABEL[f]}: <strong>{fmt(v!.value, 4)}{SPEC_UNIT[f] ? ` ${SPEC_UNIT[f]}` : ""}</strong></span>
               {v!.evidence.origin === "user" ? <StatusPill label="edited" tone="blue" /> : <span className={s.quiet}>{page(v!.evidence)}</span>}
               {editable && (edit?.path === `spec.${f}` ? (
@@ -114,8 +123,16 @@ function ProductBody({ p, editable, busy, onSave, onAccept }: { p: ProductPropos
       </div>
       <div>
         <p className={s.sub}>Bill of materials <InfoTip label="Bill of materials">{CAD_TIPS.review}</InfoTip></p>
+        {editable && (
+          <div className={s.chips} style={{ marginBottom: 6 }}>
+            <span>{ticks.size} ticked</span>
+            <Button size="sm" variant="quiet" disabled={busy || readyCount === 0} onClick={() => onTickAll(true)} data-guide="drawings.review_tick_all">Tick all ready</Button>
+            <Button size="sm" variant="quiet" disabled={busy || ticks.size === 0} onClick={() => onTickAll(false)} data-guide="drawings.review_untick_all">Untick all</Button>
+            <InfoTip label="Ticks">{CAD_TIPS.ticks}</InfoTip>
+          </div>
+        )}
         <ul className={s.lines}>
-          {p.lines.map((l) => <LineRow key={`${l.id}:${l.sku}:${l.qty}`} line={l} editable={editable} busy={busy} onSave={onSave} />)}
+          {p.lines.map((l) => <LineRow key={`${l.id}:${l.sku}:${l.qty}`} line={l} editable={editable} busy={busy} ticked={ticks.has(`line.${l.id}`)} why={tickProblem(p, `line.${l.id}`)} onSave={onSave} onTick={(on) => onTick(`line.${l.id}`, on)} />)}
         </ul>
       </div>
       <div>
@@ -138,10 +155,10 @@ function ProductBody({ p, editable, busy, onSave, onAccept }: { p: ProductPropos
 }
 
 /** `embedded`: only the Review view, without its own tab strip (the DXF panel owns the tabs). */
-export default function SheetReview({ drawingId, revId, select, fileName, embedded = false }: { drawingId: string; revId: string; select: ReactNode; fileName: string | null; embedded?: boolean }) {
+export default function SheetReview({ drawingId, revId, select, fileName, embedded = false, embeddedView = "review" }: { drawingId: string; revId: string; select: ReactNode; fileName: string | null; embedded?: boolean; embeddedView?: "review" | "send" }) {
   const feel = useFeel();
   const [tab, setView] = useUrlTab(VIEWS, "view");
-  const view = embedded ? "review" : tab;
+  const view = embedded ? embeddedView : tab;
   const base = `/api/drawings/${drawingId}/revisions/${revId}`;
   const [answer, setAnswer] = useState<ProposalAnswer | null>(null);
   const [gone, setGone] = useState(false);
@@ -191,6 +208,20 @@ export default function SheetReview({ drawingId, revId, select, fileName, embedd
     await load();
     return true;
   }
+  async function tick(path: string, on: boolean) {
+    setBusy("edit"); setError("");
+    const r = await call(`${base}/proposal`, "PATCH", { tick: { path, on } });
+    setBusy("");
+    if (!r.ok) { setError(r.error); return; }
+    await load();
+  }
+  async function tickAll(on: boolean) {
+    setBusy("edit"); setError("");
+    const r = await call(`${base}/proposal`, "PATCH", { tickAll: on });
+    setBusy("");
+    if (!r.ok) { setError(r.error); return; }
+    await load();
+  }
   async function accept(v: boolean) {
     setBusy("edit"); setError("");
     const r = await call(`${base}/proposal`, "PATCH", { accept: v });
@@ -212,7 +243,7 @@ export default function SheetReview({ drawingId, revId, select, fileName, embedd
 
   return frame(
     <>
-      {!embedded && <Tabs tabs={[{ id: "review", label: "Review", info: <InfoTip label="Review">{CAD_TIPS.review}</InfoTip>, guide: "drawings.review_view" }, { id: "read", label: "Everything read", guide: "drawings.extraction_view_read" }]} value={view} onChange={setView} label="Sheet views" />}
+      {!embedded && <Tabs tabs={[{ id: "review", label: "Review", info: <InfoTip label="Review">{CAD_TIPS.review}</InfoTip>, guide: "drawings.review_view" }, { id: "send", label: "Send", info: <InfoTip label="Send">{CAD_TIPS.send}</InfoTip>, guide: "drawings.send_view" }, { id: "read", label: "Everything read", guide: "drawings.extraction_view_read" }]} value={view} onChange={setView} label="Sheet views" />}
 
       {view === "review" && (
         <>
@@ -251,13 +282,17 @@ export default function SheetReview({ drawingId, revId, select, fileName, embedd
                       <span><StatusPill label={CHECK_LABEL[overallStatus(x.proposal.checks)]} tone={CHECK_TONE[overallStatus(x.proposal.checks)]} /></span>
                       <span>{!mineRow && <Link href={ROUTES.drawing(x.drawing_id)} aria-label={`Open ${x.drawing_no}`}>Open</Link>}</span>
                     </div>
-                    {isOpen && <ProductBody p={x.proposal} editable={canWrite && mineRow} busy={busy === "edit"} onSave={save} onAccept={accept} />}
+                    {isOpen && <ProductBody p={x.proposal} editable={canWrite && mineRow} busy={busy === "edit"} onSave={save} onAccept={accept} onTick={tick} onTickAll={tickAll} />}
                   </li>
                 );
               })}
             </ul>
           )}
         </>
+      )}
+
+      {view === "send" && (
+        <SendPanel base={base} proposal={mine} canRun={answer.canRun} draft={answer.draft} onChanged={load} />
       )}
 
       {view === "read" && (

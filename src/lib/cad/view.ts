@@ -61,3 +61,19 @@ export type ExtractionAnswer = {
   items?: ItemView[];
   total?: number;
 };
+
+/** What the Send tab receives from /api/drawings/[id]/revisions/[revId]/proposal/product (GET), and after "Accept and create" (POST). */
+export type ProductAnswer = {
+  /** The workspace may send to the ERP: an admin, with the integration middleware on. */
+  canSend: boolean;
+  product: { id: string; sku: string; name: string; category: string | null; uom: string | null; made_from_this_drawing: boolean; lines: { sku: string; name: string; qty: number; uom: string | null }[] } | null;
+  erp_linked: boolean;
+  sent: { item_number: string | null; bom_id: string | null; at: string | null } | null;
+  /** The product's lines are exactly the ticked ones. False after a tick changed: accept and create again. */
+  in_sync: boolean;
+};
+
+export type ProductMade = {
+  product_id: string; sku: string; created: boolean; updated: boolean; locked: boolean; lines_written: number; lines_removed: number; pieces: number;
+  left_out: { sku: string; label: string; reason: string }[];
+};

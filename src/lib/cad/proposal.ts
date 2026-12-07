@@ -54,7 +54,40 @@ export type ProductProposal = {
   files?: { main: "pdf" | "dxf"; rebar: "pdf" | "dxf" | null };
   edits: Edit[];
   accepted: { by: string | null; at: string } | null;
+  /** What a person ticked to go on: "spec.<field>" for a headline value, "line.<id>" for a bill of materials line. A stored proposal without it has none. */
+  ticks?: string[];
 };
+
+const TICK_RE = /^(spec|line)\.([A-Za-z0-9_-]{1,40})$/;
+
+/** Why a value or line cannot be ticked, or null when it can. Only a mapped line (an item code and a quantity) and a value the sheet gave can go on. */
+export function tickProblem(p: Pick<ProductProposal, "spec" | "lines">, key: string): string | null {
+  const m = TICK_RE.exec(key);
+  if (!m) return "That cannot be ticked";
+  if (m[1] === "spec") return EDITABLE_SPEC.includes(m[2] as SpecNumberField) && p.spec[m[2] as SpecNumberField] ? null : "That value was not read from the sheet";
+  const line = p.lines.find((l) => l.id === m[2]);
+  if (!line) return "That line is not on this product";
+  if (line.status === "mapped" && line.sku && line.bom_qty !== null && line.bom_qty > 0) return null;
+  return line.status === "qty_needed" ? "Give this line a quantity first (Edit), then tick it" : "Give this line an item code first (Edit), then tick it";
+}
+
+/** Every key that can be ticked now, in the order the screen shows them. */
+export function tickableKeys(p: Pick<ProductProposal, "spec" | "lines">): string[] {
+  return [...EDITABLE_SPEC.map((f) => `spec.${f}`), ...p.lines.map((l) => `line.${l.id}`)].filter((k) => tickProblem(p, k) === null);
+}
+
+/** The ticks that still hold: a line that lost its code or quantity, or a value that is gone, is dropped. Order and uniqueness are kept. */
+export function cleanTicks(p: Pick<ProductProposal, "spec" | "lines">, ticks: readonly string[] | undefined): string[] {
+  const out: string[] = [];
+  for (const k of ticks ?? []) if (!out.includes(k) && tickProblem(p, k) === null) out.push(k);
+  return out;
+}
+
+/** The lines a person ticked: the only ones that are written to the product and sent. */
+export function tickedLines(p: Pick<ProductProposal, "lines" | "ticks">): BomProposalLine[] {
+  const on = new Set(p.ticks ?? []);
+  return p.lines.filter((l) => on.has(`line.${l.id}`) && l.status === "mapped" && !!l.sku && (l.bom_qty ?? 0) > 0);
+}
 
 const round = (n: number, dp: number): number => { const f = 10 ** dp; return Math.round((n + Number.EPSILON) * f) / f; };
 
@@ -230,6 +263,7 @@ export type BuildInput = {
   rebar: { ref: SourceRef; read: SheetRead } | null;
   edits?: Edit[];
   accepted?: ProductProposal["accepted"];
+  ticks?: string[];
 };
 
 export function buildProposal(i: BuildInput): ProductProposal | null {
@@ -260,8 +294,9 @@ export function buildProposal(i: BuildInput): ProductProposal | null {
     version: 1, base: i.base, type: i.typeCode, sources: { main: i.main.ref, sheets: i.sheets, rebar: i.rebar?.ref ?? null }, title: page.title, spec, lines, checks: [], notes,
     reader: i.main.read.reader === "text" && (i.rebar?.read.reader ?? "text") === "text" ? "text" : "text+ai",
     files: { main: i.main.read.file ?? "pdf", rebar: i.rebar ? i.rebar.read.file ?? "pdf" : null },
-    edits: i.edits ?? [], accepted: i.accepted ?? null,
+    edits: i.edits ?? [], accepted: i.accepted ?? null, ticks: [],
   };
+  base.ticks = cleanTicks(base, i.ticks);
   base.checks = runChecks(base, i.cfg, { hasRebarDrawing: !!rp?.rebar, rebar: rp?.rebar ?? null, registerRev: i.main.ref.rev_label, catalogue });
   return base;
 }

@@ -66,3 +66,19 @@
   .num { text-align: left; }
   .pRow :global(.bpm-btn), .line :global(.bpm-btn), .edit :global(.bpm-btn) { min-height: 44px; }
 }
+
+/* Ticks and the Send tab */
+.tick { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.tick input { width: 18px; height: 18px; flex: none; }
+.tick input:disabled { cursor: not-allowed; }
+.sendGrid { display: grid; gap: 12px; }
+.sendRow { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 120px; gap: 6px 12px; align-items: center; font-size: 13px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.sendRow:last-child { border-bottom: 0; }
+.sendHead { font-size: 12px; color: var(--hint); font-weight: 600; }
+.ids { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+@media (max-width: 900px) {
+  .sendRow { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 10px 0; }
+  .sendHead { display: none; }
+  .tick { min-height: 44px; }
+  .sendGrid :global(.bpm-btn) { min-height: 44px; }
+}
