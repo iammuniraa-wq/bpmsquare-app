@@ -101,6 +101,11 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
 
   const base: (VOrder & { late: boolean }) | undefined = selId ? data.floor.find((o) => o.id === selId) ?? data.rows.find((o) => o.id === selId) : undefined;
   const floorSel = selId ? data.floor.find((o) => o.id === selId) : undefined;
+  // An order opened in the page may not be among the orders the server drew; re-read with it so the floor puts it first.
+  const pickTab = (t: string) => {
+    setTab(t);
+    if (t === "floor" && selId && !floorSel) go(href({ tab: "floor", order: selId }));
+  };
   const asOfLine = <div style={{ fontSize: 12, color: c.hint, paddingTop: 10, display: "flex", gap: 6, alignItems: "center" }}>D365 copy · as of {asOfText(data.asOf)} · read-only <InfoTip label="D365 copy">{PV_TIPS.asOf}</InfoTip></div>;
 
   // Selecting an order (from the list or a project) opens it on its own: the order drawn on the left, its card on the right.
@@ -122,10 +127,10 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
               const slot = bedId ? data.slots.find((s) => s.id === bedId) : undefined;
               if (!slot) return null;
               const sel: FloorOrder = floorSel ?? { ...o, stage: stageOf(o.status) ?? 0, late, bed: slot.id, hours: d?.hours ?? null, op: d?.op ?? null };
-              return <OrderBed3D slot={slot} orders={data.floor} selected={sel} onUnavailable={() => setNoGl(true)} />;
+              return <OrderBed3D slot={slot} orders={data.floor} selected={sel} onPick={(id) => open(id)} onUnavailable={() => setNoGl(true)} />;
             })()}
             <OrderVisual order={o} late={late} ops={d?.ops ?? []} opsState={loaded?.state === "loading" ? "loading" : d?.opsRead ? "read" : "none"} bedLabel={bed}
-            onFloor={floorSel && data.slots.length > 0 ? () => setTab("floor") : undefined} />
+            onFloor={data.slots.length > 0 ? () => pickTab("floor") : undefined} />
           </div>
             : <div style={{ color: c.muted, fontSize: 14 }}>{loaded?.state === "error" ? "This order could not be loaded." : "Loading…"}</div>}
           <OrderPanel base={base} loaded={loaded} showProgress={false} />
@@ -133,6 +138,9 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
         {asOfLine}
         <style>{`.pv-detail{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}@media(min-width:900px){.pv-detail{grid-template-columns:minmax(0,1fr) 420px}}
           .pv-stage{position:relative;border-radius:16px;overflow:hidden;background:#0b1530}
+          .pv-legend{position:absolute;top:10px;right:10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 20px)}
+          .pv-chip{display:inline-flex;align-items:center;gap:6px;background:rgba(11,21,48,.86);border:1px solid #35508a;border-radius:999px;padding:4px 10px;font-size:12px;color:#e6eeff}
+          .pv-chip i{width:10px;height:10px;border-radius:3px;display:inline-block}
           .pv-hint{position:absolute;left:12px;bottom:8px;font-size:12px;color:#8fa6d4;pointer-events:none;max-width:calc(100% - 24px)}`}</style>
       </div>
     );
@@ -170,7 +178,7 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
         {(stageNow || lateOn || projectNow || sp.get("q")) && <Link href={href({ stage: null, late: null, project: null, q: null, page: null })} onClick={nav(href({ stage: null, late: null, project: null, q: null, page: null }))} style={{ fontSize: 14, color: c.accent, fontWeight: 600 }}>Clear filters</Link>}
       </div>
 
-      <Tabs tabs={[{ id: "project", label: "Projects" }, { id: "list", label: "Orders" }, { id: "floor", label: "3D shop floor" }]} value={tab} onChange={setTab} label="Views" />
+      <Tabs tabs={[{ id: "project", label: "Projects" }, { id: "list", label: "Orders" }, { id: "floor", label: "3D shop floor" }]} value={tab} onChange={pickTab} label="Views" />
 
       <div className="pv-layout">
         <div style={{ minWidth: 0 }}>
@@ -276,7 +284,7 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
 }
 
 // The chosen order on its own casting bed in 3D: only that bed and the orders lying on it, the chosen one highlighted.
-function OrderBed3D({ slot, orders, selected, onUnavailable }: { slot: BedSlot; orders: FloorOrder[]; selected: FloorOrder; onUnavailable: () => void }) {
+function OrderBed3D({ slot, orders, selected, onPick, onUnavailable }: { slot: BedSlot; orders: FloorOrder[]; selected: FloorOrder; onPick: (id: string) => void; onUnavailable: () => void }) {
   const slots = useMemo(() => [{ ...slot, x: 0, z: 0 }], [slot]);
   const onBed = useMemo(() => {
     const list = orders.filter((f) => f.bed === slot.id && f.id !== selected.id);
@@ -285,8 +293,12 @@ function OrderBed3D({ slot, orders, selected, onUnavailable }: { slot: BedSlot; 
   const hall = useMemo(() => ({ width: 16, depth: 8 }), []);
   return (
     <div className="pv-stage" style={{ height: 300, minHeight: 260 }} data-guide="pv-order-3d">
-      <FloorScene slots={slots} hall={hall} orders={onBed} selectedId={selected.id} onPick={() => {}} onUnavailable={onUnavailable} label={`Production order ${selected.order_ref} on casting bed ${slot.label}`} />
-      <div className="pv-hint">Bed {slot.label} · drag to rotate · scroll to zoom</div>
+      <FloorScene slots={slots} hall={hall} orders={onBed} selectedId={selected.id} onPick={onPick} onUnavailable={onUnavailable} label={`Production order ${selected.order_ref} on casting bed ${slot.label}`} />
+      <div className="pv-legend">
+        <span className="pv-chip"><i style={{ background: "#22d3ee" }} />This order</span>
+        {LEGEND.map((l) => <span key={l.id} className="pv-chip"><i style={{ background: l.css }} />{l.label}</span>)}
+      </div>
+      <div className="pv-hint">Bed {slot.label} · {onBed.length} order{onBed.length === 1 ? "" : "s"} on it · click a panel to open it · drag to rotate</div>
     </div>
   );
 }

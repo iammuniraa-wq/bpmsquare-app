@@ -118,7 +118,16 @@ export async function loadVisualize(admin: SupabaseClient, tenantId: string, p: 
   const late = Math.max(0, lateAll - lateFinished);
   const asOf = ((asOfRow.data ?? [])[0] as { as_of: string | null } | undefined)?.as_of ?? null;
 
-  const floorBase = ((openRows.data ?? []) as VOrder[]).filter((o) => stageOf(o.status) !== null);
+  // The opened order is drawn first, so the per-bed and total caps can never leave it off the floor.
+  let floorBase = ((openRows.data ?? []) as VOrder[]).filter((o) => stageOf(o.status) !== null);
+  if (p.order) {
+    let picked = floorBase.find((o) => o.id === p.order);
+    if (!picked) {
+      const { data: one } = await orders().select(ORDER_COLS).eq("tenant_id", tenantId).eq("id", p.order).maybeSingle();
+      if (one && stageOf((one as VOrder).status) !== null) picked = one as VOrder;
+    }
+    if (picked) floorBase = [picked, ...floorBase.filter((o) => o.id !== picked!.id)];
+  }
   const listRows = (listRes.data ?? []) as VOrder[];
   const groupSrc = (groupRows.data ?? []) as (VOrder & { project_ref: string | null })[];
 

@@ -49,7 +49,28 @@ export default function NewLeadButton({ accounts, startOpen = false, startAccoun
     }
   }
 
-  const selectedAccount = useMemo(() => accounts.find((a) => a.id === accountId) ?? null, [accounts, accountId]);
+  // A new customer from the email becomes a prospect account in one press, so the lead is never blocked on another screen.
+  const [made, setMade] = useState<AccountLite | null>(null);
+  const [making, setMaking] = useState(false);
+  async function createAccount(name: string): Promise<string | null> {
+    setError(""); setMaking(true);
+    try {
+      const res = await fetch("/api/accounts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name.trim(), type: "prospect" }) });
+      const j = await res.json();
+      if (!res.ok || !j?.id) throw new Error(j?.error || "The account could not be created.");
+      setMade({ id: j.id, name: j.name ?? name.trim() });
+      setAccountId(j.id); setSearch("");
+      setRead((r) => (r ? { ...r, matched: true } : r));
+      return j.id as string;
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "The account could not be created.");
+      return null;
+    } finally {
+      setMaking(false);
+    }
+  }
+
+  const selectedAccount = useMemo(() => accounts.find((a) => a.id === accountId) ?? (made && made.id === accountId ? made : null), [accounts, accountId, made]);
   const searchResults = useMemo(() => {
     if (!search.trim() || selectedAccount) return [];
     const q = search.trim().toLowerCase();
@@ -57,19 +78,23 @@ export default function NewLeadButton({ accounts, startOpen = false, startAccoun
   }, [search, accounts, selectedAccount]);
 
   function reset() {
-    setSearch(""); setAccountId(null); setTitle(""); setSource("direct"); setError(""); setEmailText(""); setRead(null);
+    setSearch(""); setAccountId(null); setTitle(""); setSource("direct"); setError(""); setEmailText(""); setRead(null); setMade(null);
   }
 
   async function save() {
-    if (!accountId) { setError("Pick an account."); return; }
     if (!title.trim()) { setError("Give this lead a title."); return; }
+    if (!accountId && !search.trim()) { setError("Type the customer's name, or pick an account."); return; }
     setError("");
     setSaving(true);
     try {
+      // A name that matches no account becomes a new prospect account, so a new customer's lead is one Save.
+      const exact = !accountId ? accounts.find((a) => a.name.trim().toLowerCase() === search.trim().toLowerCase()) : null;
+      const accId = accountId ?? exact?.id ?? (await createAccount(search));
+      if (!accId) return;
       const res = await fetch("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ account_id: accountId, title, source }),
+        body: JSON.stringify({ account_id: accId, title, source }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to create lead");
@@ -92,7 +117,7 @@ export default function NewLeadButton({ accounts, startOpen = false, startAccoun
           onClick={() => { setOpen(false); reset(); }}
           style={{ position: "fixed", inset: 0, background: "rgba(15,23,32,.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50 }}
         >
-          <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label="New lead" style={{ width: 420, maxWidth: "90vw" }}>
+          <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label="New lead" style={{ width: 420, maxWidth: "92vw", maxHeight: "92vh", overflowY: "auto", borderRadius: 14 }}>
             <Card padding={22} title="New lead">
               <Field label="Customer email" info="Paste the customer's email. The AI fills the title and finds the account; check both before saving.">
                 <textarea className="bpm-input" value={emailText} onChange={(e) => setEmailText(e.target.value)} placeholder="Paste the email here…" rows={4} style={{ width: "100%", resize: "vertical", minHeight: 88 }} data-guide="lead.new.email" />
@@ -104,7 +129,10 @@ export default function NewLeadButton({ accounts, startOpen = false, startAccoun
                 <div role="status" style={{ fontSize: 12.5, color: c.ink, background: c.panel, border: `1px solid ${c.line}`, borderRadius: 8, padding: "8px 10px", marginBottom: 14 }}>
                   {read.summary && <div style={{ marginBottom: 4 }}>{read.summary}</div>}
                   {read.contact && <div style={{ color: c.muted }}>{read.contact}</div>}
-                  {!read.matched && read.company && <div style={{ color: "var(--err-ink)", marginTop: 4 }}>New customer: no account named “{read.company}”. Create the account first, then come back.</div>}
+                  {!read.matched && read.company && !accountId && (
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 6 }}>
+                      <span style={{ color: c.muted }}>New customer: Save creates the account “{read.company}”.</span>                    </div>
+                  )}
                 </div>
               )}
               <div style={{ marginBottom: 16, position: "relative" }}>
@@ -143,7 +171,7 @@ export default function NewLeadButton({ accounts, startOpen = false, startAccoun
 
               <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
                 <Button variant="secondary" onClick={() => { setOpen(false); reset(); }}>Cancel</Button>
-                <Button variant="primary" onClick={save} loading={saving}>{saving ? "Saving…" : "Save"}</Button>
+                <Button variant="primary" onClick={save} loading={saving || making}>{saving ? "Saving…" : "Save"}</Button>
               </div>
             </Card>
           </div>
