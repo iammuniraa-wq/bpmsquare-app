@@ -73,6 +73,9 @@ export type TemplateRate = {
    *  formula engine ignores them. */
   low?: number;
   high?: number;
+  /** A product this rate takes its value from: its cost price replaces `value` when the estimate is priced (productRates.ts). `value` stays
+   *  as the placeholder for a workspace or product that has no cost yet. */
+  product_sku?: string;
 };
 
 /** A product named by attributes of `products.custom_data` instead of a SKU (productMatch.ts). */

@@ -24,7 +24,7 @@ export type InputDraft = {
 };
 
 /** `low` / `high` are the optional risk range (Simulation); empty text = none. */
-export type RateDraft = { key: string; label: string; unit: string; value: string; low: string; high: string };
+export type RateDraft = { key: string; label: string; unit: string; value: string; low: string; high: string; product_sku: string };
 
 export type RuleDraft = {
   code: string; group: string; description: string; uom: string; qty: string;
@@ -77,7 +77,7 @@ export function toDraft(t: {
       ...(i.boq_units && i.boq_units.length > 0 ? { boq_units: [...i.boq_units] } : {}),
       options: (i.options ?? []).map((o) => ({ key: o.key, label: o.label, value: str(o.value), ...(o.attrs ? { attrs: o.attrs } : {}), ...(o.visual ? { visual: o.visual } : {}) })),
     })),
-    rates: (t.rates ?? []).map((r) => ({ key: r.key, label: r.label, unit: r.unit, value: str(r.value), low: r.low === undefined ? "" : str(r.low), high: r.high === undefined ? "" : str(r.high) })),
+    rates: (t.rates ?? []).map((r) => ({ key: r.key, label: r.label, unit: r.unit, value: str(r.value), low: r.low === undefined ? "" : str(r.low), high: r.high === undefined ? "" : str(r.high), product_sku: r.product_sku ?? "" })),
     rules: (t.rules ?? []).map((r) => ({
       code: r.code, group: r.group, description: r.description, uom: r.uom, qty: r.qty, waste_pct: str(r.waste_pct),
       component: r.component, costKind: r.cost.kind, sku: r.cost.kind === "product" ? (r.cost.sku ?? r.cost.ref ?? "") : "", skuIsRef: r.cost.kind === "product" && !r.cost.sku && !!r.cost.ref, ...(r.cost.kind === "product" && r.cost.match ? { match: r.cost.match } : {}), rate: r.cost.kind === "rate" ? r.cost.rate : "",
@@ -116,6 +116,7 @@ export function toBody(d: TemplateDraft): EstimateTemplateBody & { geometry?: st
     // One end alone is passed through so the validator can say "give both".
     if (r.low.trim() !== "") rate.low = Number(r.low);
     if (r.high.trim() !== "") rate.high = Number(r.high);
+    if (r.product_sku.trim() !== "") rate.product_sku = r.product_sku.trim();
     return rate;
   });
   const rules = d.rules.map((r): TemplateRule => {
@@ -162,7 +163,7 @@ export function templateIdentifiers(d: TemplateDraft): { inputs: string[]; rates
 export const blankInput = (): InputDraft => ({
   key: "", label: "", type: "number", default: "0", min: "", max: "", unit: "", help: "", section: "", quote_alternatives: false, paints: "", options: [],
 });
-export const blankRate = (): RateDraft => ({ key: "", label: "", unit: "", value: "0", low: "", high: "" });
+export const blankRate = (): RateDraft => ({ key: "", label: "", unit: "", value: "0", low: "", high: "", product_sku: "" });
 export const blankRule = (): RuleDraft => ({
   code: "", group: "", description: "", uom: "", qty: "", waste_pct: "", component: "materials",
   costKind: "rate", sku: "", rate: "", element_type: "",

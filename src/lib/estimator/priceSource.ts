@@ -31,7 +31,12 @@ const when = (iso: string): string => {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 };
 
-export function priceSourceOf(line: LineLike, rules: readonly Pick<TemplateRule, "code" | "cost">[], rates: readonly Pick<TemplateRate, "key" | "label">[]): PriceSource {
+export type RateSourceNote = { sku: string; name: string; as_of: string | null };
+
+export function priceSourceOf(
+  line: LineLike, rules: readonly Pick<TemplateRule, "code" | "cost">[], rates: readonly Pick<TemplateRate, "key" | "label">[],
+  rateSources: Readonly<Record<string, RateSourceNote>> = {},
+): PriceSource {
   if (isBasisLine(line)) return { kind: "none", text: "A quantity, no cost", placeholder: false };
   if (isCheckLine(line)) return { kind: "none", text: "A check, no cost", placeholder: false };
   const meta = costMetaOf({ unit_cost: line.unit_cost, custom_data: line.custom_data ?? null });
@@ -43,6 +48,8 @@ export function priceSourceOf(line: LineLike, rules: readonly Pick<TemplateRule,
     const rateKey = rule.cost.rate;
     const rate = rates.find((x) => x.key === rateKey);
     const label = rate?.label ?? rateKey;
+    const fromProduct = rateSources[rateKey];
+    if (fromProduct) return { kind: "rate", text: `From product cost: ${fromProduct.name}${fromProduct.as_of ? `, ${when(fromProduct.as_of.slice(0, 10))}` : ""}`, placeholder: false };
     return { kind: "rate", text: `Template rate: ${label}`, placeholder: /placeholder/i.test(label) };
   }
   if (rule?.cost.kind === "product" || line.product) return { kind: "catalogue", text: `Catalogue cost price${line.product ? `: ${line.product.name}` : ""}`, placeholder: false };

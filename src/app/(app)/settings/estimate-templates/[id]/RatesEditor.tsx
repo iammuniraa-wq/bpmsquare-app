@@ -44,6 +44,9 @@ export default function RatesEditor({
               <Input type="number" step="any" value={r.high} onChange={(e) => set(i, { high: e.target.value })} placeholder="e.g. 412.5" />
             </Field>
           </div>
+          <Field label="Product" info="The SKU of a product in your catalogue. When it has a cost price (for example one synced from your ERP), that cost is used as this rate when an estimate is priced; the value above stays as the placeholder until then. Units must match: per t or per kg.">
+            <Input value={r.product_sku} onChange={(e) => set(i, { product_sku: e.target.value })} placeholder="e.g. 0101020001" maxLength={60} />
+          </Field>
         </EditorRow>
       ))}
       <div><Button variant="secondary" onClick={() => onChange([...rates, blankRate()])}>+ Add rate</Button></div>

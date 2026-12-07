@@ -469,6 +469,10 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
           }
           // Cost price: PCBS prices at the costing level, so an item's active Cost row wins, then its active purchase
           // row, then the purchase price on the item itself. Nothing found leaves the cost blank (a blank never wipes).
+          // This is a standard cost or a purchase price, NOT the weighted average F&O values stock at (PCBS confirmed 2026-12-07 that raw
+          // materials are valued at weighted average when picked). F&O does not hold that average as a field of ReleasedProductsV2 or
+          // InventItemPricesV3: it is inventory value divided by quantity on hand, per item. Reading it needs the OData entity that exposes
+          // on-hand value for the company, which PCBS's F&O team has to name and enable; until then this price stays the cost shown.
           try {
             const rows = new Map<string, { type: string; unit: number; from: string }[]>();
             const today = new Date().toISOString().slice(0, 10);

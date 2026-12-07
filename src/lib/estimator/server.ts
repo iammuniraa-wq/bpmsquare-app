@@ -26,6 +26,7 @@ import {
   type AlternativeSet, type QuoteRowDraft,
 } from "./quoteLines";
 import type { EstimateTemplateBody } from "./types";
+import { applyProductRates, rateSkus, type RateProduct, type RateSource } from "./productRates";
 import type { EstimateParams, TemplateIssue } from "./template";
 import type { ListParams } from "./requests";
 
@@ -358,6 +359,8 @@ export type PriceOutcome = {
   unresolved: string[];
   unpriced: string[];
   warnings: string[];
+  /** Rates that took their value from a product's cost price (TemplateRate.product_sku). */
+  rate_sources?: Record<string, RateSource>;
 };
 
 const PRICE_CONCURRENCY = 6;
@@ -463,7 +466,26 @@ export type CalcOutput =
   | { ok: false; issues: TemplateIssue[] };
 
 /** Pass 1 quantities, price what needs a price, pass 2 with the unit costs. */
-export async function computeAndPrice(supabase: SupabaseClient, input: CalcInput): Promise<CalcOutput> {
+/** The products named by the template's rates, in this workspace only (tenant filter on the query), keyed by SKU. */
+async function loadRateProducts(supabase: SupabaseClient, tenantId: string, skus: string[]): Promise<Map<string, RateProduct>> {
+  const out = new Map<string, RateProduct>();
+  if (skus.length === 0) return out;
+  const { data, error } = await supabase.from("products").select("name, sku, uom, cost_price, cost_price_as_of").eq("tenant_id", tenantId).in("sku", skus);
+  if (error) {
+    const retry = await supabase.from("products").select("name, sku, uom, cost_price").eq("tenant_id", tenantId).in("sku", skus);
+    for (const p of (retry.data ?? []) as { name: string; sku: string; uom: string | null; cost_price: number | null }[]) out.set(p.sku, { ...p, cost_price: p.cost_price === null ? null : Number(p.cost_price), cost_price_as_of: null });
+    return out;
+  }
+  for (const p of (data ?? []) as { name: string; sku: string; uom: string | null; cost_price: number | string | null; cost_price_as_of: string | null }[]) {
+    out.set(p.sku, { name: p.name, sku: p.sku, uom: p.uom, cost_price: p.cost_price === null ? null : Number(p.cost_price), cost_price_as_of: p.cost_price_as_of });
+  }
+  return out;
+}
+
+export async function computeAndPrice(supabase: SupabaseClient, rawInput: CalcInput): Promise<CalcOutput> {
+  // A rate that points at a product takes that product's cost price (the weighted average the ERP holds, once it is synced).
+  const fromProducts = applyProductRates(rawInput.template, await loadRateProducts(supabase, rawInput.tenantId, rateSkus(rawInput.template.rates)));
+  const input: CalcInput = { ...rawInput, template: fromProducts.template };
   const base = { margin_pct: input.margin_pct, vat_pct: input.vat_pct, schedule: input.schedule };
   const first = computeEstimate(input.template, input.params, { ...base, unit_costs: input.reuse });
   if (!first.ok) return { ok: false, issues: first.issues };
@@ -471,7 +493,7 @@ export async function computeAndPrice(supabase: SupabaseClient, input: CalcInput
   const pricing: PriceOutcome = {
     unit_costs: { ...(input.reuse ?? {}) }, product_ids: { ...(input.reuseProducts ?? {}) }, products: {},
     sources: Object.fromEntries(Object.keys(input.reuse ?? {}).map((c) => [c, "reused" as const])),
-    unresolved: [], unpriced: [], warnings: [],
+    unresolved: [], unpriced: [], warnings: [...fromProducts.notes], rate_sources: fromProducts.used,
   };
   if (first.unpriced.length > 0) {
     const needs = first.unpriced.map((code) => {
@@ -485,7 +507,7 @@ export async function computeAndPrice(supabase: SupabaseClient, input: CalcInput
     Object.assign(pricing.sources, priced.sources);
     pricing.unresolved = priced.unresolved;
     pricing.unpriced = priced.unpriced;
-    pricing.warnings = priced.warnings;
+    pricing.warnings = [...pricing.warnings, ...priced.warnings];
   }
 
   const second = Object.keys(pricing.unit_costs).length > 0
@@ -585,6 +607,7 @@ async function saveComputation(a: SaveArgs): Promise<{ lines: EstimateLine[]; to
     unpriced: [...new Set(stillUnpriced)],
     unresolved: pricing.unresolved,
     pricing: Object.fromEntries(Object.entries(pricing.sources)),
+    ...(pricing.rate_sources && Object.keys(pricing.rate_sources).length ? { rate_sources: pricing.rate_sources } : {}),
     warnings,
     computed_at: new Date().toISOString(),
   };

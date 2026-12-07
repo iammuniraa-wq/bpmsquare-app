@@ -279,8 +279,10 @@ function validateRates(raw: unknown, issues: TemplateIssue[]): TemplateRate[] {
       if (spec.kind === "positive" && r.value <= 0) issues.push({ path: `${path}.value`, message: `${spec.label} must be more than zero.` });
       if (spec.kind === "day" && (r.value < 0 || !Number.isInteger(r.value))) issues.push({ path: `${path}.value`, message: `${spec.label} must be a whole number of days, zero or more.` });
     }
+    const productSku = isStr(r.product_sku) && r.product_sku.trim() ? r.product_sku.trim() : null;
+    if (isStr(r.product_sku) && r.product_sku.trim().length > 60) issues.push({ path: `${path}.product_sku`, message: "A product SKU is at most 60 characters." });
     if (key && label && unit !== null && isNum(r.value) && rangeOk) {
-      out.push({ key, label, unit, value: r.value, ...(hasLow && isNum(r.low) && isNum(r.high) ? { low: r.low, high: r.high } : {}) });
+      out.push({ key, label, unit, value: r.value, ...(productSku ? { product_sku: productSku.slice(0, 60) } : {}), ...(hasLow && isNum(r.low) && isNum(r.high) ? { low: r.low, high: r.high } : {}) });
     }
   });
   return out;

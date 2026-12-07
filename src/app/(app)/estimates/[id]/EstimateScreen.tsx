@@ -109,7 +109,7 @@ export default function EstimateScreen(p: EstimateScreenProps) {
             <>
               {shown.live && <div className="est-warn">You have unsaved changes. Save them on the Estimate tab to bring the bill of materials up to date.</div>}
               <BomTab
-                estimateId={e.id} groups={toBomGroups(p.lines, template?.rules ?? [], p.lineProducts, template?.rates ?? [])} locked={locked} canEdit={p.canEdit}
+                estimateId={e.id} groups={toBomGroups(p.lines, template?.rules ?? [], p.lineProducts, template?.rates ?? [], e.totals?.rate_sources ?? {})} locked={locked} canEdit={p.canEdit}
                 hasSchedule={p.lines.some((l) => l.source === "schedule")} hasTemplate={!!template}
               />
               <Collapsible id="erp" title="Send to your ERP" hint="item list and work breakdown" open={erpOpen} onToggle={setErpOpen}>

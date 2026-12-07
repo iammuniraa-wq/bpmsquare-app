@@ -184,7 +184,7 @@ export default function ScenarioLab({ template, host, onUsed }: { template: Work
 
       <details style={{ marginTop: 14 }}>
         <summary style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
-          Win chance <InfoTip label="win chance">{SCENARIO_TIPS.win}</InfoTip>
+          Win chance{current ? `: ${Math.round(winChance(current.price, midPriceOf(current.cost, win), win.spread_pct) * 100)}% at today's price (assumed curve)` : ""} <InfoTip label="win chance">{SCENARIO_TIPS.win}</InfoTip>
         </summary>
         <div className="scn-controls" style={{ marginTop: 8 }}>
           <label>

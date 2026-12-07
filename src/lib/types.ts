@@ -983,6 +983,8 @@ export type EstimateTotals = {
   unresolved?: string[];
   /** How each product rule was priced: "engine", "product_cost" or "kit_rollup". */
   pricing?: Record<string, string>;
+  /** Rates of the template that took their value from a product's cost price: rate key -> the product, its cost and the date of that cost. */
+  rate_sources?: Record<string, { sku: string; name: string; cost: number; as_of: string | null }>;
   warnings?: string[];
   computed_at?: string;
 };
