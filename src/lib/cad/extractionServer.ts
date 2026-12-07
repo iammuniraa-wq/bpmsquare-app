@@ -9,7 +9,8 @@ import type { DrawingRow, RevisionRow } from "@/lib/drawings/types";
 import { readDxf } from "./dxf";
 import { INSERT_BATCH, MAX_ITEM_PAGE, MAX_READ_BYTES } from "./limits";
 import { cadKindOfName, EXPORT_INSTRUCTION, sniffCad } from "./sniff";
-import { EXTRACT_GROUPS, READER_ID, READER_VERSION, type ExtractItem, type ExtractionStatus } from "./types";
+import type { DrawingModel } from "./drawingModel";
+import { EXTRACT_GROUPS, READER_ID, READER_VERSION, type DrawingInfo, type ExtractItem, type ExtractionStatus } from "./types";
 import type { ExtractionView, FileView, ItemView } from "./view";
 
 // Reads a revision's CAD file and stores the result (design section 6, step 2). Every query is tenant-scoped on the admin client; the file is
@@ -65,6 +66,19 @@ export async function listItems(admin: SupabaseClient, tenantId: string, extract
   return { items: (data ?? []) as unknown as ItemView[], total: count ?? 0 };
 }
 
+/** A DXF handle: hexadecimal digits (some exporters use longer names). Nothing else is ever put in a filter. */
+export const HANDLE_RE = /^[0-9A-Za-z]{1,32}$/;
+
+/** Every row read from one entity: its own rows and the rows of what it owns (the attributes of an insert), across all groups, in the file's order. */
+export async function listByHandle(admin: SupabaseClient, tenantId: string, extractionId: string, handle: unknown): Promise<ItemView[]> {
+  if (typeof handle !== "string" || !HANDLE_RE.test(handle)) return [];
+  const one = (key: "handle" | "parent") => admin.from("drawing_extract_items").select(ITEM_COLS).eq("tenant_id", tenantId).eq("extraction_id", extractionId).contains("source", { [key]: handle }).order("seq", { ascending: true }).limit(MAX_ITEM_PAGE);
+  const [a, b] = await Promise.all([one("handle"), one("parent")]);
+  const byId = new Map<string, ItemView>();
+  for (const r of [...((a.data ?? []) as unknown as ItemView[]), ...((b.data ?? []) as unknown as ItemView[])]) byId.set(r.id, r);
+  return [...byId.values()].sort((x, y) => x.seq - y.seq).slice(0, MAX_ITEM_PAGE);
+}
+
 /** Rows per group that match a search text (one count per group; without a search the stored coverage already has them). */
 export async function searchCounts(admin: SupabaseClient, tenantId: string, extractionId: string, q: unknown): Promise<Record<string, number>> {
   const pattern = searchPattern(q);
@@ -79,6 +93,32 @@ export async function searchCounts(admin: SupabaseClient, tenantId: string, extr
 }
 
 // ── The run ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// ── The drawable geometry: one JSON file per revision, under the revision's own folder in the private drawing bucket ──────────────────────────
+// The path is built here from the tenant, drawing and revision ids that the route already proved belong together; a path stored in a row is
+// never used to read a file. The file is replaced by every read of a changed file and is never served as a public link.
+
+export const drawingGeometryPath = (tenantId: string, drawingId: string, revisionId: string): string => `${tenantId}/${drawingId}/${revisionId}/extraction/drawing.json`;
+
+async function storeDrawing(admin: SupabaseClient, tenantId: string, drawingId: string, revisionId: string, model: DrawingModel): Promise<DrawingInfo | null> {
+  const path = drawingGeometryPath(tenantId, drawingId, revisionId);
+  if (!pathBelongsTo(path, tenantId, drawingId, revisionId)) return null;
+  const body = Buffer.from(JSON.stringify(model), "utf8");
+  const { error } = await admin.storage.from(DRAWING_FILE_BUCKET).upload(path, body, { contentType: "application/json", upsert: true });
+  if (error) return null;
+  return { path, primitives: model.primitives, layouts: model.layouts.length, simplified: model.simplified, bytes: body.byteLength };
+}
+
+export type DrawingRead = { kind: "ok"; bytes: Uint8Array } | { kind: "none" };
+
+/** The stored geometry of a revision, for the viewer. Only for an extraction that recorded one, and only from this revision's own folder. */
+export async function loadDrawingBytes(admin: SupabaseClient, tenantId: string, drawingId: string, revisionId: string, extraction: ExtractionView): Promise<DrawingRead> {
+  if (!extraction.header.drawing) return { kind: "none" };
+  const path = drawingGeometryPath(tenantId, drawingId, revisionId);
+  if (!pathBelongsTo(path, tenantId, drawingId, revisionId)) return { kind: "none" };
+  const bytes = await bytesOf(admin, path);
+  return bytes ? { kind: "ok", bytes } : { kind: "none" };
+}
 
 export type RunResult = ({ ok: true; unchanged: boolean; extraction: ExtractionView }) | ({ ok: false } & Failure);
 const fail = (status: number, error: string, extra?: Record<string, unknown>): { ok: false } & Failure => ({ ok: false, status, error, ...(extra ? { extra } : {}) });
@@ -134,7 +174,12 @@ export async function runExtraction(ctx: DrawingCtx, drawing: DrawingRow, rev: R
       kind = sniffCad(bytes.subarray(0, 4096)).kind;
       const out = readDxf(bytes);
       if (!out.ok) { status = out.status; message = out.message; }
-      else { status = out.partial ? "partial" : "read"; header = out.header as unknown as Record<string, unknown>; coverage = out.coverage as unknown as Record<string, unknown>; warnings = out.warnings; items = out.items; }
+      else {
+        status = out.partial ? "partial" : "read"; coverage = out.coverage as unknown as Record<string, unknown>; warnings = out.warnings; items = out.items;
+        const info = out.drawing.primitives > 0 ? await storeDrawing(admin, tenantId, drawing.id, rev.id, { ...out.drawing, fileHash: hash }) : null;
+        if (out.drawing.primitives > 0 && !info) warnings = [...warnings, "The Drawing view could not be stored. Everything read is complete; read the file again to retry."];
+        header = { ...out.header, drawing: info } as unknown as Record<string, unknown>;
+      }
     }
   }
 

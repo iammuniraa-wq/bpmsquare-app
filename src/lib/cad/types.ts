@@ -1,3 +1,4 @@
+import type { DrawingModel } from "./drawingModel";
 // The shapes of a CAD extraction (docs/design/pcbs-cad-extraction.md, section 5). Pure: shared by the reader, the server and the screen.
 // An extraction is a list of ROWS, each one value with where it came from (source) and how sure we are (confidence + reason), plus a
 // COVERAGE record that accounts for every entity in the file: read, counted only, or not read with the reason. Nothing is skipped silently.
@@ -76,14 +77,18 @@ export type HeaderInfo = {
   measurement: number | null;
   extents: [number, number, number, number] | null;
   codepage: string | null;
+  /** Where the drawable geometry was stored (a file, not rows) and how much of it. Set by the server after the read; absent when it could not be stored. */
+  drawing?: DrawingInfo | null;
 };
 
+export type DrawingInfo = { path: string; primitives: number; layouts: number; simplified: boolean; bytes: number };
+
 export type ReadOutcome =
-  | { ok: true; partial: boolean; header: HeaderInfo; items: ExtractItem[]; coverage: Coverage; warnings: string[] }
+  | { ok: true; partial: boolean; header: HeaderInfo; items: ExtractItem[]; coverage: Coverage; warnings: string[]; drawing: DrawingModel }
   | { ok: false; status: "unreadable" | "unsupported"; message: string };
 
 export const READER_ID = "dxf";
-export const READER_VERSION = "dxf-1";
+export const READER_VERSION = "dxf-2";
 
 export const EXTRACTION_STATUSES = ["read", "partial", "unsupported", "unreadable"] as const;
 export type ExtractionStatus = (typeof EXTRACTION_STATUSES)[number];

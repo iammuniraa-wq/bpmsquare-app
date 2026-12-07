@@ -53,6 +53,7 @@ vi.mock("@/lib/fieldConfig", () => ({ getEffectiveFieldConfig: async () => ({ se
 import { POST as createPost } from "./route";
 import { POST as finalizePost } from "./[id]/revisions/[revId]/finalize/route";
 import { GET as extractionGet, POST as extractionPost } from "./[id]/revisions/[revId]/extraction/route";
+import { GET as drawingGet } from "./[id]/revisions/[revId]/extraction/drawing/route";
 
 const fixture = (name: string) => readFileSync(path.resolve(__dirname, "../../../lib/cad/__fixtures__", name));
 const json = (method: string, body?: unknown, url = "http://internal.invalid/x") =>
@@ -71,6 +72,7 @@ async function makeDrawingWithFile(name: string, content: Buffer, drawingNo = "Z
   return { drawingId: d.id as string, revId };
 }
 const get = (drawingId: string, revId: string, qs = "") => extractionGet(json("GET", undefined, `http://internal.invalid/x${qs}`), ctx({ id: drawingId, revId }));
+const getDrawing = (drawingId: string, revId: string, headers: Record<string, string> = {}) => drawingGet(new NextRequest(new URL("http://internal.invalid/x"), { method: "GET", headers }), ctx({ id: drawingId, revId }));
 const post = (drawingId: string, revId: string, body?: unknown) => extractionPost(json("POST", body), ctx({ id: drawingId, revId }));
 const tableRows = (t: string) => h.current.rows(t);
 
@@ -91,7 +93,7 @@ describe("reading a DXF", () => {
     expect(body.extraction.coverage).toMatchObject({ total: 96, notRead: 6 });
     const ex = tableRows("drawing_extractions");
     expect(ex).toHaveLength(1);
-    expect(ex[0]).toMatchObject({ tenant_id: T1, drawing_id: drawingId, revision_id: revId, status: "read", file_hash: sha256(fixture("shop-drawing.dxf")), reader_version: "dxf-1" });
+    expect(ex[0]).toMatchObject({ tenant_id: T1, drawing_id: drawingId, revision_id: revId, status: "read", file_hash: sha256(fixture("shop-drawing.dxf")), reader_version: "dxf-2" });
     const items = tableRows("drawing_extract_items");
     expect(items.length).toBe(ex[0].item_count);
     expect(items.length).toBeGreaterThan(90);
@@ -306,6 +308,137 @@ describe("reading the rows back", () => {
     expect((await j(await get(drawingId, revId, "?group=text&q=%25"))).total).toBe(0);
     expect((await j(await get(drawingId, revId, "?group=nope"))).total).toBe(0);
     expect((await j(await get(drawingId, revId, "?group=text&limit=100000&offset=-5"))).items.length).toBeLessThanOrEqual(200);
+  });
+});
+
+describe("the drawable geometry (the Drawing view)", () => {
+  const geometryPath = (drawingId: string, revId: string, tenant = T1) => `drawing-files/${tenant}/${drawingId}/${revId}/extraction/drawing.json`;
+  async function stored(name = "plan.dxf", file = "shop-drawing.dxf") {
+    const r = await makeDrawingWithFile(name, fixture(file));
+    await post(r.drawingId, r.revId);
+    return r;
+  }
+
+  it("the read stores one JSON file in the revision's own folder and records it in the header", async () => {
+    const { drawingId, revId } = await stored();
+    const obj = h.current.db.storageObjects.get(geometryPath(drawingId, revId));
+    expect(obj?.contentType).toBe("application/json");
+    const model = JSON.parse(obj!.content.toString("utf8"));
+    expect(model).toMatchObject({ v: 1, readerVersion: "dxf-2", fileHash: sha256(fixture("shop-drawing.dxf")), simplified: false });
+    expect(model.layouts.map((l: { name: string }) => l.name)).toEqual(["Model", "A1-SHEET", "A3-DETAIL"]);
+    const ex = tableRows("drawing_extractions")[0];
+    expect(ex.header).toMatchObject({ drawing: { path: `${T1}/${drawingId}/${revId}/extraction/drawing.json`, primitives: model.primitives, layouts: 3, simplified: false } });
+    expect(tableRows("drawing_extract_items").every((i) => i.tenant_id === T1)).toBe(true);
+    expect(h.current.db.objectsIn("drawing-files").filter((p) => p.includes("/extraction/"))).toHaveLength(1);
+  });
+
+  it("the geometry route streams it (private, with an ETag), and answers 304 to the same ETag", async () => {
+    const { drawingId, revId } = await stored();
+    const res = await getDrawing(drawingId, revId);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/json");
+    expect(res.headers.get("cache-control")).toMatch(/private/);
+    const body = await res.json();
+    expect(body.layouts[0].geo.length).toBeGreaterThan(10);
+    const etag = res.headers.get("etag")!;
+    expect(etag).toContain(sha256(fixture("shop-drawing.dxf")));
+    expect((await getDrawing(drawingId, revId, { "if-none-match": etag })).status).toBe(304);
+    expect((await getDrawing(drawingId, revId, { "if-none-match": "W/\"other\"" })).status).toBe(200);
+  });
+
+  it("another workspace gets a 404 and nothing is read from storage", async () => {
+    const { drawingId, revId } = await stored();
+    h.current.state.tenantId = T2;
+    const spy = vi.spyOn(h.current.db.storage, "from");
+    expect((await getDrawing(drawingId, revId)).status).toBe(404);
+    expect(spy).not.toHaveBeenCalled();
+    h.current.state.tenantId = T1;
+    expect((await getDrawing(drawingId, revId)).status).toBe(200);
+  });
+
+  it("a revision id from another workspace under my own drawing is a 404, and so is a workspace without the module or the view right", async () => {
+    const mine = await stored();
+    h.current.state.tenantId = T2;
+    const other = await makeDrawingWithFile("other.dxf", fixture("metres.dxf"), "ZT-THEIRS-1");
+    await post(other.drawingId, other.revId);
+    expect((await getDrawing(other.drawingId, mine.revId)).status).toBe(404);
+    h.current.state.tenantId = T1;
+    h.current.state.features.drawing_register = false;
+    expect((await getDrawing(mine.drawingId, mine.revId)).status).toBe(404);
+    h.current.state.features.drawing_register = true;
+    h.current.state.view = false;
+    expect((await getDrawing(mine.drawingId, mine.revId)).status).toBe(404);
+  });
+
+  it("the path comes from the ids, never from the row: a path in the header that points into another workspace is ignored", async () => {
+    const { drawingId, revId } = await stored();
+    const secret = `drawing-files/${T2}/x/y/extraction/drawing.json`;
+    h.current.db.storageObjects.set(secret, { content: Buffer.from(JSON.stringify({ v: 1, layouts: [], secret: true })) });
+    const ex = tableRows("drawing_extractions")[0];
+    (ex.header as Record<string, unknown>).drawing = { path: `${T2}/x/y/extraction/drawing.json`, primitives: 1, layouts: 1, simplified: false, bytes: 1 };
+    const body = await (await getDrawing(drawingId, revId)).json();
+    expect(body.secret).toBeUndefined();
+    expect(body.fileHash).toBe(sha256(fixture("shop-drawing.dxf")));
+  });
+
+  it("an extraction from before the geometry existed re-reads once on the new reader version, without force", async () => {
+    const { drawingId, revId } = await stored();
+    const ex = tableRows("drawing_extractions")[0];
+    ex.reader_version = "dxf-1";
+    delete (ex.header as Record<string, unknown>).drawing;
+    h.current.db.storageObjects.delete(geometryPath(drawingId, revId));
+    expect((await getDrawing(drawingId, revId)).status).toBe(404);
+    const again = await post(drawingId, revId);
+    expect(again.status).toBe(201);
+    expect((await j(again)).unchanged).toBe(false);
+    expect(tableRows("drawing_extractions")[0]).toMatchObject({ reader_version: "dxf-2" });
+    expect((await getDrawing(drawingId, revId)).status).toBe(200);
+    expect((await j(await post(drawingId, revId))).unchanged).toBe(true);
+  });
+
+  it("the same file again does not rewrite the geometry", async () => {
+    const { drawingId, revId } = await stored();
+    h.current.db.storageObjects.set(geometryPath(drawingId, revId), { content: Buffer.from("marker") });
+    expect((await j(await post(drawingId, revId))).unchanged).toBe(true);
+    expect(h.current.db.storageObjects.get(geometryPath(drawingId, revId))!.content.toString()).toBe("marker");
+  });
+
+  it("when the geometry cannot be stored the read still completes, says so, and the geometry route answers 404", async () => {
+    const r = await makeDrawingWithFile("plan.dxf", fixture("shop-drawing.dxf"));
+    h.current.db.failUploads = true;
+    const res = await post(r.drawingId, r.revId);
+    expect(res.status).toBe(201);
+    const ex = (await j(res)).extraction;
+    expect(ex.status).toBe("read");
+    expect(ex.header.drawing).toBeNull();
+    expect(ex.warnings.join(" ")).toMatch(/Drawing view could not be stored/);
+    expect(tableRows("drawing_extract_items").length).toBeGreaterThan(90);
+    expect((await getDrawing(r.drawingId, r.revId)).status).toBe(404);
+  });
+
+  it("a file with nothing to draw, and a DWG, have no geometry", async () => {
+    const empty = await makeDrawingWithFile("empty.dxf", Buffer.from("0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n"), "ZT-EMPTY-1");
+    expect((await post(empty.drawingId, empty.revId)).status).toBe(201);
+    expect((await getDrawing(empty.drawingId, empty.revId)).status).toBe(404);
+    const dwg = await makeDrawingWithFile("plan.dwg", fixture("drawing.dwg"), "ZT-DWG-1");
+    await post(dwg.drawingId, dwg.revId);
+    expect((await getDrawing(dwg.drawingId, dwg.revId)).status).toBe(404);
+    expect((await getDrawing("00000000-0000-4000-8000-0000000000aa", "00000000-0000-4000-8000-0000000000bb")).status).toBe(404);
+  });
+
+  it("every row read from one shape comes back by handle: its own rows and what it owns, from this workspace only", async () => {
+    const { drawingId, revId } = await stored();
+    tableRows("drawing_extract_items").push({ id: "stray", tenant_id: T2, extraction_id: tableRows("drawing_extractions")[0].id, seq: 1, item_group: "text", key: "x", text_value: "other tenant", value: {}, source: { handle: "A101" }, confidence: "high", confidence_reason: "x" });
+    const body = await j(await get(drawingId, revId, "?handle=A101"));
+    expect(body.items.map((i: { key: string }) => i.key)).toEqual(["MARK", "TYPE", "PIECES", "VOLUME", "WEIGHT"]);
+    expect(body.items.every((i: { source: { parent?: string } }) => i.source.parent === "A101")).toBe(true);
+    expect(body.total).toBe(5);
+    const own = await j(await get(drawingId, revId, "?handle=C301"));
+    expect(own.items.map((i: { key: string }) => i.key)).toEqual(["TEXT"]);
+    expect((await j(await get(drawingId, revId, "?handle=ZZZZ"))).items).toEqual([]);
+    expect((await j(await get(drawingId, revId, "?handle=A101%27%2C%20x"))).items).toEqual([]);
+    h.current.state.tenantId = T2;
+    expect((await get(drawingId, revId, "?handle=A101")).status).toBe(404);
   });
 });
 

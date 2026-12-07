@@ -8,3 +8,10 @@ export const ROW_LIMITS = { text: 10_000, attribute: 10_000, dimension: 5_000, g
 export const MAX_CLOSED_POLYLINE_ROWS = 3_000;
 export const INSERT_BATCH = 500;
 export const MAX_ITEM_PAGE = 200;
+
+/** Drawable primitives kept per drawing (lines, polylines, circles, arcs and text, block inserts expanded). Past it the drawing is "simplified": the rest is not drawn, and the screen says so. */
+export const MAX_DRAW_PRIMS = 200_000;
+/** Nested block inserts followed before the expansion stops (a block that places itself ends here). */
+export const MAX_INSERT_DEPTH = 8;
+/** Copies placed by one INSERT array (columns x rows). */
+export const MAX_ARRAY_COPIES = 10_000;

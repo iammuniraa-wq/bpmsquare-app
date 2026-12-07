@@ -22,6 +22,12 @@ export const CAD_TIPS = {
   dimensions: "Each dimension with its measured value and any text typed over it. The override is what the drawer wanted to show.",
   tables: "Tables stored as one table entity. A table that was exploded into lines and text is listed under Not read.",
   xrefs: "External references name another drawing file. That file must be supplied too before its content can be read.",
+  drawing: "The drawing drawn from the file itself. Click a shape to see the rows read from it; click a row's Show to find it on the drawing.",
+  viewerKeys: "Drag to move, Ctrl and wheel or the buttons to zoom, 0 to fit. With the drawing focused: arrows move, plus and minus zoom, [ and ] step through shapes.",
+  layerList: "Each layer with its colour and how many shapes it holds. Layers that are off or frozen in the file start hidden.",
+  sheetPick: "Model is the drawing itself. A sheet shows its own frame, title block and viewport outlines; the model seen through a viewport is shown under Model.",
+  simplified: "Very large drawings are drawn up to a fixed number of shapes so they stay smooth. Everything read lists every row regardless.",
+  selection: "The shape you picked and the rows read from it. Pick again, or clear it, to see everything.",
   geometry: "Lengths and areas summed per layer, and each closed polyline. Plan geometry gives footprint, not volume.",
 } as const;
 

@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import InfoTip from "@/components/ui/InfoTip";
 import EmptyState from "@/components/ui/EmptyState";
 import StatTile from "@/components/ui/StatTile";
 import StatusPill from "@/components/ui/StatusPill";
+import Tabs from "@/components/ui/Tabs";
+import { useUrlTab } from "@/components/ui/useUrlTab";
 import { Input, Select } from "@/components/ui/Input";
 import { useFeel } from "@/components/FeelProvider";
 import { CAD_TIPS, type CadTipKey } from "@/lib/cad/tips";
@@ -15,15 +17,20 @@ import { EXPORT_INSTRUCTION, cadKindOfName } from "@/lib/cad/sniff";
 import type { ExtractionAnswer, ItemView } from "@/lib/cad/view";
 import { STATUS_LABEL } from "@/lib/drawings/types";
 import { call } from "./api";
+import DrawingViewer, { type Focus } from "./DrawingViewer";
+import { useUrlParam } from "./useUrlParam";
 import { fmtBytes, fmtDate, type RevisionView } from "./view";
 import s from "./Extraction.module.css";
 
-// The Extraction tab, view "Everything read" (docs/design/pcbs-cad-extraction.md section 4). The other two views of the design (Review, Send)
-// are not shown until their slices exist. The headline says what file was read, how much of it, and what was not; the groups below list every
+// The Extraction tab (docs/design/pcbs-cad-extraction.md section 4): "Everything read" and "Drawing". The other two views of the design (Review,
+// Send) are not shown until their slices exist. The two views share one selection, a DXF handle kept in the address (?h=): a shape picked on the
+// drawing selects the rows read from it, and a row's "Show" finds it on the drawing. The headline says what file was read, how much of it, and what was not; the groups below list every
 // row with its source and confidence, searchable, paged, and they remember which of them are open.
 
 const PAGE = 50;
 const OPEN_KEY = "bpm.cad.open";
+const VIEWS = ["read", "drawing"] as const;
+const HANDLE_OK = /^[0-9A-Za-z]{1,32}$/;
 const TONE: Record<Confidence, "green" | "amber" | "red"> = { high: "green", medium: "amber", low: "red" };
 const TIP_OF: Partial<Record<ExtractGroup, CadTipKey>> = {
   sheet: "sheets", title: "title", layer: "layers", block: "blocks", attribute: "attributes", text: "text", dimension: "dimensions", table: "tables", xref: "xrefs", geometry: "geometry", not_read: "notRead",
@@ -33,6 +40,21 @@ type GroupData = { items: ItemView[]; total: number; loading: boolean };
 function sourceLine(it: ItemView): string {
   const x = it.source;
   return [x.handle ? `handle ${x.handle}` : null, x.layer ? `layer ${x.layer}` : null, x.layout ? `sheet ${x.layout}` : null, x.block ? `block ${x.block}` : null].filter(Boolean).join(", ");
+}
+
+const sameHandle = (it: ItemView, h: string | null): boolean => !!h && [it.source.handle, it.source.parent].some((x) => x?.toUpperCase() === h.toUpperCase());
+
+function Row({ it, hit, onShow }: { it: ItemView; hit: boolean; onShow: (it: ItemView) => void }) {
+  const shown = it.source.handle ?? it.source.parent;
+  return (
+    <li className={`${s.row}${hit ? ` ${s.hit}` : ""}`} aria-current={hit ? "true" : undefined}>
+      <span className={s.key}>{it.key}</span>
+      <span className={s.val}>{it.text_value || "(empty)"}</span>
+      <span className={`${s.src} ${s.mono}`}>{sourceLine(it) || "-"}</span>
+      <span title={it.confidence_reason}><StatusPill label={it.confidence} tone={TONE[it.confidence]} /><span className="bpm-sr-only"> {it.confidence_reason}</span></span>
+      <span>{shown && <Button size="sm" variant="quiet" onClick={() => onShow(it)} aria-label={`Show ${it.key} on the drawing`} data-guide="drawings.extraction_show">Show</Button>}</span>
+    </li>
+  );
 }
 
 export default function ExtractionPanel({ drawingId, revisions }: { drawingId: string; revisions: RevisionView[] }) {
@@ -48,6 +70,15 @@ export default function ExtractionPanel({ drawingId, revisions }: { drawingId: s
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [data, setData] = useState<Record<string, GroupData>>({});
   const base = `/api/drawings/${drawingId}/revisions/${revId}/extraction`;
+  const [view, setView] = useUrlTab(VIEWS, "view");
+  const [handle, setHandle] = useUrlParam("h");
+  const [focus, setFocus] = useState<Focus | null>(null);
+  const [seen, setSeen] = useState(view === "drawing");
+  const [selRows, setSelRows] = useState<ItemView[]>([]);
+  const selRef = useRef<HTMLDivElement>(null);
+  const focusN = useRef(0);
+  useEffect(() => { if (view === "drawing") setSeen(true); }, [view]);
+  const selected = handle && HANDLE_OK.test(handle) ? handle : null;
 
   useEffect(() => { try { setOpen(JSON.parse(localStorage.getItem(OPEN_KEY) ?? "{}")); } catch { /* a stored value that is not JSON is ignored */ } }, []);
   const toggle = (g: string, force?: boolean) => setOpen((o) => { const next = { ...o, [g]: force ?? !o[g] }; try { localStorage.setItem(OPEN_KEY, JSON.stringify(next)); } catch { /* storage may be unavailable */ } return next; });
@@ -63,6 +94,23 @@ export default function ExtractionPanel({ drawingId, revisions }: { drawingId: s
     const t = setTimeout(() => { void loadSummary(q.trim()); }, q.trim() ? 300 : 0);
     return () => clearTimeout(t);
   }, [q, loadSummary]);
+
+  // The rows read from the selected shape, across every group.
+  useEffect(() => {
+    if (!selected || !revId) { setSelRows([]); return; }
+    let live = true;
+    void call<ExtractionAnswer>(`${base}?handle=${encodeURIComponent(selected)}`, "GET").then((r) => { if (live) setSelRows(r.ok ? r.data.items ?? [] : []); });
+    return () => { live = false; };
+  }, [selected, base, revId, answer?.extraction?.id]);
+  useEffect(() => { if (selected && view === "read") selRef.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" }); }, [selected, selRows.length, view]);
+
+  const showInDrawing = (it: ItemView) => {
+    const handles = [it.source.handle, it.source.parent].filter((x): x is string => !!x && HANDLE_OK.test(x));
+    if (handles.length === 0) return;
+    focusN.current += 1;
+    setFocus({ handles, n: focusN.current });
+    setView("drawing");
+  };
 
   const loadGroup = useCallback(async (g: string, offset: number) => {
     setData((d) => ({ ...d, [g]: { items: offset ? d[g]?.items ?? [] : [], total: d[g]?.total ?? 0, loading: true } }));
@@ -90,7 +138,7 @@ export default function ExtractionPanel({ drawingId, revisions }: { drawingId: s
   const select = (
     <div className={s.toolbar}>
       <label className="bpm-t-label" htmlFor="cad-rev">Revision</label>
-      <Select id="cad-rev" value={revId} onChange={(e) => { setRevId(e.target.value); setQ(""); setAnswer(null); setData({}); }} style={{ maxWidth: 260 }} data-guide="drawings.extraction_revision">
+      <Select id="cad-rev" value={revId} onChange={(e) => { setRevId(e.target.value); setQ(""); setAnswer(null); setData({}); setHandle(null); setSelRows([]); }} style={{ maxWidth: 260 }} data-guide="drawings.extraction_revision">
         {candidates.map((r) => <option key={r.id} value={r.id}>{r.rev_label} ({STATUS_LABEL[r.status]}) {r.file_name}</option>)}
       </Select>
       <InfoTip label="Extraction">{CAD_TIPS.tab}</InfoTip>
@@ -159,7 +207,17 @@ export default function ExtractionPanel({ drawingId, revisions }: { drawingId: s
         </div>
       )}
 
-      <div className={s.toolbar}>
+      {!failed && (
+        <Tabs tabs={[{ id: "read", label: "Everything read", guide: "drawings.extraction_view_read" }, { id: "drawing", label: "Drawing", info: <InfoTip label="Drawing">{CAD_TIPS.drawing}</InfoTip>, guide: "drawings.extraction_view_drawing" }]} value={view} onChange={setView} label="Extraction views" />
+      )}
+
+      {!failed && seen && (
+        <div role="tabpanel" hidden={view !== "drawing"}>
+          <DrawingViewer base={base} fileHash={ex.file_hash} selected={selected} onSelect={setHandle} focus={focus} />
+        </div>
+      )}
+
+      <div className={s.toolbar} hidden={view !== "read"}>
         <div className={s.grow}>
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search names, values, layers, handles" aria-label="Search the extraction" data-guide="drawings.extraction_search" />
         </div>
@@ -171,7 +229,21 @@ export default function ExtractionPanel({ drawingId, revisions }: { drawingId: s
         <span className="bpm-t-label">Confidence <InfoTip label="Confidence">{CAD_TIPS.confidence}</InfoTip></span>
       </div>
 
-      {!failed && (
+      {!failed && view === "read" && selected && (
+        <div ref={selRef}>
+          <Card title={`Selected on the drawing: ${selected}`} info={CAD_TIPS.selection} padding={0}>
+            {selRows.length > 0 ? (
+              <ul className={s.rows}>
+                <li className={`${s.row} ${s.head}`} aria-hidden="true"><span>Name</span><span>Value</span><span>Source</span><span>Confidence</span><span /></li>
+                {selRows.map((it) => <Row key={it.id} it={it} hit onShow={showInDrawing} />)}
+              </ul>
+            ) : <div className={s.empty}>No row was read from this shape.</div>}
+            <div className={s.more}><Button size="sm" onClick={() => setHandle(null)} data-guide="drawings.extraction_clear_selection">Clear selection</Button></div>
+          </Card>
+        </div>
+      )}
+
+      {!failed && view === "read" && (
         <div className={s.groups}>
           {EXTRACT_GROUPS.map((g) => {
             const n = counts[g] ?? 0;
@@ -193,15 +265,8 @@ export default function ExtractionPanel({ drawingId, revisions }: { drawingId: s
                   <div id={`cad-rows-${g}`}>
                     {d && d.items.length > 0 && (
                       <ul className={s.rows}>
-                        <li className={`${s.row} ${s.head}`} aria-hidden="true"><span>Name</span><span>Value</span><span>Source</span><span>Confidence</span></li>
-                        {d.items.map((it) => (
-                          <li key={it.id} className={s.row}>
-                            <span className={s.key}>{it.key}</span>
-                            <span className={s.val}>{it.text_value || "(empty)"}</span>
-                            <span className={`${s.src} ${s.mono}`}>{sourceLine(it) || "-"}</span>
-                            <span title={it.confidence_reason}><StatusPill label={it.confidence} tone={TONE[it.confidence]} /><span className="bpm-sr-only"> {it.confidence_reason}</span></span>
-                          </li>
-                        ))}
+                        <li className={`${s.row} ${s.head}`} aria-hidden="true"><span>Name</span><span>Value</span><span>Source</span><span>Confidence</span><span /></li>
+                        {d.items.map((it) => <Row key={it.id} it={it} hit={sameHandle(it, selected)} onShow={showInDrawing} />)}
                       </ul>
                     )}
                     {d && !d.loading && d.items.length === 0 && <div className={s.empty}>Nothing matches.</div>}

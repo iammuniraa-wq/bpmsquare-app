@@ -1,11 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { failResponse, jsonBody } from "@/lib/drawings/http";
 import { openRevision } from "@/lib/drawings/open";
-import { fileView, listItems, loadExtraction, runExtraction, searchCounts, searchPattern } from "@/lib/cad/extractionServer";
+import { fileView, listByHandle, listItems, loadExtraction, runExtraction, searchCounts, searchPattern } from "@/lib/cad/extractionServer";
 import type { ExtractionAnswer } from "@/lib/cad/view";
 
 // GET  -> the extraction of this revision's CAD file: the headline (file, reader, coverage), the rows per group (counts, filtered by ?q=), and
-//         with ?group= one page of that group's rows (?offset=, ?limit=). Reading it needs the drawing register and its workcenter, like every
+//         with ?group= one page of that group's rows (?offset=, ?limit=), or with ?handle= every row read from that one entity. Reading it needs the drawing register and its workcenter, like every
 //         drawings route; a workspace without them gets a plain 404.
 // POST -> read the file now and store the result (replaces an earlier reading of a different file; the same file writes nothing). Editing
 //         rights on the register are needed; the revision may be in any status because the extraction is derived data, not the revision.
@@ -26,6 +26,11 @@ export async function GET(request: NextRequest, { params }: Ctx) {
   if (loaded.kind === "none") return NextResponse.json({ ...base, available: true, extraction: null } satisfies ExtractionAnswer);
 
   const sp = request.nextUrl.searchParams;
+  const handle = sp.get("handle");
+  if (handle) {
+    const items = await listByHandle(admin, tenantId, loaded.extraction.id, handle);
+    return NextResponse.json({ ...base, available: true, extraction: loaded.extraction, items, total: items.length } satisfies ExtractionAnswer);
+  }
   const group = sp.get("group");
   const q = sp.get("q");
   if (group) {

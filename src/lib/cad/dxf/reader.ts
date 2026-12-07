@@ -1,6 +1,8 @@
-import { EXTRACT_GROUPS, type Confidence, type Coverage, type ExtractGroup, type ExtractItem, type ExtractSource, type HeaderInfo, type ReadOutcome, type TypeCount } from "../types";
+import { EXTRACT_GROUPS, READER_VERSION, type Confidence, type Coverage, type ExtractGroup, type ExtractItem, type ExtractSource, type HeaderInfo, type ReadOutcome, type TypeCount } from "../types";
 import { MAX_CLOSED_POLYLINE_ROWS, ROW_LIMITS } from "../limits";
 import { sniffCad, unreadableMessage, versionName } from "../sniff";
+import { rgbIntToHex } from "../aci";
+import { DrawingBuilder } from "./drawing";
 import { arcLength, length3d, polyMetrics, type Vertex } from "./geometry";
 import { mtextToPlain, oneLine, textToPlain } from "./mtext";
 import { Rec, recordStarts, tokenize, type Tokens } from "./tokenizer";
@@ -31,10 +33,11 @@ const num = (s: string | undefined): number | undefined => { if (s === undefined
 type Agg = { lines: number; lineLen: number; openPoly: number; openLen: number; closed: number; closedArea: number; closedPerim: number; circles: number; circleArea: number; circleCirc: number; arcs: number; arcLen: number; entities: number };
 const newAgg = (): Agg => ({ lines: 0, lineLen: 0, openPoly: 0, openLen: 0, closed: 0, closedArea: 0, closedPerim: 0, circles: 0, circleArea: 0, circleCirc: 0, arcs: 0, arcLen: 0, entities: 0 });
 
-type LayerDef = { name: string; color: number | null; off: boolean; frozen: boolean; locked: boolean; linetype: string | null; handle?: string };
+type LayerDef = { name: string; color: number | null; rgb: string | null; off: boolean; frozen: boolean; locked: boolean; linetype: string | null; handle?: string };
 type XrefDef = { name: string; path: string; overlay: boolean };
 
-export function readDxf(input: Uint8Array | string): ReadOutcome {
+/** `drawingLimit` lowers the drawable-primitive limit (tests only; the product always uses MAX_DRAW_PRIMS). */
+export function readDxf(input: Uint8Array | string, opts: { drawingLimit?: number } = {}): ReadOutcome {
   let text: string;
   if (typeof input === "string") text = input;
   else {
@@ -49,7 +52,7 @@ export function readDxf(input: Uint8Array | string): ReadOutcome {
   if (t.n === 0 || !hasSection) {
     return { ok: false, status: "unreadable", message: t.badLine ? `Line ${t.badLine} is not a DXF group code, so this is not a DXF file.` : "This file has no DXF sections, so it is not a DXF file." };
   }
-  return new Reader(t, starts).run();
+  return new Reader(t, starts, opts.drawingLimit).run();
 }
 
 class Reader {
@@ -77,8 +80,9 @@ class Reader {
   private header: HeaderInfo = { version: null, versionName: null, units: resolveUnits(null, null), measurement: null, extents: null, codepage: null };
   private warnings: string[] = [];
   private f = 0.001;
+  private dw = new DrawingBuilder();
 
-  constructor(private t: Tokens, private starts: number[]) {}
+  constructor(private t: Tokens, private starts: number[], private drawingLimit?: number) {}
 
   // ── Plumbing ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -166,12 +170,20 @@ class Reader {
           const isPaper = /^\*paper_space/i.test(name);
           if (flags & 4) this.xrefs.set(name, { name, path: (rec.get(1) ?? "").trim(), overlay: (flags & 8) !== 0 });
           if (!isModel && !isPaper && !name.startsWith("*") && !(flags & 4)) { this.definedBlocks.add(name); this.blockDefs.blocks++; }
+          if (!isModel && !isPaper) this.dw.defineBlock(name, [rec.num(10) ?? 0, rec.num(20) ?? 0]);
           cur = { name, layout: isModel ? "Model" : isPaper ? name : null, def: isModel || isPaper ? null : name };
           continue;
         }
         if (type === "ENDBLK") { cur = null; continue; }
         if (!cur) continue;
-        if (cur.def && cur.def.startsWith("*")) { this.blockDefs.entities++; continue; } // anonymous (dimension, hatch) definitions are graphics only
+        if (cur.def && cur.def.startsWith("*")) { // anonymous (dimension, hatch) definitions are graphics only: drawn, never listed
+          this.blockDefs.entities++;
+          if (rec.type === "SEQEND" || rec.type === "ATTRIB" || rec.type === "VERTEX") continue;
+          const own = this.subRecords(k, rec);
+          this.dw.add(rec, own.subs, { layout: `block ${cur.def}`, def: cur.def });
+          k = own.last;
+          continue;
+        }
         k = this.entity(k, rec, { layout: cur.layout ?? `block ${cur.def}`, def: cur.def });
         continue;
       }
@@ -217,7 +229,7 @@ class Reader {
     if (!name) return;
     const color = rec.num(62);
     const flags = rec.num(70) ?? 0;
-    this.layers.push({ name, color: color === undefined ? null : Math.abs(color), off: color !== undefined && color < 0, frozen: (flags & 1) !== 0, locked: (flags & 4) !== 0, linetype: rec.get(6)?.trim() || null, handle: rec.handle });
+    this.layers.push({ name, color: color === undefined ? null : Math.abs(color), rgb: rgbIntToHex(rec.num(420)), off: color !== undefined && color < 0, frozen: (flags & 1) !== 0, locked: (flags & 4) !== 0, linetype: rec.get(6)?.trim() || null, handle: rec.handle });
     this.bump("LAYER");
   }
 
@@ -234,10 +246,9 @@ class Reader {
 
   // ── Entities ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-  /** Reads the entity at record k and any sub-records it owns (ATTRIB after INSERT, VERTEX after POLYLINE); returns the last record index used. */
-  private entity(k: number, rec: Rec, cx: Ctx): number {
+  /** The ATTRIB records after an INSERT, or the VERTEX records after a POLYLINE, and the index of the last record they use. */
+  private subRecords(k: number, rec: Rec): { subs: Rec[]; last: number } {
     const type = rec.type;
-    if (type === "SEQEND" || type === "ATTRIB" || type === "VERTEX") return k; // stray sub-records (a truncated owner) carry nothing alone
     const subs: Rec[] = [];
     let last = k;
     if (type === "INSERT" ? rec.num(66) === 1 : type === "POLYLINE") {
@@ -250,6 +261,15 @@ class Reader {
         break;
       }
     }
+    return { subs, last };
+  }
+
+  /** Reads the entity at record k and any sub-records it owns (ATTRIB after INSERT, VERTEX after POLYLINE); returns the last record index used. */
+  private entity(k: number, rec: Rec, cx: Ctx): number {
+    const type = rec.type;
+    if (type === "SEQEND" || type === "ATTRIB" || type === "VERTEX") return k; // stray sub-records (a truncated owner) carry nothing alone
+    const { subs, last } = this.subRecords(k, rec);
+    this.dw.add(rec, subs, cx);
 
     if (cx.def) { // inside a block definition: only its text is listed; the rest is counted apart
       this.blockDefs.entities++;
@@ -609,6 +629,11 @@ class Reader {
     for (const [g, n] of Object.entries(this.truncated)) {
       warnings.push(g === "closed_polylines" ? `${n} closed polylines are not listed one by one (row limit); they are included in the layer totals.` : `${n} rows of ${g.replace("_", " ")} are not listed (row limit); their entities are counted under Not read.`);
     }
-    return { ok: true, partial, header: this.header, items, coverage, warnings };
+    const drawing = this.dw.build({
+      layers: this.layers, units: units.name, readerVersion: READER_VERSION, fileHash: null, layoutName, limit: this.drawingLimit, headerExtents: this.header.extents,
+      layouts: this.layoutRows.map((l) => ({ name: l.name, tab: l.tab, paper: l.paper })),
+    });
+    if (drawing.simplified) warnings.push(`The Drawing view is simplified: it shows the first ${drawing.primitives} shapes and leaves out the rest. The rows under Everything read are complete.`);
+    return { ok: true, partial, header: this.header, items, coverage, warnings, drawing };
   }
 }

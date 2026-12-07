@@ -224,6 +224,94 @@ function shopDrawing() {
   return d.text();
 }
 
+
+// ── The geometry drawing (slice 2): blocks, nested and mirrored inserts, arrays, bulges, hatch, ellipse, a layout ────────────────────────
+// Expected numbers (asserted in src/lib/cad/dxf/drawing.test.ts) are noted next to the entities that produce them. Millimetres.
+
+function geometryDrawing() {
+  hex = 0x100;
+  const d = new Dxf();
+  header(d);
+  d.p(0, "SECTION").p(2, "TABLES");
+  d.p(0, "TABLE").p(2, "LAYER").p(70, 5);
+  layerRec(d, "0", 7);
+  layerRec(d, "WALL", 1);
+  layerRec(d, "HIDDEN", -3);
+  layerRec(d, "FRZ", 5, 1);
+  layerRec(d, "TRUE", 7);
+  d.out.splice(d.out.length - 2, 0, "420", String(0x2040ff));
+  d.p(0, "ENDTAB");
+  d.p(0, "TABLE").p(2, "BLOCK_RECORD").p(70, 3);
+  for (const [handle, name] of [["1F", "*Model_Space"], ["1B", "*Paper_Space"]]) d.p(0, "BLOCK_RECORD").p(5, handle).p(100, "AcDbSymbolTableRecord").p(100, "AcDbBlockTableRecord").p(2, name);
+  d.p(0, "ENDTAB");
+  d.p(0, "ENDSEC");
+
+  d.p(0, "SECTION").p(2, "BLOCKS");
+  const block = (name, base, body) => {
+    d.p(0, "BLOCK").p(5, h()).p(100, "AcDbEntity").p(8, "0").p(100, "AcDbBlockBegin").p(2, name).p(70, 0).p(10, base[0]).p(20, base[1]).p(30, 0).p(3, name);
+    body();
+    d.p(0, "ENDBLK").p(5, h()).p(100, "AcDbEntity").p(8, "0").p(100, "AcDbBlockEnd");
+  };
+  block("*Model_Space", [0, 0], () => {});
+  block("*Paper_Space", [0, 0], () => {});
+  block("UNIT", [0, 0], () => {
+    line(d, "0", [0, 0], [100, 0]);                                                   // follows its insert's layer
+    head(d, "CIRCLE", "0"); d.p(100, "AcDbCircle").p(10, 50).p(20, 50).p(30, 0).p(40, 10);
+    head(d, "ARC", "WALL"); d.p(100, "AcDbCircle").p(10, 0).p(20, 0).p(30, 0).p(40, 50).p(100, "AcDbArc").p(50, 0).p(51, 90);
+    text(d, "0", [10, 10], "U", { height: 5 });
+    lwpoly(d, "0", [[0, 0, 1], [100, 0]], { closed: false });                       // a semicircle below the x axis: through (50, -50)
+  });
+  block("OUTER", [0, 0], () => { insert(d, "UNIT", "0", [200, 0]); line(d, "0", [0, 0], [0, 100]); });
+  block("BASED", [50, 50], () => { line(d, "0", [50, 50], [150, 50]); });
+  block("LOOP", [0, 0], () => { insert(d, "LOOP", "0", [10, 0]); line(d, "0", [0, 0], [1, 0]); });
+  block("*D1", [0, 0], () => { line(d, "WALL", [0, 1000], [5000, 1000]); });
+  d.p(0, "ENDSEC");
+
+  d.p(0, "SECTION").p(2, "ENTITIES");
+  const ins = (name, layer, at, o = {}) => {
+    head(d, "INSERT", layer, o);
+    d.p(100, "AcDbBlockReference").p(2, name).p(10, at[0]).p(20, at[1]).p(30, 0);
+    if (o.sx !== undefined) d.p(41, o.sx);
+    if (o.sy !== undefined) d.p(42, o.sy);
+    if (o.rot !== undefined) d.p(50, o.rot);
+    if (o.cols) d.p(70, o.cols).p(71, o.rows).p(44, o.dx).p(45, o.dy);
+  };
+  ins("UNIT", "WALL", [1000, 2000], { handle: "I1", sx: 2, sy: 2, rot: 90 });   // line (1000,2000)-(1000,2200); circle (900,2100) r 20 on WALL
+  ins("OUTER", "WALL", [0, 3000], { handle: "I2" });                           // UNIT at (200,3000), plus a line (0,3000)-(0,3100)
+  ins("UNIT", "WALL", [0, 5000], { handle: "I3", cols: 2, rows: 2, dx: 300, dy: 300 }); // 4 copies at (0|300, 5000|5300)
+  ins("BASED", "WALL", [1000, 1000], { handle: "I4" });                        // line (1000,1000)-(1100,1000)
+  ins("UNIT", "WALL", [3000, 0], { handle: "I5", sx: -1, sy: 1 });             // mirrored: the arc becomes 90 to 180
+  ins("UNIT", "WALL", [0, 8000], { handle: "I6", sx: 2, sy: 1 });              // the circle turns into a polyline
+  ins("LOOP", "WALL", [0, 9000], { handle: "I7" });                            // calls itself: stops at the depth limit
+  ins("NOSUCH", "WALL", [0, 9500], { handle: "I8" });                          // a block that is not defined draws nothing
+  dim(d, "WALL", { handle: "D1", block: "*D1", def: [0, 1000], mid: [2500, 1000], type: 0, measured: 5000, p13: [0, 0], p14: [5000, 0] });
+  dim(d, "WALL", { handle: "D2", block: "*Dgone", def: [0, 7000], mid: [1500, 7000], type: 0, measured: 3000, p13: [0, 6500], p14: [3000, 6500] }); // no block: line and text from the points
+  lwpoly(d, "WALL", [[10000, 0, 1], [10100, 0, 1]], { closed: true, handle: "P1" });
+  lwpoly(d, "HIDDEN", [[0, 0], [10, 0], [10, 10]], { closed: false, handle: "P2" });
+  lwpoly(d, "FRZ", [[0, 0], [20, 0], [20, 20]], { closed: false, handle: "P3" });
+  lwpoly(d, "TRUE", [[0, 0], [30, 0], [30, 30]], { closed: false, handle: "P4" });
+  head(d, "ELLIPSE", "WALL", { handle: "E1" }); d.p(100, "AcDbEllipse").p(10, 6000).p(20, 6000).p(30, 0).p(11, 1000).p(21, 0).p(31, 0).p(40, 0.5).p(41, 0).p(42, 6.283185307179586);
+  head(d, "HATCH", "WALL", { handle: "H1" });
+  d.p(100, "AcDbHatch").p(10, 0).p(20, 0).p(30, 0).p(210, 0).p(220, 0).p(230, 1).p(2, "SOLID").p(70, 1).p(71, 0).p(91, 1)
+    .p(92, 3).p(72, 0).p(73, 1).p(93, 4).p(10, 7000).p(20, 0).p(10, 7500).p(20, 0).p(10, 7500).p(20, 500).p(10, 7000).p(20, 500).p(97, 0).p(75, 1).p(76, 1).p(98, 0);
+  head(d, "SOLID", "WALL", { handle: "S1" }); d.p(100, "AcDbTrace").p(10, 0).p(20, 0).p(30, 0).p(11, 100).p(21, 0).p(31, 0).p(12, 0).p(22, 50).p(32, 0).p(13, 100).p(23, 50).p(33, 0);
+  text(d, "WALL", [500, 500], "TAG-1", { handle: "T1", height: 40 });
+  head(d, "MTEXT", "WALL", { handle: "M1" }); d.p(100, "AcDbMText").p(10, 500).p(20, 900).p(30, 0).p(40, 40).p(41, 2000).p(71, 2).p(1, "LINE ONE\\PLINE TWO");
+  // Paper space of layout SHEET: a frame, a viewport and the whole-sheet viewport
+  line(d, "0", [0, 0], [420, 0], { paper: true, layout: "SHEET", handle: "L1" });
+  const vp = (id, o = {}) => { head(d, "VIEWPORT", "0", { paper: true, layout: "SHEET", ...o }); d.p(100, "AcDbViewport").p(10, 210).p(20, 148).p(30, 0).p(40, id === 1 ? 420 : 300).p(41, id === 1 ? 297 : 200).p(68, 1).p(69, id).p(12, 3000).p(22, 3000).p(45, 20000); };
+  vp(1); vp(2, { handle: "V2" });
+  d.p(0, "ENDSEC");
+
+  d.p(0, "SECTION").p(2, "OBJECTS");
+  d.p(0, "DICTIONARY").p(5, "C").p(100, "AcDbDictionary").p(3, "ACAD_LAYOUT").p(350, "1A");
+  d.p(0, "LAYOUT").p(5, "1E").p(330, "1A").p(100, "AcDbPlotSettings").p(4, "").p(44, 0).p(45, 0).p(100, "AcDbLayout").p(1, "Model").p(70, 1).p(71, 0).p(330, "1F");
+  d.p(0, "LAYOUT").p(5, "22").p(330, "1A").p(100, "AcDbPlotSettings").p(4, "ISO_A3_(420.00_x_297.00_MM)").p(44, 420).p(45, 297).p(100, "AcDbLayout").p(1, "SHEET").p(70, 1).p(71, 1).p(330, "1B");
+  d.p(0, "ENDSEC");
+  d.p(0, "EOF");
+  return d.text();
+}
+
 // ── Smaller fixtures ────────────────────────────────────────────────────────────────────────────────────────────────
 
 function noUnits() {
@@ -260,6 +348,7 @@ const write = (name, content, encoding) => writeFileSync(join(OUT, name), conten
 
 const shop = shopDrawing();
 write("shop-drawing.dxf", shop);
+write("geometry.dxf", geometryDrawing());
 write("shop-drawing-crlf.dxf", shop.replace(/\n/g, "\r\n"));
 // Cut in the middle of an entity, after the title block: no EOF, ends on a half pair.
 const cutAt = shop.indexOf("ZT-COL-9301");

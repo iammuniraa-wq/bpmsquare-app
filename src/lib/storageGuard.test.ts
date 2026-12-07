@@ -25,6 +25,7 @@ const CALLS: Record<string, { calls: number; how: string }> = {
   "lib/rfq/extract.ts": { calls: 1, how: "checked" },
   "lib/tender/boq/server.ts": { calls: 3, how: "checked" },
   "lib/tender/roomServer.ts": { calls: 5, how: "checked" },
+  "lib/cad/extractionServer.ts": { calls: 2, how: "own check: pathBelongsTo (lib/drawings/files.ts) on the revision file and on the geometry path, which is built from the tenant, drawing and revision ids, never read from a row" },
   "lib/drawings/server.ts": { calls: 1, how: "own check: pathBelongsTo (lib/drawings/files.ts) runs in the route before this signs" },
   "lib/drawings/storage.ts": { calls: 1, how: "own check: callers pass paths already checked with pathBelongsTo (lib/drawings/files.ts)" },
   "lib/drawings/writes.ts": { calls: 6, how: "own check: pathBelongsTo (lib/drawings/files.ts) before every read, hash and remove" },
