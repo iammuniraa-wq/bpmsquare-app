@@ -34,8 +34,8 @@ async function openAWeekAgo(admin: SupabaseClient, tenantId: string, now: Date):
   return out;
 }
 
-/** Everything the blocks need, from this workspace's own rows. A missing table (migration 0270 pending) reads as Not connected. */
-export async function loadEiData(admin: SupabaseClient, tenantId: string, now: Date): Promise<Cached> {
+/** The rows the blocks are made from, read for this workspace only. A missing table (migration 0270 pending) reads as Not connected. */
+export async function loadEiInput(admin: SupabaseClient, tenantId: string, now: Date): Promise<BuildInput> {
   const [settings, orders, reqs, states, projects] = await Promise.all([
     connectorSettings(admin, tenantId),
     readTable<{ project_id: string | null; order_ref: string; item_ref: string | null; status: string | null; due_date: string | null }>(admin, "erp_production_orders", "id, project_id, order_ref, item_ref, status, due_date", tenantId),
@@ -60,7 +60,11 @@ export async function loadEiData(admin: SupabaseClient, tenantId: string, now: D
     states: states.error ? [] : ((states.data ?? []) as BuildInput["states"][number][]),
     previousOpen,
   };
-  const { isAdmin: _a, sample: _s, ...rest } = buildEiData(input);
+  return input;
+}
+
+export async function loadEiData(admin: SupabaseClient, tenantId: string, now: Date): Promise<Cached> {
+  const { isAdmin: _a, sample: _s, ...rest } = buildEiData(await loadEiInput(admin, tenantId, now));
   void _a; void _s;
   return rest;
 }

@@ -4,8 +4,8 @@ import { requireTenantUser } from "@/lib/supabase-server";
 import { mergeDashLayouts } from "@/lib/dashboardLayout";
 import type { DashLayoutItem } from "@/lib/constants";
 import { resolveHomePreset, wantsClassicHome, wantsPreviewHome, HOME_CLASSIC_PARAM } from "@/lib/home/preset";
-import { loadDrawingToSite } from "@/lib/home/drawingToSite.server";
-import DrawingToSiteHomeClient from "@/components/home/DrawingToSiteHomeClient";
+import { loadD365Home } from "@/lib/home/d365.server";
+import D365Home from "@/components/home/D365Home";
 import DashboardLayout from "@/components/DashboardLayout";
 import NovaStream from "@/components/NovaStream";
 import { getNovaRecentWins } from "@/lib/nova/stream";
@@ -44,10 +44,10 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   // opens the classic one on purpose. A failure here falls through to the classic dashboard rather than taking the page down.
   if ((resolveHomePreset(tenant?.config, tenant?.features) === "drawing_to_site" && !wantsClassicHome(sp[HOME_CLASSIC_PARAM])) || wantsPreviewHome(sp[HOME_CLASSIC_PARAM], role, tenant?.features)) {
     try {
-      const data = await loadDrawingToSite({ tenantId, features: tenant?.features ?? {}, isDemo: tenant?.is_demo === true, projectParam: sp.project });
-      if (data) return <DrawingToSiteHomeClient bundle={data} />;
+      const data = await loadD365Home({ tenantId, features: tenant?.features ?? {}, isDemo: tenant?.is_demo === true, projectParam: sp.project });
+      if (data) return <D365Home bundle={data} />;
     } catch (e) {
-      console.error("[home] drawing-to-site home failed, showing the classic dashboard", e);
+      console.error("[home] D365 reporting home failed, showing the classic dashboard", e);
     }
   }
 
