@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { c, pillar } from "@/lib/theme";
 import { ROUTES } from "@/lib/constants";
 import EmptyState from "@/components/ui/EmptyState";
@@ -14,7 +14,8 @@ import { useUrlTab } from "@/components/ui/useUrlTab";
 import { LEGEND } from "@/lib/productionVisualize/colors";
 import { PV_TIPS } from "@/lib/productionVisualize/tips";
 import { STAGES, stageOf, type VOrder } from "@/lib/productionVisualize/pure";
-import type { OrderDetail, VisualizeData } from "@/lib/productionVisualize/data";
+import type { FloorOrder, OrderDetail, VisualizeData } from "@/lib/productionVisualize/data";
+import type { BedSlot } from "@/lib/productionVisualize/pure";
 import OrderVisual from "./OrderVisual";
 
 const FloorScene = dynamic(() => import("./FloorScene"), { ssr: false, loading: () => <div style={{ padding: 16, color: "#9fb3d9", fontSize: 13 }}>Loading the floor…</div> });
@@ -69,6 +70,22 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
     return () => ctl.abort();
   }, [selId]);
 
+  // Searching an order number that matches one order opens it straight away, inside its own project.
+  const qNow = sp.get("q") ?? "";
+  useEffect(() => {
+    if (!qNow || selId || data.rows.length !== 1) return;
+    const hit = data.rows[0];
+    open(hit.id);
+    if (hit.project_id) {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set("project", hit.project_id);
+        window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      } catch { /* the URL is a convenience */ }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qNow, data.rows]);
+
   const stageNow = sp.get("stage");
   const lateOn = sp.get("late") === "1";
   const projectNow = sp.get("project") ?? "";
@@ -95,17 +112,28 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <button type="button" onClick={() => open(null)} style={{ color: c.accent, fontWeight: 600, fontSize: 14, minHeight: 44, background: "none", border: 0, cursor: "pointer", padding: 0 }}>{projectNow ? "← Orders of this project" : "← All orders"}</button>
+          <button type="button" onClick={() => { open(null); if (qNow) go(href({ q: null, order: null, page: null, tab: "list" })); }} style={{ color: c.accent, fontWeight: 600, fontSize: 14, minHeight: 44, background: "none", border: 0, cursor: "pointer", padding: 0 }}>{projectNow ? "← Orders of this project" : "← All orders"}</button>
           {o && <span style={{ fontSize: 14, color: c.muted }}>Production order <b style={{ color: c.ink }}>{o.order_ref}</b></span>}
         </div>
         <div className="pv-detail">
-          {o ? <OrderVisual order={o} late={late} ops={d?.ops ?? []} opsState={loaded?.state === "loading" ? "loading" : d?.opsRead ? "read" : "none"} bedLabel={bed}
+          {o ? <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
+            {!noGl && (() => {
+              const bedId = d?.bed ?? floorSel?.bed ?? null;
+              const slot = bedId ? data.slots.find((s) => s.id === bedId) : undefined;
+              if (!slot) return null;
+              const sel: FloorOrder = floorSel ?? { ...o, stage: stageOf(o.status) ?? 0, late, bed: slot.id, hours: d?.hours ?? null, op: d?.op ?? null };
+              return <OrderBed3D slot={slot} orders={data.floor} selected={sel} onUnavailable={() => setNoGl(true)} />;
+            })()}
+            <OrderVisual order={o} late={late} ops={d?.ops ?? []} opsState={loaded?.state === "loading" ? "loading" : d?.opsRead ? "read" : "none"} bedLabel={bed}
             onFloor={floorSel && data.slots.length > 0 ? () => setTab("floor") : undefined} />
+          </div>
             : <div style={{ color: c.muted, fontSize: 14 }}>{loaded?.state === "error" ? "This order could not be loaded." : "Loading…"}</div>}
           <OrderPanel base={base} loaded={loaded} showProgress={false} />
         </div>
         {asOfLine}
-        <style>{`.pv-detail{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}@media(min-width:900px){.pv-detail{grid-template-columns:minmax(0,1fr) 420px}}`}</style>
+        <style>{`.pv-detail{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}@media(min-width:900px){.pv-detail{grid-template-columns:minmax(0,1fr) 420px}}
+          .pv-stage{position:relative;border-radius:16px;overflow:hidden;background:#0b1530}
+          .pv-hint{position:absolute;left:12px;bottom:8px;font-size:12px;color:#8fa6d4;pointer-events:none;max-width:calc(100% - 24px)}`}</style>
       </div>
     );
   }
@@ -134,8 +162,8 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
           <option value="">All projects</option>
           {data.projects.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
         </select>
-        <form role="search" onSubmit={(e) => { e.preventDefault(); const v = String(new FormData(e.currentTarget).get("q") ?? "").trim(); go(href({ q: v || null, page: null, order: null })); }} style={{ display: "flex", gap: 6, flex: "1 1 220px", maxWidth: 420 }}>
-          <input name="q" type="search" defaultValue={sp.get("q") ?? ""} placeholder="Order, item or drawing" aria-label="Find a production order" data-guide="pv-search"
+        <form role="search" onSubmit={(e) => { e.preventDefault(); const v = String(new FormData(e.currentTarget).get("q") ?? "").trim(); go(href({ q: v || null, page: null, order: null, tab: "list", ...(v ? { project: null } : {}) })); }} style={{ display: "flex", gap: 6, flex: "1 1 220px", maxWidth: 420 }}>
+          <input name="q" type="search" defaultValue={sp.get("q") ?? ""} placeholder="Order number, item or drawing" aria-label="Find a production order" data-guide="pv-search"
             style={{ flex: 1, minWidth: 0, minHeight: 44, padding: "0 14px", borderRadius: 999, border: `1px solid ${c.line}`, background: c.panel, color: c.ink, fontSize: 14 }} />
           <button type="submit" style={{ minHeight: 44, padding: "0 16px", borderRadius: 999, border: 0, background: c.accent, color: "#fff", fontWeight: 600, fontSize: 14, cursor: "pointer" }}>Find</button>
         </form>
@@ -243,6 +271,22 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
         .pv-hint{position:absolute;left:12px;bottom:8px;font-size:12px;color:#8fa6d4;pointer-events:none;max-width:calc(100% - 24px)}
         @media(max-width:899px){.pv-panel{position:static}}
       `}</style>
+    </div>
+  );
+}
+
+// The chosen order on its own casting bed in 3D: only that bed and the orders lying on it, the chosen one highlighted.
+function OrderBed3D({ slot, orders, selected, onUnavailable }: { slot: BedSlot; orders: FloorOrder[]; selected: FloorOrder; onUnavailable: () => void }) {
+  const slots = useMemo(() => [{ ...slot, x: 0, z: 0 }], [slot]);
+  const onBed = useMemo(() => {
+    const list = orders.filter((f) => f.bed === slot.id && f.id !== selected.id);
+    return [{ ...selected, bed: slot.id }, ...list].slice(0, 12);
+  }, [orders, slot.id, selected]);
+  const hall = useMemo(() => ({ width: 16, depth: 8 }), []);
+  return (
+    <div className="pv-stage" style={{ height: 300, minHeight: 260 }} data-guide="pv-order-3d">
+      <FloorScene slots={slots} hall={hall} orders={onBed} selectedId={selected.id} onPick={() => {}} onUnavailable={onUnavailable} label={`Production order ${selected.order_ref} on casting bed ${slot.label}`} />
+      <div className="pv-hint">Bed {slot.label} · drag to rotate · scroll to zoom</div>
     </div>
   );
 }
