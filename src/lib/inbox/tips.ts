@@ -22,6 +22,8 @@ export const INBOX_TIPS = {
   rotate: "Makes a new address and stops the old one working. Anything still forwarding to the old address is lost until you update it.",
   filterSenders: "Only mail from these addresses or domains is taken in, for example buyer@ministry.gov.sa or @ministry.gov.sa. Leave empty to take mail from anyone.",
   filterSubjects: "Only mail whose subject has one of these words is taken in, for example tender, RFQ. A matching sender or word is enough; the rest stays in the mailbox.",
+  aiSummary: "Written by AI from the email's text and file names. It can be wrong, so check it against the email before you quote.",
+  attachPo: "Records this email as the customer's purchase order on a deal and marks that deal awarded. Its file is kept on the deal.",
   paused: "A paused channel takes in no new mail. Its old mail stays readable until it is cleared.",
 } as const;
 

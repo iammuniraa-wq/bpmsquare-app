@@ -1,6 +1,8 @@
 // The shared Inbox (0214, docs/design/estimator-unification-and-inbox.md). Client-safe: no server imports,
 // so the screens, the routes and the tests share one set of statuses, limits and labels.
 
+import type { EnquirySummary } from "./aiSummary";
+
 export const INBOX_STATUSES = ["new", "handled", "spam"] as const;
 export type InboxStatus = (typeof INBOX_STATUSES)[number];
 
@@ -132,4 +134,8 @@ export type InboxDetailView = {
   needsBetterDrawing: boolean;
   /** Estimates can be started from here (module on and the person may create them). */
   estimatesAvailable: boolean;
+  /** The AI summary: `offered` when the workspace has AI on (and the column exists); `summary` the cached one, if any. */
+  aiSummary: { offered: boolean; summary: EnquirySummary | null; at: string | null };
+  /** "Attach as customer PO": the sender's open deals, when the person may record one. Null when it is not offered. */
+  poDeals: { id: string; ref: string | null; title: string; stage: string }[] | null;
 };

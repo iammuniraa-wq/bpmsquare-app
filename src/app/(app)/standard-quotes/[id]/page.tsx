@@ -35,6 +35,7 @@ import SendStandardQuote from "./SendStandardQuote";
 import RecordActionButton, { type RecordAction } from "@/components/page/recordActions";
 import ObjectSections from "@/components/fields/ObjectSections";
 import SourceEmailSlot from "@/components/inbox/SourceEmailSlot";
+import CustomerPoSlot from "@/components/sales/CustomerPoSlot";
 import { FIELD_REGISTRY } from "@/lib/fieldRegistry";
 import StandardQuoteDocumentTab, { type DocSectionDef } from "./StandardQuoteDocumentTab";
 import { madeFromChips } from "@/lib/sales/quoteSource";
@@ -357,6 +358,7 @@ export default async function StandardQuoteDetailPage({
         <>
           <StandardQuoteDatesCard quote={quote} />
           {pipelineOn && <StandardQuoteDealCard quoteId={quote.id} accountId={quote.account_id} deal={deal} />}
+          {pipelineOn && deal && <CustomerPoSlot opportunityId={deal.id} quoteId={quote.id} />}
           <SourceEmailSlot objectType="standard_quotes" objectId={quote.id} />
         </>
       }

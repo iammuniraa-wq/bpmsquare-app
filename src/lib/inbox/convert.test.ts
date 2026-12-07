@@ -34,7 +34,7 @@ vi.mock("@/lib/events/emitters", () => ({
   emitEmailHandled: async (_t: string, p: Record<string, unknown>) => { h.handled.push(p); return true; },
 }));
 
-import { decrypt } from "@/lib/encryption";
+import { decrypt, encrypt } from "@/lib/encryption";
 import { emailBlindIndex } from "@/lib/marketing/blindIndex";
 import { ingestInboxMail } from "./ingest";
 import { convertEmail, copyAttachmentsToRecord, finishConversion, matchSender, type CreateInput, type Creators } from "./convert";
@@ -272,5 +272,26 @@ describe("estimates: linked when they are saved from the workspace", () => {
     const r = await convertEmail(as(db), { tenantId: T1, email: emailArg(row), channel: ch, input: input("lead"), actor: { id: U_ADMIN, email: null }, creators: creators(), now: NOW });
     expect(r).toMatchObject({ ok: true, copied: 1 });
     expect(decrypt(db.rows("record_sources")[0].summary as string | null) ?? null).toBeNull();
+  });
+});
+
+describe("Create from this email: the AI summary", () => {
+  it("replaces the trimmed text on the record when one was made for the email", async () => {
+    const { row, ch } = await incoming();
+    row.ai_summary = encrypt(JSON.stringify({ asked: [{ item: "Fence", quantity: "300", unit: "m" }], project_name: "Dammam yard", location: null, customer_name: null, company_name: null, dates: [], attachments: [], missing: ["Drawings"], po: { is_po: false, po_number: null, po_date: null, po_value: null } }));
+    const r = await convertEmail(as(db), { tenantId: T1, email: emailArg(row), channel: ch, input: input("quote"), actor: { id: U_ADMIN, email: "admin@gulf.test" }, creators: creators(), now: NOW });
+    expect(r.ok).toBe(true);
+    const text = decrypt(db.rows("record_sources")[0].summary as string) ?? "";
+    expect(text).toContain("Asked: Fence 300 m");
+    expect(text).toContain("Project: Dammam yard");
+    expect(text).not.toContain("Please quote 300 m");
+  });
+
+  it("keeps the trimmed text when the column is not there yet", async () => {
+    const { row, ch } = await incoming();
+    db.missingColumns.inbound_emails = new Set(["ai_summary"]);
+    const r = await convertEmail(as(db), { tenantId: T1, email: emailArg(row), channel: ch, input: input("quote"), actor: { id: U_ADMIN, email: "admin@gulf.test" }, creators: creators(), now: NOW });
+    expect(r.ok).toBe(true);
+    expect(decrypt(db.rows("record_sources")[0].summary as string)).toBe("Please quote 300 m of fence, 2 m high.");
   });
 });

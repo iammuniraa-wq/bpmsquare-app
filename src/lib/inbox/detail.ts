@@ -1,5 +1,6 @@
 import "server-only";
-import { canCreateWorkcenter } from "@/lib/permissions";
+import { canCreateWorkcenter, canEditWorkcenter } from "@/lib/permissions";
+import { loadCachedSummary, summaryOffered } from "./aiSummaryServer";
 import { diffForLog, logChange } from "@/lib/changeLog";
 import { emitEmailHandled } from "@/lib/events/emitters";
 import {
@@ -41,6 +42,10 @@ export async function loadDetail(ctx: InboxCtx, id: string): Promise<Detail | nu
   const suggestedName = suggestedAccountName({ name: from.name ?? email.from_name, address: from.address ?? email.from_address }, email.body_text);
   const likely = match?.accountId || !ctx.features.accounts ? null : await likelyAccount(ctx.admin, ctx.tenantId, suggestedName);
   const members = await assignableMembers(ctx.admin, ctx.tenantId, channel);
+  const cached = email.direction === "in" && !email.purged_at ? await loadCachedSummary(ctx, email.id) : { stored: null, pending: true };
+  const poDeals = email.direction === "in" && !email.purged_at && ctx.features.pipeline && canEditWorkcenter(ctx.perms, "pipeline") && match?.accountId
+    ? await openDealsOf(ctx, match.accountId)
+    : null;
   const inbound = attachments.filter((a) => thread.some((m) => m.id === a.email_id && m.direction === "in"));
   return {
     email, channel, thread, attachments,
@@ -49,7 +54,16 @@ export async function loadDetail(ctx: InboxCtx, id: string): Promise<Detail | nu
     members,
     needsBetterDrawing: needsBetterDrawing(inbound),
     estimatesAvailable: !!ctx.features.estimator && canCreateWorkcenter(ctx.perms, "estimates"),
+    aiSummary: { offered: summaryOffered(ctx) && !cached.pending, summary: cached.stored?.summary ?? null, at: cached.stored?.at ?? null },
+    poDeals,
   };
+}
+
+/** The account's open deals (newest first, a handful), for "Attach as customer PO". Tenant-scoped. */
+async function openDealsOf(ctx: Pick<InboxCtx, "admin" | "tenantId">, accountId: string): Promise<{ id: string; ref: string | null; title: string; stage: string }[]> {
+  const { data } = await ctx.admin.from("opportunities").select("id, ref, title, stage")
+    .eq("tenant_id", ctx.tenantId).eq("account_id", accountId).eq("outcome", "open").order("created_at", { ascending: false }).limit(10);
+  return (data ?? []) as { id: string; ref: string | null; title: string; stage: string }[];
 }
 
 /** Opening a message reads it. Quiet: a failure here never stops the screen. */

@@ -12,7 +12,9 @@ import { linkHref } from "@/lib/inbox/links";
 import { askForDrawingReply, splitQuoted } from "@/lib/inbox/rules";
 import { INBOX_TIPS } from "@/lib/inbox/tips";
 import { OBJECT_LABEL, type InboxAttachment, type InboxDetailView, type InboxEmail } from "@/lib/inbox/types";
+import AttachCustomerPo from "./AttachCustomerPo";
 import CreateFromEmail from "./CreateFromEmail";
+import EnquirySummaryCard from "./EnquirySummaryCard";
 import Fold from "./Fold";
 import { QualityTag, StatusTag, senderName, sizeWord, whenWord } from "./bits";
 import s from "./inbox.module.css";
@@ -98,6 +100,13 @@ export default function ThreadClient({ detail, canEdit, companyName, linkFeature
                 options={detail.createOptions} match={detail.sender.match} likely={detail.sender.likely ?? null} suggestedAccount={detail.sender.suggestedName}
                 estimatesAvailable={detail.estimatesAvailable} disabled={!!busy || !!email.purged_at || !!linked}
               />
+              {detail.poDeals && (
+                <AttachCustomerPo
+                  emailId={email.id} deals={detail.poDeals} found={detail.aiSummary.summary?.po ?? null}
+                  files={attachments.filter((a) => thread.some((m) => m.id === a.email_id && m.direction === "in"))}
+                  emphasise={detail.aiSummary.summary?.po.is_po === true} disabled={!!busy || !!email.purged_at}
+                />
+              )}
             </>
           )}
         </div>
@@ -109,6 +118,10 @@ export default function ThreadClient({ detail, canEdit, companyName, linkFeature
         )}
         {detail.needsBetterDrawing && (
           <div className={s.notice} role="status">None of the files can be measured from with confidence. Ask for a PDF or DXF.</div>
+        )}
+
+        {detail.aiSummary.offered && email.direction === "in" && !email.purged_at && (
+          <EnquirySummaryCard emailId={email.id} summary={detail.aiSummary.summary} canEdit={canEdit} />
         )}
 
         {hidden > 0 && (

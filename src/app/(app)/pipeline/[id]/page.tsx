@@ -21,6 +21,7 @@ import ExternalRecordSlot from "@/components/ExternalRecordSlot";
 import RecordRfqsCard from "@/components/rfq/RecordRfqsCard";
 import RecordActivity from "@/components/page/RecordActivity";
 import SourceEmailSlot from "@/components/inbox/SourceEmailSlot";
+import CustomerPoSlot from "@/components/sales/CustomerPoSlot";
 import { rfqPrefill } from "@/components/rfq/prefill";
 import { boqOrderedLines } from "@/lib/tender/boq/lineSync";
 import { listBidVersions } from "@/lib/tender/bids/server";
@@ -148,6 +149,7 @@ export default async function OpportunityDetailPage({ params, searchParams }: { 
       externalLine={
         <>
           <ExternalRecordSlot objectType="opportunities" objectId={id} />
+          <CustomerPoSlot opportunityId={id} />
           {acceptedQuotes.map((q) => <QuoteProjectAction key={q.id} sourceType="standard_quote" sourceId={q.id} ready strip />)}
         </>
       }

@@ -36,7 +36,7 @@ const detail = (over: Partial<InboxDetailView> = {}): InboxDetailView => ({
     { type: "quote", available: true, reason: null }, { type: "project", available: true, reason: null }, { type: "case", available: true, reason: null },
     { type: "estimate", available: false, reason: "Estimates not available" }, { type: "lead", available: true, reason: null },
   ],
-  members: [{ user_id: "u1", name: "Aisha", email: "aisha@gulf.test" }], needsBetterDrawing: false, estimatesAvailable: false, ...over,
+  members: [{ user_id: "u1", name: "Aisha", email: "aisha@gulf.test" }], needsBetterDrawing: false, estimatesAvailable: false, aiSummary: { offered: false, summary: null, at: null }, poDeals: null, ...over,
 });
 const view = (d: InboxDetailView, canEdit = true) =>
   renderToString(createElement(ThreadClient, { detail: d, canEdit, companyName: "Gulf Fence", linkFeatures: {}, retentionDays: 88, nowIso: "2026-10-24T09:00:00Z" }));

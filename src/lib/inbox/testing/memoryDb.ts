@@ -157,11 +157,12 @@ class Query implements PromiseLike<Result> {
   contains(col: string, v: Record<string, unknown>) { this.preds.push((r) => Object.entries(v).every(([k, x]) => (r[col] as Row | undefined)?.[k] === x)); return this; }
   or(expr: string) {
     const parts = expr.split(",").map((p) => {
-      const m = /^(\w+)\.(ilike|eq|is)\.(.*)$/.exec(p);
+      const m = /^(\w+)\.(ilike|eq|is|lt)\.(.*)$/.exec(p);
       if (!m) throw new Error(`MemoryDb.or cannot read "${p}"`);
       const [, col, op, val] = m;
       if (op === "is") return (r: Row) => r[col] === null || r[col] === undefined;
       if (op === "eq") return (r: Row) => r[col] === val;
+      if (op === "lt") return (r: Row) => r[col] != null && cmp(r[col], val) < 0;
       const needle = val.replace(/^%|%$/g, "").toLowerCase();
       return (r: Row) => typeof r[col] === "string" && (r[col] as string).toLowerCase().includes(needle);
     });

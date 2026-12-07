@@ -8,6 +8,7 @@ import { emitEmailConverted, emitEmailHandled } from "@/lib/events/emitters";
 import { ATTACHMENT_BUCKET } from "./server";
 import { LINK_TABLE } from "./links";
 import { expiryOnConversion, summarise } from "./rules";
+import { parseStoredSummary, summaryAsText } from "./aiSummary";
 import { OBJECT_LABEL, type CreateType, type InboxChannel, type LinkObjectType } from "./types";
 import { isOwnStoragePath } from "@/lib/storagePath";
 import { matchAccountByName, searchWords } from "@/lib/accountNameMatch";
@@ -122,6 +123,20 @@ export async function copyAttachmentsToRecord(admin: SupabaseClient, args: {
   return { copied, total: files.length };
 }
 
+/** The cached AI summary of an email as plain text for the record, or null. Tenant-scoped; a missing column reads as none. */
+async function storedAiSummaryText(admin: SupabaseClient, tenantId: string, emailId: string): Promise<string | null> {
+  try {
+    const { data, error } = await admin.from("inbound_emails").select("ai_summary").eq("id", emailId).eq("tenant_id", tenantId).maybeSingle();
+    if (error || !data) return null;
+    const stored = (data as { ai_summary?: string | null }).ai_summary;
+    if (!stored) return null;
+    const summary = parseStoredSummary(decrypt(stored));
+    return summary ? summaryAsText(summary) : null;
+  } catch {
+    return null;
+  }
+}
+
 // ── Linking ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export type FinishResult = { ok: true; copied: number; total: number } | { ok: false; error: string; status: number };
@@ -161,7 +176,9 @@ export async function finishConversion(admin: SupabaseClient, args: {
   // Who wrote and what they asked, on the record, before the email's own copy can expire.
   let plain: string | null = null;
   try { plain = decrypt(email.body_text); } catch { plain = null; }
-  const summary = summarise(plain ?? "");
+  // The AI summary, when one was made for this email, is what the record keeps; the trimmed text is the fallback (AI off,
+  // never opened, or the column pending).
+  const summary = (await storedAiSummaryText(admin, tenantId, emailId)) ?? summarise(plain ?? "");
   await admin.from("record_sources").upsert({
     tenant_id: tenantId, object_type: objectType, object_id: objectId, source_email_id: emailId, channel_name: channelName,
     from_address: email.from_address, from_name: email.from_name, subject: (email.subject ?? "").slice(0, 500), summary: summary ? encrypt(summary) : null,
