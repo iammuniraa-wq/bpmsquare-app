@@ -114,8 +114,10 @@ export async function runReadback(admin: SupabaseClient, tenantId: string, key: 
   if (cfg.product !== "fo") return stop("The production read-back is available for Finance & Operations only.");
   const ec = entityConfig(cfg, key);
   if (!ec?.enabled) return stop("This entity is switched off.");
-  const { data: t } = await admin.from("tenants").select("features, config").eq("id", tenantId).maybeSingle();
+  const { data: t } = await admin.from("tenants").select("features, config, is_demo").eq("id", tenantId).maybeSingle();
   const features = (t?.features ?? {}) as TenantFeatures;
+  // A demo workspace never reads an ERP: it shows a seeded snapshot labelled Sample (scripts/seed-erp-insights-demo.sql).
+  if (t?.is_demo === true) return stop("A demo workspace shows sample production data and is not read from an ERP.");
   if (!features.erp_insights || !features.contract_projects) return stop("D365 insights isn't enabled for this workspace.");
 
   const table = TABLE[key];

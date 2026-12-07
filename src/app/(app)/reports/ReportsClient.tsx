@@ -404,6 +404,13 @@ const METRIC_META: Record<AnalyticsMetricId, { label: string; feature?: keyof Te
   pf_billing_behind:        { label: "Projects: behind on billing",    feature: "project_dashboards", workcenter: "contract_projects" },
   pf_portfolio:             { label: "Project profitability",          feature: "project_dashboards", workcenter: "contract_projects" },
   pf_cash:                  { label: "Projects: billing plan and cash", feature: "project_dashboards", workcenter: "contract_projects" },
+  // D365 insights blocks: dashboard-only, listed to keep this map exhaustive.
+  ei_status: { label: "Production orders by status", feature: "erp_insights", workcenter: "contract_projects" },
+  ei_late: { label: "Production orders: late", feature: "erp_insights", workcenter: "contract_projects" },
+  ei_progress: { label: "Item requirements: progress", feature: "erp_insights", workcenter: "contract_projects" },
+  ei_by_project: { label: "Production by project", feature: "erp_insights", workcenter: "contract_projects" },
+  ei_due_weeks: { label: "Production: due by week", feature: "erp_insights", workcenter: "contract_projects" },
+  ei_snapshot: { label: "Production: project snapshot", feature: "erp_insights", workcenter: "contract_projects" },
   // Core-module metrics also carry their 0067 feature flag: workcenter
   // visibility alone doesn't stop a tenant ADMIN (who sees every
   // workcenter) from getting CRM widgets in a module the tenant never

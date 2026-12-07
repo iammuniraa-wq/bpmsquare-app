@@ -1239,6 +1239,8 @@ export type AnalyticsMetricId =
   | "tender_deadlines" | "tender_buyout"
   // Project cost-to-complete and profitability (feature project_dashboards): four KPI tiles and three blocks, read from AnalyticsData.projectFinance.
   | "pf_margin_at_risk" | "pf_forecast_margin" | "pf_cost_to_complete" | "pf_billing_behind" | "pf_portfolio" | "pf_cash"
+  // D365 insights (feature erp_insights): production orders and item requirements read back from the ERP, read from AnalyticsData.erpInsights.
+  | "ei_status" | "ei_late" | "ei_progress" | "ei_by_project" | "ei_due_weeks" | "ei_snapshot"
   // The signed-in person's own daily briefing (assistant). Not a report metric: it is per person, not per workspace.
   | "my_briefing";
 

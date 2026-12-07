@@ -37,6 +37,8 @@ import { getTenderDeskData } from "@/lib/tenderDesk/server";
 import type { TenderDeskData } from "@/lib/tenderDesk/types";
 import type { ProjectFinanceAnalytics } from "@/lib/projectFinance/portfolio";
 import { projectFinanceForAnalytics } from "@/lib/projectFinance/analytics";
+import { erpInsightsForAnalytics } from "@/lib/erpInsights/dashboard";
+import type { ErpInsightsAnalytics } from "@/lib/erpInsights/types";
 
 import { readAllPages } from "@/lib/pagedRead";
 /**
@@ -1593,6 +1595,8 @@ export type AnalyticsData = {
   tender: TenderDeskData | null;
   /** Project cost and profitability (features.project_dashboards): the portfolio for THIS caller; null when the module is off or they may not see cost and margin. */
   projectFinance: ProjectFinanceAnalytics;
+  /** D365 insights (features.erp_insights): production orders and item requirements read back from the ERP; null when the module is off or this person may not open Contract projects. */
+  erpInsights: ErpInsightsAnalytics;
 };
 
 const CASE_STATUS_LABEL_MAP: Record<string, string> = {
@@ -1636,7 +1640,7 @@ export async function getAnalyticsDataLive(opts: { tender?: boolean; closedProje
       wfmProjectBudget: [],
       wfmProjectBilling: { invoicedAmount: 0, invoicedCount: 0, unbilledMinutes: 0, unbilledProjects: 0 },
       inbox: NO_INBOX_ANALYTICS,
-      tender: null, projectFinance: null,
+      tender: null, projectFinance: null, erpInsights: null,
     };
   }
   const supabase = createAdminSupabase();
@@ -2114,6 +2118,9 @@ export async function getAnalyticsDataLive(opts: { tender?: boolean; closedProje
   // Project cost and profitability: only for a workspace that owns it, and only what this caller may see (checked inside the loader).
   const projectFinance = await projectFinanceForAnalytics({ tenantId, features: tenant?.features, config: tenant?.config, includeClosed: opts.closedProjects === true });
 
+  // D365 insights: read from the read-back tables only, for a workspace that owns it and a person who may open Contract projects.
+  const erpInsights = await erpInsightsForAnalytics({ tenantId, features: tenant?.features, isDemo: tenant?.is_demo === true });
+
   return {
     totals, accountsByType, leadFunnel, assetsByKind, loanerStock,
     quotesByStatus, standardQuotes, quoteTrend, quoteOutcomeTotals, quoteOutcomeCounts, quoteOverdueCount, quoteSource,
@@ -2124,7 +2131,7 @@ export async function getAnalyticsDataLive(opts: { tender?: boolean; closedProje
     wfmCorrectionsByStatus, wfmLeaveRequestsByStatus, wfmRecheckByStatus,
     wfmHeadcountBySite, wfmWorkforceComposition, wfmLeaveTakenByType,
     wfmProjectHours, wfmProjectBudget, wfmProjectBilling,
-    inbox, tender, projectFinance,
+    inbox, tender, projectFinance, erpInsights,
   };
 }
 

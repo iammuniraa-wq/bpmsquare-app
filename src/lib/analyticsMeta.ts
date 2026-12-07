@@ -87,6 +87,13 @@ export const ANALYTICS_META: Record<AnalyticsMetricId, { label: string; feature?
   pf_billing_behind:        { label: "Projects: behind on billing",  feature: "project_dashboards" },
   pf_portfolio:             { label: "Projects: health and margin",  feature: "project_dashboards" },
   pf_cash:                  { label: "Projects: billing plan and cash", feature: "project_dashboards" },
+  // D365 insights (docs/design/pcbs-d365-insights-2026-12-07.md): in no default layout; a workspace adds them in Adapt. Read from the read-back tables, never the ERP.
+  ei_status:                { label: "Production orders by status",   feature: "erp_insights" },
+  ei_late:                  { label: "Late production orders",        feature: "erp_insights" },
+  ei_progress:              { label: "Requested and produced",        feature: "erp_insights" },
+  ei_by_project:            { label: "Production orders by project",  feature: "erp_insights" },
+  ei_due_weeks:             { label: "Due in the next 8 weeks",       feature: "erp_insights" },
+  ei_snapshot:              { label: "Project production snapshot",   feature: "erp_insights" },
   // In no default layout: a platform admin adds it to the demo workspace first (rule 10).
   my_briefing:              { label: "My day (daily briefing)",       feature: "ai_assistant" },
 };
@@ -107,6 +114,8 @@ export const ANALYTICS_REQUIRES: Partial<Record<AnalyticsMetricId, (keyof Tenant
   tender_buyout_committed: [...TENDER_NEEDS, "contract_projects"], tender_buyout: [...TENDER_NEEDS, "contract_projects"],
   pf_margin_at_risk: ["contract_projects"], pf_forecast_margin: ["contract_projects"], pf_cost_to_complete: ["contract_projects"],
   pf_billing_behind: ["contract_projects"], pf_portfolio: ["contract_projects"], pf_cash: ["contract_projects"],
+  ei_status: ["contract_projects"], ei_late: ["contract_projects"], ei_progress: ["contract_projects"],
+  ei_by_project: ["contract_projects"], ei_due_weeks: ["contract_projects"], ei_snapshot: ["contract_projects"],
 };
 
 /** Whether the workspace owns every module this analytics block depends on: its own flag and the ones it also needs. */

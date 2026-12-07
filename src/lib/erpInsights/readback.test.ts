@@ -198,3 +198,14 @@ describe("helpers", () => {
     expect(fieldsToRead("production_orders", ec, false).essential).toEqual(["A"]);
   });
 });
+
+describe("demo workspaces", () => {
+  it("never read an ERP", async () => {
+    const data = seed();
+    (data.tenants[0] as Record<string, unknown>).is_demo = true;
+    const f = fakeClient([order("PO-1")]);
+    const res = await run(fakeAdmin(data), "production_orders", f.client);
+    expect(res.error).toMatch(/sample production data/);
+    expect(f.calls).toHaveLength(0);
+  });
+});
