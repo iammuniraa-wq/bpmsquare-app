@@ -44,6 +44,13 @@ export function renderBody(entity: ItemPushEntity, vars: Vars, area: string | nu
   return body;
 }
 
+/** True when the BOM line map names a warehouse field with a value (for example a field called ...WarehouseId set to the company's own warehouse). */
+export function bomWarehouseSet(cfg: Pick<ItemPushConfig, "entities">): boolean {
+  return Object.entries(cfg.entities.bom_line.field_map).some(([field, template]) => /warehouse/i.test(field) && template.trim() !== "");
+}
+
+export const WAREHOUSE_NOT_SET = "Warehouse not set on the BOM lines: F&O takes none. Name it in the item push settings (the BOM line's warehouse field) when the company has chosen one.";
+
 /** The required fields a body does not carry (null and empty text count as missing). */
 export function missingFields(body: Body, required: readonly string[] | undefined): string[] {
   return (required ?? []).filter((f) => body[f] === undefined || body[f] === "");
@@ -137,6 +144,7 @@ export function planProduct(a: {
     const headerVars: Vars = { item_number: itemNumber, bom_name: itemNumber.slice(0, 60), category: itemVars.category };
     const missing = new Set<string>();
     for (const l of lines) for (const f of missingFields(renderBody(cfg.entities.bom_line, { ...l.vars, bom_id: "PENDING" }, area), cfg.required.bom_line)) missing.add(f);
+    if (!bomWarehouseSet(cfg)) warnings.push(WAREHOUSE_NOT_SET);
     bom = { headerVars, lines, missing: [...missing], hash: fingerprint({ name: headerVars.bom_name as string, lines: JSON.stringify(lines.map((l) => l.vars)) }) };
   }
 

@@ -9,7 +9,7 @@ const messages: Record<string, unknown>[] = [];
 vi.mock("@/lib/middleware/messages", () => ({ recordMessage: async (_a: unknown, m: Record<string, unknown>) => { messages.push(m); return { id: "m1", needsDatabaseUpdate: false }; } }));
 
 import type { ErpHttp } from "@/lib/middleware/erp";
-import { checkItemPush, sendItemPush, plainError } from "./server";
+import { checkItemPush, sendItemPush, plainError, erpNumberOfSteps } from "./server";
 import { itemNumberOf, keyPath, missingFields, planProduct, readRoute, renderBody, renderValue } from "./bodies";
 import { cleanItemPushOverride, itemPrefix, resolveItemPushConfig, ITEM_PUSH_DEFAULTS } from "./config";
 import { PCBS_ITEM_PUSH } from "@/extensions/pcbs/erpItemPush";
@@ -190,6 +190,33 @@ describe("planning one product", () => {
     const c = planProduct({ product, lines: [{ ...line, qty: 0.6 }], cfg, prefix: "", area: "pcbs", sentSkus: new Set() });
     expect(a.bom?.hash).toBe(b.bom?.hash);
     expect(a.bom?.hash).not.toBe(c.bom?.hash);
+  });
+});
+
+describe("the BOM line warehouse", () => {
+  const product = { id: "p", name: "Column", sku: "COL-1", category: "Precast", uom: "Pcs", description: null, custom_data: null };
+  const line = { component_id: "c", component_sku: "RM-1", component_uom: "t", qty: 0.5, uom: null, scrap_pct: 0, sort_order: 1 };
+
+  it("says warehouse not set while no BOM line field names one, and still sends the line as before", () => {
+    const pl = planProduct({ product, lines: [line], cfg: resolveItemPushConfig(PCBS_ITEM_PUSH, null), prefix: "", area: "pcbs", sentSkus: new Set() });
+    expect(pl.warnings.join(" ")).toMatch(/Warehouse not set/);
+    expect(pl.problems).toEqual([]);
+  });
+
+  it("goes quiet and puts the value on every line once the mapping names it", () => {
+    const cfg = resolveItemPushConfig(PCBS_ITEM_PUSH, { entities: { bom_line: { field_map: { ...ITEM_PUSH_DEFAULTS.entities.bom_line.field_map, ConsumptionWarehouseId: "MAIN" } } } });
+    const pl = planProduct({ product, lines: [line], cfg, prefix: "", area: "pcbs", sentSkus: new Set() });
+    expect(pl.warnings.join(" ")).not.toMatch(/Warehouse not set/);
+    expect(renderBody(cfg.entities.bom_line, { ...pl.bom!.lines[0].vars, bom_id: "B1" }, "pcbs")).toMatchObject({ ConsumptionWarehouseId: "MAIN" });
+  });
+});
+
+describe("the ERP number of a send", () => {
+  it("lists the item numbers created or matched, three at most", () => {
+    const st = (key: string, status: "created" | "failed" | "exists") => ({ sku: key, step: "item" as const, key, status });
+    expect(erpNumberOfSteps([st("ZZ-A", "created"), st("ZZ-B", "exists"), st("ZZ-C", "failed")])).toBe("ZZ-A, ZZ-B");
+    expect(erpNumberOfSteps([st("A", "created"), st("B", "created"), st("C", "created"), st("D", "created")])).toBe("A, B, C +1");
+    expect(erpNumberOfSteps([st("A", "failed")])).toBeNull();
   });
 });
 

@@ -11,7 +11,7 @@ import { odataString, scopedExternalId } from "../mapping";
 import { D365DeadlineError } from "../odata";
 import type { D365Config } from "../types";
 import { cleanItemPushOverride, itemPrefix, resolveItemPushConfig } from "./config";
-import { keyPath, planProduct, stepBody, type ProductPlan } from "./bodies";
+import { bomWarehouseSet, keyPath, planProduct, stepBody, WAREHOUSE_NOT_SET, type ProductPlan } from "./bodies";
 import type {
   BomLineForPush, CheckResult, CheckRow, ItemPushConfig, ItemPushOverride, ItemPushSelection, PartState, ProductForPush, PushStep, SendResult, StepName,
 } from "./types";
@@ -570,6 +570,7 @@ export async function sendItemPush(
     const bad = c.failed > 0;
     const after: string[] = [];
     if (c.boms_created) after.push(AFTER_BOM);
+    if (c.boms_created && !bomWarehouseSet(p.conf)) after.push(WAREHOUSE_NOT_SET);
     if (c.routes_created) after.push(AFTER_ROUTE);
     const firstFail = steps.find((s) => s.status === "failed");
     const headline = bad
@@ -591,6 +592,17 @@ export async function sendItemPush(
   }
 }
 
+/** The F&O item numbers a send created or matched, for the Monitor's ERP column: up to three, then "+n". Null when none was reached. */
+export function erpNumberOfSteps(steps: readonly PushStep[]): string | null {
+  const nums: string[] = [];
+  for (const st of steps) {
+    if (st.step !== "item" || !["created", "adopted", "exists", "unchanged", "changed"].includes(st.status)) continue;
+    if (st.key && !nums.includes(st.key)) nums.push(st.key);
+  }
+  if (nums.length === 0) return null;
+  return nums.length <= 3 ? nums.join(", ") : `${nums.slice(0, 3).join(", ")} +${nums.length - 3}`;
+}
+
 /** One Monitor line per send: the headline, the counts and the steps, with the call that failed (or the last write) behind View request / response. */
 async function recordItemPushMessage(admin: Admin, tenantId: string, p: Prepared, r: SendResult, rec: ReturnType<typeof recordingHttp> | null, durationMs: number, trigger: string) {
   const call = rec ? pickExchange(rec.calls) : null;
@@ -600,7 +612,7 @@ async function recordItemPushMessage(admin: Admin, tenantId: string, p: Prepared
     status: r.ok ? "ok" : "failed", error: r.ok ? null : (r.fix ?? r.headline), durationMs, correlationId: r.runId,
     summary: {
       kind: "item_push", trigger, headline: r.headline, ...(r.fix ? { fix: r.fix } : {}), counts: r.counts, after: r.after,
-      prefix: p.prefix, steps: r.steps.slice(0, 80),
+      prefix: p.prefix, steps: r.steps.slice(0, 80), ...(erpNumberOfSteps(r.steps) ? { erp_number: erpNumberOfSteps(r.steps) } : {}),
     },
     exchange: call ? buildExchangePayload({ ...call, durationMs: call.durationMs }) : null,
   }, p.capture);
