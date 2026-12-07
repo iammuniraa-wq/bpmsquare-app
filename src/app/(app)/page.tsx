@@ -3,7 +3,7 @@ import { getTenant, getUserRole } from "@/lib/tenant";
 import { requireTenantUser } from "@/lib/supabase-server";
 import { mergeDashLayouts } from "@/lib/dashboardLayout";
 import type { DashLayoutItem } from "@/lib/constants";
-import { resolveHomePreset, wantsClassicHome, HOME_CLASSIC_PARAM } from "@/lib/home/preset";
+import { resolveHomePreset, wantsClassicHome, wantsPreviewHome, HOME_CLASSIC_PARAM } from "@/lib/home/preset";
 import { loadDrawingToSite } from "@/lib/home/drawingToSite.server";
 import DrawingToSiteHome from "@/components/home/DrawingToSiteHome";
 import DashboardLayout from "@/components/DashboardLayout";
@@ -42,7 +42,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
 
   // A workspace with a home preset (tenants.config.home.preset, platform-admin only) gets that home instead of the classic dashboard; ?home=classic
   // opens the classic one on purpose. A failure here falls through to the classic dashboard rather than taking the page down.
-  if (resolveHomePreset(tenant?.config, tenant?.features) === "drawing_to_site" && !wantsClassicHome(sp[HOME_CLASSIC_PARAM])) {
+  if ((resolveHomePreset(tenant?.config, tenant?.features) === "drawing_to_site" && !wantsClassicHome(sp[HOME_CLASSIC_PARAM])) || wantsPreviewHome(sp[HOME_CLASSIC_PARAM], role, tenant?.features)) {
     try {
       const data = await loadDrawingToSite({ tenantId, features: tenant?.features ?? {}, isDemo: tenant?.is_demo === true, projectParam: sp.project });
       if (data) return <DrawingToSiteHome d={data} />;
