@@ -18,7 +18,11 @@ const GROUP_OF: Record<PriceSource, PricedGroup> = { supplier: "supplier", bom: 
 
 type OriginRow = { priced: boolean; removed?: boolean; amount: number; price_source: PriceSource | null; price_source_ref: string | null; unit_cost: number | null };
 
-export const sourceGroupOf = (l: Pick<OriginRow, "priced" | "price_source">): SourceGroup => (!l.priced || !l.price_source ? "unpriced" : GROUP_OF[l.price_source]);
+/**
+ * One meaning of "unpriced" on the whole screen: the row has no rate (`priced` false), the same test the chip, the filter and the totals use.
+ * A row with a rate but no recorded source is priced; with no source to name it counts as typed by hand.
+ */
+export const sourceGroupOf = (l: Pick<OriginRow, "priced" | "price_source">): SourceGroup => (!l.priced ? "unpriced" : l.price_source ? GROUP_OF[l.price_source] : "typed");
 
 export const parseSourceGroup = (v: unknown): SourceGroup | null => ((SOURCE_GROUPS as readonly string[]).includes(v as string) ? (v as SourceGroup) : null);
 
