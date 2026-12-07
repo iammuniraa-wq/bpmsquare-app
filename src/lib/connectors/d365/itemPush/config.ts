@@ -46,7 +46,7 @@ export const ITEM_PUSH_DEFAULTS: ItemPushConfig = {
     },
   },
   required: {
-    item: ["ItemNumber", "ProductName", "ProductGroupId", "ItemModelGroupId", "StorageDimensionGroupName", "InventoryUnitSymbol"],
+    item: ["ItemNumber", "ProductName", "ProductGroupId", "ItemModelGroupId", "StorageDimensionGroupName", "TrackingDimensionGroupName", "InventoryUnitSymbol"],
     bom_line: ["BOMId", "ItemNumber", "Quantity", "ProductUnitSymbol"],
     route_operation: ["RouteId", "OperationId"],
     route_properties: ["RouteId", "OperationId", "ProcessTime"],

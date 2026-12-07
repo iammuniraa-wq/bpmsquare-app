@@ -10,7 +10,9 @@ export const PCBS_ITEM_PUSH: ItemPushOverride = {
   entities: {
     item: {
       field_map: {
-        ItemModelGroupId: "WA", StorageDimensionGroupName: "SW", InventoryUnitSymbol: "Pcs", BOMUnitSymbol: "Pcs",
+        // Without a tracking group F&O refuses to open the item's BOM versions ("Storage and/or tracking dimension groups have not been
+        // specified"); PCBS's own precast items carry "None" (read from UAT 2026-12-07).
+        ItemModelGroupId: "WA", StorageDimensionGroupName: "SW", TrackingDimensionGroupName: "None", InventoryUnitSymbol: "Pcs", BOMUnitSymbol: "Pcs",
         SalesSalesTaxItemGroupCode: "Standard", PurchaseSalesTaxItemGroupCode: "Standard",
       },
     },
