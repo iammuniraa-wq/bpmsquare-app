@@ -19,7 +19,8 @@ import OrderVisual from "./OrderVisual";
 
 const FloorScene = dynamic(() => import("./FloorScene"), { ssr: false, loading: () => <div style={{ padding: 16, color: "#9fb3d9", fontSize: 13 }}>Loading the floor…</div> });
 
-const TABS = ["list", "project", "floor"] as const;
+// Projects first: pick a project, see its orders, pick an order (owner 2026-12-07). The 3D floor is last.
+const TABS = ["project", "list", "floor"] as const;
 const d365Status = (s: string | null | undefined) => s?.trim() || "No status";
 const stageTone = (s: number | null) => (s === null ? "blue" : s >= 5 ? "green" : s === 4 ? "amber" : "blue") as "blue" | "amber" | "green";
 const day = (d: string | null) => d ?? "—";
@@ -94,7 +95,7 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <button type="button" onClick={() => open(null)} style={{ color: c.accent, fontWeight: 600, fontSize: 14, minHeight: 44, background: "none", border: 0, cursor: "pointer", padding: 0 }}>← All orders</button>
+          <button type="button" onClick={() => open(null)} style={{ color: c.accent, fontWeight: 600, fontSize: 14, minHeight: 44, background: "none", border: 0, cursor: "pointer", padding: 0 }}>{projectNow ? "← Orders of this project" : "← All orders"}</button>
           {o && <span style={{ fontSize: 14, color: c.muted }}>Production order <b style={{ color: c.ink }}>{o.order_ref}</b></span>}
         </div>
         <div className="pv-detail">
@@ -141,7 +142,7 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
         {(stageNow || lateOn || projectNow || sp.get("q")) && <Link href={href({ stage: null, late: null, project: null, q: null, page: null })} onClick={nav(href({ stage: null, late: null, project: null, q: null, page: null }))} style={{ fontSize: 14, color: c.accent, fontWeight: 600 }}>Clear filters</Link>}
       </div>
 
-      <Tabs tabs={[{ id: "list", label: "Orders" }, { id: "project", label: "By project" }, { id: "floor", label: "3D shop floor" }]} value={tab} onChange={setTab} label="Views" />
+      <Tabs tabs={[{ id: "project", label: "Projects" }, { id: "list", label: "Orders" }, { id: "floor", label: "3D shop floor" }]} value={tab} onChange={setTab} label="Views" />
 
       <div className="pv-layout">
         <div style={{ minWidth: 0 }}>
@@ -180,6 +181,15 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
 
           {tab === "list" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }} data-guide="pv-list">
+              {projectNow && (() => {
+                const back = href({ project: null, tab: null, page: null, order: null });
+                return (
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 14 }}>
+                    <Link href={back} onClick={nav(back)} style={{ color: c.accent, fontWeight: 600, minHeight: 44, display: "inline-flex", alignItems: "center" }}>← All projects</Link>
+                    <span style={{ color: c.muted }}>Orders of <b style={{ color: c.ink }}>{data.projects.find((p) => p.id === projectNow)?.label ?? "this project"}</b> · {data.total.toLocaleString("en")}</span>
+                  </div>
+                );
+              })()}
               {data.rows.length === 0 && <EmptyState title="No orders match" text="Clear the filters to see every order." />}
               {data.rows.map((o) => (
                 <button key={o.id} type="button" onClick={() => open(o.id)} style={{ display: "flex", gap: 12, padding: 14, minHeight: 44, borderRadius: 14, background: c.panel, boxShadow: `inset 0 0 0 1px ${o.id === selId ? c.accent : c.line}`, color: c.ink, textAlign: "left", border: 0, cursor: "pointer", fontSize: 14, font: "inherit" }}>
@@ -203,7 +213,7 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
           {tab === "project" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }} data-guide="pv-projects">
               {data.groups.map((g) => {
-                const u = href({ project: g.id, tab: null, page: null });
+                const u = href({ project: g.id, tab: "list", page: null, order: null });
                 return (
                   <Link key={g.id ?? "none"} href={u} onClick={nav(u)} style={{ display: "flex", gap: 12, alignItems: "center", minHeight: 44, padding: 14, borderRadius: 14, background: c.panel, boxShadow: `inset 0 0 0 1px ${c.line}`, color: c.ink, textDecoration: "none", fontSize: 14 }}>
                     <b style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{g.label}</b>
