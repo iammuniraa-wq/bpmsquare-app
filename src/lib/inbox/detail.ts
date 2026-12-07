@@ -5,7 +5,7 @@ import { emitEmailHandled } from "@/lib/events/emitters";
 import {
   assignableMembers, loadAttachments, loadEmailForViewer, loadThread, type InboxCtx,
 } from "./server";
-import { matchSender } from "./convert";
+import { likelyAccount, matchSender } from "./convert";
 import { LINK_ACCESS } from "./links";
 import { needsBetterDrawing, orderCreateTypes, parseAddress, suggestedAccountName } from "./rules";
 import { CREATE_TO_OBJECT, CREATE_TYPES, type CreateOption, type InboxChannel, type InboxDetailView, type InboxStatus } from "./types";
@@ -38,11 +38,13 @@ export async function loadDetail(ctx: InboxCtx, id: string): Promise<Detail | nu
   const attachments = await loadAttachments(ctx, thread.map((m) => m.id));
   const from = parseAddress(email.from_address ? `${email.from_name ? `${email.from_name} ` : ""}<${email.from_address}>` : null);
   const match = await matchSender(ctx.admin, ctx.tenantId, email.from_address);
+  const suggestedName = suggestedAccountName({ name: from.name ?? email.from_name, address: from.address ?? email.from_address }, email.body_text);
+  const likely = match?.accountId || !ctx.features.accounts ? null : await likelyAccount(ctx.admin, ctx.tenantId, suggestedName);
   const members = await assignableMembers(ctx.admin, ctx.tenantId, channel);
   const inbound = attachments.filter((a) => thread.some((m) => m.id === a.email_id && m.direction === "in"));
   return {
     email, channel, thread, attachments,
-    sender: { name: from.name ?? email.from_name, address: from.address ?? email.from_address, suggestedName: suggestedAccountName({ name: from.name ?? email.from_name, address: from.address ?? email.from_address }, email.body_text), match },
+    sender: { name: from.name ?? email.from_name, address: from.address ?? email.from_address, suggestedName, match, likely },
     createOptions: createOptionsFor(ctx, channel),
     members,
     needsBetterDrawing: needsBetterDrawing(inbound),

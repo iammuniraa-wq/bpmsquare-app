@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Button from "@/components/ui/Button";
+import { matchAccountByName } from "@/lib/accountNameMatch";
 import AccountPicker from "@/components/estimator/AccountPicker";
 import type { AccountOption, ContactOption } from "@/components/estimator/AccountPicker";
 
@@ -28,6 +29,8 @@ export default function AccountPrompt({
   const [error, setError] = useState("");
   const name = customer.trim();
   const short = name.length > 28 ? `${name.slice(0, 27)}…` : name;
+  // The customer is often already an account under a slightly different name ("… Co."): offer it before a new one.
+  const known = useMemo(() => (accountId ? null : matchAccountByName(name, accounts)?.item ?? null), [accountId, name, accounts]);
 
   async function createAccount() {
     setBusy(true);
@@ -53,8 +56,13 @@ export default function AccountPrompt({
       </p>
       <AccountPicker accounts={accounts} contacts={contacts} accountId={accountId} contactId={contactId} onAccount={onAccount} onContact={onContact} />
       {error && <div role="alert" style={{ color: "var(--err-ink)", fontSize: 13, marginBottom: 8 }}>{error}</div>}
+      {known && <div role="status" style={{ fontSize: 13, marginBottom: 8 }}>Already in your accounts: <b>{known.name}</b></div>}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-        <Button variant="primary" size="sm" disabled={!accountId || busy} onClick={() => onContinue(accountId)}>Use this account and create the quote</Button>
+        {known ? (
+          <Button variant="primary" size="sm" disabled={busy} onClick={() => { onAccount(known.id); onContinue(known.id); }}>Use {known.name.length > 28 ? `${known.name.slice(0, 27)}…` : known.name} and create the quote</Button>
+        ) : (
+          <Button variant="primary" size="sm" disabled={!accountId || busy} onClick={() => onContinue(accountId)}>Use this account and create the quote</Button>
+        )}
         <Button variant="secondary" size="sm" loading={busy} disabled={!name || busy} onClick={createAccount}>
           {name ? `Create account "${short}" and continue` : "Name the customer to create an account"}
         </Button>

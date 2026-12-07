@@ -28,6 +28,17 @@ describe("matchSender", () => {
   });
   it("finds nothing for a stranger", () => {
     const m = matchSender({ company: "New Builders", contact_name: "Fatima", email: null, phone: null }, accounts, contacts);
-    expect(m).toEqual({ account: null, contact: null });
+    expect(m).toEqual({ account: null, contact: null, likely: false });
+  });
+  it("finds the account when the email leaves out the legal form", () => {
+    const m = matchSender({ company: "Al-Rashid Trading", contact_name: "Khalid Al-Rashid", email: null, phone: null }, accounts, contacts);
+    expect(m.account?.id).toBe("a1");
+    expect(m.contact?.id).toBe("c1");
+    expect(m.likely).toBe(false);
+  });
+  it("marks a whole-word match as likely, so the card asks rather than assumes", () => {
+    const m = matchSender({ company: "Al-Rashid", contact_name: null, email: null, phone: null }, accounts, contacts);
+    expect(m.account?.id).toBe("a1");
+    expect(m.likely).toBe(true);
   });
 });

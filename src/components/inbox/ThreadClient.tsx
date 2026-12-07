@@ -95,7 +95,7 @@ export default function ThreadClient({ detail, canEdit, companyName, linkFeature
               )}
               <CreateFromEmail
                 email={{ id: email.id, subject: email.subject, from_name: email.from_name, from_address: email.from_address, body_text: email.body_text }}
-                options={detail.createOptions} match={detail.sender.match} suggestedAccount={detail.sender.suggestedName}
+                options={detail.createOptions} match={detail.sender.match} likely={detail.sender.likely ?? null} suggestedAccount={detail.sender.suggestedName}
                 estimatesAvailable={detail.estimatesAvailable} disabled={!!busy || !!email.purged_at || !!linked}
               />
             </>

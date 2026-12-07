@@ -125,7 +125,8 @@ export type InboxDetailView = {
   channel: InboxChannel;
   thread: InboxEmail[];
   attachments: InboxAttachment[];
-  sender: { name: string | null; address: string | null; suggestedName: string; match: SenderMatchView | null };
+  /** `likely`: when the sender is not a contact yet, the existing account their company name most likely is. */
+  sender: { name: string | null; address: string | null; suggestedName: string; match: SenderMatchView | null; likely?: { id: string; name: string } | null };
   createOptions: CreateOption[];
   members: { user_id: string; name: string | null; email: string | null }[];
   needsBetterDrawing: boolean;

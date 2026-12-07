@@ -10,6 +10,7 @@ import { LINK_TABLE } from "./links";
 import { expiryOnConversion, summarise } from "./rules";
 import { OBJECT_LABEL, type CreateType, type InboxChannel, type LinkObjectType } from "./types";
 import { isOwnStoragePath } from "@/lib/storagePath";
+import { matchAccountByName, searchWords } from "@/lib/accountNameMatch";
 
 // Create from this email. The record is made by the object's OWN create route (so every validation, foreign-id check,
 // master reference, change-history entry and event the "New" form triggers applies unchanged); this module then:
@@ -48,6 +49,22 @@ export async function matchSender(admin: SupabaseClient, tenantId: string, from:
     accountName = (a?.name as string | undefined) ?? null;
   }
   return { contactId: c.id, contactName: c.name, accountId: c.account_id, accountName };
+}
+
+/**
+ * The existing account a sender who is not yet a contact most likely belongs to, by the company name in their email
+ * ("Al-Osais Contracting" finds "Al-Osais Contracting Co."). Reads only the rows whose name holds one of the name's
+ * distinctive words, always within this workspace. Null when nothing is close or two accounts are equally close.
+ */
+export async function likelyAccount(admin: SupabaseClient, tenantId: string, companyName: string | null | undefined): Promise<{ id: string; name: string } | null> {
+  const words = searchWords(companyName);
+  if (words.length === 0) return null;
+  const rows = new Map<string, { id: string; name: string }>();
+  for (const w of words) {
+    const { data } = await admin.from("accounts").select("id, name").eq("tenant_id", tenantId).ilike("name", `%${w}%`).limit(200);
+    for (const r of (data ?? []) as { id: string; name: string }[]) rows.set(r.id, r);
+  }
+  return matchAccountByName(companyName, [...rows.values()])?.item ?? null;
 }
 
 // ── Files ───────────────────────────────────────────────────────────────────────────────────────────────────────────

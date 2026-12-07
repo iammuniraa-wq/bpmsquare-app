@@ -25,7 +25,12 @@ export default function SenderCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [dismissed, setDismissed] = useState(false);
-  const { account, contact } = useMemo(() => matchSender(sender, accounts, contacts), [sender, accounts, contacts]);
+  const matched = useMemo(() => matchSender(sender, accounts, contacts), [sender, accounts, contacts]);
+  // "Not this one" turns a likely match down; an exact match is never second-guessed.
+  const [rejected, setRejected] = useState<string | null>(null);
+  const account = matched.likely && matched.account?.id === rejected ? null : matched.account;
+  const contact = account ? matched.contact : null;
+  const likely = !!account && matched.likely;
   const accountName = senderAccountName(sender);
   if (dismissed || !accountName) return null;
 
@@ -62,7 +67,9 @@ export default function SenderCard({
 
   const facts = [sender.contact_name, sender.company, sender.email, sender.phone].filter(Boolean).join(" · ");
   const status = account
-    ? contact
+    ? likely
+      ? `Probably the account "${account.name}", already in BPMSquare.`
+      : contact
       ? `Already in BPMSquare: the account "${account.name}" and the contact "${contact.name}".`
       : `The account "${account.name}" is already in BPMSquare${sender.contact_name ? `, but "${sender.contact_name}" is not one of its contacts yet` : ""}.`
     : "Not in BPMSquare yet. Nothing is created until you press a button.";
@@ -83,6 +90,11 @@ export default function SenderCard({
             {!contact && sender.contact_name && (
               <Button variant="secondary" size="sm" loading={busy} disabled={disabled || busy} onClick={addContact}>
                 Add {sender.contact_name} as a contact
+              </Button>
+            )}
+            {likely && (
+              <Button variant="quiet" size="sm" disabled={disabled || busy} onClick={() => setRejected(account.id)}>
+                Not this one
               </Button>
             )}
           </>

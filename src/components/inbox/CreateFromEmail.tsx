@@ -17,6 +17,7 @@ import s from "./inbox.module.css";
 type Option = { type: CreateType; available: boolean; reason: string | null };
 type Match = { contactId: string; contactName: string | null; accountId: string | null; accountName: string | null } | null;
 type Hit = { id: string; title: string };
+type Likely = { id: string; name: string } | null;
 
 const HINT: Record<CreateType, string> = {
   quote: "A draft quote for this customer",
@@ -35,10 +36,11 @@ type EmailBits = { id: string; subject: string; from_name: string | null; from_a
  * create route on the server; Estimate opens the estimate workspace with the email already in its intake card. Nothing
  * here treats the email's words as instructions: they are shown, summarised and handed on as text.
  */
-export default function CreateFromEmail({ email, options, match, suggestedAccount, estimatesAvailable, disabled }: {
+export default function CreateFromEmail({ email, options, match, likely = null, suggestedAccount, estimatesAvailable, disabled }: {
   email: EmailBits;
   options: Option[];
   match: Match;
+  likely?: Likely;
   suggestedAccount: string;
   estimatesAvailable: boolean;
   disabled: boolean;
@@ -111,22 +113,24 @@ export default function CreateFromEmail({ email, options, match, suggestedAccoun
         </div>
       )}
       {panel && (
-        <CreatePanel type={panel} email={email} match={match} suggestedAccount={suggestedAccount} onClose={() => setPanel(null)} />
+        <CreatePanel type={panel} email={email} match={match} likely={likely} suggestedAccount={suggestedAccount} onClose={() => setPanel(null)} />
       )}
     </div>
   );
 }
 
-export function CreatePanel({ type, email, match, suggestedAccount, onClose }: {
-  type: Exclude<CreateType, "estimate">; email: EmailBits; match: Match; suggestedAccount: string; onClose: () => void;
+export function CreatePanel({ type, email, match, likely = null, suggestedAccount, onClose }: {
+  type: Exclude<CreateType, "estimate">; email: EmailBits; match: Match; likely?: Likely; suggestedAccount: string; onClose: () => void;
 }) {
   const router = useRouter();
   const { toast } = useFeel();
   const needsAccount = type !== "project";
-  type Mode = "match" | "search" | "new";
-  const [mode, setMode] = useState<Mode>(match?.accountId ? "match" : needsAccount ? "new" : "search");
-  const [accountId, setAccountId] = useState<string>(match?.accountId ?? "");
-  const [accountLabel, setAccountLabel] = useState<string>(match?.accountName ?? "");
+  type Mode = "match" | "likely" | "search" | "new";
+  // The sender is not a contact yet but their company is already an account: that account first, never a duplicate.
+  const known = match?.accountId ? null : likely;
+  const [mode, setMode] = useState<Mode>(match?.accountId ? "match" : known ? "likely" : needsAccount ? "new" : "search");
+  const [accountId, setAccountId] = useState<string>(match?.accountId ?? known?.id ?? "");
+  const [accountLabel, setAccountLabel] = useState<string>(match?.accountName ?? known?.name ?? "");
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<Hit[]>([]);
   const [newName, setNewName] = useState(suggestedAccount);
@@ -211,7 +215,12 @@ export function CreatePanel({ type, email, match, suggestedAccount, onClose }: {
               {match.accountName ?? "Matched account"}{match.contactName ? ` · ${match.contactName}` : ""}
             </button>
           )}
-          <button type="button" className={`${s.choiceBtn} ${mode === "search" ? s.choiceOn : ""}`} onClick={() => { setMode("search"); if (match?.accountId && accountId === match.accountId) setAccountId(""); }}>
+          {known && (
+            <button type="button" className={`${s.choiceBtn} ${mode === "likely" ? s.choiceOn : ""}`} onClick={() => { setMode("likely"); setAccountId(known.id); setAccountLabel(known.name); }}>
+              {known.name} · existing
+            </button>
+          )}
+          <button type="button" className={`${s.choiceBtn} ${mode === "search" ? s.choiceOn : ""}`} onClick={() => { setMode("search"); if ((match?.accountId && accountId === match.accountId) || (known && accountId === known.id)) setAccountId(""); }}>
             Another account
           </button>
           {needsAccount && (
@@ -231,6 +240,7 @@ export function CreatePanel({ type, email, match, suggestedAccount, onClose }: {
             </div>
           </>
         )}
+        {mode === "new" && known && <div role="status" className={s.stubNote}>Already in your accounts: {known.name}</div>}
         {mode === "new" && (
           <Field label="New account name">
             <Input value={newName} maxLength={200} onChange={(e) => setNewName(e.target.value)} />
