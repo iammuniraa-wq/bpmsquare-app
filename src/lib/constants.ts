@@ -337,6 +337,8 @@ export const NAV: NavGroup[] = [
       {
         label: "Sales", href: ROUTES.pipeline, icon: "₹", pillar: "blue",
         children: [
+          // Leads sit in Sales: an enquiry becomes a lead, and a lead becomes a deal (PCBS process 2026-12-07). Intelligence keeps signals and ABM.
+          { label: "Leads", href: ROUTES.leads, icon: "✦", pillar: "blue", featureKey: "leads", workcenterKey: "leads" },
           { label: "Pipeline",   href: ROUTES.pipeline,   icon: "▦", pillar: "blue", featureKey: "pipeline", workcenterKey: "pipeline" },
           // Project Estimator (0131, docs/estimator-architecture.md): template-driven
           // estimate -> BOM, WBS and cost build-up -> Standard Quote.
@@ -408,7 +410,6 @@ export const NAV: NavGroup[] = [
         children: [
           { label: "Overview", href: ROUTES.marketingIntelligence, icon: "◈", pillar: "purple", featureAnyOf: ["buying_signals", "leads", "abm", "marketing_attribution"], workcenterAnyOf: ["signals", "leads", "abm", "marketing_attribution"] },
           { label: "Buying signals", href: ROUTES.marketingSignals, icon: "◎", pillar: "purple", featureKey: "buying_signals", workcenterKey: "signals" },
-          { label: "Leads", href: ROUTES.leads, icon: "✦", pillar: "purple", featureKey: "leads", workcenterKey: "leads" },
           { label: "ABM programs", href: ROUTES.marketingAbm, icon: "◆", pillar: "purple", featureKey: "abm", workcenterKey: "abm" },
           { label: "Results", href: ROUTES.marketingAttribution, icon: "⌁", pillar: "purple", featureKey: "marketing_attribution", workcenterKey: "marketing_attribution" },
         ],
