@@ -17,6 +17,7 @@ export const OBJECT_TYPES: { value: string; label: string }[] = [
   { value: "webhooks", label: "Webhooks" },
   { value: "integration_mapping", label: "Integration mappings" },
   { value: "integration_connection", label: "Connections" },
+  { value: "erp_readback", label: "D365 data reads" },
   { value: "integration_endpoint", label: "Endpoints" },
   { value: "value_list", label: "Value lists" },
   { value: "contacts", label: "Contacts" },

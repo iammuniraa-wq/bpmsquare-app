@@ -150,6 +150,8 @@ export default function NovaPalette() {
     // Settings pages are not in NAV; the one Integrations door the owner asked for is offered by name.
     if (features?.integration_middleware === true && viewable === "all") {
       nav.push({ kind: "nav", label: "Integration middleware", sub: "Integrations", href: ROUTES.settingsMiddleware });
+      // D365 insights: the one door to refresh the copied production data (the Resync tab holds the run, the nightly read does the rest).
+      if (features?.erp_insights === true) nav.push({ kind: "nav", label: "Refresh D365 data", sub: "Integration middleware", href: `${ROUTES.settingsMiddleware}?tab=resync` });
     }
 
     const create: Item[] = CREATE_ACTIONS
