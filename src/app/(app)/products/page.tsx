@@ -16,6 +16,7 @@ import { categoryLabel, subCategoryLabel } from "@/lib/picklists";
 import { rowsCarrySupplier, supplierNamesById } from "@/lib/products/supplier";
 import { itemTypeLabel, resolveItemTypes } from "@/lib/products/itemTypes";
 import ItemTypeBadge from "@/components/products/ItemTypeBadge";
+import { fetchAllRows } from "@/lib/import/server";
 
 const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
@@ -52,11 +53,13 @@ export default async function ProductsPage({
   const { sort, dir } = readSortParams(params);
   const page = Math.max(1, Number(params.page) || 1);
 
-  const [{ data: rows }, salesConfig] = await Promise.all([
-    supabase.from("products").select("*").eq("tenant_id", tenantId).order("name"),
+  // Paged read: a single select stops at the API's 1,000-row cap, so a tenant
+  // with a full ERP catalogue could not find anything past the first 1,000.
+  const [rows, salesConfig] = await Promise.all([
+    fetchAllRows<Product>(supabase, "products", "*", tenantId),
     getSalesConfig(supabase, tenantId),
   ]);
-  const products: Product[] = rows ?? [];
+  const products: Product[] = rows.sort((a, b) => a.name.localeCompare(b.name));
   // Preferred supplier (0132): the column only exists once the migration has
   // run -- rows without a supplier_id key mean "not yet", so the column is
   // not drawn at all. Names come from a second tenant-scoped query.
