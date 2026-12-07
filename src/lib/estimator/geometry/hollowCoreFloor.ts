@@ -143,8 +143,9 @@ export function layoutHollowCoreFloor(a: HollowCoreArgs): HollowCoreFloor | null
     add({ code: "BM", kind: "box", step: 2, floor: 0, slot: "frame", pos: [side * beamX, COLUMN_HEIGHT_M + BEAM_DEPTH_M / 2, 0],
       dims: { w: BEAM_WIDTH_M, h: BEAM_DEPTH_M, t: beamLen }, vol: BEAM_WIDTH_M * BEAM_DEPTH_M * beamLen });
   }
+  // HC-01 is the slab nearest the opening camera, so the build-up lays the slabs from there across the bay.
   for (let i = 0; i < n; i++) {
-    add({ code: "HC", kind: "hollow_core", step: 3, floor: 1, slot: "slab", pos: [0, slabY, -floorW / 2 + width / 2 + i * width],
+    add({ code: "HC", kind: "hollow_core", step: 3, floor: 1, slot: "slab", pos: [0, slabY, floorW / 2 - width / 2 - i * width],
       dims: { w: span, h: thk, t: width - HC_JOINT_M }, cores, vol: span * width * thk * solid, area: span * width });
   }
   if (topping > 0) {

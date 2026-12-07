@@ -33,9 +33,9 @@ export default function ViewerControls({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 10 }}>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-        {!reducedMotion && (
-          <Button size="sm" variant="secondary" onClick={onPlay} aria-pressed={playing}>{playing ? "Pause" : "Watch it being built"}</Button>
-        )}
+        <Button size="sm" variant="secondary" onClick={onPlay} aria-pressed={playing}>
+          {playing ? (reducedMotion ? "Pause" : "Skip to the end") : "Replay the build"}
+        </Button>
         {inside !== undefined && onInside && (
           <Button size="sm" variant="secondary" onClick={() => onInside(!inside)} aria-pressed={inside}>{inside ? "Close the cabin" : "See inside"}</Button>
         )}
@@ -55,7 +55,7 @@ export default function ViewerControls({
         </span>
       </div>
       {reducedMotion && (
-        <div className="bpm-t-help">Automatic playback and the drop animation are off because your device asks for reduced motion. Use the step buttons or the slider.</div>
+        <div className="bpm-t-help">Your device asks for reduced motion, so the build is shown step by step without movement.</div>
       )}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 14 }}>
         <label style={lbl}>

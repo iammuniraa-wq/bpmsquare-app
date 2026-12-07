@@ -60,7 +60,13 @@ export default function BuildingViewer({
   const [closeUp, setCloseUp] = useState(false);
   const [canFrame, setCanFrame] = useState(false);
   const [mode, setMode] = useState<ColourMode>("family");
-  const [playing, setPlaying] = useState(false);
+  /** Reduced motion: "Replay the build" steps through the build steps on a timer, without motion. */
+  const [stepping, setStepping] = useState(false);
+  /** The animated build-up is playing (the scene drives it and reports its caption). */
+  const [building, setBuilding] = useState(false);
+  const [caption, setCaption] = useState("");
+  /** The build-up plays once by itself, the first time the model is on screen. */
+  const autoPlay = useRef(true);
   const [selected, setSelected] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
   const highlight = useMemo(() => new Set(highlightMarks ?? []), [highlightMarks]);
@@ -72,11 +78,26 @@ export default function BuildingViewer({
   useEffect(() => {
     const host = hostRef.current;
     if (!hasModel || !host) return;
-    const scene = ViewerScene.create(host, { reducedMotion: reducedRef.current, onPick: setSelected });
+    const scene = ViewerScene.create(host, {
+      reducedMotion: reducedRef.current,
+      onPick: setSelected,
+      onBuild: (text, at) => {
+        setCaption(text ?? "");
+        setBuilding(text !== null);
+        setStepState(at);
+      },
+    });
     if (!scene) { setWebgl(false); return; }
     setWebgl(true);
     sceneRef.current = scene;
     firstModel.current = true;
+
+    // Played when the model first comes into view, not while it sits below the fold.
+    const play = () => { if (autoPlay.current && !reducedRef.current) { autoPlay.current = false; scene.playBuild(); } };
+    const seen = typeof IntersectionObserver !== "undefined"
+      ? new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) play(); }, { threshold: 0.4 })
+      : null;
+    if (seen) seen.observe(host); else requestAnimationFrame(play);
 
     const root = host.closest("[data-theme]") ?? document.documentElement;
     const obs = new MutationObserver(() => scene.refreshTheme());
@@ -85,6 +106,7 @@ export default function BuildingViewer({
     const onScheme = () => scene.refreshTheme();
     mq?.addEventListener("change", onScheme);
     return () => {
+      seen?.disconnect();
       obs.disconnect();
       mq?.removeEventListener("change", onScheme);
       scene.dispose();
@@ -118,25 +140,34 @@ export default function BuildingViewer({
   useEffect(() => { sceneRef.current?.setColourMode(mode); }, [mode]);
   useEffect(() => { sceneRef.current?.setSelected(selected); }, [selected]);
   useEffect(() => { sceneRef.current?.setHighlight(highlight); }, [highlight]);
-  useEffect(() => { sceneRef.current?.setReducedMotion(reduced); if (reduced) setPlaying(false); }, [reduced]);
+  useEffect(() => { sceneRef.current?.setReducedMotion(reduced); if (reduced) setStepping(false); }, [reduced]);
 
   const goStep = useCallback((n: number, animate = true) => {
     const next = Math.max(0, Math.min(steps - 1, n));
+    setBuilding(false);
+    setCaption("");
     setStepState(next);
     sceneRef.current?.setStep(next, animate);
   }, [steps]);
 
   useEffect(() => {
-    if (!playing || reduced) return;
-    if (step >= steps - 1) { setPlaying(false); return; }
-    const t = setTimeout(() => goStep(step + 1), PLAY_INTERVAL_MS);
+    if (!stepping || !reduced) return;
+    if (step >= steps - 1) { setStepping(false); return; }
+    const t = setTimeout(() => goStep(step + 1, false), PLAY_INTERVAL_MS);
     return () => clearTimeout(t);
-  }, [playing, reduced, step, steps, goStep]);
+  }, [stepping, reduced, step, steps, goStep]);
 
   const onPlay = () => {
-    if (playing) { setPlaying(false); return; }
-    if (step >= steps - 1) goStep(0, false);
-    setPlaying(true);
+    autoPlay.current = false;
+    const scene = sceneRef.current;
+    if (!reduced) {
+      if (scene?.building) scene.finishBuild();
+      else scene?.playBuild();
+      return;
+    }
+    if (stepping) { setStepping(false); return; }
+    goStep(0, false);
+    setStepping(true);
   };
 
   const submitMark = () => {
@@ -169,6 +200,7 @@ export default function BuildingViewer({
           The 3D view needs WebGL, which this browser or device is not providing. The schedule, risk and cost sections below still work.
         </div>
       ) : (
+        <div style={{ position: "relative" }}>
         <div
           ref={hostRef}
           tabIndex={0}
@@ -176,11 +208,19 @@ export default function BuildingViewer({
           aria-label={`3D model of the building, ${model.pieces.length} pieces. Drag or use the arrow keys to rotate, hold Ctrl and scroll, pinch, or press plus and minus to zoom, click a piece to inspect it.`}
           style={{ height: "clamp(300px, 52vw, 520px)", width: "100%", touchAction: "none", cursor: "grab", borderRadius: 10, border: "1px solid var(--line)", background: "var(--panel2)", overflow: "hidden", outlineOffset: 2 }}
         />
+        {caption && (
+          // The status line under the view says the same for a screen reader, once per step rather than once per piece.
+          <div aria-hidden="true" style={{
+            position: "absolute", left: 12, top: 12, padding: "4px 10px", borderRadius: 999, fontSize: 12, fontWeight: 600,
+            color: "var(--ink)", background: "var(--panel)", border: "1px solid var(--line)", opacity: 0.92, pointerEvents: "none",
+          }}>{caption}</div>
+        )}
+        </div>
       )}
       {webgl && (
         <ViewerControls
-          step={step} steps={steps} stepName={model.step_names[step] ?? ""} playing={playing} reducedMotion={reduced}
-          explode={explode} mode={mode} onStep={(n) => { setPlaying(false); goStep(n); }} onPlay={onPlay}
+          step={step} steps={steps} stepName={model.step_names[step] ?? ""} playing={building || stepping} reducedMotion={reduced}
+          explode={explode} mode={mode} onStep={(n) => { setStepping(false); goStep(n); }} onPlay={onPlay}
           onExplode={setExplode} onMode={setMode} onZoom={(f) => sceneRef.current?.zoomBy(f)}
           inside={model.geometry === "porta_cabin" ? inside : undefined} onInside={setInside}
           closeUp={canFrame ? closeUp : undefined} onCloseUp={setCloseUp}

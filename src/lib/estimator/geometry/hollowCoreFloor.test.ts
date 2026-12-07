@@ -53,7 +53,7 @@ describe("the hollow-core floor", () => {
     expect(slabs[0].kind).toBe("hollow_core");
     expect(slabs[0].dims).toEqual({ w: 7.2, h: 0.265, t: 1.2 - HC_JOINT_M });
     expect(slabs[0].cores).toEqual(hollowCoreProfile(1.2, 0.265));
-    expect(slabs[1].pos[2] - slabs[0].pos[2]).toBeCloseTo(1.2, 6);
+    expect(slabs[0].pos[2] - slabs[1].pos[2]).toBeCloseTo(1.2, 6);
     // Slabs sit on the beams, the beams on the columns, the topping on the slabs.
     const beamTop = COLUMN_HEIGHT_M + BEAM_DEPTH_M;
     expect(slabs[0].pos[1] - 0.265 / 2).toBeCloseTo(beamTop, 6);

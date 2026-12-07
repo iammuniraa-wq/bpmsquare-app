@@ -9,6 +9,11 @@
 // the shadow map is re-rendered only when the content moved, not while the camera orbits. With reduced
 // motion there is no drop animation.
 //
+// The build-up (playBuild) is planned from the model's own build steps (buildSequence.ts), so every template gets it: pieces
+// appear step by step and one by one, columns rising, layers poured, the rest lowered from above. While it plays, and for a while
+// after, the camera swings slowly about the opening view; the first drag, zoom or touch stops that for good. Neither runs with
+// reduced motion.
+//
 // Materials: each part of a piece names a design slot (userData.slot); the slot's material comes from
 // `visuals` (a repaint never rebuilds geometry or moves the camera), else the module's default for the
 // slot. Pieces are tinted (family or build-step colouring) and emphasised (selected, highlighted) through
@@ -30,6 +35,8 @@ import type { PartDecor } from "./meshKit";
 import { metricBoxGeometry, metricGroundGeometry } from "./metricGeometry";
 import { createEnvironmentScene, createSkyDome, disposeSky, isDarkTheme, skyPalette, SUN_DIRECTION } from "./skyEnvironment";
 import type { SkyPalette } from "./skyEnvironment";
+import { buildCaption, motionAt, planBuild } from "./buildSequence";
+import type { BuildPlan } from "./buildSequence";
 
 export type SceneColors = { concrete: string; line: string; glass: string; ground: string; accent: string };
 export type ColourMode = "family" | "step";
@@ -58,10 +65,19 @@ type Part = { mesh: THREE.Mesh; slot: string | null; def: string | null; noTint:
 type Entry = { piece: Piece; group: THREE.Group; parts: Part[]; tint: number; y0: number };
 type Variant = { mat: THREE.MeshStandardMaterial; base: THREE.MeshStandardMaterial; tint: THREE.Color; used: boolean };
 
-export type SceneOptions = { reducedMotion: boolean; onPick: (mark: string | null) => void };
+export type SceneOptions = {
+  reducedMotion: boolean;
+  onPick: (mark: string | null) => void;
+  /** The build-up's caption and step while it plays; caption null when it has finished or been stopped. */
+  onBuild?: (caption: string | null, step: number) => void;
+};
 
 const DROP_MS = 700;
 const DROP_HEIGHT_M = 6;
+/** The slow swing of the camera about the opening view: how far each way, one full swing, and how long it keeps going. */
+const AUTO_ORBIT_RAD = 0.35;
+const AUTO_ORBIT_PERIOD_MS = 24000;
+const AUTO_ORBIT_MS = 60000;
 const EXPLODE_M_PER_FLOOR = 5;
 const WHITE = new THREE.Color(1, 1, 1);
 const BLACK = new THREE.Color(0, 0, 0);
@@ -122,6 +138,9 @@ export class ViewerScene {
   private tmpA = new THREE.Color();
   private tmpB = new THREE.Color();
   private glowTmp = new THREE.Color();
+  private build: { plan: BuildPlan; list: Entry[]; start: number; caption: string } | null = null;
+  private auto: { start: number; base: number } | null = null;
+  private stopAuto = (): void => { this.auto = null; };
 
   private constructor(private host: HTMLElement, renderer: THREE.WebGLRenderer, private opts: SceneOptions) {
     this.renderer = renderer;
@@ -153,7 +172,7 @@ export class ViewerScene {
 
     this.detach = attachOrbit(host, {
       get: () => this.orbit,
-      set: (s) => { this.orbit = s; this.dirty = true; },
+      set: (s) => { this.auto = null; this.orbit = s; this.dirty = true; },
       onTap: (x, y) => this.pickAt(x, y),
       onEscape: () => this.opts.onPick(null),
     });
@@ -161,6 +180,8 @@ export class ViewerScene {
       this.resizeObs = new ResizeObserver(() => this.resize());
       this.resizeObs.observe(host);
     }
+    // A touch that does not move (a tap) never reaches the orbit handlers, but it still means the person has taken the camera.
+    host.addEventListener("pointerdown", this.stopAuto);
     this.resize();
     this.raf = requestAnimationFrame(this.frame);
   }
@@ -179,6 +200,7 @@ export class ViewerScene {
 
   /** `keepView`: a recomputed model of the same building, so the camera stays where the person put it. */
   setModel(model: GeometryModel, keepView = false): void {
+    this.endBuild(true);
     this.clearModel();
     this.slots = model.slots ?? getGeometry(model.geometry)?.slots;
     this.ctx = createBuildCtx(this.lib, model);
@@ -254,6 +276,7 @@ export class ViewerScene {
   }
 
   setStep(step: number, animate: boolean): void {
+    this.endBuild(false);
     this.step = Math.max(0, Math.min(this.stepCount - 1, Math.floor(step)));
     this.applyVisibility();
     this.dropStart = animate && !this.reduced ? performance.now() : 0;
@@ -262,7 +285,27 @@ export class ViewerScene {
   }
 
   setExplode(v: number): void { this.explode = Math.max(0, Math.min(1, v)); this.applyPositions(this.dropStart ? 0 : 1); this.dirty = true; }
-  setReducedMotion(r: boolean): void { this.reduced = r; if (r) { this.dropStart = 0; this.applyPositions(1); this.dirty = true; } }
+  setReducedMotion(r: boolean): void {
+    this.reduced = r;
+    if (r) { this.endBuild(true); this.auto = null; this.dropStart = 0; this.applyPositions(1); this.dirty = true; }
+  }
+
+  get building(): boolean { return this.build !== null; }
+
+  /** Play the build-up from an empty site, and swing the camera slowly while it plays. Not with reduced motion. */
+  playBuild(): void {
+    if (this.reduced || this.entries.size === 0) return;
+    const list = [...this.entries.values()];
+    this.step = this.stepCount - 1;
+    this.dropStart = 0;
+    this.build = { plan: planBuild(list.map((e) => e.piece)), list, start: performance.now(), caption: "" };
+    this.applyBuild(0);
+    this.auto = { start: performance.now(), base: this.orbit.yaw };
+    this.dirty = true;
+  }
+
+  /** Skip to the finished model. */
+  finishBuild(): void { this.endBuild(true); }
   setSelected(mark: string | null): void { this.selected = mark; this.paint(); }
   setHighlight(marks: ReadonlySet<string>): void { this.highlight = marks; this.paint(); }
   setColourMode(m: ColourMode): void { this.mode = m; this.paint(); }
@@ -294,6 +337,7 @@ export class ViewerScene {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     this.detach();
+    this.host.removeEventListener("pointerdown", this.stopAuto);
     this.resizeObs?.disconnect();
     this.clearModel();
     this.lib.dispose();
@@ -465,11 +509,13 @@ export class ViewerScene {
   /** A long fence: look at one gate from close by, or at the whole run. */
   /** The zoom buttons: factor < 1 moves the camera in. */
   zoomBy(factor: number): void {
+    this.auto = null;
     this.orbit = applyZoom(this.orbit, factor);
     this.dirty = true;
   }
 
   setFraming(closeUp: boolean): void {
+    this.auto = null;
     const v = closeUp && this.closeView ? this.closeView : this.wholeView;
     this.target = [...v.target] as [number, number, number];
     this.orbit = { ...this.orbit, dist: v.dist };
@@ -485,11 +531,13 @@ export class ViewerScene {
   }
 
   private applyVisibility(): void {
+    if (this.build) return;
     for (const e of this.entries.values()) e.group.visible = e.piece.step <= this.step && !this.cutAway(e.piece);
     this.shadowDirty = true;
   }
 
   private applyPositions(dropK: number): void {
+    if (this.build) return;
     const drop = (1 - dropK) * (1 - dropK) * DROP_HEIGHT_M;
     for (const e of this.entries.values()) {
       const falling = e.piece.step === this.step ? drop : 0;
@@ -507,9 +555,69 @@ export class ViewerScene {
     this.opts.onPick(hit ? (hit.object.userData.mark as string) : null);
   }
 
+  private restY(e: Entry): number { return e.y0 + this.explode * e.piece.floor * EXPLODE_M_PER_FLOOR; }
+
+  /** Every piece where it is `t` ms into the build-up: not yet there, on its way, or at rest. */
+  private applyBuild(t: number): void {
+    const b = this.build;
+    if (!b) return;
+    for (const it of b.plan.items) {
+      const e = b.list[it.index];
+      const g = e.group;
+      const u = (t - it.start) / it.dur;
+      g.visible = u >= 0 && !this.cutAway(e.piece);
+      if (u < 0) continue;
+      const { lift, grow } = motionAt(it.motion, u);
+      const [x, , z] = e.piece.pos;
+      g.scale.set(1, 1, 1);
+      g.position.set(x, this.restY(e) + lift, z);
+      if (it.motion === "rise") {
+        g.scale.y = grow;
+        g.position.y -= (e.piece.dims.h / 2) * (1 - grow);
+      } else if (it.motion === "pour") {
+        // Poured across its run from one side: the run grows along the piece's own z, from its +z edge (the side a model's
+        // opening view looks from, where a hollow-core floor's first slab lands).
+        const back = (e.piece.dims.t / 2) * (1 - grow);
+        const rot = e.piece.rot ?? 0;
+        g.scale.z = grow;
+        g.position.x += back * Math.sin(rot);
+        g.position.z += back * Math.cos(rot);
+      }
+    }
+    const cap = buildCaption(b.plan, t, this.ctx?.model.step_names ?? []);
+    if (cap && cap.text !== b.caption) { b.caption = cap.text; this.opts.onBuild?.(cap.text, cap.step); }
+    this.shadowDirty = true;
+  }
+
+  /** Stop the build-up and put every piece back at rest; `notify` tells the page it has finished. */
+  private endBuild(notify: boolean): void {
+    if (!this.build) return;
+    const list = this.build.list;
+    this.build = null;
+    for (const e of list) { e.group.scale.set(1, 1, 1); e.group.position.set(e.piece.pos[0], e.y0, e.piece.pos[2]); }
+    this.applyVisibility();
+    this.applyPositions(1);
+    this.dirty = true;
+    if (notify) this.opts.onBuild?.(null, this.step);
+  }
+
   private frame = (t: number): void => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.frame);
+    if (this.build) {
+      const el = performance.now() - this.build.start;
+      if (el >= this.build.plan.total) this.endBuild(true);
+      else this.applyBuild(el);
+      this.dirty = true;
+    }
+    if (this.auto) {
+      const el = performance.now() - this.auto.start;
+      // Eased in and out, so it neither starts nor stops with a jerk, and it ends back on the opening view.
+      const env = Math.max(0, Math.min(1, el / 2000, (AUTO_ORBIT_MS - el) / 4000));
+      this.orbit = { ...this.orbit, yaw: this.auto.base + AUTO_ORBIT_RAD * env * Math.sin((2 * Math.PI * el) / AUTO_ORBIT_PERIOD_MS) };
+      if (el >= AUTO_ORBIT_MS) this.auto = null;
+      this.dirty = true;
+    }
     if (this.dropStart) {
       const k = Math.min(1, (t - this.dropStart) / DROP_MS);
       this.applyPositions(k);
