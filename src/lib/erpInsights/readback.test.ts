@@ -46,7 +46,7 @@ function fakeClient(rows: Row[], opts: { failWith?: unknown; failTimes?: number 
   };
 }
 
-const order = (n: string, over: Row = {}): Row => ({ ProductionOrderNumber: n, ItemNumber: "P26/29-A", ProductionOrderStatus: "Scheduled", ScheduledQuantity: 2, ScheduledEndDate: "2026-12-20T00:00:00Z", ...over });
+const order = (n: string, over: Row = {}): Row => ({ ProductionOrderNumber: n, ItemNumber: "P26/29-A", ProductionOrderStatus: "Scheduled", ScheduledQuantity: 2, DeliveryDate: "2026-12-20T00:00:00Z", ...over });
 const run = (db: ReturnType<typeof fakeAdmin>, key: "production_orders" | "item_requirements", client: unknown, extra: Record<string, unknown> = {}) =>
   runReadback(db.client, T1, key, { trigger: "manual", userId: null, client: client as never, now: () => new Date("2026-12-07T10:00:00Z"), ...extra });
 
@@ -139,7 +139,7 @@ describe("production orders read-back", () => {
   });
 
   it("writes the project state and a daily snapshot after a good read", async () => {
-    await run(db, "production_orders", fakeClient([order("PO-1"), order("PO-2", { ScheduledEndDate: "2026-12-01T00:00:00Z" })]).client);
+    await run(db, "production_orders", fakeClient([order("PO-1"), order("PO-2", { DeliveryDate: "2026-12-01T00:00:00Z" })]).client);
     expect(db.tables.project_erp_state.find((s) => s.project_id === PROJECT_A && s.kind === "production")).toMatchObject({ last_status: "ok", row_count: 2, tenant_id: T1 });
     expect(db.tables.project_kpi_snapshots[0]).toMatchObject({ project_id: PROJECT_A, orders_open: 2, orders_late: 1, tenant_id: T1 });
   });

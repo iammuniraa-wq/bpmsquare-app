@@ -83,7 +83,7 @@ describe("a stored entity config with the old defaults", () => {
       field_map: { order_ref: "ProductionOrderNumber", item_ref: "ItemNumber", status: "ProductionStatus", qty: "ScheduledQuantity", qty_remaining: "RemainingScheduledQuantity", due_date: "ScheduledEndDate", started_at: "ScheduledStartDate" } } }), "production_orders")!;
     expect(po.enabled).toBe(true);
     expect(po.modified_field).toBeUndefined();
-    expect(po.field_map).toMatchObject({ status: "ProductionOrderStatus", qty_remaining: "RemainingReportAsFinishedQuantity", started_at: "StartedDate", item_name: "ProductionOrderName" });
+    expect(po.field_map).toMatchObject({ status: "ProductionOrderStatus", qty_remaining: "RemainingReportAsFinishedQuantity", started_at: "StartedDate", item_name: "ProductionOrderName", due_date: "DeliveryDate" });
     const rq = entityConfig(stored({ item_requirements: { enabled: true, entity_set: "ProjectSalesItemRequirements", id_field: "ItemId",
       field_map: { project_ref: "ProjectId", item_ref: "ItemId", line_ref: "ReferenceId", qty: "QuantityOrdered" } } }), "item_requirements")!;
     expect(rq.id_field).toBe("InventTransactionId");

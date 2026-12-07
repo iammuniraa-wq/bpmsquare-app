@@ -53,7 +53,7 @@ const FO: Defaults = {
     enabled: false, entity_set: "ProductionOrderHeaders", id_field: "ProductionOrderNumber",
     field_map: {
       order_ref: "ProductionOrderNumber", item_ref: "ItemNumber", item_name: "ProductionOrderName", status: "ProductionOrderStatus", qty: "ScheduledQuantity",
-      qty_remaining: "RemainingReportAsFinishedQuantity", due_date: "ScheduledEndDate", started_at: "StartedDate",
+      qty_remaining: "RemainingReportAsFinishedQuantity", due_date: "DeliveryDate", started_at: "StartedDate",
     },
   },
   item_requirements: {
@@ -192,7 +192,8 @@ const LEGACY_READBACK: Partial<Record<D365EntityKey, { id_field?: string; modifi
   projects: { fields: {} },
   production_orders: {
     modified_field: "ModifiedDateTime",
-    fields: { status: "ProductionStatus", qty_remaining: "RemainingScheduledQuantity", started_at: "ScheduledStartDate" },
+    // due_date moved to DeliveryDate 2026-12-07: "late" means past the delivery date D365 shows on its production order list.
+    fields: { status: "ProductionStatus", qty_remaining: "RemainingScheduledQuantity", started_at: "ScheduledStartDate", due_date: "ScheduledEndDate" },
   },
   item_requirements: { id_field: "ItemId", fields: { line_ref: "ReferenceId" } },
 };

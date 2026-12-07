@@ -21,6 +21,9 @@ export { isEiBlockId };
 export type EiBlockSpec = { title: string; href?: string; info?: string; body: ReactNode };
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+/** A date with its year when it is not in the year of `ref` (an order due in 2024 must not read as this August). */
+const dayInYear = (iso: string, ref: string | null) =>
+  ref && iso.slice(0, 4) === ref.slice(0, 4) ? day(iso) : new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -106,7 +109,7 @@ function LateBlock({ d }: { d: EiData }) {
             const inner = (
               <>
                 <span className={s.name}>{r.orderRef} · {r.projectLabel}{r.item ? ` · ${r.item}` : ""}</span>
-                <span className={s.quiet}>due {day(r.due)}{r.status ? ` · ${statusLabel(r.status)}` : ""}</span>
+                <span className={s.quiet}>due {dayInYear(r.due, d.asOf)}{r.status ? ` · ${statusLabel(r.status)}` : ""}</span>
                 <span className={s.figure} style={{ color: bad.ink }}>{plural(r.daysLate, "day")} late</span>
               </>
             );
