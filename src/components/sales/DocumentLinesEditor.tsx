@@ -97,8 +97,8 @@ const inp: React.CSSProperties = {
 // Compact line editor: one grid row per line, the same column template for
 // the header, ordinary lines and quantity-break sub-rows so columns line up.
 // A tenant with the RFQ module gets one more column, the line's own RFQ.
-const GRID_COLUMNS = "minmax(0,1fr) 78px 88px 100px 62px 104px 96px 46px";
-const GRID_COLUMNS_RFQ = "minmax(0,1fr) 78px 88px 100px 62px 104px 96px 140px 46px";
+const GRID_COLUMNS = "minmax(0,1fr) 92px 88px 100px 76px 104px 96px 46px";
+const GRID_COLUMNS_RFQ = "minmax(0,1fr) 92px 88px 100px 76px 104px 96px 140px 46px";
 // The "#" column is 26px for a running number, wider when the lines carry the client's item numbers ("1.1.2").
 const gridRowFor = (rfq: boolean, numWidth = "26px"): React.CSSProperties => ({ display: "grid", gridTemplateColumns: `${numWidth} ${rfq ? GRID_COLUMNS_RFQ : GRID_COLUMNS}`, alignItems: "center", borderBottom: `1px solid ${c.line}` });
 const cell: React.CSSProperties = { padding: "4px 4px", display: "flex", alignItems: "center", minWidth: 0 };
