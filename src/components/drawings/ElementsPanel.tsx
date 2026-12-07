@@ -12,7 +12,7 @@ import { ELEMENT_FIELDS, ELEMENT_FIELD_LABEL, type ElementField, type Quantity }
 import { DRAWING_TIPS } from "@/lib/drawings/tips";
 import type { ElementRow } from "@/lib/drawings/types";
 import { STATUS_LABEL } from "@/lib/drawings/types";
-import { call } from "./api";
+import { attachFile, call } from "./api";
 import { fmtNum, type RevisionView } from "./view";
 import s from "./Drawings.module.css";
 
@@ -95,6 +95,24 @@ export default function ElementsPanel({ drawingId, revisions, canEdit, isAdmin }
       const res = await fetch(`/api/drawings/${drawingId}/revisions/${revId}/elements/ai`, { method: "POST", body: form });
       const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok) setAiError(typeof json.error === "string" ? json.error : "The file could not be read");
+      else {
+        setAi(json as unknown as AiPreview);
+        // A revision with no file keeps the one that was just read, so the register shows it and it need not be chosen again.
+        if (rev && !rev.file_path && rev.status === "draft" && files.length === 1) {
+          const up = await attachFile(drawingId, revId, files[0]);
+          if (up.ok) router.refresh();
+        }
+      }
+    } catch { setAiError("Network error. Try again."); }
+    setAiBusy(false);
+  }
+
+  async function aiReadStored() {
+    setAiBusy(true); setAiError(""); setAi(null);
+    try {
+      const res = await fetch(`/api/drawings/${drawingId}/revisions/${revId}/elements/ai`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ use_stored: true }) });
+      const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok) setAiError(typeof json.error === "string" ? json.error : "The stored file could not be read");
       else setAi(json as unknown as AiPreview);
     } catch { setAiError("Network error. Try again."); }
     setAiBusy(false);
@@ -205,7 +223,8 @@ export default function ElementsPanel({ drawingId, revisions, canEdit, isAdmin }
           <input ref={aiInput} type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.xlsx,.docx" hidden data-guide="drawings.ai_input"
             onChange={(e) => { const fs = Array.from(e.target.files ?? []); e.target.value = ""; if (fs.length) void aiRead(fs); }} />
           <div className={s.actions}>
-            <Button size="sm" onClick={() => aiInput.current?.click()} loading={aiBusy && !ai} data-guide="drawings.ai_pick">Choose files to read</Button>
+            {rev.file_path && <Button size="sm" variant="primary" onClick={() => void aiReadStored()} loading={aiBusy && !ai} data-guide="drawings.ai_stored">Read {rev.file_name ?? "the stored file"}</Button>}
+            <Button size="sm" onClick={() => aiInput.current?.click()} loading={aiBusy && !ai} data-guide="drawings.ai_pick">{rev.file_path ? "Choose other files" : "Choose files to read"}</Button>
           </div>
           {aiError && <div role="alert" className={s.alert} style={{ marginTop: 10 }}>{aiError}</div>}
           {ai && (

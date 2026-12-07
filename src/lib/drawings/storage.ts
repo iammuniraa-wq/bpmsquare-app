@@ -47,3 +47,10 @@ export async function hashOfObject(admin: SupabaseClient, path: string): Promise
     return { ok: false };
   }
 }
+
+/** The whole stored file, for a read that works from what the revision already holds (the AI read of the Elements tab). */
+export async function readStoredFile(admin: SupabaseClient, path: string): Promise<{ ok: true; bytes: Uint8Array } | { ok: false }> {
+  const { data, error } = await admin.storage.from(DRAWING_BUCKET_NAME).download(path);
+  if (error || !data) return { ok: false };
+  return { ok: true, bytes: new Uint8Array(await data.arrayBuffer()) };
+}
