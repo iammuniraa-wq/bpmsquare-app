@@ -76,10 +76,15 @@ async function resolveProducts(admin: Admin, tenantId: string, sel: ItemPushSele
     // A product belongs to the project when its custom data names the project, or its SKU starts with the project's item prefix
     // (F&O item numbers begin with the job number, P26/29-...).
     add((await admin.from("products").select(cols).eq("tenant_id", tenantId).eq("custom_data->>project_id", proj.id).limit(max + 1)).data);
+    // Items made from the project's released drawings ("Create items and BOM") are recorded in element_items (0267); an error there
+    // means the migration is not applied yet, and the other two ways still apply.
+    const made = await admin.from("element_items").select("product_id").eq("tenant_id", tenantId).eq("project_id", proj.id).limit(max + 1);
+    const madeIds = made.error ? [] : [...new Set(((made.data ?? []) as { product_id: string }[]).map((r) => r.product_id))];
+    if (madeIds.length) add((await admin.from("products").select(cols).eq("tenant_id", tenantId).in("id", madeIds)).data);
     const prefixes = [proj.custom_data?.item_prefix, proj.erp_id].map((x) => (typeof x === "string" ? x.trim() : "")).filter(Boolean)
       .map((x) => (/[-/]$/.test(x) ? x : `${x}-`));
     for (const pre of new Set(prefixes)) add((await admin.from("products").select(cols).eq("tenant_id", tenantId).like("sku", `${escLike(pre)}%`).limit(max + 1)).data);
-    if (!found.size) return fail(422, "This project has no items to send.", "Items are found by the project's item prefix (its ERP number) or by the project named on the product.");
+    if (!found.size) return fail(422, "This project has no items to send.", "Items are the ones made on the project's Items and BOM tab, or found by the project's item prefix (its ERP number) or by the project named on the product.");
     return { products: [...found.values()].sort((a, b) => (a.sku ?? "").localeCompare(b.sku ?? "")), label: `${proj.ref ?? proj.name}`, objectType: "contract_projects", objectId: proj.id };
   }
   const ids = [...new Set((sel.product_ids ?? []).filter((x) => UUID_RE.test(x)))];
