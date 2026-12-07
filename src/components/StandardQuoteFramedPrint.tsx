@@ -2,7 +2,7 @@
 
 import type { Account, Contact, DocSections, StandardQuote, StandardQuoteLine, StandardQuoteTemplateBlock } from "@/lib/types";
 import type { CurrencyCode } from "@/lib/currency";
-import StandardQuoteFramedBody from "./StandardQuoteFramedBody";
+import StandardQuoteFramedBody, { type FramedExtras } from "./StandardQuoteFramedBody";
 
 // The print page of a quotation inside a page frame. For the PDF the server renders this page with ?pdf=1: the browser itself
 // draws the running header and footer on every page, so the page carries the body alone. Opened on screen (and Ctrl+P) it
@@ -21,11 +21,14 @@ type Props = {
   pdfMode: boolean;
   /** "?rev=" the page is showing, for the Download link. */
   rev?: number | null;
+  extras?: FramedExtras;
+  /** The Download link when the page is opened from a signed link (no session): that link's own PDF. */
+  downloadHref?: string;
 };
 
-export default function StandardQuoteFramedPrint({ quote, lines, account, contact, blocks, docSections, currency, taxLabel, frame, pdfMode, rev }: Props) {
+export default function StandardQuoteFramedPrint({ quote, lines, account, contact, blocks, docSections, currency, taxLabel, frame, pdfMode, rev, extras, downloadHref }: Props) {
   const m = frame.marginsMm;
-  const href = `/api/standard-quotes/${quote.id}/pdf${rev != null ? `?rev=${rev}` : ""}`;
+  const href = downloadHref ?? `/api/standard-quotes/${quote.id}/pdf${rev != null ? `?rev=${rev}` : ""}`;
   return (
     <>
       <style>{`
@@ -55,7 +58,7 @@ export default function StandardQuoteFramedPrint({ quote, lines, account, contac
       <div className={pdfMode ? undefined : "pfscreen"}>
         <div className="pfsheet">
           {!pdfMode && <div className="pfhead" dangerouslySetInnerHTML={{ __html: frame.previewHeaderHtml }} />}
-          <StandardQuoteFramedBody quote={quote} lines={lines} account={account} contact={contact} blocks={blocks} docSections={docSections} currency={currency} taxLabel={taxLabel} />
+          <StandardQuoteFramedBody quote={quote} lines={lines} account={account} contact={contact} blocks={blocks} docSections={docSections} currency={currency} taxLabel={taxLabel} extras={extras} />
           {!pdfMode && <div className="pffoot" style={{ marginTop: "8mm" }} dangerouslySetInnerHTML={{ __html: frame.previewFooterHtml }} />}
         </div>
       </div>

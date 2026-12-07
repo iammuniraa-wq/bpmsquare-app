@@ -14,6 +14,44 @@ export const letterFor = (i: number): string => {
   return out;
 };
 
+/** A quantity as people write it: whole numbers without a trailing ".0", real decimals kept (up to three). */
+export const fmtQty = (n: number): string => (Number.isFinite(n) ? n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 3 }) : "");
+
+/** A heading as printed: a layout title typed "PRODUCTION _ SCOPE OF WORK" (underscore standing in for a dash) prints with a dash. */
+export const displayTitle = (t: string): string => t.replace(/\s+_+\s+/g, " – ");
+
+/** Auto-filled lines for a clause item, by item id. */
+export type AutoLines = Record<string, string[]>;
+export type AutoKind = "drawings" | "products";
+
+/** The clause items a workspace wants filled from the record, found by heading (case, spacing and a trailing colon ignored). */
+export function autoItemKinds(blocks: StandardQuoteTemplateBlock[], rules: readonly { heading: string; kind: AutoKind }[]): Record<string, AutoKind> {
+  const norm = (h: string) => h.trim().replace(/:+$/, "").replace(/\s+/g, " ").toUpperCase();
+  const byHeading = new Map(rules.map((r) => [norm(r.heading), r.kind] as const));
+  const out: Record<string, AutoKind> = {};
+  for (const b of blocks) {
+    if (b.type !== "clause_section" || !b.visible) continue;
+    for (const it of (b.data as ClauseSectionData | undefined)?.items ?? []) {
+      const kind = it.heading ? byHeading.get(norm(it.heading)) : undefined;
+      if (kind) out[it.id] = kind;
+    }
+  }
+  return out;
+}
+
+/** One line per drawing for "list of drawings"; "None" when nothing is linked, so the clause is never an empty heading. */
+export function drawingLines(rows: { drawing_no: string; title: string; rev_label?: string | null }[]): string[] {
+  if (rows.length === 0) return ["None"];
+  return rows.map((d, i) => `${i + 1}. ${d.drawing_no} – ${d.title}${d.rev_label ? ` (Rev ${d.rev_label})` : ""}`);
+}
+
+/** One line per quote line for "list of products": what it is and how many. */
+export function productLines(lines: { description: string; qty: number; uom: string | null }[]): string[] {
+  const rows = lines.filter((l) => l.description?.trim());
+  if (rows.length === 0) return ["None"];
+  return rows.map((l, i) => `${i + 1}. ${l.description.trim().split("\n")[0]} – ${fmtQty(Number(l.qty) || 0)}${l.uom ? ` ${l.uom}` : ""}`);
+}
+
 export const longDate = (iso: string | null | undefined): string => {
   if (!iso) return "";
   const d = new Date(iso);
@@ -21,7 +59,7 @@ export const longDate = (iso: string | null | undefined): string => {
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 };
 
-export type FrontSource = { quote: StandardQuote; account: Account | null; contact: Contact | null };
+export type FrontSource = { quote: StandardQuote; account: Account | null; contact: Contact | null; /** The deal's title, printed as the project name when the quote has none of its own. */ projectName?: string | null };
 
 export function frontValue(field: FrontField, s: FrontSource): string {
   const { quote: q, account: a, contact: c } = s;
@@ -38,7 +76,7 @@ export function frontValue(field: FrontField, s: FrontSource): string {
     case "contact": return c?.name ?? "";
     case "contact_phone": return c?.phone ?? "";
     case "contact_email": return c?.email ?? "";
-    case "project_title": return q.project_title ?? "";
+    case "project_title": return q.project_title?.trim() || s.projectName?.trim() || "";
     case "subject": return q.subject ?? "";
     case "valid_until": return longDate(q.valid_until);
     case "inquiry_date": return longDate(q.inquiry_date);
@@ -66,7 +104,7 @@ export type ResolvedBlock =
 /** Walk the layout once, in order: letter the visible sections A, B, C, number each matrix under the last item of the section
  *  before it (C2.1, C2.2), and fold in what this quotation holds per document. A section hidden for this quotation is
  *  skipped and the letters close up. */
-export function resolveFramedBlocks(blocks: StandardQuoteTemplateBlock[], docSections: DocSections | null | undefined): ResolvedBlock[] {
+export function resolveFramedBlocks(blocks: StandardQuoteTemplateBlock[], docSections: DocSections | null | undefined, auto?: AutoLines): ResolvedBlock[] {
   const doc = docSections ?? {};
   const out: ResolvedBlock[] = [];
   let letterIdx = 0;
@@ -86,7 +124,8 @@ export function resolveFramedBlocks(blocks: StandardQuoteTemplateBlock[], docSec
         return {
           id: it.id, heading: it.heading, band: it.band,
           text: over?.text ?? it.text,
-          sub: over?.sub ?? it.sub ?? [],
+          // What this quotation states itself wins; otherwise the lines filled from the record follow the fixed text.
+          sub: over?.sub ?? (over?.text !== undefined ? it.sub ?? [] : [...(it.sub ?? []), ...(auto?.[it.id] ?? [])]),
         };
       });
       current = { letter, itemCount: items.length };

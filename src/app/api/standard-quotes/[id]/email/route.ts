@@ -5,6 +5,7 @@ import { getTenant, tenantHasFeature } from "@/lib/tenant";
 import { formatMoney, resolveCurrency } from "@/lib/currency";
 import { renderTemplate } from "@/lib/emailTemplates";
 import { logEmail } from "@/lib/emailLog";
+import { SQ_EMAIL_BODY, SQ_EMAIL_SUBJECT } from "@/lib/standardQuoteSend";
 import { emailOutputFor, resolveOutbound } from "@/lib/emailOutput";
 import { Resend } from "resend";
 import { getGmailConnectorCredentials, findOriginalMessage, sendViaGmail, stripReplyPrefixes, buildReplySubject } from "@/lib/connectors/gmailReply";
@@ -94,7 +95,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   };
   const rawSubject = typeof reqBody?.subject === "string" && reqBody.subject
     ? reqBody.subject
-    : renderTemplate("Quotation {{quote_ref}} from {{company_name}}", vars);
+    : renderTemplate(SQ_EMAIL_SUBJECT, vars);
   const rawText = typeof reqBody?.body === "string" && reqBody.body
     ? reqBody.body
     : renderTemplate("Dear {{customer_name}},\n\nPlease find attached our quotation {{quote_ref}}.\n\nRegards,\n{{company_name}}", vars);

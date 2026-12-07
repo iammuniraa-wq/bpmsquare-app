@@ -12,6 +12,10 @@ const pcbs: TenantExtension = {
   ...base,
   erpItemPushDefaults: () => PCBS_ITEM_PUSH,
   elementItemDefaults: () => PCBS_ELEMENT_ITEMS,
+  quoteAutoSections: () => [
+    { heading: "LIST OF DRAWINGS:", kind: "drawings" },
+    { heading: "LIST OF P.C. PRODUCTS:", kind: "products" },
+  ],
   estimateStarters: () => [
     { ...PCBS_HOLLOW_CORE_STARTER, locked: true },
     { ...PCBS_ELEMENTS_STARTER, locked: true },

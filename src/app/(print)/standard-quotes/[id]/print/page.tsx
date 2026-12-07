@@ -11,6 +11,8 @@ import { printedRevisionNo, revisionsActive } from "@/lib/revisions/state";
 import { snapshotForPrint } from "@/lib/revisions/snapshot";
 import type { StandardQuoteTemplate } from "@/lib/types";
 import { quoteTaxLabel } from "@/lib/standardQuoteTotals";
+import { loadQuoteExtras } from "@/lib/pdf/standardQuoteExtras";
+import { getExtension } from "@/extensions/registry";
 
 export default async function StandardQuotePrintPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pdf?: string; rev?: string }> }) {
   const { id } = await params;
@@ -20,6 +22,7 @@ export default async function StandardQuotePrintPage({ params, searchParams }: {
 
   const { quote, lines, account, contact, template } = data;
   const taxLabel = quoteTaxLabel(tenant.company_info, tenant.config?.tax);
+  const ext = await getExtension(tenant.slug);
 
   // Revision history (0252): an issued quotation, or "?rev=N", prints from what that revision froze, through the frame as it was.
   const active = revisionsActive(tenant.config, quote);
@@ -35,6 +38,7 @@ export default async function StandardQuotePrintPage({ params, searchParams }: {
         <StandardQuoteFramedPrint
           quote={printed.quote} lines={printed.lines} account={printed.account} contact={printed.contact} blocks={snap.template.blocks} docSections={snap.quote.doc_sections}
           currency={snap.currency} taxLabel={taxLabel} pdfMode={pdf === "1"} rev={wanted}
+          extras={await loadQuoteExtras(createAdminSupabase(), quote.tenant_id, printed.quote, printed.lines, snap.template.blocks, ext)}
           frame={{ bodyCss: snapFrame.bodyCss, fontFaceCss: snapFrame.fontFaceCss, previewHeaderHtml: snapFrame.previewHeaderHtml, previewFooterHtml: snapFrame.previewFooterHtml, marginsMm: snapFrame.marginsMm, pageFormat: snapFrame.pageFormat }}
         />
       );
@@ -57,6 +61,7 @@ export default async function StandardQuotePrintPage({ params, searchParams }: {
       <StandardQuoteFramedPrint
         quote={quote} lines={lines} account={account} contact={contact} blocks={blocks} docSections={quote.doc_sections ?? null}
         currency={currency.code} taxLabel={taxLabel} pdfMode={pdf === "1"}
+        extras={await loadQuoteExtras(createAdminSupabase(), quote.tenant_id, quote, lines, blocks, ext)}
         frame={{ bodyCss: frame.bodyCss, fontFaceCss: frame.fontFaceCss, previewHeaderHtml: frame.previewHeaderHtml, previewFooterHtml: frame.previewFooterHtml, marginsMm: frame.marginsMm, pageFormat: frame.pageFormat }}
       />
     );

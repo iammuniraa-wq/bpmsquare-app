@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { boqTotalLabel, cleanDocSections, editableSections, frameTitleParts, frontValue, letterFor, resolveFramedBlocks } from "./framedQuote";
+import { autoItemKinds, boqTotalLabel, cleanDocSections, displayTitle, drawingLines, editableSections, fmtQty, frameTitleParts, frontValue, letterFor, productLines, resolveFramedBlocks } from "./framedQuote";
 import { sanitizeStandardQuoteBlocks, layoutTooLarge, cleanBlockData } from "@/lib/standardQuoteTemplateBlocks";
 import { PCBS_BLOCKS, PCBS_SAMPLE_DOC_SECTIONS } from "../../../scripts/pcbs-pdf-design.data";
 import type { Account, Contact, DocSections, StandardQuote, StandardQuoteTemplateBlock } from "@/lib/types";
@@ -123,5 +123,46 @@ describe("layout blocks are validated", () => {
     expect(d.items[0].sub).toHaveLength(14);
     expect(layoutTooLarge(PCBS_BLOCKS)).toBe(false);
     expect(layoutTooLarge([{ id: "x", type: "notes", visible: true, content: "q".repeat(160_000) }])).toBe(true);
+  });
+});
+
+describe("quotation print helpers (PCBS test round 2026-12-07)", () => {
+  it("prints whole quantities without a trailing .0 and keeps real decimals", () => {
+    expect(fmtQty(450)).toBe("450");
+    expect(fmtQty(450.5)).toBe("450.5");
+    expect(fmtQty(1234.125)).toBe("1,234.125");
+    expect(fmtQty(0)).toBe("0");
+  });
+  it("prints a dash where a layout title used an underscore as a separator", () => {
+    expect(displayTitle("PRODUCTION _ SCOPE OF WORK")).toBe("PRODUCTION \u2013 SCOPE OF WORK");
+    expect(displayTitle("ENGINEERING")).toBe("ENGINEERING");
+    expect(displayTitle("SNAKE_CASE_WORD")).toBe("SNAKE_CASE_WORD");
+  });
+  it("lists drawings and products, and says None rather than leaving a heading empty", () => {
+    expect(drawingLines([])).toEqual(["None"]);
+    expect(drawingLines([{ drawing_no: "D-1", title: "Plan", rev_label: "B" }])).toEqual(["1. D-1 \u2013 Plan (Rev B)"]);
+    expect(productLines([])).toEqual(["None"]);
+    expect(productLines([{ description: "Hollow core slab\nextra", qty: 450, uom: "m2" }])).toEqual(["1. Hollow core slab \u2013 450 m2"]);
+  });
+  it("fills only the items a workspace names, and a per-document text wins", () => {
+    const blocks = [{ id: "sec-b", type: "clause_section", visible: true, data: { title: "B", numbered: true, items: [
+      { id: "b1", text: "Our price is based on the provided drawings.", heading: "LIST OF DRAWINGS:", edit: true },
+      { id: "b4", text: "", heading: "List of P.C. products", edit: true },
+      { id: "b9", text: "x", heading: "OTHER" },
+    ] } }] as never;
+    const kinds = autoItemKinds(blocks, [{ heading: "LIST OF DRAWINGS:", kind: "drawings" }, { heading: "LIST OF P.C. PRODUCTS:", kind: "products" }]);
+    expect(kinds).toEqual({ b1: "drawings", b4: "products" });
+    expect(autoItemKinds(blocks, [])).toEqual({});
+    const out = resolveFramedBlocks(blocks, { "sec-b": { items: { b4: { text: "Typed by hand" } } } }, { b1: ["None"], b4: ["1. Slab"] });
+    const sec = out.find((b) => b.kind === "section");
+    if (sec?.kind !== "section") throw new Error("no section");
+    expect(sec.section.items[0].sub).toEqual(["None"]);
+    expect(sec.section.items[1].sub).toEqual([]);
+    expect(resolveFramedBlocks(blocks, null).find((b) => b.kind === "section")).toBeTruthy();
+  });
+  it("falls back to the deal title for the project name only when the quote has none", () => {
+    const quote = { project_title: "", created_at: "2026-01-01" } as never;
+    expect(frontValue("project_title", { quote, account: null, contact: null, projectName: "Villas Phase 2" })).toBe("Villas Phase 2");
+    expect(frontValue("project_title", { quote: { project_title: "Own" } as never, account: null, contact: null, projectName: "Deal" })).toBe("Own");
   });
 });

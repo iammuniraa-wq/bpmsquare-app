@@ -31,6 +31,7 @@ import QuoteProjectAction, { findQuoteProject } from "@/components/contractProje
 import RecordMoreMenu from "@/components/page/RecordMoreMenu";
 import RecordActivity from "@/components/page/RecordActivity";
 import RelatedList from "@/components/page/RelatedList";
+import SendStandardQuote from "./SendStandardQuote";
 import RecordActionButton, { type RecordAction } from "@/components/page/recordActions";
 import ObjectSections from "@/components/fields/ObjectSections";
 import SourceEmailSlot from "@/components/inbox/SourceEmailSlot";
@@ -147,12 +148,10 @@ export default async function StandardQuoteDetailPage({
     redirectTo: ROUTES.invoice("{id}"), errorText: "Failed to create the invoice",
   };
   const base = `/api/standard-quotes/${quote.id}`;
-  const emailAction: RecordAction = { label: isDraft ? "Email to customer" : "Resend email", endpoint: `${base}/email`, method: "POST", successText: "Sent to {sentTo}", errorText: "Failed to send email" };
   const accept: RecordAction = { label: "Mark accepted", endpoint: base, body: { status: "accepted" }, errorText: "Failed to update status" };
   const actions: RecordAction[] = [
     { label: "Mark as sent", endpoint: base, body: { status: "sent" }, hidden: !isDraft || (revActive && !locked), errorText: "Failed to update status" },
     { label: "Copy to a new quotation", endpoint: `${base}/copy`, method: "POST", redirectTo: ROUTES.standardQuote("{id}"), successText: "Copied as {ref}", errorText: "Failed to copy the quotation" },
-    { ...emailAction, hidden: !isSent },
     { label: "Mark rejected", endpoint: base, body: { status: "rejected" }, danger: true, hidden: !isSent, errorText: "Failed to update status" },
   ];
 
@@ -166,7 +165,8 @@ export default async function StandardQuoteDetailPage({
       primaryAction={(() => {
         // With revisions on, a working copy is issued before it is sent: Issue replaces the send step until then.
         if (revActive && !locked) return <RevisionActions quoteId={quote.id} mode="issue" workingRevision={workingRev} pendingReason={quote.pending_revision_reason ?? null} />;
-        const main = isDraft ? <RecordActionButton action={emailAction} /> : isSent ? <RecordActionButton action={accept} /> : invoicesOn && isAccepted && !invoice ? <RecordActionButton action={createInvoice} /> : undefined;
+        const send = <SendStandardQuote quoteId={quote.id} quoteRef={quote.ref} resend={!isDraft} />;
+        const main = isDraft ? send : isSent ? <><RecordActionButton action={accept} />{send}</> : invoicesOn && isAccepted && !invoice ? <RecordActionButton action={createInvoice} /> : undefined;
         const extras = createSalesOrder || projectAction ? <>{createSalesOrder}{projectAction}</> : null;
         return main && extras ? <>{main}{extras}</> : main ?? extras ?? undefined;
       })()}

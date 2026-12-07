@@ -17,9 +17,14 @@ const lbl: React.CSSProperties = {
 };
 
 export default function EmailComposeModal({
-  quoteId, defaultRecipient, vars, onClose, onSent,
+  quoteId, defaultRecipient, vars, onClose, onSent, endpoint, title, initial,
 }: {
   quoteId: string;
+  /** The send route; the quotation's own when absent. */
+  endpoint?: string;
+  title?: string;
+  /** A ready subject and body (a document whose route builds its own wording): used instead of the quote templates. */
+  initial?: { subject: string; body: string };
   defaultRecipient: string | null;
   /** Values to substitute into {{tokens}} for this specific quote. */
   vars: Record<string, string>;
@@ -36,6 +41,12 @@ export default function EmailComposeModal({
   const [error, setError] = useState("");
 
   useEffect(() => {
+    if (initial) {
+      setSubject(initial.subject);
+      setBody(initial.body);
+      setLoading(false);
+      return;
+    }
     fetch("/api/settings/email-templates?category=quote")
       .then((r) => r.json())
       .then((data: EmailTemplate[]) => {
@@ -78,7 +89,7 @@ export default function EmailComposeModal({
     setError("");
     setSending(true);
     try {
-      const res = await fetch(`/api/quotes/${quoteId}/email`, {
+      const res = await fetch(endpoint ?? `/api/quotes/${quoteId}/email`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: recipient.trim(), subject, body }),
@@ -97,7 +108,7 @@ export default function EmailComposeModal({
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.35)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: c.panel, borderRadius: 12, width: 520, maxWidth: "100%", maxHeight: "88vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,.35)" }}>
         <div style={{ padding: "16px 20px", borderBottom: `1px solid ${c.line}`, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: c.ink }}>Email quote</div>
+          <div style={{ fontSize: 14, fontWeight: 700, color: c.ink }}>{title ?? "Email quote"}</div>
           <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 18, color: c.hint, cursor: "pointer", lineHeight: 1 }}>✕</button>
         </div>
 

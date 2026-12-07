@@ -4,7 +4,7 @@ import { computeStandardQuoteTotals } from "@/lib/standardQuoteTotals";
 import { documentTotal, selectedLines } from "@/lib/sales/lineTotals";
 import { hasClientItemNumbers, itemNumber } from "@/lib/sales/lineItemNumbers";
 import { linesForPdf, parsePrintOptions } from "@/lib/sales/printOptions";
-import { boqTotalLabel, frontValue, resolveFramedBlocks } from "@/lib/pdf/framedQuote";
+import { boqTotalLabel, displayTitle, fmtQty, frontValue, resolveFramedBlocks, type AutoLines } from "@/lib/pdf/framedQuote";
 
 // The body of a quotation printed inside a page frame (PDF redesign, slice 1). The frame draws the letterhead, the title band
 // and the footer, so this is only the document: front block, lettered clause sections, scope matrices, the bill of quantities
@@ -20,17 +20,20 @@ type Props = {
   docSections: DocSections | null | undefined;
   currency: CurrencyCode;
   taxLabel?: string;
+  /** What the record adds to the layout: the project name, the signatory and the auto-filled lists (lib/pdf/standardQuoteExtras.ts). */
+  extras?: FramedExtras;
 };
+
+export type FramedExtras = { projectName?: string | null; signatory?: { name: string; title: string } | null; auto?: AutoLines };
 
 const pre = { whiteSpace: "pre-line" as const };
 const money = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const qtyFmt = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 3 });
 
-export default function StandardQuoteFramedBody({ quote, lines, account, contact, blocks, docSections, currency, taxLabel = "Tax" }: Props) {
+export default function StandardQuoteFramedBody({ quote, lines, account, contact, blocks, docSections, currency, taxLabel = "Tax", extras }: Props) {
   const cur = CURRENCIES[currency];
-  const resolved = resolveFramedBlocks(blocks, docSections);
+  const resolved = resolveFramedBlocks(blocks, docSections, extras?.auto);
   const hasFront = resolved.some((r) => r.kind === "front");
-  const src = { quote, account, contact };
+  const src = { quote, account, contact, projectName: extras?.projectName ?? null };
 
   const subtotal = documentTotal(lines);
   const totals = computeStandardQuoteTotals(subtotal, quote.header_discount_pct, quote.tax_pct, quote.shipping_amount);
@@ -63,7 +66,7 @@ export default function StandardQuoteFramedBody({ quote, lines, account, contact
             const { section } = r;
             return (
               <section key={section.block.id} style={section.data.page_break ? { breakBefore: "page" } : undefined}>
-                <div className="band">{section.letter}. {section.data.title}</div>
+                <div className="band">{section.letter}. {displayTitle(section.data.title)}</div>
                 {section.items.map((it, i) => (
                   <div key={it.id}>
                     {it.heading && (it.band
@@ -82,13 +85,13 @@ export default function StandardQuoteFramedBody({ quote, lines, account, contact
             const { matrix } = r;
             const cols = matrix.data.columns;
             if (!matrix.applicable) {
-              return <div key={matrix.block.id} className="subband">{matrix.number} {matrix.data.title}: {matrix.reason}</div>;
+              return <div key={matrix.block.id} className="subband">{matrix.number} {displayTitle(matrix.data.title)}: {matrix.reason}</div>;
             }
             return (
               <div key={matrix.block.id} style={{ marginTop: "3mm" }}>
                 <table>
                   <thead>
-                    <tr><th colSpan={matrix.data.remark ? 5 : 4} className="mxt">{matrix.number} {matrix.data.title}</th></tr>
+                    <tr><th colSpan={matrix.data.remark ? 5 : 4} className="mxt">{matrix.number} {displayTitle(matrix.data.title)}</th></tr>
                     <tr className="th">
                       <th className="th" style={{ width: matrix.data.remark ? "51%" : "70%", textAlign: "left" }}>DESCRIPTION</th>
                       <th className="th" style={{ width: "8%" }}>{cols[0]}</th>
@@ -138,7 +141,7 @@ export default function StandardQuoteFramedBody({ quote, lines, account, contact
                             {l.description}
                           </td>
                           <td className="ctr">{l.uom ?? ""}</td>
-                          <td className="num">{qtyFmt(l.qty)}</td>
+                          <td className="num">{fmtQty(l.qty)}</td>
                           <td className="num">{money(l.rate)}</td>
                           <td className="num">{money(l.amount)}</td>
                         </tr>
@@ -161,8 +164,12 @@ export default function StandardQuoteFramedBody({ quote, lines, account, contact
               <div key={r.block.id} className="closing">
                 {r.data.text && <p style={pre}>{r.data.text}</p>}
                 {r.data.regards && <p style={{ marginTop: "4mm", fontWeight: 700, textTransform: "uppercase" }}>{r.data.regards}</p>}
-                {r.data.signatory_name && <p style={{ marginTop: "10mm", marginBottom: 0 }}>{r.data.signatory_name}</p>}
-                {r.data.signatory_title && <p>{r.data.signatory_title}</p>}
+                {(() => {
+                  // The layout's own signatory wins; without one the quote's owner signs.
+                  const name = r.data.signatory_name || extras?.signatory?.name;
+                  const title = r.data.signatory_name ? r.data.signatory_title : r.data.signatory_title || extras?.signatory?.title;
+                  return <>{name && <p style={{ marginTop: "10mm", marginBottom: 0 }}>{name}</p>}{title && <p>{title}</p>}</>;
+                })()}
               </div>
             );
           case "plain": {

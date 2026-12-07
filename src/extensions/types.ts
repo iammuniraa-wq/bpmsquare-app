@@ -73,6 +73,12 @@ export interface TenantExtension {
   elementItemDefaults?(): ElementItemConfig | null;
 
   /**
+   * Clause items of a framed Standard Quote that print a list taken from the record instead of typed text, found by their heading:
+   * "drawings" = the drawing register of the quote's deal, "products" = the quote's own lines. Return [] to add nothing.
+   */
+  quoteAutoSections?(): { heading: string; kind: "drawings" | "products" }[];
+
+  /**
    * Called before an account is saved (create or update).
    * Return { ok: false, error } to block the save with a validation message.
    */
