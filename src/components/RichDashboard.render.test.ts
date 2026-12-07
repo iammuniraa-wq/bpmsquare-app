@@ -93,6 +93,19 @@ describe("the view-model, for a workspace with quotations", () => {
 describe("the view-model, for a workspace with the tender edition", () => {
   const m = buildRichDashboard(input({ features: TENDER, analytics: analytics({ tender: FULL }) }));
 
+  it("counts the open sales deals beside the tenders and says so, and names the stage flow for tenders", () => {
+    const a = analytics({ tender: FULL });
+    const both = buildRichDashboard(input({ features: TENDER, analytics: { ...a, totals: { ...a.totals, openDeals: 12, openDealValue: 92_681_000 } } }));
+    expect(both.kpis[0]).toMatchObject({ label: "Open pipeline", value: 92_681_000, sub: "10 tenders · 2 deals" });
+    expect(both.pipeline?.title).toBe("Tender pipeline");
+  });
+
+  it("covers the classic closing card whenever the opening draws its own, even with nothing closing", () => {
+    const quiet = buildRichDashboard(input({ features: TENDER, analytics: analytics({ tender: { ...FULL, closing: [] } }) }));
+    expect(quiet.bids).toEqual([]);
+    expect(quiet.covers).toContain("tender_closing_list");
+  });
+
   it("takes pipeline and win rate from the tenders", () => {
     expect(m.kpis[0]).toMatchObject({ label: "Open pipeline", value: 92_600_000, sub: "10 tenders" });
     expect(m.kpis[1]).toMatchObject({ value: 55, sub: "18 won, 15 lost" });

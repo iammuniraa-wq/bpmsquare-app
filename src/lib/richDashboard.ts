@@ -102,6 +102,15 @@ export function buildRichDashboard(input: RichDashInput): RichDashModel {
       emptyText: "No open tenders yet.", emptyAction: "Open the pipeline", emptyHref: tenderLinks.tab,
     };
     pipelineKpi = { key: "pipeline", label: "Open pipeline", value: t.kpis.openValue, kind: "money", sub: n(t.kpis.openCount, "tender"), subTone: "plain", href: tenderLinks.tab };
+    // Tenders are opportunities too, so the open-deal total already holds them. When it holds more than the tenders, the rest are sales deals
+    // the tender view does not show: the headline then counts all of them, says so, and the stage flow is named for what it draws (tenders).
+    const otherDeals = features.pipeline === true ? a.totals.openDeals - t.kpis.openCount : 0;
+    if (otherDeals > 0 && a.totals.openDealValue >= t.kpis.openValue) {
+      pipeline.title = "Tender pipeline";
+      pipelineKpi = {
+        ...pipelineKpi, value: a.totals.openDealValue, sub: `${n(t.kpis.openCount, "tender")} · ${n(otherDeals, "deal")}`, href: ROUTES.pipeline,
+      };
+    }
   } else if (quotesOn) {
     const defs = (input.quoteStatuses && input.quoteStatuses.length > 0 ? input.quoteStatuses : DEFAULT_QUOTE_STATUSES).filter((d) => !d.is_closed);
     const open = defs
@@ -191,7 +200,8 @@ export function buildRichDashboard(input: RichDashInput): RichDashModel {
   const covers: string[] = ["overview_strip"];
   if (tenderOk) covers.push("tender_open_pipeline", "tender_by_stage", "tender_attention");
   if (tenderOk && winKpi) covers.push("tender_win_rate");
-  if (bids && bids.length > 0) covers.push("tender_closing_list");
+  // The Rich section is drawn whenever bids is not null, even with nothing closing, so the classic card of the same title must not show beside it.
+  if (bids) covers.push("tender_closing_list");
 
   return {
     covers,
