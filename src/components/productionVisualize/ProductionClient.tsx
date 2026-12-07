@@ -15,11 +15,12 @@ import { LEGEND } from "@/lib/productionVisualize/colors";
 import { PV_TIPS } from "@/lib/productionVisualize/tips";
 import { STAGES, stageOf, type VOrder } from "@/lib/productionVisualize/pure";
 import type { OrderDetail, VisualizeData } from "@/lib/productionVisualize/data";
-import { statusLabel } from "@/lib/erpInsights/pure";
+import OrderVisual from "./OrderVisual";
 
 const FloorScene = dynamic(() => import("./FloorScene"), { ssr: false, loading: () => <div style={{ padding: 16, color: "#9fb3d9", fontSize: 13 }}>Loading the floor…</div> });
 
-const TABS = ["floor", "list", "project"] as const;
+const TABS = ["list", "project", "floor"] as const;
+const d365Status = (s: string | null | undefined) => s?.trim() || "No status";
 const stageTone = (s: number | null) => (s === null ? "blue" : s >= 5 ? "green" : s === 4 ? "amber" : "blue") as "blue" | "amber" | "green";
 const day = (d: string | null) => d ?? "—";
 const qty = (n: number | null) => (n === null ? "—" : n.toLocaleString("en", { maximumFractionDigits: 3 }));
@@ -82,6 +83,31 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
 
   const base: (VOrder & { late: boolean }) | undefined = selId ? data.floor.find((o) => o.id === selId) ?? data.rows.find((o) => o.id === selId) : undefined;
   const floorSel = selId ? data.floor.find((o) => o.id === selId) : undefined;
+  const asOfLine = <div style={{ fontSize: 12, color: c.hint, paddingTop: 10, display: "flex", gap: 6, alignItems: "center" }}>D365 copy · as of {asOfText(data.asOf)} · read-only <InfoTip label="D365 copy">{PV_TIPS.asOf}</InfoTip></div>;
+
+  // Selecting an order (from the list or a project) opens it on its own: the order drawn on the left, its card on the right.
+  if (selId && tab !== "floor") {
+    const d = loaded?.state === "ok" && loaded.id === selId ? loaded.d : null;
+    const o = d?.order ?? base;
+    const late = d?.late ?? base?.late ?? false;
+    const bed = d?.bedLabel ?? (floorSel?.bed && floorSel.bed !== "__unassigned" ? data.slots.find((s) => s.id === floorSel.bed)?.label ?? null : null);
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <button type="button" onClick={() => open(null)} style={{ color: c.accent, fontWeight: 600, fontSize: 14, minHeight: 44, background: "none", border: 0, cursor: "pointer", padding: 0 }}>← All orders</button>
+          {o && <span style={{ fontSize: 14, color: c.muted }}>Production order <b style={{ color: c.ink }}>{o.order_ref}</b></span>}
+        </div>
+        <div className="pv-detail">
+          {o ? <OrderVisual order={o} late={late} ops={d?.ops ?? []} opsState={loaded?.state === "loading" ? "loading" : d?.opsRead ? "read" : "none"} bedLabel={bed}
+            onFloor={floorSel && data.slots.length > 0 ? () => setTab("floor") : undefined} />
+            : <div style={{ color: c.muted, fontSize: 14 }}>{loaded?.state === "error" ? "This order could not be loaded." : "Loading…"}</div>}
+          <OrderPanel base={base} loaded={loaded} showProgress={false} />
+        </div>
+        {asOfLine}
+        <style>{`.pv-detail{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}@media(min-width:900px){.pv-detail{grid-template-columns:minmax(0,1fr) 420px}}`}</style>
+      </div>
+    );
+  }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16, opacity: pending ? 0.6 : 1, transition: "opacity .15s" }} aria-busy={pending}>
@@ -107,10 +133,15 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
           <option value="">All projects</option>
           {data.projects.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
         </select>
-        {(stageNow || lateOn || projectNow) && <Link href={href({ stage: null, late: null, project: null, page: null })} onClick={nav(href({ stage: null, late: null, project: null, page: null }))} style={{ fontSize: 14, color: c.accent, fontWeight: 600 }}>Clear filters</Link>}
+        <form role="search" onSubmit={(e) => { e.preventDefault(); const v = String(new FormData(e.currentTarget).get("q") ?? "").trim(); go(href({ q: v || null, page: null, order: null })); }} style={{ display: "flex", gap: 6, flex: "1 1 220px", maxWidth: 420 }}>
+          <input name="q" type="search" defaultValue={sp.get("q") ?? ""} placeholder="Order, item or drawing" aria-label="Find a production order" data-guide="pv-search"
+            style={{ flex: 1, minWidth: 0, minHeight: 44, padding: "0 14px", borderRadius: 999, border: `1px solid ${c.line}`, background: c.panel, color: c.ink, fontSize: 14 }} />
+          <button type="submit" style={{ minHeight: 44, padding: "0 16px", borderRadius: 999, border: 0, background: c.accent, color: "#fff", fontWeight: 600, fontSize: 14, cursor: "pointer" }}>Find</button>
+        </form>
+        {(stageNow || lateOn || projectNow || sp.get("q")) && <Link href={href({ stage: null, late: null, project: null, q: null, page: null })} onClick={nav(href({ stage: null, late: null, project: null, q: null, page: null }))} style={{ fontSize: 14, color: c.accent, fontWeight: 600 }}>Clear filters</Link>}
       </div>
 
-      <Tabs tabs={[{ id: "floor", label: "3D shop floor" }, { id: "list", label: "Orders list" }, { id: "project", label: "By project" }]} value={tab} onChange={setTab} label="Views" />
+      <Tabs tabs={[{ id: "list", label: "Orders" }, { id: "project", label: "By project" }, { id: "floor", label: "3D shop floor" }]} value={tab} onChange={setTab} label="Views" />
 
       <div className="pv-layout">
         <div style={{ minWidth: 0 }}>
@@ -119,7 +150,7 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
               {!noGl && data.slots.length > 0 && <FloorScene slots={data.slots} hall={data.hall} orders={data.floor} selectedId={selId} onPick={(id) => open(id)} onUnavailable={() => setNoGl(true)} label="3D shop floor: casting beds with the open production orders lying on them" />}
               {(noGl || data.slots.length === 0) && (
                 <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "#cfe0ff", textAlign: "center", padding: 24, fontSize: 14 }}>
-                  <div>{noGl ? "The 3D view needs WebGL, which this browser does not offer." : "No open orders to draw on the floor."}<br /><button type="button" onClick={() => setTab("list")} style={{ marginTop: 10, minHeight: 44, padding: "0 16px", borderRadius: 999, border: "1px solid #5d7fc0", background: "transparent", color: "#cfe0ff", fontWeight: 600, cursor: "pointer" }}>Open the Orders list</button></div>
+                  <div>{noGl ? "The 3D view needs WebGL, which this browser does not offer." : "No open orders to draw on the floor."}<br /><button type="button" onClick={() => setTab("list")} style={{ marginTop: 10, minHeight: 44, padding: "0 16px", borderRadius: 999, border: "1px solid #5d7fc0", background: "transparent", color: "#cfe0ff", fontWeight: 600, cursor: "pointer" }}>Open the orders</button></div>
                 </div>
               )}
               <div className="pv-tiles">
@@ -134,7 +165,7 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
                       <Tile k="Order" v={o?.order_ref ?? "…"} />
                       <Tile k="Bed" v={bed ?? "—"} />
                       <Tile k="Planned hours" v={hours === null ? "—" : `${qty(hours)} h`} sub={op ?? undefined} />
-                      <Tile k="Status" v={o ? statusLabel(o.status) : "…"} />
+                      <Tile k="Status in D365" v={o ? d365Status(o.status) : "…"} />
                     </>
                   );
                 })()}
@@ -155,7 +186,7 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
                   <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 3 }}>
                     <span style={{ display: "flex", gap: 8, alignItems: "center" }}><b style={{ fontVariantNumeric: "tabular-nums" }}>{o.order_ref}</b>{o.late && <StatusPill label="Late" tone="red" />}<span style={{ flex: 1 }} /><span style={{ color: o.late ? pillar.red.fg : c.muted }}>{day(o.due_date)}</span></span>
                     <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{o.item_name ?? o.item_ref ?? "—"}</span>
-                    <span style={{ color: c.muted }}><StatusPill label={statusLabel(o.status)} tone={stageTone(stageOf(o.status))} /> · qty {qty(o.qty)}</span>
+                    <span style={{ color: c.muted }}><StatusPill label={d365Status(o.status)} tone={stageTone(stageOf(o.status))} /> · qty {qty(o.qty)}</span>
                   </span>
                 </button>
               ))}
@@ -172,7 +203,7 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
           {tab === "project" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }} data-guide="pv-projects">
               {data.groups.map((g) => {
-                const u = href({ project: g.id, tab: "list", page: null });
+                const u = href({ project: g.id, tab: null, page: null });
                 return (
                   <Link key={g.id ?? "none"} href={u} onClick={nav(u)} style={{ display: "flex", gap: 12, alignItems: "center", minHeight: 44, padding: 14, borderRadius: 14, background: c.panel, boxShadow: `inset 0 0 0 1px ${c.line}`, color: c.ink, textDecoration: "none", fontSize: 14 }}>
                     <b style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{g.label}</b>
@@ -182,7 +213,7 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
               })}
             </div>
           )}
-          <div style={{ fontSize: 12, color: c.hint, paddingTop: 10, display: "flex", gap: 6, alignItems: "center" }}>D365 copy · as of {asOfText(data.asOf)} · read-only <InfoTip label="D365 copy">{PV_TIPS.asOf}</InfoTip></div>
+          {asOfLine}
         </div>
 
         {selId && <OrderPanel base={base} loaded={loaded} close={() => open(null)} />}
@@ -212,7 +243,7 @@ function Tile({ k, v, sub }: { k: string; v: string; sub?: string }) {
 
 const PTABS = ["overview", "bom", "route", "cost"] as const;
 
-function OrderPanel({ base, loaded, close }: { base: (VOrder & { late: boolean }) | undefined; loaded: Loaded | null; close: () => void }) {
+function OrderPanel({ base, loaded, close, showProgress = true }: { base: (VOrder & { late: boolean }) | undefined; loaded: Loaded | null; close?: () => void; showProgress?: boolean }) {
   const [t, setT] = useUrlTab(PTABS, "ptab");
   const d = loaded?.state === "ok" ? loaded.d : null;
   const o: VOrder | undefined = d?.order ?? base;
@@ -227,7 +258,7 @@ function OrderPanel({ base, loaded, close }: { base: (VOrder & { late: boolean }
   const part = (v: React.ReactNode) => (wait ? "Loading…" : v);
   return (
     <aside className="pv-panel" data-guide="pv-panel" style={{ display: "flex", flexDirection: "column", gap: 12, padding: 16, borderRadius: 16, background: c.panel, boxShadow: `inset 0 0 0 1px ${c.line}`, alignSelf: "start", minWidth: 0 }}>
-      <button type="button" onClick={close} style={{ alignSelf: "flex-start", color: c.accent, fontWeight: 600, fontSize: 14, minHeight: 44, background: "none", border: 0, cursor: "pointer", padding: 0 }}>← All orders</button>
+      {close && <button type="button" onClick={close} style={{ alignSelf: "flex-start", color: c.accent, fontWeight: 600, fontSize: 14, minHeight: 44, background: "none", border: 0, cursor: "pointer", padding: 0 }}>← All orders</button>}
       {!o && <div style={{ color: c.muted, fontSize: 14 }}>{loaded?.state === "error" ? "This order could not be loaded." : "Loading…"}</div>}
       {o && (
         <>
@@ -235,7 +266,7 @@ function OrderPanel({ base, loaded, close }: { base: (VOrder & { late: boolean }
             <div style={{ fontSize: 13, color: c.muted }}>Production order {o.order_ref}</div>
             <h2 style={{ margin: "4px 0", fontSize: 20 }}>{o.item_name ?? o.item_ref ?? o.order_ref}</h2>
             <div style={{ fontSize: 13, color: c.muted }}>{[o.item_ref, o.qty !== null ? `qty ${qty(o.qty)}` : null].filter(Boolean).join(" · ")}</div>
-            <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6 }}><StatusPill label={statusLabel(o.status)} tone={stageTone(stage)} />{late && <StatusPill label="Late" tone="red" />}</div>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6 }}><StatusPill label={d365Status(o.status)} tone={stageTone(stage)} />{late && <StatusPill label="Late" tone="red" />}</div>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {d?.drawing && <Link href={ROUTES.drawing(d.drawing.id)} style={{ minHeight: 44, display: "inline-flex", alignItems: "center", padding: "0 14px", borderRadius: 12, background: c.accentbg, color: c.ink, fontWeight: 600, fontSize: 14, textDecoration: "none" }}>Drawing {d.drawing.drawing_no}</Link>}
@@ -244,18 +275,19 @@ function OrderPanel({ base, loaded, close }: { base: (VOrder & { late: boolean }
           <Tabs tabs={[{ id: "overview", label: "Overview" }, { id: "bom", label: "BOM" }, { id: "route", label: "Route & job" }, { id: "cost", label: "Cost" }]} value={t} onChange={setT} label="Order details" />
           {t === "overview" && (
             <>
-              <div>
+              {showProgress && <div>
                 <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: c.muted, textTransform: "uppercase", letterSpacing: ".06em" }}>Progress <InfoTip label="Progress">{PV_TIPS.progress}</InfoTip></div>
                 <div role="img" aria-label={stage === null ? "Stage unknown" : `Stage: ${STAGES[stage]}`} style={{ display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))", gap: 4, marginTop: 8 }}>
                   {STAGES.map((s, i) => <span key={s} style={{ height: 10, borderRadius: 99, background: stage !== null && i <= stage ? (late ? pillar.red.base : pillar.blue.base) : c.line }} />)}
                 </div>
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: c.hint, marginTop: 4 }}><span>Created</span><span>Scheduled</span><span>Started</span><span>Ended</span></div>
-              </div>
+              </div>}
               <div>
                 <div style={{ fontSize: 12, fontWeight: 700, color: c.muted, textTransform: "uppercase", letterSpacing: ".06em" }}>Details</div>
                 {row("Casting bed", part(d?.bedLabel ?? "—"))}
                 {row("Operation", part(d?.op ?? NOT_LOADED))}
                 {row("Planned time", part(d?.hours != null ? `${qty(d.hours)} h` : NOT_LOADED))}
+                {row("Status in D365", d365Status(o.status))}
                 {row("Delivery", <span style={{ color: late ? pillar.red.fg : undefined }}>{day(o.due_date)}</span>)}
                 {row("BOM lines", part(d?.bomRead ? d.bom.length : NOT_LOADED))}
                 {row("Estimated cost", "not read")}

@@ -4,7 +4,7 @@ export const PV_TIPS = {
   stages: "Orders counted by the stage Finance & Operations gives them. Press a stage to show only those orders.",
   late: "An order is late when its delivery date has passed and it is not finished. Orders with no delivery date are never counted as late.",
   floor: "Each slab is a machine resource read from Finance & Operations. An order lies on the bed of its first open route job.",
-  noBeds: "Beds appear once the resources and route jobs are read. Until then open orders wait on an Unassigned bed; the full list is under Orders list.",
+  noBeds: "Beds appear once the resources and route jobs are read. Until then open orders wait on an Unassigned bed; the full list is under Orders.",
   bomNotLinked: "The BOM is the item's active version in Finance & Operations. No BOM has been read for this item yet.",
   asOf: "A copy of Finance & Operations as of its last read. Nothing here is live and nothing is written back.",
   progress: "Seven stages from Created to Ended. The filled part is the stage the order has reached.",
