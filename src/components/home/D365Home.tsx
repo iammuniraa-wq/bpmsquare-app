@@ -7,6 +7,7 @@ import { suggestions, homeHref, n0, productionHref, weekLabel } from "@/lib/home
 import { viewOf, type D365Bundle, type D365Project } from "@/lib/home/d365";
 import { AskBar, AskProvider } from "./HomeAsk";
 import { HomeFilter, HomeFilterLink } from "./HomeFilterLink";
+import { Donut, Ring, WeekLines } from "./charts/D365Charts";
 import s from "./home.module.css";
 
 // The D365 reporting home: a project picker, four numbers and six views over the D365 read-back copy. The page arrives with every project's figures,
@@ -168,17 +169,7 @@ function Body({ bundle, pid }: { bundle: D365Bundle; pid: string | null }) {
           <ViewCard
             title="Production orders by D365 status" tip={D365_TIPS.status} guide="home.view.status" empty={!read ? notRead : openStatuses.length === 0 ? "No production orders for this selection." : null}
             link={prod({}, "Open orders")}
-            chart={(
-              <>
-                <div className={s.stack} role="img" aria-label={`Production orders by status: ${openStatuses.map((x) => `${x.label} ${x.count}`).join(", ")}`}>
-                  {openStatuses.map((x) => {
-                    const i = nonFin.findIndex((n) => n.status === x.status);
-                    return <span key={x.status} className={x.finished ? s.sFin : undefined} style={{ flex: x.count, ...(x.finished ? {} : rampStyle(i, nonFin.length)) }} title={`${x.label}: ${n0(x.count)}`} />;
-                  })}
-                </div>
-                <Legend items={openStatuses.map((x) => { const i = nonFin.findIndex((n) => n.status === x.status); return { cls: x.finished ? s.sFin : "", style: x.finished ? undefined : rampStyle(i, nonFin.length), label: x.label, value: x.count }; })} />
-              </>
-            )}
+            chart={<Donut items={openStatuses.map((x) => ({ key: x.status, label: x.label, count: x.count, finished: x.finished }))} />}
             table={(
               <table className={s.tbl}><thead><tr><th>D365 status</th><th className={s.num}>Orders</th></tr></thead>
                 <tbody>{openStatuses.map((x) => <tr key={x.status}><td>{x.label}</td><td className={s.num}>{n0(x.count)}</td></tr>)}</tbody></table>
@@ -215,19 +206,19 @@ function Body({ bundle, pid }: { bundle: D365Bundle; pid: string | null }) {
             link={prod({}, "Open orders")}
             chart={(
               <>
+                <Legend items={[{ cls: s.sNo, label: "No order yet" }, { cls: s.sProd, label: "In production" }, { cls: s.sFin, label: "Finished" }]} />
                 {prog.map((p) => (
-                  <ProjectLink key={p.id} p={p} selected={sel === p.id} className={`${s.hrow} ${sel === p.id ? s.hrowOn : ""}`} title={`${p.label}: ${n0(p.noOrder)} with no order, ${n0(p.inProduction)} in production, ${n0(p.finished)} finished`}>
+                  <ProjectLink key={p.id} p={p} selected={sel === p.id} className={`${s.progRow} ${sel === p.id ? s.hrowOn : ""}`} title={`${p.label}: ${n0(p.noOrder)} with no order, ${n0(p.inProduction)} in production, ${n0(p.finished)} finished`}>
                     <span className={s.hname}>{p.label}</span>
-                    <span className={s.hbarWrap}><span className={s.hbar}>
+                    <span className={s.hbarWrap}><span className={s.progBar} role="img" aria-label={`${p.label}: ${n0(p.noOrder)} no order, ${n0(p.inProduction)} in production, ${n0(p.finished)} finished`}>
                       {p.noOrder > 0 && <span className={s.sNo} style={{ flex: p.noOrder }} />}
                       {p.inProduction > 0 && <span className={s.sProd} style={{ flex: p.inProduction }} />}
                       {p.finished > 0 && <span className={s.sFin} style={{ flex: p.finished }} />}
                     </span></span>
-                    <span className={s.hval}>{n0(p.requested)}</span>
+                    <span className={s.hval}>{p.requested > 0 ? Math.round((p.finished / p.requested) * 100) : 0}% finished</span>
                   </ProjectLink>
                 ))}
-                <Legend items={[{ cls: s.sNo, label: "No order yet" }, { cls: s.sProd, label: "In production" }, { cls: s.sFin, label: "Finished" }]} />
-                {!sel && progAll.length > 5 && <button type="button" className={s.more} onClick={() => setAllProg(!allProg)} data-guide="home.view.progress.all">{allProg ? "Show fewer" : `Show all ${n0(progAll.length)}`}</button>}
+                                {!sel && progAll.length > 5 && <button type="button" className={s.more} onClick={() => setAllProg(!allProg)} data-guide="home.view.progress.all">{allProg ? "Show fewer" : `Show all ${n0(progAll.length)}`}</button>}
               </>
             )}
             table={(
@@ -266,24 +257,8 @@ function Body({ bundle, pid }: { bundle: D365Bundle; pid: string | null }) {
             link={prod({}, "Open orders")}
             chart={(
               <>
-                <div className={s.wkRowLab}>Orders due</div>
-                <div className={s.wk} style={{ height: 96 }}>
-                  {v.weeks.map((w) => (
-                    <div key={w.start} className={s.wkCell} title={`Week of ${weekLabel(w.start)}: ${n0(w.orders)} orders due`}>
-                      <span>{n0(w.orders)}</span><span className={`${s.wkBar} ${s.wkOrders}`} style={{ height: `${(w.orders / maxWeek) * 64}px` }} />
-                    </div>
-                  ))}
-                </div>
-                <div className={s.wkRowLab}>Requirement lines</div>
-                <div className={s.wk} style={{ height: 64 }}>
-                  {v.weeks.map((w) => (
-                    <div key={w.start} className={s.wkCell} title={`Week of ${weekLabel(w.start)}: ${n0(w.requirements)} requirement lines`}>
-                      <span>{n0(w.requirements)}</span><span className={`${s.wkBar} ${s.wkReq}`} style={{ height: `${(w.requirements / maxReq) * 32}px` }} />
-                    </div>
-                  ))}
-                </div>
-                <div className={s.wk} style={{ marginTop: 6 }}>{v.weeks.map((w) => <span key={w.start} className={s.wkLab}>{weekLabel(w.start)}</span>)}</div>
-                <Legend items={[{ cls: s.wkOrders, label: "Orders due" }, { cls: s.wkReq, label: "Requirement lines" }]} />
+                <Legend items={[{ cls: s.lgOrders, label: "Orders due" }, { cls: s.lgReq, label: "Requirement lines" }]} />
+                <WeekLines weeks={v.weeks} />
               </>
             )}
             table={(
@@ -300,8 +275,8 @@ function Body({ bundle, pid }: { bundle: D365Bundle; pid: string | null }) {
                 {snap.map((p) => (
                   <ProjectLink key={p.id} p={p} selected={sel === p.id} className={`${s.hrow} ${sel === p.id ? s.hrowOn : ""}`} title={`${p.label}: ${pct(p.endedShare)} finished of ${n0(p.orders)} orders`}>
                     <span className={s.hname}>{p.label}</span>
-                    <span className={s.track}><span className={`${s.fill} ${s.fillOk}`} style={{ width: `${Math.round((p.endedShare ?? 0) * 100)}%` }} /></span>
-                    <span className={s.hval}>{pct(p.endedShare)}</span>
+                    <span />
+                    <span className={`${s.hval} ${s.ringCell}`}><Ring share={p.endedShare} label={`${pct(p.endedShare)} finished`} />{pct(p.endedShare)}</span>
                   </ProjectLink>
                 ))}
               </>
@@ -312,7 +287,7 @@ function Body({ bundle, pid }: { bundle: D365Bundle; pid: string | null }) {
                   <tbody>{snap.map((p) => (
                     <tr key={p.id}>
                       <td><ProjectLink p={p} selected={sel === p.id} className="" title={p.name}>{p.label}</ProjectLink>{p.erpId && p.ref ? <span className={s.projErp}> · {p.ref}</span> : null}</td>
-                      <td>{p.customer ?? "-"}</td><td className={s.num}>{n0(p.requirements)}</td><td className={s.num}>{n0(p.open)}</td><td className={s.num} style={p.late > 0 ? { color: "var(--dts-warn)", fontWeight: 700 } : undefined}>{n0(p.late)}</td><td className={s.num}>{pct(p.endedShare)}</td>
+                      <td>{p.customer ?? "-"}</td><td className={s.num}>{n0(p.requirements)}</td><td className={s.num}>{n0(p.open)}</td><td className={s.num} style={p.late > 0 ? { color: "var(--dts-warn)", fontWeight: 700 } : undefined}>{n0(p.late)}</td><td className={s.num}><span className={s.ringCell}><Ring share={p.endedShare} label={`${pct(p.endedShare)} finished`} />{pct(p.endedShare)}</span></td>
                     </tr>
                   ))}</tbody></table>
               </>

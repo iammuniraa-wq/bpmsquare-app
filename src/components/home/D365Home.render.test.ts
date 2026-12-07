@@ -35,6 +35,16 @@ describe("D365 reporting home", () => {
     expect(out).toContain("Production orders by D365 status");
     expect(out).not.toContain("Drawing to site");
   });
+  it("draws a donut, progress rows, a week line chart and snapshot rings", () => {
+    const out = html(bundle());
+    expect(out).toContain("Production orders by D365 status, 3 in total");
+    expect(out).toContain(">orders</text>");
+    expect(out).toContain("Created");
+    expect(out).toContain("Orders and requirement lines due per week for 8 weeks");
+    expect(out).toContain("% finished");
+    expect(out).toContain("finished</span>".slice(0, 0) + "role=\"img\"");
+    expect(out).not.toContain("wkBar");
+  });
   it("links each card to the matching production orders list, and only for someone who may open it", () => {
     expect(html(bundle())).toContain('href="/production-orders?late=1&amp;tab=list"');
     expect(html(bundle({ canProduction: false }))).not.toContain("/production-orders");

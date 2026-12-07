@@ -242,3 +242,41 @@ a.hrow:hover, button.hrow:hover { background: var(--dts-s2); }
   .kpiValue { font-size: 30px; }
   .hrow { grid-template-columns: minmax(0, 88px) minmax(0, 1fr) auto; }
 }
+
+/* D365 chart forms: donut, progress rows, week lines, snapshot ring */
+.cat0 { stroke: var(--dts-accent); background: var(--dts-accent); }
+.cat1 { stroke: var(--dts-warn-solid); background: var(--dts-warn-solid); }
+.cat2 { stroke: color-mix(in srgb, var(--dts-accent) 55%, var(--dts-ink2)); background: color-mix(in srgb, var(--dts-accent) 55%, var(--dts-ink2)); }
+.cat3 { stroke: color-mix(in srgb, var(--dts-warn-solid) 55%, var(--dts-ink2)); background: color-mix(in srgb, var(--dts-warn-solid) 55%, var(--dts-ink2)); }
+.cat4 { stroke: color-mix(in srgb, var(--dts-accent) 50%, var(--dts-card)); background: color-mix(in srgb, var(--dts-accent) 50%, var(--dts-card)); }
+.cat5 { stroke: var(--dts-ink3); background: var(--dts-ink3); }
+.catFin { stroke: var(--dts-ok); background: var(--dts-ok); }
+.swFill { border-radius: 50%; }
+.donutWrap { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; }
+.donut { width: 100%; max-width: 168px; flex: none; }
+.donutTrack { stroke: var(--dts-track); }
+.donutNum { font-size: 17px; font-weight: 800; fill: var(--dts-ink); font-variant-numeric: tabular-nums; }
+.donutCap { font-size: 7px; fill: var(--dts-ink3); }
+.donutLeg { flex: 1 1 160px; min-width: 0; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--dts-ink2); }
+.donutLeg li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 38px; align-items: center; gap: 8px; min-height: 28px; }
+.donutLab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.donutLeg b { color: var(--dts-ink); font-variant-numeric: tabular-nums; }
+.donutPct { text-align: right; font-variant-numeric: tabular-nums; color: var(--dts-ink3); }
+.progRow { display: grid; grid-template-columns: minmax(0, 112px) minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; padding: 0 8px; margin: 0 -8px; border-radius: 12px; font-size: 13px; }
+.progBar { display: flex; gap: 2px; height: 12px; }
+.progBar > span { display: block; min-width: 3px; height: 100%; border-radius: 999px; }
+.ring { flex: none; display: block; }
+.ringCell { display: inline-flex; align-items: center; gap: 8px; }
+.lineSvg { width: 100%; height: auto; display: block; overflow: visible; }
+.gridLine { stroke: var(--dts-line2); stroke-width: 1; }
+.axisTxt { font-size: 9px; fill: var(--dts-ink3); font-variant-numeric: tabular-nums; }
+.lineLab { font-size: 9.5px; font-weight: 700; fill: var(--dts-ink); }
+.lnPath { stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.lnOrders { stroke: var(--dts-accent); }
+.lnReq { stroke: var(--dts-warn-solid); }
+.dotOrders { fill: var(--dts-accent); stroke: var(--dts-card); stroke-width: 1.5; }
+.dotReq { fill: var(--dts-warn-solid); stroke: var(--dts-card); stroke-width: 1.5; }
+.wkHit { outline: none; }
+.wkHit:hover circle, .wkHit:focus circle { r: 6; }
+.wkHit:focus-visible rect { stroke: var(--dts-accent); fill: var(--dts-accent-soft); }
+.lgOrders { background: var(--dts-accent); } .lgReq { background: var(--dts-warn-solid); }
