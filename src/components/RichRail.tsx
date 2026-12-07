@@ -50,7 +50,7 @@ export default function RichRail() {
   }, [openKey, anchorY]);
 
   const features = (tenant?.features ?? {}) as Record<string, boolean>;
-  const groups: SpaceGroup[] = buildSpaceGroups(features, viewable, isWfmSupervisor, tenant?.config?.nav_hidden_hrefs ?? []);
+  const groups: SpaceGroup[] = buildSpaceGroups(features, viewable, isWfmSupervisor, tenant?.config?.nav_hidden_hrefs ?? [], tenant?.config?.nav_order_hrefs ?? []);
   const isOn = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/"));
   const openG = groups.find((g) => g.key === openKey) ?? null;
 

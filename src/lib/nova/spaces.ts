@@ -19,8 +19,8 @@ import type { ViewableWorkcenters } from "@/lib/workcenters";
 
 export type SpaceItem = { href: string; label: string; icon: React.ComponentType<{ size?: number; color?: string }> };
 
-export function buildSpaces(features: Record<string, boolean>, viewable: ViewableWorkcenters, isWfmSupervisor: boolean, hidden: readonly string[] = []): SpaceItem[] {
-  return buildSpaceGroups(features, viewable, isWfmSupervisor, hidden).flatMap((g) => g.items);
+export function buildSpaces(features: Record<string, boolean>, viewable: ViewableWorkcenters, isWfmSupervisor: boolean, hidden: readonly string[] = [], order: readonly string[] = []): SpaceItem[] {
+  return buildSpaceGroups(features, viewable, isWfmSupervisor, hidden, order).flatMap((g) => g.items);
 }
 
 /**
@@ -36,8 +36,8 @@ export type SpaceGroup = {
   items: SpaceItem[];
 };
 
-export function buildSpaceGroups(features: Record<string, boolean>, viewable: ViewableWorkcenters, isWfmSupervisor: boolean, hidden: readonly string[] = []): SpaceGroup[] {
-  return buildNavGroups(features, viewable, isWfmSupervisor, hidden).map((g) => ({
+export function buildSpaceGroups(features: Record<string, boolean>, viewable: ViewableWorkcenters, isWfmSupervisor: boolean, hidden: readonly string[] = [], order: readonly string[] = []): SpaceGroup[] {
+  return buildNavGroups(features, viewable, isWfmSupervisor, hidden, order).map((g) => ({
     key: g.key,
     label: g.label,
     icon: GROUP_ICON[g.key] ?? Gear,

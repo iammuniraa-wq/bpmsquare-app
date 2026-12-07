@@ -1445,6 +1445,9 @@ export type TenantConfig = {
   // Sidebar nav items the tenant admin has hidden — tenant-wide, applies to every
   // user/device, not a personal per-browser preference.
   nav_hidden_hrefs?: string[];
+  // Order of items inside a menu group: listed hrefs come first in this order, the rest keep their NAV order after them.
+  // Lets a workspace put its starting point first without touching NAV (see orderNavItems in lib/navVisibility.ts).
+  nav_order_hrefs?: string[];
   // Tenant-wide appearance defaults. Accent colour is NOT here — tenants.accent_color
   // (a real top-level column, editable by both platform admin and tenant admin) is
   // the single source of truth for that; a second accent setting here would always

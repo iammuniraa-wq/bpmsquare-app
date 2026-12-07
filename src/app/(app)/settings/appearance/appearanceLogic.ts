@@ -1,4 +1,5 @@
 import { NAV, type NavItem, type TenantConfig, type TenantFeatures } from "@/lib/constants";
+import { orderNavItems } from "@/lib/navVisibility";
 import { ACCENT_PRESETS } from "@/lib/settings";
 import { resolveTenderDeskStyle } from "@/lib/tenderDesk/style";
 import type { TenderDeskStyle } from "@/lib/tenderDesk/types";
@@ -26,6 +27,8 @@ export type AppearanceDraft = {
   compact: boolean;
   chrome: Chrome;
   navHidden: string[];
+  /** nav_order_hrefs: ordered, so unlike navHidden it is compared as a list. */
+  navOrder: string[];
   news: boolean;
   tips: boolean;
   topics: string;
@@ -62,6 +65,7 @@ export function draftFromTenant(t: TenantLike): AppearanceDraft {
       navy_sidebar: ap?.navy_sidebar !== false,
     },
     navHidden: t.config?.nav_hidden_hrefs ?? [],
+    navOrder: t.config?.nav_order_hrefs ?? [],
     news: extras.business_news === true,
     tips: extras.product_tips === true,
     topics: (extras.news_topics ?? []).join(", "),
@@ -116,6 +120,7 @@ export function planAppearanceSave(initial: AppearanceDraft, draft: AppearanceDr
   const config: Partial<TenantConfig> = {};
   if (appearanceChanged) config.appearance = ap as TenantConfig["appearance"];
   if (!sameSet(draft.navHidden, initial.navHidden)) config.nav_hidden_hrefs = draft.navHidden;
+  if (!same(draft.navOrder, initial.navOrder)) config.nav_order_hrefs = draft.navOrder;
   if (draft.news !== initial.news || draft.tips !== initial.tips || !same(parseTopics(draft.topics), parseTopics(initial.topics))) {
     config.dashboard_extras = { business_news: draft.news, product_tips: draft.tips, news_topics: parseTopics(draft.topics) };
   }
@@ -144,13 +149,35 @@ export function menuRows(features: Partial<TenantFeatures> | undefined): MenuRow
   );
 }
 
-/** Rows grouped under the sidebar's own section names, in order. */
-export function menuGroups(rows: MenuRow[]): { group: string; items: MenuRow[] }[] {
+/** A row the sidebar can place by itself: a sub-item, or a top-level row with no sub-items. */
+const isLeafRow = (r: MenuRow) => r.indent || !r.children?.length;
+const sameRun = (a: MenuRow, b: MenuRow) => isLeafRow(a) && isLeafRow(b) && a.indent === b.indent && a.sub === b.sub;
+
+/** Rows grouped under the sidebar's own section names, in order; each run of sibling leaf rows follows `order` (nav_order_hrefs). */
+export function menuGroups(rows: MenuRow[], order: readonly string[] = []): { group: string; items: MenuRow[] }[] {
   const out: { group: string; items: MenuRow[] }[] = [];
   for (const r of rows) {
     const last = out[out.length - 1];
     if (last && last.group === r.group) last.items.push(r);
     else out.push({ group: r.group, items: [r] });
   }
-  return out;
+  if (order.length === 0) return out;
+  return out.map((g) => {
+    const items: MenuRow[] = [];
+    for (let i = 0; i < g.items.length;) {
+      let j = i + 1;
+      if (isLeafRow(g.items[i])) while (j < g.items.length && sameRun(g.items[i], g.items[j])) j++;
+      items.push(...orderNavItems(g.items.slice(i, j), order));
+      i = j;
+    }
+    return { group: g.group, items };
+  });
+}
+
+/** The hrefs of the sibling run the row at `idx` belongs to, and its place in it; null when it is not a movable leaf row. */
+export function siblingRun(items: MenuRow[], idx: number): { hrefs: string[]; at: number } | null {
+  if (!isLeafRow(items[idx])) return null;
+  let a = idx; while (a > 0 && sameRun(items[a - 1], items[idx])) a--;
+  let b = idx; while (b + 1 < items.length && sameRun(items[b + 1], items[idx])) b++;
+  return { hrefs: items.slice(a, b + 1).map((r) => r.href), at: idx - a };
 }

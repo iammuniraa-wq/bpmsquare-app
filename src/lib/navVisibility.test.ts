@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NAV, type NavItem } from "./constants";
-import { isNavItemHidden, navState, toggleNavItem } from "./navVisibility";
+import { isNavItemHidden, moveNavItemUp, navState, orderNavItems, toggleNavItem } from "./navVisibility";
 
 const parent = (label: string): NavItem => {
   const p = NAV.flatMap((g) => g.items).find((i) => i.label === label && i.children?.length);
@@ -43,6 +43,19 @@ describe.each(["Sales", "Marketing", "Workforce", "Service", "Master data"])("%s
     const mixed = toggleNavItem([], p.children![0]);
     const off = toggleNavItem(mixed, p);
     expect(navState(off, p)).toBe("off");
+  });
+});
+
+describe("orderNavItems / moveNavItemUp", () => {
+  const items = ["/a", "/b", "/c", "/d"].map((href) => ({ href }));
+  it("lists ordered hrefs first, the rest in their own order, ignoring unknown hrefs", () => {
+    expect(orderNavItems(items, ["/c", "/x", "/a"]).map((i) => i.href)).toEqual(["/c", "/a", "/b", "/d"]);
+    expect(orderNavItems(items).map((i) => i.href)).toEqual(["/a", "/b", "/c", "/d"]);
+  });
+  it("moves one item up and writes the group's full order, keeping other groups' entries", () => {
+    expect(moveNavItemUp([], ["/a", "/b", "/c"], "/c")).toEqual(["/a", "/c", "/b"]);
+    expect(moveNavItemUp(["/z", "/c", "/a", "/b"], ["/a", "/b", "/c"], "/a")).toEqual(["/z", "/a", "/c", "/b"]);
+    expect(moveNavItemUp(["/a"], ["/a", "/b"], "/a")).toEqual(["/a"]);
   });
 });
 

@@ -1,4 +1,5 @@
 import { NAV, ROUTES, type NavItem } from "@/lib/constants";
+import { orderNavItems } from "@/lib/navVisibility";
 import type { ViewableWorkcenters, WorkcenterKey } from "@/lib/workcenters";
 
 /**
@@ -56,8 +57,9 @@ export type VisibleNavGroup = { key: string; label: string; items: NavGroupLeaf[
  * appears twice is listed once). `hidden` is the workspace's
  * nav_hidden_hrefs (Settings -> Navigation visibility): a leaf listed there
  * is left out, exactly as in the classic rail. Settings itself can never be
- * hidden, so nobody is locked out of the page that undoes it. */
-export function buildNavGroups(features: Record<string, boolean> | undefined, viewable: ViewableWorkcenters, isWfmSupervisor: boolean, hidden: readonly string[] = []): VisibleNavGroup[] {
+ * hidden, so nobody is locked out of the page that undoes it. `order` is
+ * nav_order_hrefs: listed leaves come first inside their group. */
+export function buildNavGroups(features: Record<string, boolean> | undefined, viewable: ViewableWorkcenters, isWfmSupervisor: boolean, hidden: readonly string[] = [], order: readonly string[] = []): VisibleNavGroup[] {
   const hiddenSet = new Set(hidden);
   const out: VisibleNavGroup[] = [];
   const seen = new Set<string>();
@@ -74,7 +76,7 @@ export function buildNavGroups(features: Record<string, boolean> | undefined, vi
       }
     }
     if (items.length === 0) continue;
-    out.push({ key: group.group, label: NAV_GROUP_LABELS[group.group] ?? group.group, items });
+    out.push({ key: group.group, label: NAV_GROUP_LABELS[group.group] ?? group.group, items: orderNavItems(items, order) });
   }
   return out;
 }

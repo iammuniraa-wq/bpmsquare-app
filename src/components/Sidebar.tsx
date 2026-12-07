@@ -12,7 +12,7 @@ import { StarFilled, StarOutline, Gear } from "@/components/Icons";
 import { NAV_GLYPHS } from "@/components/navGlyphs";
 import { useTenant, useUiTheme, useViewableWorkcenters, useIsWfmSupervisor, useTopBarIdentity, useIsSpectacular } from "@/lib/tenant-context";
 import SpacesRow from "@/components/SpacesRow";
-import { isNavItemHidden } from "@/lib/navVisibility";
+import { isNavItemHidden, orderNavItems } from "@/lib/navVisibility";
 import { isItemViewable, navFeatureOn } from "@/lib/navGroups";
 import type { ViewableWorkcenters } from "@/lib/workcenters";
 
@@ -128,13 +128,14 @@ type SectionProps = {
   features?: Record<string, boolean>;
   viewable: ViewableWorkcenters;
   hidden: Set<string>;
+  order?: readonly string[];
   expanded: Record<string, boolean>;
   onToggleExpand: (href: string) => void;
   isWfmSupervisor: boolean;
 };
 
 function DraggableSection({
-  items, isFavSection, isActive, onToggleFav, onReorder, onNavigate, accent, compact, features, viewable, hidden, expanded, onToggleExpand, isWfmSupervisor,
+  items, isFavSection, isActive, onToggleFav, onReorder, onNavigate, accent, compact, features, viewable, hidden, order, expanded, onToggleExpand, isWfmSupervisor,
 }: SectionProps) {
   const [dropAt, setDropAt]   = useState<number | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
@@ -287,7 +288,7 @@ function DraggableSection({
 
             {hasChildren && isOpen && (
               <div style={{ marginLeft: 10 }}>
-                {item.children!
+                {orderNavItems(item.children!, order)
                   .filter((ch) => navFeatureOn(ch, features) && isItemViewable(ch, viewable) && !hidden.has(ch.href) && (!ch.supervisorOnly || isWfmSupervisor))
                   .map((ch) => {
                     const childOn = isActive(ch.href);
@@ -693,6 +694,7 @@ export default function Sidebar({ onNavigate, hideHeader }: { onNavigate?: () =>
           features={features}
           viewable={viewable}
           hidden={hidden}
+          order={tenant?.config?.nav_order_hrefs}
           expanded={expandedMap}
           onToggleExpand={toggleExpand}
           isWfmSupervisor={isWfmSupervisor}
@@ -720,6 +722,7 @@ export default function Sidebar({ onNavigate, hideHeader }: { onNavigate?: () =>
           features={features}
           viewable={viewable}
           hidden={hidden}
+          order={tenant?.config?.nav_order_hrefs}
           expanded={expandedMap}
           onToggleExpand={toggleExpand}
           isWfmSupervisor={isWfmSupervisor}

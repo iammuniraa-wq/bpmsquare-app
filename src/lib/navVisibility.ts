@@ -52,3 +52,25 @@ export function toggleNavItem<C extends { href: string }>(hidden: readonly strin
   const next = hidden.filter((h) => !kids.has(h));
   return [...next, ...kids];
 }
+
+/**
+ * Items inside one menu group in the workspace's chosen order: hrefs listed in `order` come first, in that order; every
+ * other item keeps its NAV position after them. Hrefs in `order` that are not in `items` are ignored.
+ */
+export function orderNavItems<T extends { href: string }>(items: readonly T[], order: readonly string[] = []): T[] {
+  if (order.length === 0) return [...items];
+  const rank = new Map<string, number>();
+  order.forEach((h, i) => { if (!rank.has(h)) rank.set(h, i); });
+  const listed = items.filter((i) => rank.has(i.href)).sort((a, b) => rank.get(a.href)! - rank.get(b.href)!);
+  return [...listed, ...items.filter((i) => !rank.has(i.href))];
+}
+
+/** `order` after moving one item a step up within its group's current display order `groupHrefs`; the group's full order is written. */
+export function moveNavItemUp(order: readonly string[], groupHrefs: readonly string[], href: string): string[] {
+  const shown = orderNavItems(groupHrefs.map((h) => ({ href: h })), order).map((i) => i.href);
+  const at = shown.indexOf(href);
+  if (at <= 0) return [...order];
+  [shown[at - 1], shown[at]] = [shown[at], shown[at - 1]];
+  const inGroup = new Set(groupHrefs);
+  return [...order.filter((h) => !inGroup.has(h)), ...shown];
+}

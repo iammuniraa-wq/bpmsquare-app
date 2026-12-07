@@ -36,6 +36,8 @@
 .menuRow[data-off="true"] { opacity: 0.45; }
 .menuRowIndent { padding-inline-start: 24px; }
 .menuName { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 8px; }
+.moveUp { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; border-radius: 8px; color: inherit; cursor: pointer; flex-shrink: 0; }
+.moveUp:hover { background: var(--line); }
 .menuIcon { width: 20px; text-align: center; flex-shrink: 0; }
 .menuMixed { font-size: 11px; color: var(--hint); }
 .menuBar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

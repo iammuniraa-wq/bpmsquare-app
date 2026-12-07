@@ -7,6 +7,20 @@ const every = Object.fromEntries(
     .flatMap((i) => (i.featureKey ? [[i.featureKey, true]] : [])),
 ) as Record<string, boolean>;
 
+describe("menu order inside a group", () => {
+  const salesHrefs = (order: string[]) => buildNavGroups(every, "all", false, [], order).find((g) => g.key === "SALES & PROCUREMENT")!.items.map((i) => i.href);
+  it("is NAV order when no order is set", () => {
+    expect(salesHrefs([])[0]).toBe(ROUTES.pipeline);
+  });
+  it("puts listed hrefs first in list order and keeps the rest in NAV order", () => {
+    const base = salesHrefs([]);
+    const out = salesHrefs([ROUTES.drawings, ROUTES.rfqs, "/nope"]);
+    expect(out.slice(0, 2)).toEqual([ROUTES.drawings, ROUTES.rfqs]);
+    expect(out.slice(2)).toEqual(base.filter((h) => h !== ROUTES.drawings && h !== ROUTES.rfqs));
+    expect(out).toHaveLength(base.length);
+  });
+});
+
 describe("NAV groups", () => {
   it("are the ten groups of the navigation spec, in order (Intelligence follows Marketing, AI automation sits between Workforce and Insights)", () => {
     expect(NAV.map((g) => g.group)).toEqual([

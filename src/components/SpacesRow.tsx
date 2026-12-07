@@ -91,7 +91,8 @@ export default function SpacesRow({
     (tenant?.features ?? {}) as Record<string, boolean>,
     viewable,
     isWfmSupervisor,
-    tenant?.config?.nav_hidden_hrefs ?? []
+    tenant?.config?.nav_hidden_hrefs ?? [],
+    tenant?.config?.nav_order_hrefs ?? []
   );
   if (groups.length === 0) return null;
 

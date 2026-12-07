@@ -41,6 +41,23 @@ describe("the draft", () => {
   });
 });
 
+describe("menu order", () => {
+  it("reads and saves nav_order_hrefs as an ordered list, only when it changed", () => {
+    const initial = draftFromTenant(tenant({ nav_order_hrefs: ["/b", "/a"] }));
+    expect(initial.navOrder).toEqual(["/b", "/a"]);
+    expect(planAppearanceSave(initial, initial, undefined).config).toBeUndefined();
+    expect(planAppearanceSave(initial, { ...initial, navOrder: ["/a", "/b"] }, undefined).config).toEqual({ nav_order_hrefs: ["/a", "/b"] });
+    expect(appearanceDirty(initial, { ...initial, navOrder: ["/a", "/b"] })).toBe(true);
+  });
+  it("orders sibling sub-items and offers Move up on every sub-item but the first", () => {
+    const features = Object.fromEntries(NAV.flatMap((g) => g.items.flatMap((i) => [i, ...(i.children ?? [])])).flatMap((i) => (i.featureKey ? [[i.featureKey, true]] : [])));
+    const out = html(createElement(MenuTab, { hidden: [], order: ["/drawings"], features, accent: "#378ADD", onChange: () => {}, onOrder: () => {}, onReset: () => {} }));
+    expect(out).toContain("Move Pipeline up");
+    expect(out).not.toContain("Move Drawings up");
+    expect(out.indexOf("Drawings")).toBeLessThan(out.indexOf("Pipeline"));
+  });
+});
+
 describe("one Save over three tabs", () => {
   const initial = draftFromTenant(tenant({ appearance: { ui_theme: "classic", compact_sidebar: true }, nav_hidden_hrefs: ["/a"] }));
 
@@ -149,7 +166,7 @@ describe("Theme tab", () => {
 
 describe("Menu tab", () => {
   const features = { quotations: true, accounts: true, contacts: true, cases: true };
-  const render = (hidden: string[]) => html(createElement(MenuTab, { hidden, features, accent: "#378ADD", onChange: () => {}, onReset: () => {} }));
+  const render = (hidden: string[]) => html(createElement(MenuTab, { hidden, order: [], features, accent: "#378ADD", onChange: () => {}, onOrder: () => {}, onReset: () => {} }));
 
   it("is one list of switches with the sidebar's own group names, no pager", () => {
     const rows = menuRows(features);

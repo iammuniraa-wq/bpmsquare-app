@@ -71,9 +71,10 @@ export default function AppearanceClient() {
         {tab === "theme" && <ThemeTab draft={draft} features={tenant?.features} accent={accent} onChange={edit} />}
         {tab === "menu" && (
           <MenuTab
-            hidden={draft.navHidden} features={tenant?.features} accent={accent}
+            hidden={draft.navHidden} order={draft.navOrder} features={tenant?.features} accent={accent}
             onChange={(navHidden) => edit({ navHidden })}
-            onReset={() => { edit({ navHidden: [], compact: false }); setDidReset(true); }}
+            onOrder={(navOrder) => edit({ navOrder })}
+            onReset={() => { edit({ navHidden: [], navOrder: [], compact: false }); setDidReset(true); }}
           />
         )}
         {tab === "dashboard" && <DashboardTab draft={draft} accent={accent} features={tenant?.features} onChange={edit} />}
