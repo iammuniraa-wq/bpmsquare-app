@@ -6,12 +6,12 @@ import { tenderLinks } from "@/lib/tenderDesk/links";
 import { HOME_TIPS } from "@/lib/home/tips";
 import { askAbout, drawingsHref, homeHref, n0, productionHref, suggestions, weekLabel, type DtsData, type DtsProject } from "@/lib/home/dts";
 import { AskAbout, AskBar, AskProvider } from "./HomeAsk";
-import { HomeFilterLink, HomeFilterPending } from "./HomeFilterLink";
+import { HomeFilterLink } from "./HomeFilterLink";
 import s from "./home.module.css";
 
 // The PCBS-style "drawing to site" home: one line from the enquiry to the site, with the engineering queue, the late orders, what is due and the
 // projects beneath it. BPMSquare figures open their list; D365 figures are read-only (no link) and only offer "Ask about this" and the project
-// filter. Server component: the filter is the ?project address, so every block is plain links.
+// filter. Rendered by DrawingToSiteHomeClient, which holds the project filter in the browser (the ?project address is kept in step).
 
 const Arrow = () => (<svg className={s.go} viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8" /></svg>);
 
@@ -75,13 +75,12 @@ export default function DrawingToSiteHome({ d }: { d: DtsData }) {
         <div className={s.head}>
           <div>
             <h1 className={s.title}>Drawing to site</h1>
-            <div className={s.sub}>{dayLong(`${d.today}T12:00:00Z`)} · {n0(d.projectCount)} open projects</div>
+            <div className={s.sub}>{dayLong(`${d.today}T12:00:00Z`)} · {n0(d.projects.length)} D365 projects</div>
           </div>
           <span className={s.grow} />
-          <HomeFilterPending />
           {filtered && d.project ? (
-            <HomeFilterLink href={homeHref(null)} className={`${s.pill} ${s.pillOn}`} ariaLabel={`Remove project filter ${d.project.ref ?? d.project.name}`} label="all projects" guide="home.filter.clear">
-              {d.project.ref ?? d.project.name}{d.project.erpId ? ` · ${d.project.erpId}` : ""}
+            <HomeFilterLink href={homeHref(null)} className={`${s.pill} ${s.pillOn}`} ariaLabel={`Remove project filter ${d.project.erpId ?? d.project.ref ?? d.project.name}`} project={null} guide="home.filter.clear">
+              {d.project.erpId ?? d.project.ref ?? d.project.name}{d.project.erpId && d.project.ref ? ` · ${d.project.ref}` : ""}
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
             </HomeFilterLink>
           ) : d.projects.length > 0 ? (
@@ -89,7 +88,7 @@ export default function DrawingToSiteHome({ d }: { d: DtsData }) {
               <summary className={s.pill}>All projects<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></summary>
               <div className={s.menu}>
                 {sortedProjects.map((p) => (
-                  <HomeFilterLink key={p.id} href={homeHref(p.id)} className={s.menuItem} label={p.ref ?? p.name}><span className={s.menuRef}>{p.ref ?? p.name}</span><span className={s.projErp}>{p.erpId ?? ""}</span><span className={s.projErp}>{p.name}</span></HomeFilterLink>
+                  <HomeFilterLink key={p.id} href={homeHref(p.id)} className={s.menuItem} project={p.id}><span className={s.menuRef}>{p.erpId ?? p.ref ?? p.name}</span><span className={s.projErp}>{p.name}</span><span className={s.projErp}>{p.erpId && p.ref ? p.ref : ""}</span></HomeFilterLink>
                 ))}
               </div>
             </details>
@@ -185,8 +184,8 @@ export default function DrawingToSiteHome({ d }: { d: DtsData }) {
                   {d.late.byProject.map((p) => {
                     const sp = d.projects.find((x) => x.id === p.id);
                     return (
-                      <HomeFilterLink key={p.id} href={homeHref(p.id)} className={s.lb} label={sp?.ref ?? p.label} guide="home.late.project">
-                        <span className={s.lbName}><b>{sp?.ref ?? p.label}</b>{sp?.name && <span>{sp.name}</span>}</span><span className={s.track}><span className={s.fill} style={{ width: `${Math.max(3, Math.round((p.late / Math.max(1, d.late!.count)) * 100))}%` }} /></span><b>{n0(p.late)}</b>
+                      <HomeFilterLink key={p.id} href={homeHref(p.id)} className={s.lb} project={p.id} guide="home.late.project">
+                        <span className={s.lbName}><b>{sp?.erpId ?? sp?.ref ?? p.label}</b>{sp?.name && <span>{sp.name}</span>}</span><span className={s.track}><span className={s.fill} style={{ width: `${Math.max(3, Math.round((p.late / Math.max(1, d.late!.count)) * 100))}%` }} /></span><b>{n0(p.late)}</b>
                       </HomeFilterLink>
                     );
                   })}
@@ -215,8 +214,8 @@ export default function DrawingToSiteHome({ d }: { d: DtsData }) {
           {d.canProjects && (
             <Card title="Projects" tip={HOME_TIPS.projects} guide="home.card.projects">
               {shown.length === 0 && <p className={s.empty}>No project is linked to D365 yet.</p>}
-              {shown.map((p) => <ProjectRow key={p.id} p={p} on={p.id === pid} />)}
-              <Link href={ROUTES.contractProjects} className={s.showAll} data-guide="home.projects.all">Show all {n0(d.projectCount)}&nbsp;<Arrow /></Link>
+              {shown.map((p) => <ProjectRow key={p.id} p={p} on={p.id === pid} canProduction={d.canProduction} />)}
+              <Link href={d.canProduction ? `${ROUTES.productionOrders}?tab=project` : ROUTES.contractProjects} className={s.showAll} data-guide="home.projects.all">Show all {n0(d.projects.length)}&nbsp;<Arrow /></Link>
             </Card>
           )}
         </div>
@@ -226,16 +225,16 @@ export default function DrawingToSiteHome({ d }: { d: DtsData }) {
   );
 }
 
-function ProjectRow({ p, on }: { p: DtsProject; on: boolean }) {
+function ProjectRow({ p, on, canProduction }: { p: DtsProject; on: boolean; canProduction: boolean }) {
   const pct = p.endedShare === null ? null : Math.round(p.endedShare * 100);
   return (
     <div className={`${s.proj} ${on ? s.projOn : ""}`}>
-      <HomeFilterLink href={homeHref(on ? null : p.id)} className={s.projMain} title={on ? "Remove the filter" : "Filter the page to this project"} label={on ? "all projects" : p.ref ?? p.name} guide="home.project.filter">
-        <span className={s.projTop}><span className={s.projRef}>{p.ref ?? p.name}</span>{p.erpId && <span className={s.projErp}>{p.erpId}</span>}{p.late > 0 && <span className={s.lateTag}>{n0(p.late)} late</span>}</span>
+      <HomeFilterLink href={homeHref(on ? null : p.id)} className={s.projMain} title={on ? "Remove the filter" : "Filter the page to this project"} project={on ? null : p.id} guide="home.project.filter">
+        <span className={s.projTop}><span className={s.projRef}>{p.erpId ?? p.ref ?? p.name}</span>{p.erpId && p.ref && <span className={s.projErp} title="Linked CRM project">{p.ref}</span>}{p.late > 0 && <span className={s.lateTag}>{n0(p.late)} late</span>}</span>
         <span className={s.projName}>{p.name}{p.customer ? ` · ${p.customer}` : ""}</span>
         {pct !== null && <span className={s.projProg}><span className={s.track}><span className={`${s.fill} ${s.fillOk}`} style={{ width: `${pct}%` }} /></span><span>{pct}% · {n0(p.open)} open</span></span>}
       </HomeFilterLink>
-      <Link href={ROUTES.contractProject(p.id)} className={s.projOpen} aria-label={`Open ${p.ref ?? p.name}`} title="Open the project" data-guide="home.project.open"><Arrow /></Link>
+      <Link href={canProduction ? productionHref({ project: p.id }) : ROUTES.contractProject(p.id)} className={s.projOpen} aria-label={`Open ${p.erpId ?? p.ref ?? p.name}`} title={canProduction ? "Open its production orders" : "Open the project"} data-guide="home.project.open"><Arrow /></Link>
     </div>
   );
 }

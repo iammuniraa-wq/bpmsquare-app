@@ -5,7 +5,7 @@ import { mergeDashLayouts } from "@/lib/dashboardLayout";
 import type { DashLayoutItem } from "@/lib/constants";
 import { resolveHomePreset, wantsClassicHome, wantsPreviewHome, HOME_CLASSIC_PARAM } from "@/lib/home/preset";
 import { loadDrawingToSite } from "@/lib/home/drawingToSite.server";
-import DrawingToSiteHome from "@/components/home/DrawingToSiteHome";
+import DrawingToSiteHomeClient from "@/components/home/DrawingToSiteHomeClient";
 import DashboardLayout from "@/components/DashboardLayout";
 import NovaStream from "@/components/NovaStream";
 import { getNovaRecentWins } from "@/lib/nova/stream";
@@ -45,7 +45,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   if ((resolveHomePreset(tenant?.config, tenant?.features) === "drawing_to_site" && !wantsClassicHome(sp[HOME_CLASSIC_PARAM])) || wantsPreviewHome(sp[HOME_CLASSIC_PARAM], role, tenant?.features)) {
     try {
       const data = await loadDrawingToSite({ tenantId, features: tenant?.features ?? {}, isDemo: tenant?.is_demo === true, projectParam: sp.project });
-      if (data) return <DrawingToSiteHome d={data} />;
+      if (data) return <DrawingToSiteHomeClient bundle={data} />;
     } catch (e) {
       console.error("[home] drawing-to-site home failed, showing the classic dashboard", e);
     }

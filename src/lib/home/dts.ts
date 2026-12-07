@@ -86,6 +86,18 @@ export type DtsData = {
   isAdmin: boolean;
 };
 
+/** The parts of the home that change with the project filter. */
+export type DtsView = Pick<DtsData, "project" | "engineering" | "requirements" | "orders" | "late" | "dueWeeks" | "siteReceiptsThisWeek">;
+
+/** The all-projects page plus every project's view, so choosing a project is instant in the browser. `initial` is the project the address named. */
+export type DtsBundle = { base: DtsData; views: Record<string, DtsView>; initial: string | null };
+
+/** The page for one project (or all, for null): the base with that project's view laid over it. An unknown id shows all. */
+export function viewOf(b: DtsBundle, projectId: string | null): DtsData {
+  const v = projectId ? b.views[projectId] : undefined;
+  return v ? { ...b.base, ...v } : b.base;
+}
+
 const DAY = 86_400_000;
 
 /** Whole days between an ISO timestamp and now, never negative. */
@@ -145,7 +157,7 @@ export function projectInText(text: string, projects: readonly Pick<DtsProject, 
 
 /** Suggested questions: built from the page's own state, and only ones the read-back sources can answer. */
 export function suggestions(top: Pick<DtsProject, "ref" | "erpId"> | null, filtered: boolean): string[] {
-  const label = top?.ref ?? top?.erpId ?? null;
+  const label = top?.erpId ?? top?.ref ?? null;
   const first = label ? `How far is ${label} from requirement to finished?` : "How many production orders are open?";
   const base = [first, "What is the oldest late order?", "Which projects have the most late orders?", "How many orders are due in the next 2 weeks?"];
   return filtered ? base.filter((q) => !q.startsWith("Which projects")) : base;
@@ -153,7 +165,7 @@ export function suggestions(top: Pick<DtsProject, "ref" | "erpId"> | null, filte
 
 /** The question a block's Ask about this pre-fills, scoped to the chosen project when there is one. */
 export function askAbout(topic: "late" | "due" | "status" | "requirement", project: Pick<DtsProject, "ref" | "erpId"> | null): string {
-  const of = project ? ` for ${project.ref ?? project.erpId ?? "this project"}` : "";
+  const of = project ? ` for ${project.erpId ?? project.ref ?? "this project"}` : "";
   switch (topic) {
     case "late": return `What is the oldest late order${of}?`;
     case "due": return `How many production orders are due in the next 2 weeks${of}?`;

@@ -40,7 +40,7 @@ describe("drawing-to-site home", () => {
     expect(out).toContain('href="/drawings?view=not_sent"');
     expect(out).toContain('href="/drawings/d1?tab=extraction"');
     expect(out).toContain('href="/contract-projects"');
-    expect(out).toContain('href="/contract-projects/p1"');
+    expect(out).toContain('href="/production-orders?project=p1&amp;tab=list"');
     expect(out).toContain('href="/site-receipts"');
     expect(out).toContain('href="/inbox?status=new"');
     expect(out).toContain('href="/pipeline/deal1"');
@@ -70,7 +70,7 @@ describe("drawing-to-site home", () => {
 
   it("filters to one project: chip with clear, project links carry the filter, the list is not narrowed to a stale id", () => {
     const out = html(base({ project: P1 }));
-    expect(out).toContain('aria-label="Remove project filter CPR-0102"');
+    expect(out).toContain('aria-label="Remove project filter P26/29"');
     expect(out).toContain('href="/"');
     expect(out).toContain('href="/drawings?view=waiting&amp;project=p1"');
     expect(out).toContain("Ask about this");

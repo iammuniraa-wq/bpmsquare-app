@@ -35,10 +35,10 @@ describe("drawing-to-site home rules", () => {
     expect(projectInText("nothing here", P)).toBeNull();
   });
   it("suggests only questions the read-back sources can answer, scoped to the project", () => {
-    expect(suggestions(P[0], false)[0]).toContain("CPR-0102");
+    expect(suggestions(P[0], false)[0]).toContain("P26/29");
     expect(suggestions(null, false)[0]).toContain("open");
     expect(suggestions(P[0], true).some((q) => q.startsWith("Which projects"))).toBe(false);
-    expect(askAbout("late", P[0])).toContain("for CPR-0102");
+    expect(askAbout("late", P[0])).toContain("for P26/29");
     expect(askAbout("late", null)).not.toContain(" for ");
   });
 });
@@ -60,5 +60,16 @@ describe("D365 figures per project", () => {
     expect(d.perProject.b.open).toBe(2);
     expect(d.late.count).toBe(d.perProject.a.late + d.perProject.b.late);
     expect(d.snapshot.find((p) => p.id === "a")).toMatchObject({ ref: "CPR-0102", name: "Villas" });
+  });
+});
+
+describe("viewOf (the instant project filter)", () => {
+  it("lays the chosen project's view over the base, and an unknown id shows all", async () => {
+    const { viewOf } = await import("./dts");
+    const base = { projectCount: 2, project: null, siteReceiptsThisWeek: 5 } as unknown as Parameters<typeof viewOf>[0]["base"];
+    const b = { base, views: { a: { project: { id: "a" }, siteReceiptsThisWeek: 1 } as never }, initial: null };
+    expect(viewOf(b, "a")).toMatchObject({ projectCount: 2, project: { id: "a" }, siteReceiptsThisWeek: 1 });
+    expect(viewOf(b, "zz")).toBe(base);
+    expect(viewOf(b, null)).toBe(base);
   });
 });

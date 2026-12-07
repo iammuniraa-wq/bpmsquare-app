@@ -9,7 +9,7 @@ import { loadDrawingList } from "@/lib/drawings/list";
 import { getInboxAnalytics } from "@/lib/inbox/analytics";
 import { tenderEnabled } from "@/lib/tender/server";
 import { getTenderDeskData } from "@/lib/tenderDesk/server";
-import { ageDays, pickProject, weekStartIso, type DtsData, type DtsEngineering, type DtsPreAward, type DtsProject, type DtsRequirements } from "./dts";
+import { ageDays, pickProject, weekStartIso, type DtsBundle, type DtsData, type DtsEngineering, type DtsPreAward, type DtsProject, type DtsRequirements, type DtsView } from "./dts";
 
 // The drawing-to-site home's data. Everything is read for this workspace only: the D365 figures from the read-back copy (never the ERP), the
 // drawing, site-receipt, inbox and tender figures from this workspace's own rows. Each part has its own module and workcenter check and degrades
@@ -17,29 +17,45 @@ import { ageDays, pickProject, weekStartIso, type DtsData, type DtsEngineering, 
 
 const schemaMissing = (e: { code?: string; message?: string } | null): boolean => !!e && (e.code === "42P01" || e.code === "42703" || /does not exist|schema cache/i.test(e.message ?? ""));
 
-async function requirementsState(admin: SupabaseClient, tenantId: string, projectId: string | null): Promise<{ read: number; linked: number }> {
-  let q = admin.from("project_erp_state").select("project_id, linked, last_ok_at").eq("tenant_id", tenantId).eq("kind", "requirements");
-  if (projectId) q = q.eq("project_id", projectId);
-  const { data, error } = await q.limit(5000);
-  if (error) return { read: 0, linked: 0 };
-  const linked = ((data ?? []) as { linked: boolean; last_ok_at: string | null }[]).filter((r) => r.linked);
+type ReqState = { project_id: string | null; linked: boolean; last_ok_at: string | null };
+
+async function requirementsStates(admin: SupabaseClient, tenantId: string): Promise<ReqState[]> {
+  const { data, error } = await admin.from("project_erp_state").select("project_id, linked, last_ok_at").eq("tenant_id", tenantId).eq("kind", "requirements").limit(5000);
+  return error ? [] : ((data ?? []) as ReqState[]);
+}
+
+function requirementsState(all: readonly ReqState[], projectId: string | null): { read: number; linked: number } {
+  const linked = all.filter((r) => r.linked && (!projectId || r.project_id === projectId));
   return { read: linked.filter((r) => r.last_ok_at).length, linked: linked.length };
 }
 
-async function engineering(admin: SupabaseClient, tenantId: string, projectId: string | null, now: Date): Promise<DtsEngineering | null> {
+type DrawingRows = Awaited<ReturnType<typeof loadDrawingList>>["rows"];
+
+/** The drawing list once, plus when each waiting drawing was sent for review; every project's queue is worked out from these in memory. */
+async function drawingSource(admin: SupabaseClient, tenantId: string): Promise<{ rows: DrawingRows; submitted: Map<string, string | null> } | null> {
   const list = await loadDrawingList(admin, tenantId);
   if (list.pending) return null;
-  const rows = list.rows.filter((d) => !d.archived_at && (!projectId || d.project_id === projectId));
+  const rows = list.rows.filter((d) => !d.archived_at);
+  const waitingIds = rows.filter((d) => d.waiting).map((d) => d.id).slice(0, 500);
+  const submitted = new Map<string, string | null>();
+  if (waitingIds.length) {
+    const { data } = await admin.from("drawing_revisions").select("drawing_id, submitted_at").eq("tenant_id", tenantId).eq("status", "in_review").in("drawing_id", waitingIds).order("submitted_at", { ascending: true }).limit(2000);
+    for (const r of (data ?? []) as { drawing_id: string; submitted_at: string | null }[]) if (!submitted.has(r.drawing_id)) submitted.set(r.drawing_id, r.submitted_at);
+  }
+  return { rows, submitted };
+}
+
+function engineering(src: { rows: DrawingRows; submitted: Map<string, string | null> }, projectId: string | null, now: Date): DtsEngineering {
+  const rows = src.rows.filter((d) => !projectId || d.project_id === projectId);
   const since = weekStartIso(now);
   const waiting = rows.filter((d) => d.waiting);
   let oldest: number | null = null;
   let next: DtsEngineering["next"] = null;
   if (waiting.length) {
-    const { data } = await admin.from("drawing_revisions").select("drawing_id, submitted_at").eq("tenant_id", tenantId).eq("status", "in_review").in("drawing_id", waiting.map((d) => d.id).slice(0, 500)).order("submitted_at", { ascending: true }).limit(1);
-    const first = ((data ?? []) as { drawing_id: string; submitted_at: string | null }[])[0];
-    const d = waiting.find((x) => x.id === first?.drawing_id) ?? waiting[0];
-    oldest = ageDays(first?.submitted_at, now);
-    next = { id: d.id, label: `${d.drawing_no}${d.title ? ` · ${d.title}` : ""}` };
+    const dated = waiting.map((d) => ({ d, at: src.submitted.get(d.id) ?? null })).sort((a, b) => String(a.at ?? "9").localeCompare(String(b.at ?? "9")));
+    const first = dated[0];
+    oldest = ageDays(first.at, now);
+    next = { id: first.d.id, label: `${first.d.drawing_no}${first.d.title ? ` · ${first.d.title}` : ""}` };
   }
   const released = rows.filter((d) => d.released);
   return {
@@ -73,8 +89,9 @@ async function preAward(admin: SupabaseClient, tenantId: string, features: Parti
   return out;
 }
 
-/** The home's figures for the signed-in person of `tenantId`. `projectParam` is the raw ?project value; an id this workspace does not list is ignored. */
-export async function loadDrawingToSite(args: { tenantId: string; features: Partial<TenantFeatures>; isDemo: boolean; projectParam: string | string[] | undefined; now?: Date }): Promise<DtsData | null> {
+/** The home's figures for the signed-in person of `tenantId`: the all-projects view, every project's view (so the filter switches in the browser
+ *  without a round trip) and the project the address asked for. `projectParam` is the raw ?project value; an id this workspace does not list is ignored. */
+export async function loadDrawingToSite(args: { tenantId: string; features: Partial<TenantFeatures>; isDemo: boolean; projectParam: string | string[] | undefined; now?: Date }): Promise<DtsBundle | null> {
   const { tenantId, features } = args;
   const now = args.now ?? new Date();
   const user = await getAuthUser();
@@ -104,55 +121,61 @@ export async function loadDrawingToSite(args: { tenantId: string; features: Part
     };
   });
   const projectId = pickProject(args.projectParam, projects);
-  const project = projectId ? projects.find((p) => p.id === projectId) ?? null : null;
-  const detail = projectId ? ei?.perProject?.[projectId] ?? null : null;
 
-  let activeCount = projects.length;
-  const engP = canDrawings ? engineering(admin, tenantId, projectId, now) : Promise.resolve(null);
-  if (activeP) {
-    const { count } = await activeP;
-    if (typeof count === "number") activeCount = count;
-  }
+  // Everything per project is read once for the whole workspace, then cut per project in memory.
+  const [drawSrc, reqStates, receipts, active, pre] = await Promise.all([
+    canDrawings ? drawingSource(admin, tenantId) : Promise.resolve(null),
+    ei ? requirementsStates(admin, tenantId) : Promise.resolve([] as ReqState[]),
+    canSite
+      ? admin.from("site_receipts").select("project_id").eq("tenant_id", tenantId).eq("status", "confirmed").gte("received_at", weekStartIso(now)).limit(5000)
+      : Promise.resolve(null),
+    activeP,
+    preP,
+  ]);
+  const activeCount = typeof active?.count === "number" ? active.count : projects.length;
+  const receiptRows = receipts && !receipts.error ? ((receipts.data ?? []) as { project_id: string | null }[]) : null;
 
-  let orders: DtsData["orders"] = null;
-  let late: DtsData["late"] = null;
-  let dueWeeks: DtsData["dueWeeks"] = null;
-  let requirements: DtsRequirements | null = null;
-  if (ei) {
-    if (detail) {
-      orders = { total: detail.orders, open: detail.open, late: detail.late, ended: detail.ended, statuses: detail.statuses };
-      late = { count: detail.late, ofOpen: detail.open, oldest: detail.lateRows[0] ?? null, byProject: [], others: 0 };
-      dueWeeks = ei.weeks.map((w, i) => ({ start: w.start, orders: detail.dueWeeks[i] ?? 0 }));
-    } else {
-      const ended = ei.statuses.filter((s) => s.finished).reduce((t, s) => t + s.count, 0);
-      orders = { total: ei.totalOrders, open: ei.totalOrders - ended, late: ei.late.count, ended, statuses: ei.statuses };
-      const top = ei.byProject.filter((p) => p.late > 0).sort((a, b) => b.late - a.late);
-      const shown = top.slice(0, 2);
-      late = {
-        count: ei.late.count, ofOpen: ei.totalOrders - ended, oldest: ei.late.rows[0] ?? null,
-        byProject: shown.map((p) => ({ id: p.id, label: p.label, late: p.late })),
-        others: Math.max(0, ei.late.count - shown.reduce((t, p) => t + p.late, 0)),
-      };
-      dueWeeks = ei.weeks.map((w) => ({ start: w.start, orders: w.orders }));
+  const viewFor = (pid: string | null): DtsView => {
+    const project = pid ? projects.find((p) => p.id === pid) ?? null : null;
+    const detail = pid ? ei?.perProject?.[pid] ?? null : null;
+    let orders: DtsData["orders"] = null;
+    let late: DtsData["late"] = null;
+    let dueWeeks: DtsData["dueWeeks"] = null;
+    let requirements: DtsRequirements | null = null;
+    if (ei) {
+      if (detail) {
+        orders = { total: detail.orders, open: detail.open, late: detail.late, ended: detail.ended, statuses: detail.statuses };
+        late = { count: detail.late, ofOpen: detail.open, oldest: detail.lateRows[0] ?? null, byProject: [], others: 0 };
+        dueWeeks = ei.weeks.map((w, i) => ({ start: w.start, orders: detail.dueWeeks[i] ?? 0 }));
+      } else {
+        const ended = ei.statuses.filter((s) => s.finished).reduce((t, s) => t + s.count, 0);
+        orders = { total: ei.totalOrders, open: ei.totalOrders - ended, late: ei.late.count, ended, statuses: ei.statuses };
+        const top = ei.byProject.filter((p) => p.late > 0).sort((a, b) => b.late - a.late);
+        const shown = top.slice(0, 2);
+        late = {
+          count: ei.late.count, ofOpen: ei.totalOrders - ended, oldest: ei.late.rows[0] ?? null,
+          byProject: shown.map((p) => ({ id: p.id, label: p.label, late: p.late })),
+          others: Math.max(0, ei.late.count - shown.reduce((t, p) => t + p.late, 0)),
+        };
+        dueWeeks = ei.weeks.map((w) => ({ start: w.start, orders: w.orders }));
+      }
+      const st = requirementsState(reqStates, pid);
+      const lines = project ? project.requirements : projects.reduce((t, p) => t + p.requirements, 0);
+      requirements = { lines, loading: st.linked === 0 || st.read < st.linked, readProjects: st.read, linkedProjects: st.linked };
     }
-    const st = await requirementsState(admin, tenantId, projectId);
-    const lines = project ? project.requirements : projects.reduce((t, p) => t + p.requirements, 0);
-    requirements = { lines, loading: st.linked === 0 || st.read < st.linked, readProjects: st.read, linkedProjects: st.linked };
-  }
+    return {
+      project, orders, late, dueWeeks, requirements,
+      engineering: drawSrc ? engineering(drawSrc, pid, now) : null,
+      siteReceiptsThisWeek: receiptRows ? receiptRows.filter((r) => !pid || r.project_id === pid).length : null,
+    };
+  };
 
-  let siteReceiptsThisWeek: number | null = null;
-  if (canSite) {
-    let q = admin.from("site_receipts").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("status", "confirmed").gte("received_at", weekStartIso(now));
-    if (projectId) q = q.eq("project_id", projectId);
-    const { count, error } = await q;
-    if (!error) siteReceiptsThisWeek = count ?? 0;
-  }
-
-  const [eng, pre] = await Promise.all([engP, preP]);
-
-  return {
-    today: now.toISOString().slice(0, 10), projectCount: activeCount, project, projects, state: ei ? ei.state : "off", asOf: ei?.asOf ?? null, sample: ei?.sample ?? false, truncated: ei?.truncated ?? false,
-    engineering: eng, requirements, orders, late, dueWeeks, siteReceiptsThisWeek, preAward: pre,
+  const base: DtsData = {
+    today: now.toISOString().slice(0, 10), projectCount: activeCount, projects, state: ei ? ei.state : "off", asOf: ei?.asOf ?? null, sample: ei?.sample ?? false, truncated: ei?.truncated ?? false,
+    ...viewFor(null), preAward: pre,
     ask: features.ai_reports === true, canSite, canDrawings, canProjects, canPipeline, canInbox, canProduction, isAdmin: role === "admin",
   };
+  const views: Record<string, DtsView> = {};
+  for (const p of projects) views[p.id] = viewFor(p.id);
+  return { base, views, initial: projectId };
 }
