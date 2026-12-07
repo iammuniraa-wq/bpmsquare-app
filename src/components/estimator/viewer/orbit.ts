@@ -41,6 +41,8 @@ export type OrbitHandlers = {
   /** A press that did not drag: client coordinates. */
   onTap: (clientX: number, clientY: number) => void;
   onEscape?: () => void;
+  /** A scene that owns the whole screen area (the shop floor) zooms on a plain wheel too. The default leaves the wheel to the page. */
+  plainWheelZoom?: boolean;
 };
 
 /**
@@ -95,7 +97,7 @@ export function attachOrbit(el: HTMLElement, h: OrbitHandlers): () => void {
     if (wasOnly && moved < 6 && e.timeStamp - downAt < 700 && e.type === "pointerup") h.onTap(e.clientX, e.clientY);
   };
   const wheel = (e: WheelEvent) => {
-    const factor = wheelZoomFactor(e);
+    const factor = h.plainWheelZoom && !e.ctrlKey && !e.metaKey ? 1 + Math.max(-0.3, Math.min(0.3, e.deltaY * 0.001)) : wheelZoomFactor(e);
     if (factor === null) return;
     e.preventDefault();
     h.set(applyZoom(h.get(), factor));

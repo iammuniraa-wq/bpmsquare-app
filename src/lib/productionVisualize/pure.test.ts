@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { tipTextProblems } from "@/lib/infoTip";
 import { PV_TIPS } from "./tips";
 import {
-  autoGrid, bedOfOrder, bedsFrom, filterOrders, groupByProject, isLateOrder, mapBomLine, mapOperation, mapResource, matchDrawing, stageCounts, stageOf, type VOrder,
+  autoGrid, bedOfOrder, bedsFrom, layoutBeds, operationLabel, plannedHours, filterOrders, groupByProject, isLateOrder, mapBomLine, mapOperation, mapResource, matchDrawing, stageCounts, stageOf, type VOrder,
 } from "./pure";
 
 const order = (o: Partial<VOrder>): VOrder => ({
@@ -75,5 +75,19 @@ describe("production visualize: pure", () => {
 
   it("keeps every explanation within the InfoTip limit", () => {
     for (const [k, v] of Object.entries(PV_TIPS)) expect(tipTextProblems(v), k).toEqual([]);
+  });
+
+  it("keeps only machines that a route job uses as beds, and labels the next open operation", () => {
+    const r = (id: string, type: string) => ({ external_id: id, resource_ref: id, name: null, type, resource_group: null });
+    const ops = [
+      { external_id: "1", order_ref: "PO1", operation_no: "10", operation_id: null, operation_name: null, resource_ref: "PC Form", resource_group: null, hours: 2, status: "Ended" },
+      { external_id: "2", order_ref: "PO1", operation_no: "20", operation_id: null, operation_name: null, resource_ref: "P201", resource_group: null, hours: 3.5, status: "Created" },
+    ];
+    const beds = bedsFrom([r("P201", "Machine"), r("Joe", "Personnel"), r("Idle", "Machine")], ops);
+    expect(beds.map((b) => b.id)).toEqual(["P201"]);
+    expect(bedOfOrder("PO1", ops, new Set(["P201"]))).toBe("P201");
+    expect(operationLabel("PO1", ops)).toBe("20 – P201");
+    expect(plannedHours("PO1", ops)).toBe(5.5);
+    expect(layoutBeds(beds).slots).toHaveLength(1);
   });
 });

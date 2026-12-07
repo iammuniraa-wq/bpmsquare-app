@@ -1,8 +1,16 @@
-// Scene colours for the 3D shop floor (three.js needs numbers, not CSS variables). Light and dark each have a set.
+// Scene colours for the 3D shop floor (three.js needs numbers, not CSS variables). The hall is always drawn dark navy, in both colour modes.
 export const SCENE = {
-  light: { background: 0xf3f1f8, bed: 0xd3cfdd, bedEdge: 0xa6a0b6, planned: 0x2f73b3, started: 0xe08a1e, finished: 0x16855b, late: 0xc2281f, selected: 0x0091b3 },
-  dark: { background: 0x130f18, bed: 0x4b4359, bedEdge: 0x2f293b, planned: 0x5fa3e0, started: 0xf0a04b, finished: 0x4fcf9f, late: 0xff6b61, selected: 0x4fd8f0 },
+  background: 0x0b1530, grid: 0x1e3a6b, gridCentre: 0x2b4f8f, steel: 0x1b2a4a, steelEdge: 0x35508a, crane: 0xf2b705, bed: 0x8d96a6, bedEdge: 0x5d6678,
+  created: 0x8b94a3, scheduled: 0x3b82f6, started: 0xf59e0b, ended: 0x22c55e, late: 0xef4444, selected: 0x22d3ee,
 } as const;
 
-/** Stage index (2 Scheduled, 3 Released, 4 Started ...) to the colour family of the legend. */
-export const stageFamily = (stage: number): "planned" | "started" | "finished" => (stage >= 5 ? "finished" : stage === 4 ? "started" : "planned");
+export type StageColor = "created" | "scheduled" | "started" | "ended";
+
+/** Stage index (0 Created ... 6 Ended) to the colour family of the legend. */
+export const stageColor = (stage: number): StageColor => (stage >= 5 ? "ended" : stage === 4 ? "started" : stage >= 2 ? "scheduled" : "created");
+
+/** The same families as CSS colours, for the legend chips and stat tiles over the scene. */
+export const LEGEND: { id: StageColor; label: string; css: string }[] = [
+  { id: "created", label: "Created", css: "#8b94a3" }, { id: "scheduled", label: "Scheduled", css: "#3b82f6" },
+  { id: "started", label: "Started", css: "#f59e0b" }, { id: "ended", label: "Ended", css: "#22c55e" },
+];

@@ -63,28 +63,26 @@ const FO: Defaults = {
       shipping_date: "ShippingDateRequested", status: "SalesStatus", production_order_ref: "ReferenceNumber", reference_type: "ReferenceType",
     },
   },
-  // "Visualize production orders" (production_visualize). DRAFT. UAT's data entity list has the "Production order route job entity"
-  // (ProdProductionOrderRouteJobEntity): its public collection name (ProductionOrderRouteJobs) and the field names below are NOT verified:
-  // correct them under Mapping (data, not code). Read for the open (not finished) orders already in erp_production_orders only.
+  // "Visualize production orders" (production_visualize). Field names probed on PCBS UAT 2026-12-07. Operations are read for the open orders
+  // already in erp_production_orders only. The route job's resource is a bed (a machine such as "P201") or a work centre ("PC Form").
   production_operations: {
     enabled: false, entity_set: "ProductionOrderRouteJobs", id_field: "ProductionOrderNumber",
     field_map: {
-      order_ref: "ProductionOrderNumber", operation_no: "OperationNumber", operation_id: "OperationId", operation_name: "OperationName",
-      resource_ref: "ResourceId", resource_group: "ResourceGroupId", hours: "ProcessTimeHours", status: "OperationStatus",
+      order_ref: "ProductionOrderNumber", operation_no: "OperationNumber", operation_id: "JobId", operation_name: "RouteJobType",
+      resource_ref: "OperationsResourceId", hours: "CalculatedJobDurationHours", status: "JobStatus",
     },
   },
-  // There is no standard per-order BOM entity in F&O. This reads the ITEM's active BOM from the master BOM lines (BillOfMaterialsLinesV3) for the
-  // items of the open orders: order_ref here holds the BOM id (assumed equal to the item number; correct under Mapping). Shown as "item BOM".
+  // There is no standard per-order BOM entity in F&O. This reads the master BOM lines (BillOfMaterialsLinesV3). BOMId (e.g. "PCBS-000040") is NOT
+  // the item number, so the lines are not yet linked to an order's item: the BOM tab says "not linked yet" until the item-to-BOM link is verified.
   production_bom: {
     enabled: false, entity_set: "BillOfMaterialsLinesV3", id_field: "BOMId",
     field_map: {
-      order_ref: "BOMId", line_no: "LineNumber", item_ref: "ItemNumber", item_name: "ProductName", qty: "Quantity",
-      unit: "UnitSymbol",
+      order_ref: "BOMId", line_no: "LineNumber", item_ref: "ItemNumber", qty: "Quantity", unit: "ProductUnitSymbol",
     },
   },
   production_resources: {
     enabled: false, entity_set: "OperationsResources", id_field: "ResourceId",
-    field_map: { resource_ref: "ResourceId", name: "Name", type: "ResourceType", resource_group: "ResourceGroupId" },
+    field_map: { resource_ref: "ResourceId", name: "ResourceName", type: "OperationsResourceType", resource_group: "RouteGroupId" },
   },
 };
 
@@ -219,6 +217,10 @@ const LEGACY_READBACK: Partial<Record<D365EntityKey, { id_field?: string; modifi
     fields: { status: "ProductionStatus", qty_remaining: "RemainingScheduledQuantity", started_at: "ScheduledStartDate", due_date: "ScheduledEndDate" },
   },
   item_requirements: { id_field: "ItemId", fields: { line_ref: "ReferenceId" } },
+  // Guessed names of the first Visualize draft, replaced by the names probed on UAT 2026-12-07.
+  production_operations: { fields: { operation_id: "OperationId", operation_name: "OperationName", resource_ref: "ResourceId", resource_group: "ResourceGroupId", hours: "ProcessTimeHours", status: "OperationStatus" } },
+  production_bom: { fields: { unit: "UnitSymbol", item_name: "ProductName" } },
+  production_resources: { fields: { name: "Name", type: "ResourceType", resource_group: "ResourceGroupId" } },
 };
 
 /**

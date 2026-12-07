@@ -92,11 +92,21 @@ export function matchDrawing<T extends { drawing_no: string }>(itemRef: string |
 export type Bed = { id: string; label: string };
 export type BedSlot = Bed & { col: number; row: number; x: number; z: number };
 
-/** Distinct beds from the resource list; with none, from the resources the route operations name. Sorted, so the grid does not jump between reads. */
+/**
+ * Beds: the resources of type Machine that a route job names (people and tools are not beds). A resource list with no type kept (or none read)
+ * falls back to every listed resource, and with no list at all to the resources the route jobs name. Sorted, so the grid does not jump between reads.
+ */
 export function bedsFrom(resources: readonly VResource[], ops: readonly Pick<VOperation, "resource_ref">[]): Bed[] {
+  const used = new Set(ops.map((o) => o.resource_ref).filter((x): x is string => !!x));
+  const typed = resources.some((r) => r.type);
   const seen = new Map<string, string>();
-  for (const r of resources) if (r.resource_ref && !seen.has(r.resource_ref)) seen.set(r.resource_ref, r.name?.trim() || r.resource_ref);
-  if (!seen.size) for (const o of ops) if (o.resource_ref && !seen.has(o.resource_ref)) seen.set(o.resource_ref, o.resource_ref);
+  for (const r of resources) {
+    if (!r.resource_ref || seen.has(r.resource_ref)) continue;
+    if (typed && !/machine/i.test(r.type ?? "")) continue;
+    if (used.size && !used.has(r.resource_ref)) continue;
+    seen.set(r.resource_ref, r.name?.trim() || r.resource_ref);
+  }
+  if (!seen.size) for (const ref of used) seen.set(ref, ref);
   return [...seen].map(([id, label]) => ({ id, label })).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
 }
 
@@ -110,12 +120,40 @@ export function autoGrid(beds: readonly Bed[], pitch = 6): BedSlot[] {
   });
 }
 
-/** The bed an order sits on: the resource of its first route operation that is not finished, else its first operation. */
-export function bedOfOrder(orderRef: string, ops: readonly VOperation[]): string | null {
-  const mine = ops.filter((o) => o.order_ref === orderRef && o.resource_ref);
+/** The bed an order sits on: the bed resource of its first route operation that is not finished, else its first operation on a bed. */
+export function bedOfOrder(orderRef: string, ops: readonly VOperation[], bedIds?: ReadonlySet<string>): string | null {
+  const mine = ops.filter((o) => o.order_ref === orderRef && o.resource_ref && (!bedIds || bedIds.has(o.resource_ref)));
   if (!mine.length) return null;
   const sorted = [...mine].sort((a, b) => (numberOrNull(a.operation_no) ?? 0) - (numberOrNull(b.operation_no) ?? 0));
   return (sorted.find((o) => !opDone(o.status)) ?? sorted[0]).resource_ref;
+}
+
+/** "10 – PC Form": the next open operation of an order, for the stat tile and the Overview. */
+export function operationLabel(orderRef: string, ops: readonly VOperation[]): string | null {
+  const mine = ops.filter((o) => o.order_ref === orderRef);
+  if (!mine.length) return null;
+  const sorted = [...mine].sort((a, b) => (numberOrNull(a.operation_no) ?? 0) - (numberOrNull(b.operation_no) ?? 0));
+  const op = sorted.find((o) => !opDone(o.status)) ?? sorted[0];
+  const what = op.resource_ref ?? op.operation_name ?? op.operation_id;
+  return [op.operation_no, what].filter(Boolean).join(" – ") || null;
+}
+
+export function plannedHours(orderRef: string, ops: readonly Pick<VOperation, "order_ref" | "hours">[]): number | null {
+  let sum = 0, any = false;
+  for (const o of ops) if (o.order_ref === orderRef && o.hours !== null) { sum += o.hours; any = true; }
+  return any ? Math.round(sum * 100) / 100 : null;
+}
+
+/** Beds as long slabs in rows, centred on the origin: one column up to 3 beds, two up to 10, else three. */
+export function layoutBeds(beds: readonly Bed[]): { slots: BedSlot[]; width: number; depth: number } {
+  const cols = beds.length <= 3 ? 1 : beds.length <= 10 ? 2 : 3;
+  const rows = Math.max(1, Math.ceil(beds.length / cols));
+  const pitchX = 15, pitchZ = 4.6;
+  const slots = beds.map((b, i) => {
+    const col = i % cols, row = Math.floor(i / cols);
+    return { ...b, col, row, x: (col - (cols - 1) / 2) * pitchX, z: (row - (rows - 1) / 2) * pitchZ };
+  });
+  return { slots, width: cols * pitchX + 6, depth: rows * pitchZ + 8 };
 }
 
 export const opDone = (status: string | null | undefined): boolean => !!status && /ended|finished|completed/i.test(status);

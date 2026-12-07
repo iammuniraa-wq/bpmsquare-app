@@ -21,6 +21,11 @@ const TABLE: Record<D365VisualizeKey, string> = { production_operations: "erp_pr
 const ORDER_CHUNK = 25;
 const BATCH = 200;
 const ROW_CAP = 50_000;
+// Verified on PCBS UAT 2026-12-07: the version entity that links a manufactured item to its BOMId.
+const VERSIONS_SET = "BillOfMaterialsVersionsV3";
+const VERSION_ITEM = "ManufacturedItemNumber";
+const VERSION_BOM = "BOMId";
+const VERSION_ACTIVE = "IsActive";
 
 export async function runVisualizeRead(admin: SupabaseClient, tenantId: string, key: D365VisualizeKey, opts: {
   trigger: "manual" | "schedule"; userId: string | null; deadline?: number; hardDeadline?: number; select?: unknown; client?: Pick<import("@/lib/connectors/d365/odata").D365Client, "list">;
@@ -58,7 +63,8 @@ export async function runVisualizeRead(admin: SupabaseClient, tenantId: string, 
       if ((data?.length ?? 0) < 1000) break;
     }
     open = [...new Set(open)];
-    // The BOM read is of the ITEM (no per-order BOM entity exists): the keys are the distinct items of the open orders.
+    // The BOM read is of the ITEM (no per-order BOM entity exists): the keys are the distinct items of the open orders. Each item's BOM is its ACTIVE
+    // version (BillOfMaterialsVersionsV3); BOMId is not the item number and one BOMId can serve several items.
     if (key === "production_bom") {
       const items = new Set<string>();
       for (const part of chunk(open, 100)) {
@@ -79,6 +85,7 @@ export async function runVisualizeRead(admin: SupabaseClient, tenantId: string, 
   const dropped = new Set<string>();
   const batch: Row[] = [];
   const seen = new Set<string>();
+  const bomLines = new Map<string, Row[]>();
 
   const flush = async () => {
     if (!batch.length) return;
@@ -100,7 +107,23 @@ export async function runVisualizeRead(admin: SupabaseClient, tenantId: string, 
     const client = opts.client ?? await clientFor(admin, tenantId, cfg, creds, opts.hardDeadline, (u, init) => fetchPublic(u, init));
     const q = foCompanyQuery(cfg);
     const orderField = ec.field_map.order_ref;
-    const requests: (string | null)[] = key === "production_resources" ? [null] : chunk(open, ORDER_CHUNK).map((c) => orderNumbersFilter(orderField, c));
+    let requests: (string | null)[] = key === "production_resources" ? [null] : chunk(open, ORDER_CHUNK).map((c) => orderNumbersFilter(orderField, c));
+    const itemBom = new Map<string, string>();
+    if (key === "production_bom") {
+      // Step 1: item -> BOMId of its active version. Step 2 (below) reads the lines of those BOMIds.
+      for (const part of chunk(open, ORDER_CHUNK)) {
+        if (Date.now() > deadline) { complete = false; issues.push("The read ran out of time; the next run starts again from the top."); break; }
+        const f = [`(${orderNumbersFilter(VERSION_ITEM, part)})`, q.filter ? `(${q.filter})` : null].filter(Boolean).join(" and ");
+        for await (const raw of client.list(VERSIONS_SET, { select: [VERSION_ITEM, VERSION_BOM, VERSION_ACTIVE], filter: f, pageSize: 1000, maxRows: ROW_CAP, extraQuery: q.extraQuery })) {
+          counts.read++;
+          if (String((raw as Row)[VERSION_ACTIVE] ?? "").trim().toLowerCase() !== "yes") continue;
+          const item = String((raw as Row)[VERSION_ITEM] ?? "").trim(), bom = String((raw as Row)[VERSION_BOM] ?? "").trim();
+          if (item && bom && !itemBom.has(item)) itemBom.set(item, bom);
+        }
+      }
+      if (!itemBom.size) issues.push("No active BOM version was found for the items of the open orders.");
+      requests = chunk([...new Set(itemBom.values())], ORDER_CHUNK).map((c) => orderNumbersFilter(orderField, c));
+    }
     for (const filter of requests) {
       if (Date.now() > deadline) { complete = false; issues.push("The read ran out of time; the next run starts again from the top."); break; }
       for (let attempt = 0; ; attempt++) {
@@ -109,6 +132,11 @@ export async function runVisualizeRead(admin: SupabaseClient, tenantId: string, 
         try {
           for await (const raw of client.list(ec.entity_set, { select: [...new Set(Object.values(map))], filter: parts || undefined, pageSize: 1000, maxRows: ROW_CAP, extraQuery: q.extraQuery })) {
             counts.read++;
+            if (key === "production_bom") {
+              const bid = String((raw as Row)[orderField] ?? "").trim();
+              if (bid) bomLines.set(bid, [...(bomLines.get(bid) ?? []), raw as Row]);
+              continue;
+            }
             take(raw as Row, map);
             if (batch.length >= BATCH) await flush();
           }
@@ -122,6 +150,16 @@ export async function runVisualizeRead(admin: SupabaseClient, tenantId: string, 
             continue;
           }
           throw e;
+        }
+      }
+    }
+    if (key === "production_bom") {
+      // Step 3: the lines are kept per ITEM (order_ref holds the item number), so a shared BOMId is stored once per item that uses it.
+      const map = Object.fromEntries(Object.entries(ec.field_map).filter(([, f]) => !dropped.has(f)));
+      for (const [item, bid] of itemBom) {
+        for (const raw of bomLines.get(bid) ?? []) {
+          take({ ...raw, [orderField]: item }, map);
+          if (batch.length >= BATCH) await flush();
         }
       }
     }
