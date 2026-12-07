@@ -31,7 +31,9 @@ export default function StandardQuoteFramedPrint({ quote, lines, account, contac
       <style>{`
         ${frame.fontFaceCss}
         ${frame.bodyCss}
-        @page { size: ${frame.pageFormat} portrait; margin: ${pdfMode ? "0" : `${Math.min(m.top, 14)}mm ${m.right}mm ${Math.min(m.bottom, 14)}mm ${m.left}mm`}; }
+        ${/* For the PDF the page must state no margin of its own: a CSS @page margin wins over the margins the renderer passes,
+            and those are what make room for the running header and footer (a 0 here printed the body under both). */ ""}
+        @page { size: ${frame.pageFormat} portrait;${pdfMode ? "" : ` margin: ${Math.min(m.top, 14)}mm ${m.right}mm ${Math.min(m.bottom, 14)}mm ${m.left}mm;`} }
         html, body { margin: 0; background: ${pdfMode ? "#fff" : "#e8ecf0"}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         .pfsheet { background: #fff; width: ${frame.pageFormat === "A4" ? "210mm" : "216mm"}; margin: 0 auto; box-sizing: border-box; }
         .pfscreen .pfsheet { padding: 0 ${m.right}mm 8mm ${m.left}mm; }
