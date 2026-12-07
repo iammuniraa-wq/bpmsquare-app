@@ -93,3 +93,33 @@ describe("D365 insights blocks 1 to 3", () => {
     expect(out).not.toContain("copy as of its last read");
   });
 });
+
+describe("D365 insights blocks 4 to 6", () => {
+  const ids = ["ei_by_project", "ei_due_weeks", "ei_snapshot"];
+  it("draw nothing without access, and Not connected before any read", () => {
+    for (const id of ids) expect(eiBlockSpec(id as never, null), id).toBeNull();
+    for (const id of ids) expect(body(id, data({ states: [] })), id).toContain("Not connected");
+  });
+
+  it("by project: open orders with the late count in words", () => {
+    const out = body("ei_by_project", data({ orders: [ord("1"), ord("2", { due_date: "2026-12-01" })] }));
+    expect(out).toContain("PRJ-1 Tower A");
+    expect(out).toContain("2 open");
+    expect(out).toContain("1 late");
+  });
+
+  it("due weeks: a row per week, with a table toggle, and a plain line when nothing falls due", () => {
+    const out = body("ei_due_weeks", data({ orders: [ord("1", { due_date: "2026-12-10" })] }));
+    expect(out).toContain("Week of 7 Dec");
+    expect(out).toContain("Show table");
+    expect(body("ei_due_weeks", data({ orders: [ord("1", { due_date: "2027-06-01" })] }))).toContain("Nothing falls due");
+  });
+
+  it("snapshot: customer, contract id, counts, share finished and the trend in words", () => {
+    const out = body("ei_snapshot", data({ orders: [ord("1"), ord("2", { status: "Ended" })], previousOpen: new Map([["p1", 4]]) }));
+    expect(out).toContain("Samsung");
+    expect(out).toContain("P26/29");
+    expect(out).toContain("50 % finished");
+    expect(out).toContain("-3 vs last week");
+  });
+});

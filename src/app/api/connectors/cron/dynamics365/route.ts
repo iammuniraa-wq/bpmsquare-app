@@ -3,10 +3,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminSupabase } from "@/lib/supabase-server";
 import { runPerTenant, softDeadline } from "@/lib/cron/perTenant";
 import { readAllPages } from "@/lib/pagedRead";
-import { CONNECTOR_ID, runPull, runPushFenceProjects } from "@/lib/connectors/d365/server";
+import { CONNECTOR_ID, lastWatermark, runPull, runPushFenceProjects } from "@/lib/connectors/d365/server";
 import { entityConfig } from "@/lib/connectors/d365/catalog";
 import { followUpOrders, hasSentOrders } from "@/lib/connectors/d365/orders";
-import { D365_ENTITY_KEYS, type D365Config } from "@/lib/connectors/d365/types";
+import { D365_ENTITY_KEYS, isReadbackKey, type D365Config } from "@/lib/connectors/d365/types";
+import { readbackSchedule } from "@/lib/erpInsights/schedule";
 
 // GET /api/connectors/cron/dynamics365 -- hourly (vercel.json). Runs every
 // tenant whose Dynamics 365 connector is scheduled: "hourly" on every run,
@@ -33,7 +34,8 @@ async function runWorkspace(admin: SupabaseClient, tenantId: string, cfg: D365Co
     if (!ec?.enabled) continue;
     // The middleware page sets a schedule per entity; without one the
     // connector-wide schedule applies, exactly as before.
-    const schedule = ec.schedule ?? cfg.schedule;
+    // The read-back entities default to the nightly run, and keep going hourly only while their first load is unfinished.
+    const schedule = isReadbackKey(entity) ? readbackSchedule(ec.schedule, cfg.schedule, await lastWatermark(admin, tenantId, entity)) : ec.schedule ?? cfg.schedule;
     if (schedule === "off" || (schedule === "daily" && !a.daily)) continue;
     const res = entity === "fence_projects"
       ? await runPushFenceProjects(admin, tenantId, run)

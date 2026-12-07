@@ -771,6 +771,8 @@ export type SyncEntity = {
   filters?: { numbers: boolean };
   /** The saved scope in one line, and whether it narrows anything or was changed since the last full resync. Null for the push. */
   scope?: { summary: string; narrowed: boolean; needs_full: boolean } | null;
+  /** The D365 read-back only: percent of an unfinished first load already read (0-99), null when none is in progress. */
+  first_load?: number | null;
   last_run: { status: string; trigger: string; started_at: string; finished_at: string | null; counts: Record<string, number> | null; error: string | null } | null;
 };
 export type SyncOverview =

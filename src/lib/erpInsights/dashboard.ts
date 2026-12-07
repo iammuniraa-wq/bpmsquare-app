@@ -23,6 +23,17 @@ async function connectorSettings(admin: SupabaseClient, tenantId: string) {
   return insightsSettings((data?.config ?? {}) as Parameters<typeof insightsSettings>[0]);
 }
 
+/** Open orders per project about a week ago, from the daily snapshots (the newest one dated 6 to 14 days back). Empty while there is no history or the table is pending. */
+async function openAWeekAgo(admin: SupabaseClient, tenantId: string, now: Date): Promise<Map<string, number | null>> {
+  const day = (back: number) => new Date(now.getTime() - back * 86_400_000).toISOString().slice(0, 10);
+  const { data, error } = await admin.from("project_kpi_snapshots").select("project_id, taken_on, orders_open")
+    .eq("tenant_id", tenantId).gte("taken_on", day(14)).lte("taken_on", day(6)).order("taken_on", { ascending: false }).limit(5000);
+  const out = new Map<string, number | null>();
+  if (error) return out;
+  for (const r of (data ?? []) as { project_id: string; orders_open: number | null }[]) if (!out.has(r.project_id)) out.set(r.project_id, r.orders_open);
+  return out;
+}
+
 /** Everything the blocks need, from this workspace's own rows. A missing table (migration 0270 pending) reads as Not connected. */
 export async function loadEiData(admin: SupabaseClient, tenantId: string, now: Date): Promise<Cached> {
   const [settings, orders, reqs, states, projects] = await Promise.all([
@@ -39,10 +50,12 @@ export async function loadEiData(admin: SupabaseClient, tenantId: string, now: D
     const { data } = await admin.from("accounts").select("id, name").eq("tenant_id", tenantId).in("id", accountIds.slice(0, 500));
     for (const a of (data ?? []) as { id: string; name: string }[]) names.set(a.id, a.name);
   }
+  const previousOpen = await openAWeekAgo(admin, tenantId, now);
   const input: BuildInput = {
     orders: orders.rows, reqs: reqs.rows, finished: settings.finished_statuses, now, sample: false, isAdmin: false, truncated: orders.truncated || reqs.truncated,
     projects: projectRows.map((p) => ({ id: p.id, ref: p.ref, name: p.name, erp_id: p.erp_id, customer: p.account_id ? names.get(p.account_id) ?? null : null })),
     states: states.error ? [] : ((states.data ?? []) as BuildInput["states"][number][]),
+    previousOpen,
   };
   const { isAdmin: _a, sample: _s, ...rest } = buildEiData(input);
   void _a; void _s;

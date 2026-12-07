@@ -159,12 +159,110 @@ function ProgressBlock({ d }: { d: EiData }) {
   );
 }
 
+function ByProjectBlock({ d }: { d: EiData }) {
+  const [all, setAll] = useState(false);
+  const empty = emptyBody(d);
+  if (empty) return <>{empty}</>;
+  if (d.byProject.length === 0) return <div className={s.stack}><SourceLine d={d} /><p className={s.quiet} role="status">No project has an open production order.</p></div>;
+  const rows = all ? d.byProject : d.byProject.slice(0, 5);
+  const top = Math.max(...d.byProject.map((r) => r.open), 1);
+  const bad = toneTokens("bad");
+  const open = toneTokens("info").edge;
+  return (
+    <div className={s.stack} data-guide="ei.by_project">
+      <SourceLine d={d} />
+      <ul className={s.rows}>
+        {rows.map((r) => (
+          <li key={r.id}>
+            <Link className={s.row} href={ROUTES.contractProject(r.id)}>
+              <span className={s.name}>{r.label}</span>
+              <span className={s.track} role="img" aria-label={`${r.open} open orders, ${r.late} late`}>
+                <span style={{ width: `${(r.open / top) * 100}%`, background: open }} />
+              </span>
+              <span className={s.figure}>{r.open} open{r.late > 0 && <span style={{ color: bad.ink }}> · {r.late} late</span>}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {d.byProject.length > 5 && <div className={s.foot}><button type="button" className={s.more} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${d.byProject.length}`}</button></div>}
+    </div>
+  );
+}
+
+function DueWeeksBlock({ d }: { d: EiData }) {
+  const [table, setTable] = useState(false);
+  const empty = emptyBody(d);
+  if (empty) return <>{empty}</>;
+  const top = Math.max(...d.weeks.flatMap((w) => [w.requirements, w.orders]), 1);
+  const none = d.weeks.every((w) => w.requirements === 0 && w.orders === 0);
+  if (none) return <div className={s.stack}><SourceLine d={d} /><p className={s.quiet} role="status">Nothing falls due in the next eight weeks.</p></div>;
+  const req = toneTokens("info").edge;
+  const ord = toneTokens("good").edge;
+  return (
+    <div className={s.stack} data-guide="ei.due_weeks">
+      <SourceLine d={d} />
+      {table ? (
+        <table className={s.table}>
+          <thead><tr><th>Week of</th><th className="num">Requirements</th><th className="num">Orders</th></tr></thead>
+          <tbody>{d.weeks.map((w) => <tr key={w.start}><td>{day(w.start)}</td><td className="num">{w.requirements}</td><td className="num">{w.orders}</td></tr>)}</tbody>
+        </table>
+      ) : (
+        <>
+          <ul className={s.rows}>
+            {d.weeks.map((w) => (
+              <li key={w.start} className={s.row} style={{ cursor: "default" }}>
+                <span className={s.name}>Week of {day(w.start)}</span>
+                <span className={s.stack} style={{ gap: 3 }} role="img" aria-label={`${w.requirements} requirements, ${w.orders} orders`}>
+                  <span className={s.track}><span style={{ width: `${(w.requirements / top) * 100}%`, background: req }} /></span>
+                  <span className={s.track}><span style={{ width: `${(w.orders / top) * 100}%`, background: ord }} /></span>
+                </span>
+                <span className={s.figure}>{w.requirements} / {w.orders}</span>
+              </li>
+            ))}
+          </ul>
+          <span className={s.quiet}>requirements / orders due</span>
+        </>
+      )}
+      <div className={s.foot}><ToggleFoot table={table} setTable={setTable} /></div>
+    </div>
+  );
+}
+
+function SnapshotBlock({ d }: { d: EiData }) {
+  const [all, setAll] = useState(false);
+  const empty = emptyBody(d);
+  if (empty) return <>{empty}</>;
+  if (d.snapshot.length === 0) return <div className={s.stack}><SourceLine d={d} /><p className={s.quiet} role="status">No contract project is linked to a Finance & Operations project id yet.</p></div>;
+  const rows = all ? d.snapshot : d.snapshot.slice(0, 5);
+  const trend = (t: number | null) => (t === null ? "" : t === 0 ? "no change" : `${t > 0 ? "+" : ""}${t} vs last week`);
+  return (
+    <div className={s.stack} data-guide="ei.snapshot">
+      <SourceLine d={d} />
+      <ul className={s.rows}>
+        {rows.map((r) => (
+          <li key={r.id}>
+            <Link className={s.row} href={ROUTES.contractProject(r.id)}>
+              <span className={s.name}>{r.label}{r.customer ? ` · ${r.customer}` : ""}{r.contract ? ` · ${r.contract}` : ""}</span>
+              <span className={s.quiet}>{plural(r.requirements, "requirement")} · {plural(r.orders, "order")}{trend(r.trend) ? ` · ${trend(r.trend)}` : ""}</span>
+              <span className={s.figure}>{r.endedShare === null ? "No orders" : `${Math.round(r.endedShare * 100)} % finished`}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {d.snapshot.length > 5 && <div className={s.foot}><button type="button" className={s.more} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${d.snapshot.length}`}</button></div>}
+    </div>
+  );
+}
+
 export function eiBlockSpec(id: AnalyticsMetricId, data: ErpInsightsAnalytics): EiBlockSpec | null {
   if (!isEiBlockId(id) || data === null) return null;
   switch (id) {
     case "ei_status": return { title: "Production orders by status", href: ROUTES.contractProjects, info: EI_TIPS.status, body: <StatusBlock d={data} /> };
     case "ei_late": return { title: "Late production orders", href: ROUTES.contractProjects, info: EI_TIPS.late, body: <LateBlock d={data} /> };
     case "ei_progress": return { title: "Requested and produced", href: ROUTES.contractProjects, info: EI_TIPS.progress, body: <ProgressBlock d={data} /> };
+    case "ei_by_project": return { title: "Production by project", href: ROUTES.contractProjects, info: EI_TIPS.byProject, body: <ByProjectBlock d={data} /> };
+    case "ei_due_weeks": return { title: "Due in the next eight weeks", href: ROUTES.contractProjects, info: EI_TIPS.dueWeeks, body: <DueWeeksBlock d={data} /> };
+    case "ei_snapshot": return { title: "Production snapshot by project", href: ROUTES.contractProjects, info: EI_TIPS.snapshot, body: <SnapshotBlock d={data} /> };
     default: return null;
   }
 }

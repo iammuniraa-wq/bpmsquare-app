@@ -33,8 +33,9 @@ export function whenWord(iso: string, now: Date = new Date()): string {
 }
 
 /** The one line under an entity: "Today 17:29, 6 records", "Not run yet", "Running now", "Today 17:29, failed". */
-export function lastRunLine(e: Pick<SyncEntity, "running" | "last_run">, now: Date = new Date()): string {
+export function lastRunLine(e: Pick<SyncEntity, "running" | "last_run" | "first_load">, now: Date = new Date()): string {
   if (e.running) return "Running now";
+  if (typeof e.first_load === "number") return `First load ${e.first_load} %`;
   const r = e.last_run;
   if (!r) return "Not run yet";
   if (r.status === "running") return "Running now";
