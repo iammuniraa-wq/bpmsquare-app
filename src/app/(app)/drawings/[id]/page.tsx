@@ -14,6 +14,7 @@ import ObjectSections from "@/components/fields/ObjectSections";
 import RevisionsPanel from "@/components/drawings/RevisionsPanel";
 import ElementsPanel from "@/components/drawings/ElementsPanel";
 import ComparePanel from "@/components/drawings/ComparePanel";
+import ExtractionPanel from "@/components/drawings/ExtractionPanel";
 import UsedByPanel from "@/components/drawings/UsedByPanel";
 import FiledUnderCard from "@/components/drawings/FiledUnderCard";
 import { STATUS_TONE, fmtDate, type RevisionView } from "@/components/drawings/view";
@@ -21,6 +22,7 @@ import { loadDrawing, loadElementCounts, loadRevisions, loadType, namesFor } fro
 import { loadPinsOfDrawing } from "@/lib/drawings/boqPins";
 import { headlineRevision, mayRelease, mayReturn } from "@/lib/drawings/rules";
 import { STATUS_LABEL } from "@/lib/drawings/types";
+import { cadKindOfName } from "@/lib/cad/sniff";
 
 export default async function DrawingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
   await requireWorkcenterView("drawing_register");
@@ -57,6 +59,8 @@ export default async function DrawingPage({ params, searchParams }: { params: Pr
   const hasOpen = revisions.some((r) => r.status === "draft" || r.status === "in_review");
   const released = revisions.find((r) => r.id === drawing.current_rev_id);
   const basePath = ROUTES.drawing(id);
+  // The Extraction tab exists only when a revision carries a DXF, DWG or Revit file (the tab itself explains what is readable).
+  const hasCad = revisions.some((r) => cadKindOfName(r.file_name) !== null);
 
   const [{ data: opp }, { data: prj }] = await Promise.all([
     drawing.opportunity_id ? admin.from("opportunities").select("id, ref, title").eq("id", drawing.opportunity_id).eq("tenant_id", tenantId).maybeSingle() : Promise.resolve({ data: null }),
@@ -93,6 +97,7 @@ export default async function DrawingPage({ params, searchParams }: { params: Pr
       tabs={[
         { id: "revisions", label: "Revisions", count: revisions.length, content: <RevisionsPanel drawingId={id} revisions={views} canEdit={canEdit} hasOpen={hasOpen} /> },
         { id: "elements", label: "Elements", content: <ElementsPanel drawingId={id} revisions={views} canEdit={canEdit} isAdmin={role === "admin"} /> },
+        ...(hasCad ? [{ id: "extraction", label: "Extraction", content: <ExtractionPanel drawingId={id} revisions={views} /> }] : []),
         { id: "compare", label: "Compare", content: <ComparePanel drawingId={id} revisions={views} /> },
         { id: "usedby", label: "Used by", count: pins.length, content: <UsedByPanel drawingId={id} opportunityId={drawing.opportunity_id} pins={pins} canEdit={canEdit} hasRelease={!!drawing.current_rev_id} /> },
         {

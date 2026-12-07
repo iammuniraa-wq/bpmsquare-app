@@ -31,6 +31,8 @@ describe("the type comes from the bytes, not the name", () => {
     expect(sniffFile("a.xlsx", bytes([0x50, 0x4b, 0x03, 0x04]))).toMatchObject({ ok: true });
     expect(sniffFile("a.ifc", bytes("ISO-10303-21;\nHEADER;"))).toMatchObject({ ok: true });
     expect(sniffFile("a.dxf", bytes("0\nSECTION\n2\nHEADER\n"))).toMatchObject({ ok: true });
+    expect(sniffFile("a.dxf", bytes("999\nDXF created by an exporter\r\n0\r\nSECTION\r\n2\r\nHEADER\r\n"))).toMatchObject({ ok: true });
+    expect(sniffFile("a.dxf", bytes("999\nnot a section\n"))).toMatchObject({ ok: false });
     expect(sniffFile("a.dwg", bytes("AC1027\0\0"))).toMatchObject({ ok: true });
     expect(sniffFile("a.csv", bytes("Mark,Type\nP1,Panel\n"))).toMatchObject({ ok: true });
   });

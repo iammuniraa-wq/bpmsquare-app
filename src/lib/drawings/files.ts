@@ -21,7 +21,8 @@ export const ALLOWED: Kind[] = [
   { ext: "jpeg", type: "image/jpeg", sniff: (h) => startsWith(h, [0xff, 0xd8, 0xff]), inline: true },
   { ext: "xlsx", type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", sniff: (h) => startsWith(h, [0x50, 0x4b, 0x03, 0x04]), inline: false },
   { ext: "csv", type: "text/csv", sniff: (h) => looksText(h), inline: false },
-  { ext: "dxf", type: "application/dxf", sniff: (h, t) => (looksText(h) && /^\s*0\s*\r?\n\s*SECTION/i.test(t)) || startsWith(h, [0x41, 0x75, 0x74, 0x6f, 0x43, 0x41, 0x44]), inline: false },
+  // A DXF may begin with 999 comment records (many exporters write one) before its first section.
+  { ext: "dxf", type: "application/dxf", sniff: (h, t) => (looksText(h) && /^\s*(999\s*\r?\n[^\r\n]*\r?\n\s*)*0\s*\r?\n\s*SECTION/i.test(t)) || startsWith(h, [0x41, 0x75, 0x74, 0x6f, 0x43, 0x41, 0x44]), inline: false },
   { ext: "dwg", type: "application/acad", sniff: (h, t) => /^AC10\d\d/.test(t), inline: false },
   { ext: "ifc", type: "application/x-step", sniff: (_h, t) => /^ISO-10303-21/.test(t.trimStart()), inline: false },
   // Revit models: kept as a plain attachment, the product never opens them. An OLE compound file.
