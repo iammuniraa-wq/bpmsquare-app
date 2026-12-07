@@ -8,7 +8,9 @@ import { diffBom, type DesiredLine, type ExistingLine } from "@/lib/elementItems
 import { isMissingSchema, type DrawingCtx, type Failure } from "@/lib/drawings/server";
 import { loadProposal, needsProposalUpdate } from "@/lib/drawings/proposalStore";
 import type { DrawingRow, RevisionRow } from "@/lib/drawings/types";
-import { tickedLines, type ProductProposal } from "./proposal";
+import { tickedConversions, tickedLines, type ProductProposal } from "./proposal";
+import { revisionLocked } from "@/lib/drawings/foStateServer";
+import { LOCK_REFUSAL } from "@/lib/drawings/foState";
 import { editProposal } from "./proposalServer";
 import type { CadMappingConfig } from "./config";
 
@@ -67,6 +69,7 @@ async function isErpLinked(admin: SupabaseClient, tenantId: string, productId: s
 export async function createProductFromProposal(ctx: DrawingCtx, drawing: DrawingRow, rev: RevisionRow, cfg: CadMappingConfig): Promise<Out<{ outcome: ProductOutcome; proposal: ProductProposal }>> {
   const { admin, tenantId } = ctx;
   if (rev.status !== "draft") return fail(409, "Only a draft revision can create the product. Open the draft revision of this drawing");
+  if (await revisionLocked(admin, tenantId, rev.id)) return fail(409, LOCK_REFUSAL);
   let loaded = await loadProposal(admin, tenantId, rev.id);
   if (loaded.kind === "pending") return { ok: false, ...needsProposalUpdate() };
   if (loaded.kind !== "ok") return fail(404, "There is no proposal on this revision yet. Read the sheet first");
@@ -111,6 +114,8 @@ export async function createProductFromProposal(ctx: DrawingCtx, drawing: Drawin
   const custom = {
     ...(existing?.custom_data ?? {}),
     ...(projectId ? { project_id: projectId } : {}),
+    // The unit conversions a person ticked (1 piece = factor of the unit); the push sends the kinds the workspace has switched on.
+    fo_conversions: tickedConversions(proposal).map((c) => ({ kind: c.id, factor: c.factor })),
     cad: {
       drawing_id: drawing.id, revision_id: rev.id, drawing_no: drawing.drawing_no, rev_label: rev.rev_label,
       volume_m3: has("spec.volume_m3") ? proposal.spec.volume_m3?.value ?? null : null,

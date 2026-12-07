@@ -1,7 +1,5 @@
 import { fingerprint } from "../mapping";
-import type {
-  BomLineForPush, ItemPushConfig, ItemPushEntity, ItemPushEntityKey, ProductForPush, RouteOpForPush,
-} from "./types";
+import { CONVERSION_KINDS, type BomLineForPush, type ConversionForPush, type ConversionKind, type ItemPushConfig, type ItemPushEntity, type ItemPushEntityKey, type ProductForPush, type RouteOpForPush, type RouteRule } from "./types";
 
 // The pure half of the item push: how a BPMSquare product, its bill of materials and its route become the bodies of
 // the F&O requests. No I/O, so every rule below is tested without a network (itemPush.test.ts).
@@ -83,6 +81,73 @@ export function readRoute(customData: Record<string, unknown> | null | undefined
   return { ops, problems };
 }
 
+/** The route's process time in hours when the drawing gives none: the rule's hours per cubic metre times the element volume (0.33 m3 at 20 h/m3 = 6.6 h).
+ *  Null when the volume is not a positive number. */
+export function routeHours(volumeM3: unknown, rule: Pick<RouteRule, "hours_per_m3">): number | null {
+  const v = typeof volumeM3 === "number" ? volumeM3 : Number(volumeM3);
+  if (!Number.isFinite(v) || v <= 0 || !(rule.hours_per_m3 > 0)) return null;
+  return Math.round(v * rule.hours_per_m3 * 10_000) / 10_000;
+}
+
+/** What a route needs from the operations master, as the words a person acts on, in the order they are asked for. */
+const ROUTE_SETUP: { placeholder: string; word: string }[] = [
+  { placeholder: "resource", word: "resource" }, { placeholder: "route_group", word: "route group" }, { placeholder: "cost_category", word: "cost category" },
+];
+const ROUTE_FIELD_WORD: Record<string, string> = { CostingOperationResourceId: "resource", RouteGroupId: "route group", ProcessCostCategoryId: "cost category", ProcessTime: "process time", OperationId: "operation" };
+
+/** The route settings an operation lacks (only those the route's field map actually sends). Empty = the route can go. */
+export function routeSetupMissing(cfg: Pick<ItemPushConfig, "entities" | "required">, vars: Vars, area: string | null): string[] {
+  const out = new Set<string>();
+  const template = Object.values(cfg.entities.route_properties.field_map).join(" ");
+  for (const r of ROUTE_SETUP) {
+    const v = vars[r.placeholder];
+    if (template.includes(`{${r.placeholder}}`) && (v === undefined || v === null || String(v).trim() === "")) out.add(r.word);
+  }
+  for (const f of [
+    ...missingFields(renderBody(cfg.entities.route_operation, { ...vars, route_id: "PENDING" }, area), cfg.required.route_operation),
+    ...missingFields(renderBody(cfg.entities.route_properties, { ...vars, route_id: "PENDING" }, area), cfg.required.route_properties),
+  ]) out.add(ROUTE_FIELD_WORD[f] ?? f);
+  return [...out];
+}
+
+// ── A product's unit conversions, as the drawing build leaves them ───────────
+
+/** `products.custom_data.fo_conversions`: [{ kind: "area" | "volume" | "weight", factor }], one piece = factor of that kind's unit. A row that cannot be used is dropped. */
+export function readConversions(customData: Record<string, unknown> | null | undefined): ConversionForPush[] {
+  const raw = customData?.fo_conversions;
+  if (!Array.isArray(raw)) return [];
+  const out: ConversionForPush[] = [];
+  for (const r of raw) {
+    const o = (r && typeof r === "object" ? r : {}) as Record<string, unknown>;
+    const kind = CONVERSION_KINDS.find((k) => k === o.kind);
+    const factor = Number(o.factor);
+    if (!kind || !Number.isFinite(factor) || factor <= 0 || out.some((x) => x.kind === kind)) continue;
+    out.push({ kind, factor: Math.round(factor * 1_000_000) / 1_000_000 });
+  }
+  return out;
+}
+
+export type PlannedConversion = { kind: ConversionKind; from: string; to: string; factor: number; vars: Vars; body: Body };
+
+/** The conversions this workspace has switched on, with their units, ready to send. A kind that is off or has no unit is not planned. */
+export function planConversions(cfg: Pick<ItemPushConfig, "entities" | "conversions">, items: readonly ConversionForPush[], itemNumber: string, area: string | null): PlannedConversion[] {
+  const out: PlannedConversion[] = [];
+  for (const c of items) {
+    const set = cfg.conversions[c.kind];
+    if (!set?.enabled || !set.from_unit.trim() || !set.to_unit.trim()) continue;
+    const vars: Vars = { item_number: itemNumber, from_unit: set.from_unit.trim(), to_unit: set.to_unit.trim(), factor: c.factor };
+    out.push({ kind: c.kind, from: set.from_unit.trim(), to: set.to_unit.trim(), factor: c.factor, vars, body: renderBody(cfg.entities.unit_conversion, vars, area) });
+  }
+  return out;
+}
+
+/** The F&O fields that identify a conversion row (item, from, to), found from the placeholders of the field map. Null when the map does not name all three. */
+export function conversionLookupFields(entity: ItemPushEntity): { item: string; from: string; to: string } | null {
+  const find = (ph: string) => Object.entries(entity.field_map).find(([, t]) => t.trim() === `{${ph}}`)?.[0];
+  const item = find("item_number"), from = find("from_unit"), to = find("to_unit");
+  return item && from && to ? { item, from, to } : null;
+}
+
 /** The stored lines a send may carry: a product named in the allow-list keeps only the components listed for it, every other product keeps all of its own. */
 export function allowLines<T extends { parent_product_id: string; component_product_id: string }>(lines: readonly T[], allow: Record<string, readonly string[]> | undefined): T[] {
   if (!allow) return [...lines];
@@ -104,7 +169,10 @@ export type ProductPlan = {
   name: string;
   item: { vars: Vars; body: Body; update: Body | null; missing: string[]; hash: string };
   bom: null | { headerVars: Vars; lines: PlannedLine[]; hash: string; missing: string[] };
-  route: null | { headerVars: Vars; ops: PlannedOp[]; hash: string; missing: string[] };
+  route: null | { headerVars: Vars; ops: PlannedOp[]; hash: string };
+  /** The route was left out for want of this setup (a resource, a cost category ...): only the route is skipped. */
+  routeSetup: string[];
+  conversions: PlannedConversion[];
   /** Stops this product. */
   problems: string[];
   warnings: string[];
@@ -157,13 +225,20 @@ export function planProduct(a: {
     bom = { headerVars, lines, missing: [...missing], hash: fingerprint({ name: headerVars.bom_name as string, lines: JSON.stringify(lines.map((l) => l.vars)) }) };
   }
 
-  // Route: only when the setting is on and the product has a list.
+  // Route: only when the setting is on. The product's own list wins; else the workspace's rule (hours per m3 times the element volume).
   let route: ProductPlan["route"] = null;
+  let routeSetup: string[] = [];
   if (cfg.routes) {
     const r = readRoute(p.custom_data);
-    for (const x of r.problems) problems.push(x);
-    if (r.ops.length) {
-      const ops: PlannedOp[] = r.ops.map((o, idx) => {
+    for (const x of r.problems) warnings.push(x);
+    let list = r.ops;
+    if (!list.length && cfg.route_rule) {
+      const hours = routeHours((p.custom_data?.cad as { volume_m3?: unknown } | undefined)?.volume_m3, cfg.route_rule);
+      if (hours !== null) list = [{ operation_id: cfg.route_rule.operation_id, process_time: hours }];
+      else warnings.push("No route: the product has no volume, so the route's process time cannot be worked out.");
+    }
+    if (list.length) {
+      const ops: PlannedOp[] = list.map((o, idx) => {
         const d = { ...(cfg.route_defaults["*"] ?? {}), ...(cfg.route_defaults[o.operation_id] ?? {}) };
         return {
           op_no: idx + 1,
@@ -173,20 +248,21 @@ export function planProduct(a: {
           },
         };
       });
-      const headerVars: Vars = { item_number: itemNumber, route_name: itemNumber.slice(0, 60), category: itemVars.category };
-      const missing = new Set<string>();
-      for (const o of ops) {
-        for (const f of missingFields(renderBody(cfg.entities.route_operation, { ...o.vars, route_id: "PENDING" }, area), cfg.required.route_operation)) missing.add(f);
-        for (const f of missingFields(renderBody(cfg.entities.route_properties, { ...o.vars, route_id: "PENDING" }, area), cfg.required.route_properties)) missing.add(f);
+      const setup = new Set<string>();
+      for (const o of ops) for (const w of routeSetupMissing(cfg, o.vars, area)) setup.add(w);
+      routeSetup = [...setup];
+      if (!routeSetup.length) {
+        const headerVars: Vars = { item_number: itemNumber, route_name: itemNumber.slice(0, 60), category: itemVars.category };
+        route = { headerVars, ops, hash: fingerprint({ name: headerVars.route_name as string, ops: JSON.stringify(ops.map((o) => o.vars)) }) };
       }
-      route = { headerVars, ops, missing: [...missing], hash: fingerprint({ name: headerVars.route_name as string, ops: JSON.stringify(ops.map((o) => o.vars)) }) };
     }
   }
+  const conversions = planConversions(cfg, readConversions(p.custom_data), itemNumber, area);
 
   return {
     productId: p.id, sku, itemNumber, name: itemVars.name as string,
     item: { vars: itemVars, body: itemBody, update, missing: itemMissing, hash: fingerprint({ body: JSON.stringify(itemBody), update: JSON.stringify(update) }) },
-    bom, route, problems, warnings,
+    bom, route, routeSetup, conversions, problems, warnings,
   };
 }
 

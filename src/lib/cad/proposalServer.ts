@@ -11,7 +11,9 @@ import { loadProposal, loadProposalsOf, needsProposalUpdate, saveProposal, type 
 import type { DrawingRow, RevisionRow } from "@/lib/drawings/types";
 import { loadExtraction, needsExtractionUpdate, persistExtraction } from "./extractionServer";
 import { parseDrawingNumber, siblingNumbers } from "./drawingNumbers";
-import { buildProposal, EDITABLE_SPEC, summaryOf, tickableKeys, tickProblem, type Edit, type ProductProposal, type SourceRef } from "./proposal";
+import { revisionLocked } from "@/lib/drawings/foStateServer";
+import { LOCK_REFUSAL } from "@/lib/drawings/foState";
+import { buildProposal, CONVERSION_MAX_FACTOR, EDITABLE_SPEC, summaryOf, tickableKeys, tickProblem, type Edit, type ProductProposal, type SourceRef } from "./proposal";
 import { readSheet } from "./sheetParse";
 import { readDxf } from "./dxf";
 import { readDxfSheet } from "./dxfSheet";
@@ -152,6 +154,7 @@ export type ProposeResult = { proposal: ProductProposal; stored: StoredProposal 
 /** Reads the sheets of one product (this drawing, its rebar drawing) and stores the proposal on this revision. A draft only; the edits a person made are kept. */
 export async function proposeProduct(ctx: DrawingCtx, drawing: DrawingRow, rev: RevisionRow, cfg: CadMappingConfig, opts: { ai?: boolean; force?: boolean }): Promise<Out<{ proposal: ProductProposal; id: string }>> {
   if (rev.status !== "draft") return fail(409, "Only a draft revision can take a proposal. Open the draft revision of this drawing");
+  if (await revisionLocked(ctx.admin, ctx.tenantId, rev.id)) return fail(409, LOCK_REFUSAL);
   const type = await loadType(ctx.admin, ctx.tenantId, drawing.type_id);
   const parsed = parseDrawingNumber(drawing.drawing_no, cfg.numbers, type?.name ?? null);
   if (!parsed) return fail(422, "This drawing number is not one the workspace's reading rules know");
@@ -189,6 +192,7 @@ export type EditBody = { path?: unknown; value?: unknown; accept?: unknown; tick
 /** One change by a person, or the acceptance of the product. The proposal is rebuilt from the stored readings, so nothing is downloaded and the change is logged. */
 export async function editProposal(ctx: DrawingCtx, drawing: DrawingRow, rev: RevisionRow, cfg: CadMappingConfig, body: EditBody): Promise<Out<{ proposal: ProductProposal }>> {
   if (rev.status !== "draft") return fail(409, "Only a draft revision can be changed");
+  if (await revisionLocked(ctx.admin, ctx.tenantId, rev.id)) return fail(409, LOCK_REFUSAL);
   const prior = await loadProposal(ctx.admin, ctx.tenantId, rev.id);
   if (prior.kind === "pending") return { ok: false, ...needsProposalUpdate() };
   if (prior.kind !== "ok") return fail(404, "There is no proposal on this revision yet. Read it first");
@@ -219,11 +223,17 @@ export async function editProposal(ctx: DrawingCtx, drawing: DrawingRow, rev: Re
     logged = { field: `Proposal ${old.base}`, from: old.accepted ? "accepted" : "not accepted", to: body.accept ? "accepted" : "not accepted" };
   } else {
     const path = typeof body.path === "string" ? body.path : "";
-    const m = /^(spec|line)\.([A-Za-z0-9_-]{1,40})(?:\.(sku|qty))?$/.exec(path);
+    const m = /^(spec|line|conv)\.([A-Za-z0-9_-]{1,40})(?:\.(sku|qty|factor))?$/.exec(path);
     if (!m) return fail(422, "That value cannot be changed here");
     let value: number | string | null;
     let before: unknown;
-    if (m[1] === "spec") {
+    if (m[1] === "conv") {
+      const conv = old.conversions?.find((c) => c.id === m[2]);
+      if (!conv || m[3] !== "factor") return fail(404, "That conversion is not on this product");
+      const n = typeof body.value === "number" ? body.value : Number.NaN;
+      if (!Number.isFinite(n) || n <= 0 || n > CONVERSION_MAX_FACTOR) return fail(422, "Enter a number above zero");
+      value = n; before = conv.factor;
+    } else if (m[1] === "spec") {
       const f = m[2] as (typeof EDITABLE_SPEC)[number];
       if (m[3] || !EDITABLE_SPEC.includes(f)) return fail(422, "That value cannot be changed here");
       const n = typeof body.value === "number" ? body.value : Number.NaN;
@@ -244,7 +254,7 @@ export async function editProposal(ctx: DrawingCtx, drawing: DrawingRow, rev: Re
       }
     }
     edits = [...old.edits.filter((e) => e.path !== path), { path, value, by: a.id, at } satisfies Edit];
-    const via = m[1] === "line" ? old.lines.find((l) => l.id === m[2])?.origin === "ai" : old.spec[m[2] as keyof typeof old.spec]?.evidence.origin === "ai";
+    const via = m[1] === "conv" ? false : m[1] === "line" ? old.lines.find((l) => l.id === m[2])?.origin === "ai" : old.spec[m[2] as keyof typeof old.spec]?.evidence.origin === "ai";
     logged = { field: `Proposal ${old.base}: ${path}`, from: `${before ?? "empty"}${via ? " (via AI)" : ""}`, to: value ?? "cleared" };
   }
 

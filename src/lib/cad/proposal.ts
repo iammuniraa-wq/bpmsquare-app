@@ -1,3 +1,4 @@
+import type { ConversionKind } from "@/lib/connectors/d365/itemPush/types";
 import type { CadMappingConfig, ItemMap } from "./config";
 import type { Confidence } from "./types";
 import type { CatalogueLine, Cited, Evidence, Origin, PageRead, RebarRow, SheetRead, Spec, SpecNumberField, Title } from "./sheetTypes";
@@ -31,6 +32,9 @@ export type BomProposalLine = {
   edited?: boolean;
 };
 
+/** One product-specific unit conversion the sheet supports: one piece is `factor` of the kind's unit (area m2, volume m3, weight t). */
+export type ConversionProposal = { id: ConversionKind; label: string; factor: number; unit: string; source: string; edited?: boolean };
+
 export type CheckStatus = "pass" | "warn" | "fail" | "open";
 export type Check = { id: string; label: string; status: CheckStatus; detail: string };
 
@@ -46,6 +50,8 @@ export type ProductProposal = {
   title: Title;
   spec: Spec;
   lines: BomProposalLine[];
+  /** What the sheet's per-piece area, volume and weight give as unit conversions. A stored proposal without it has none. */
+  conversions?: ConversionProposal[];
   checks: Check[];
   /** Plain-words problems found while reading (a schedule row that could not be read, a catalogue item that is missing). */
   notes: string[];
@@ -58,12 +64,19 @@ export type ProductProposal = {
   ticks?: string[];
 };
 
-const TICK_RE = /^(spec|line)\.([A-Za-z0-9_-]{1,40})$/;
+const TICK_RE = /^(spec|line|conv)\.([A-Za-z0-9_-]{1,40})$/;
+
+const CONVERSION_SPEC: Record<ConversionKind, { field: SpecNumberField; label: string; unit: string }> = {
+  area: { field: "area_m2", label: "Area", unit: "m2" }, volume: { field: "volume_m3", label: "Volume", unit: "m3" }, weight: { field: "weight_t", label: "Weight", unit: "t" },
+};
+export const CONVERSION_KIND_IDS = Object.keys(CONVERSION_SPEC) as ConversionKind[];
+export const CONVERSION_MAX_FACTOR = 100_000;
 
 /** Why a value or line cannot be ticked, or null when it can. Only a mapped line (an item code and a quantity) and a value the sheet gave can go on. */
-export function tickProblem(p: Pick<ProductProposal, "spec" | "lines">, key: string): string | null {
+export function tickProblem(p: Pick<ProductProposal, "spec" | "lines"> & { conversions?: ConversionProposal[] }, key: string): string | null {
   const m = TICK_RE.exec(key);
   if (!m) return "That cannot be ticked";
+  if (m[1] === "conv") return p.conversions?.some((c) => c.id === m[2] && c.factor > 0) ? null : "That conversion was not read from the sheet";
   if (m[1] === "spec") return EDITABLE_SPEC.includes(m[2] as SpecNumberField) && p.spec[m[2] as SpecNumberField] ? null : "That value was not read from the sheet";
   const line = p.lines.find((l) => l.id === m[2]);
   if (!line) return "That line is not on this product";
@@ -72,12 +85,12 @@ export function tickProblem(p: Pick<ProductProposal, "spec" | "lines">, key: str
 }
 
 /** Every key that can be ticked now, in the order the screen shows them. */
-export function tickableKeys(p: Pick<ProductProposal, "spec" | "lines">): string[] {
-  return [...EDITABLE_SPEC.map((f) => `spec.${f}`), ...p.lines.map((l) => `line.${l.id}`)].filter((k) => tickProblem(p, k) === null);
+export function tickableKeys(p: Pick<ProductProposal, "spec" | "lines"> & { conversions?: ConversionProposal[] }): string[] {
+  return [...EDITABLE_SPEC.map((f) => `spec.${f}`), ...p.lines.map((l) => `line.${l.id}`), ...(p.conversions ?? []).map((c) => `conv.${c.id}`)].filter((k) => tickProblem(p, k) === null);
 }
 
 /** The ticks that still hold: a line that lost its code or quantity, or a value that is gone, is dropped. Order and uniqueness are kept. */
-export function cleanTicks(p: Pick<ProductProposal, "spec" | "lines">, ticks: readonly string[] | undefined): string[] {
+export function cleanTicks(p: Pick<ProductProposal, "spec" | "lines"> & { conversions?: ConversionProposal[] }, ticks: readonly string[] | undefined): string[] {
   const out: string[] = [];
   for (const k of ticks ?? []) if (!out.includes(k) && tickProblem(p, k) === null) out.push(k);
   return out;
@@ -89,9 +102,30 @@ export function tickedLines(p: Pick<ProductProposal, "lines" | "ticks">): BomPro
   return p.lines.filter((l) => on.has(`line.${l.id}`) && l.status === "mapped" && !!l.sku && (l.bom_qty ?? 0) > 0);
 }
 
+/** The conversions a person ticked: the only ones written to the product, and sent when the workspace has switched that kind on. */
+export function tickedConversions(p: Pick<ProductProposal, "conversions" | "ticks">): ConversionProposal[] {
+  const on = new Set(p.ticks ?? []);
+  return (p.conversions ?? []).filter((c) => on.has(`conv.${c.id}`) && c.factor > 0);
+}
+
 const round = (n: number, dp: number): number => { const f = 10 ** dp; return Math.round((n + Number.EPSILON) * f) / f; };
 
 export const EDITABLE_SPEC: SpecNumberField[] = ["required_qty", "volume_m3", "area_m2", "weight_t"];
+
+/** One piece in the unit of each value the sheet gives per piece. A person's change to the factor (path `conv.<kind>.factor`) sits on top. */
+export function buildConversions(spec: Spec, edits: readonly Edit[]): ConversionProposal[] {
+  const out: ConversionProposal[] = [];
+  for (const kind of CONVERSION_KIND_IDS) {
+    const d = CONVERSION_SPEC[kind];
+    const v = spec[d.field];
+    const edit = [...edits].reverse().find((e) => e.path === `conv.${kind}.factor` && typeof e.value === "number" && e.value > 0);
+    if (!v && !edit) continue;
+    const factor = edit ? (edit.value as number) : v!.value;
+    if (!(factor > 0)) continue;
+    out.push({ id: kind, label: `${d.label} per piece`, factor: round(factor, 6), unit: d.unit, source: v ? v.evidence.quote : "Entered by a person", ...(edit ? { edited: true } : {}) });
+  }
+  return out;
+}
 
 /** The page of the main sheet: the one whose title block carries the product's own number, else the first page that has a specification. */
 function mainPage(sheet: SheetRead, base: string): PageRead | null {
@@ -276,7 +310,7 @@ export function buildProposal(i: BuildInput): ProductProposal | null {
 
   // The user's edits sit on top of what was read; they are re-applied every time the sheets are read again.
   const spec: Spec = { ...page.spec };
-  const edits = (i.edits ?? []).filter((e) => e.path.startsWith("spec.") || e.path.startsWith("line."));
+  const edits = (i.edits ?? []).filter((e) => e.path.startsWith("spec.") || e.path.startsWith("line.") || e.path.startsWith("conv."));
   for (const e of edits) {
     const f = e.path.slice(5) as SpecNumberField;
     if (e.path.startsWith("spec.") && EDITABLE_SPEC.includes(f) && typeof e.value === "number") spec[f] = { value: e.value, evidence: { page: spec[f]?.evidence.page ?? page.page, quote: spec[f]?.evidence.quote ?? "Entered by a person", origin: "user" } };
@@ -291,7 +325,7 @@ export function buildProposal(i: BuildInput): ProductProposal | null {
   lines = applyLineEdits(lines, edits, i.cfg);
 
   const base: ProductProposal = {
-    version: 1, base: i.base, type: i.typeCode, sources: { main: i.main.ref, sheets: i.sheets, rebar: i.rebar?.ref ?? null }, title: page.title, spec, lines, checks: [], notes,
+    version: 1, base: i.base, type: i.typeCode, sources: { main: i.main.ref, sheets: i.sheets, rebar: i.rebar?.ref ?? null }, title: page.title, spec, lines, conversions: buildConversions(spec, edits), checks: [], notes,
     reader: i.main.read.reader === "text" && (i.rebar?.read.reader ?? "text") === "text" ? "text" : "text+ai",
     files: { main: i.main.read.file ?? "pdf", rebar: i.rebar ? i.rebar.read.file ?? "pdf" : null },
     edits: i.edits ?? [], accepted: i.accepted ?? null, ticks: [],

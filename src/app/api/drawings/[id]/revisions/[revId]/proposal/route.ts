@@ -5,6 +5,7 @@ import { loadProposal } from "@/lib/drawings/proposalStore";
 import { noteManualRead } from "@/lib/cad/autoReadServer";
 import { editProposal, isDxfName, isPdfName, listProducts, loadCadMapping, proposeProduct } from "@/lib/cad/proposalServer";
 import type { ProposalAnswer } from "@/lib/cad/view";
+import { revisionLocked } from "@/lib/drawings/foStateServer";
 
 // The Review view of a PDF sheet or a DXF (docs/design/pcbs-cad-extraction.md section 5).
 // GET   -> this revision's proposed product and the proposed products of the same project or tender.
@@ -27,7 +28,8 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
   const loaded = await loadProposal(admin, tenantId, opened.revision.id);
   if (loaded.kind === "pending") return NextResponse.json({ ...base, available: false, proposal: null, products: [] } satisfies ProposalAnswer);
   const products = await listProducts(opened.req, opened.drawing);
-  return NextResponse.json({ ...base, available: true, proposal: loaded.kind === "ok" ? loaded.stored.proposal : null, products } satisfies ProposalAnswer);
+  const locked = await revisionLocked(admin, tenantId, opened.revision.id);
+  return NextResponse.json({ ...base, locked, available: true, proposal: loaded.kind === "ok" ? loaded.stored.proposal : null, products } satisfies ProposalAnswer);
 }
 
 export async function POST(request: NextRequest, { params }: Ctx) {

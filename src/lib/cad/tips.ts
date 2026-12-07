@@ -43,6 +43,10 @@ export const CAD_TIPS = {
   send: "Accept and create makes the product in BPMSquare from what you ticked. Check shows what D365 holds, and Send creates only what is missing.",
   createProduct: "The drawing number is the item number, so pressing it again updates the same product. Lines you did not tick are removed from it.",
   checkErp: "Reads Dynamics 365 and writes nothing. It shows the item and the bill of materials that would be sent beside what D365 holds now.",
+  conversions: "One piece in square metres, cubic metres and tonnes, from the values on the sheet. Tick the ones to send; D365 only gets the kinds the connection switches on.",
+  routeSetup: "The route needs a resource, a route group and a cost category from D365's operations. Until they are set on the connection only the route is left out.",
+  approval: "D365 needs a named person to approve a BOM and make it active. With an approver set on the connection it can be done here; otherwise do it in D365.",
+  lock: "Once the BOM is approved and active in D365 and the item requirement is sent, this revision is final. A change needs a new revision.",
   sendErp: "Creates the item and its bill of materials in D365 as a draft. Something already there is left as it is; approve the BOM in D365.",
   evidence: "The page and the words the value was read from. A value read by the model that is not in the sheet text is marked low confidence.",
 } as const;

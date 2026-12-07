@@ -10,7 +10,7 @@ vi.mock("@/lib/middleware/messages", () => ({ recordMessage: async (_a: unknown,
 
 import type { ErpHttp } from "@/lib/middleware/erp";
 import { checkItemPush, sendItemPush, plainError, erpNumberOfSteps } from "./server";
-import { allowLines, itemNumberOf, keyPath, missingFields, planProduct, readRoute, renderBody, renderValue } from "./bodies";
+import { allowLines, conversionLookupFields, itemNumberOf, keyPath, missingFields, planConversions, planProduct, readConversions, readRoute, renderBody, renderValue, routeHours } from "./bodies";
 import { diffBomLines, erpNumbersOf } from "./compare";
 import { cleanItemPushOverride, itemPrefix, resolveItemPushConfig, ITEM_PUSH_DEFAULTS } from "./config";
 import { PCBS_ITEM_PUSH } from "@/extensions/pcbs/erpItemPush";
@@ -77,7 +77,7 @@ function workspace(over: { demo?: boolean; routes?: boolean; item_push?: unknown
   const cfg = conn.config as Row;
   cfg.environment_url = over.url ?? "https://pcbs-uat.sandbox.operations.dynamics.com";
   if (over.item_push !== undefined) cfg.item_push = over.item_push;
-  else if (over.routes) cfg.item_push = { routes: true };
+  else cfg.item_push = { routes: over.routes === true };
   const products: Row[] = over.products ?? [
     { id: P_TEST, tenant_id: TENANT, name: "BPM test column", sku: "BPM-TEST-01", category: "Precast", uom: "Pcs", description: "Test", custom_data: { project_id: PROJ, fo_route: [{ operation_id: "Hole form", process_time: 1 }] } },
     { id: P_RM1, tenant_id: TENANT, name: "Rebar", sku: "0101020001", category: "Raw", uom: "t", description: null, custom_data: null },
@@ -157,6 +157,31 @@ describe("configuration", () => {
   });
 });
 
+describe("route time and conversions (pure)", () => {
+  it("works the process time from the volume", () => {
+    expect(routeHours(0.33, { hours_per_m3: 20 })).toBe(6.6);
+    expect(routeHours("1.5", { hours_per_m3: 20 })).toBe(30);
+    expect(routeHours(0, { hours_per_m3: 20 })).toBeNull();
+    expect(routeHours(null, { hours_per_m3: 20 })).toBeNull();
+  });
+  it("reads only usable conversions and plans only the ones switched on with both units", () => {
+    expect(readConversions({ fo_conversions: [{ kind: "area", factor: 3.33 }, { kind: "area", factor: 4 }, { kind: "colour", factor: 1 }, { kind: "volume", factor: -1 }] })).toEqual([{ kind: "area", factor: 3.33 }]);
+    const cfg = resolveItemPushConfig(null, { conversions: { area: { enabled: true, from_unit: "Pcs", to_unit: "m2" }, volume: { enabled: true, from_unit: "Pcs" } } });
+    const planned = planConversions(cfg, [{ kind: "area", factor: 3.33 }, { kind: "volume", factor: 0.33 }, { kind: "weight", factor: 1 }], "ZZ-X", "pcbs");
+    expect(planned.map((c) => c.kind)).toEqual(["area"]);
+    expect(planned[0].body).toMatchObject({ ProductNumber: "ZZ-X", FromUnitSymbol: "Pcs", ToUnitSymbol: "m2", Factor: 3.33, dataAreaId: "pcbs" });
+    expect(conversionLookupFields(cfg.entities.unit_conversion)).toEqual({ item: "ProductNumber", from: "FromUnitSymbol", to: "ToUnitSymbol" });
+  });
+  it("keeps the new settings through a save and refuses a bad one", () => {
+    const ok = cleanItemPushOverride({ route_rule: { operation_id: "Hole form", hours_per_m3: 20 }, conversions: { area: { enabled: true, from_unit: "Pcs", to_unit: "m2" } }, approval: { approver: "000123", bom: { key_fields: ["BOMId"] } } });
+    expect(ok.route_rule?.hours_per_m3).toBe(20);
+    expect(resolveItemPushConfig(null, ok).approval.approver).toBe("000123");
+    expect(() => cleanItemPushOverride({ route_rule: { operation_id: "x", hours_per_m3: 0 } })).toThrow();
+    expect(() => cleanItemPushOverride({ conversions: { area: { enabled: "yes" } } })).toThrow();
+    expect(() => cleanItemPushOverride({ approval: { bom: { key_fields: ["bad field"] } } })).toThrow();
+  });
+});
+
 describe("planning one product", () => {
   const cfg = resolveItemPushConfig(PCBS_ITEM_PUSH, { routes: true });
   const product = { id: "p", name: "Column", sku: "COL-1", category: "Precast", uom: "Pcs", description: null, custom_data: { fo_route: [{ operation_id: "Hole form", process_time: 1 }] } };
@@ -169,7 +194,7 @@ describe("planning one product", () => {
     expect(pl.item.missing).toEqual([]);
     expect(pl.bom?.lines[0].vars).toMatchObject({ component: "RM-1", qty: 0.5, uom: "t", line_no: 1 });
     expect(pl.route?.ops[0].vars).toMatchObject({ operation_id: "Hole form", process_time: 1, route_group: "RT", resource: "HF", cost_category: "Hole forming" });
-    expect(pl.route?.missing).toEqual([]);
+    expect(pl.routeSetup).toEqual([]);
   });
 
   it("prefixes a component that is part of the same send, and leaves an existing F&O item alone", () => {
@@ -178,7 +203,7 @@ describe("planning one product", () => {
   });
 
   it("stops a product with no category, and has no route while the setting is off", () => {
-    const pl = planProduct({ product: { ...product, category: null }, lines: [], cfg: resolveItemPushConfig(PCBS_ITEM_PUSH, null), prefix: "", area: "pcbs", sentSkus: new Set() });
+    const pl = planProduct({ product: { ...product, category: null }, lines: [], cfg: resolveItemPushConfig(PCBS_ITEM_PUSH, { routes: false }), prefix: "", area: "pcbs", sentSkus: new Set() });
     expect(pl.problems.join(" ")).toMatch(/category/);
     expect(pl.item.missing).toContain("ProductGroupId");
     expect(pl.route).toBeNull();
@@ -443,6 +468,61 @@ describe("send", () => {
     const again = await sendItemPush(db.client, TENANT, null, sel, { http: fo.http });
     if (!again.ok) throw new Error("send failed");
     expect(fo.sets.RouteHeaders).toHaveLength(1);
+  });
+
+  it("works the route time from the volume (20 h per m3 x 0.33 m3 = 6.6 h) when the product has no route list", async () => {
+    const custom = { project_id: PROJ, cad: { volume_m3: 0.33 } };
+    const products: Row[] = [
+      { id: P_TEST, tenant_id: TENANT, name: "Wall", sku: "BPM-TEST-01", category: "Precast", uom: "Pcs", description: null, custom_data: custom },
+      { id: P_RM1, tenant_id: TENANT, name: "Rebar", sku: "0101020001", category: "Raw", uom: "t", description: null, custom_data: null },
+    ];
+    const lines: Row[] = [{ tenant_id: TENANT, parent_product_id: P_TEST, component_product_id: P_RM1, qty: 0.5, uom: "t", scrap_pct: 0, sort_order: 1 }];
+    const db = workspace({ products, lines, item_push: { routes: true, route_rule: { operation_id: "Hole form", hours_per_m3: 20 } } });
+    const fo = fakeFo(FO_WITH_COMPONENTS);
+    const r = await sendItemPush(db.client, TENANT, null, sel, { http: fo.http });
+    if (!r.ok) throw new Error("send failed");
+    expect(fo.sets.RouteOperationsProperties[0]).toMatchObject({ ProcessTime: 6.6, ProcessCostCategoryId: "Hole forming" });
+  });
+
+  it("leaves out only the route, with a plain line, when its resource or cost category is not set up", async () => {
+    const custom = { project_id: PROJ, cad: { volume_m3: 0.33 } };
+    const products: Row[] = [{ id: P_TEST, tenant_id: TENANT, name: "Wall", sku: "BPM-TEST-01", category: "Precast", uom: "Pcs", description: null, custom_data: custom }];
+    const db = workspace({ products, lines: [], item_push: { routes: true, route_rule: { operation_id: "Other op", hours_per_m3: 20 } } });
+    const fo = fakeFo(FO_WITH_COMPONENTS);
+    const c = await checkItemPush(db.client, TENANT, sel, { http: fo.http });
+    if (!c.ok) throw new Error("check failed");
+    expect(c.result.rows[0].blockers).toEqual([]);
+    expect(c.result.rows[0].route_setup).toEqual(["resource", "cost category"]);
+    expect(c.result.rows[0].warnings.join(" ")).toMatch(/Route needs setup: resource, cost category/);
+    const r = await sendItemPush(db.client, TENANT, null, sel, { http: fo.http });
+    if (!r.ok) throw new Error("send failed");
+    expect(r.result.counts).toMatchObject({ items_created: 1, routes_created: 0, failed: 0 });
+    expect(fo.writes.some((w) => /Route/.test(w.target))).toBe(false);
+    expect(r.result.after.join(" ")).toMatch(/Route needs setup/);
+  });
+
+  it("sends the unit conversions that are switched on, once, and a failed one does not stop the BOM", async () => {
+    const custom = { project_id: PROJ, cad: { volume_m3: 0.33 }, fo_conversions: [{ kind: "area", factor: 3.33 }, { kind: "volume", factor: 0.33 }, { kind: "weight", factor: 0.8 }] };
+    const products: Row[] = [
+      { id: P_TEST, tenant_id: TENANT, name: "Wall", sku: "BPM-TEST-01", category: "Precast", uom: "Pcs", description: null, custom_data: custom },
+      { id: P_RM1, tenant_id: TENANT, name: "Rebar", sku: "0101020001", category: "Raw", uom: "t", description: null, custom_data: null },
+    ];
+    const lines: Row[] = [{ tenant_id: TENANT, parent_product_id: P_TEST, component_product_id: P_RM1, qty: 0.5, uom: "t", scrap_pct: 0, sort_order: 1 }];
+    const conversions = { area: { enabled: true, from_unit: "Pcs", to_unit: "m2" }, volume: { enabled: true, from_unit: "Pcs", to_unit: "m3" }, weight: { enabled: false } };
+    const db = workspace({ products, lines, item_push: { conversions } });
+    const fo = fakeFo(FO_WITH_COMPONENTS);
+    fo.failOn = (set, body) => (set === "ProductUnitOfMeasureConversions" && body.ToUnitSymbol === "m3" ? { status: 400, message: "The unit m3 does not exist" } : null);
+    const r = await sendItemPush(db.client, TENANT, null, sel, { http: fo.http });
+    if (!r.ok) throw new Error("send failed");
+    expect(fo.sets.ProductUnitOfMeasureConversions).toHaveLength(1);
+    expect(fo.sets.ProductUnitOfMeasureConversions[0]).toMatchObject({ ProductNumber: "ZZ-BPM-TEST-01", FromUnitSymbol: "Pcs", ToUnitSymbol: "m2", Factor: 3.33 });
+    expect(r.result.counts).toMatchObject({ conversions_created: 1, failed: 1, boms_created: 1 });
+    // The weight conversion is switched off, so it was never planned.
+    expect(r.result.steps.filter((s) => s.step === "unit_conversion").map((s) => s.status)).toEqual(["created", "failed"]);
+    fo.failOn = null;
+    const again = await sendItemPush(db.client, TENANT, null, sel, { http: fo.http });
+    if (!again.ok) throw new Error("send failed");
+    expect(fo.sets.ProductUnitOfMeasureConversions.map((x) => x.ToUnitSymbol)).toEqual(["m2", "m3"]);
   });
 
   it("writes one Monitor message that Restart can recognise", async () => {

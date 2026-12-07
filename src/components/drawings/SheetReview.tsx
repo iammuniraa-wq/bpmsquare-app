@@ -20,6 +20,8 @@ import { call } from "./api";
 import { fmtDate } from "./view";
 import SendPanel from "./SendPanel";
 import AutoReadLine from "./AutoReadLine";
+import ConversionsBlock from "./ConversionsBlock";
+import { LOCK_TEXT } from "@/lib/drawings/foState";
 import s from "./Extraction.module.css";
 
 // The Review view of a PDF sheet (docs/design/pcbs-cad-extraction.md section 5): one short row per product, a row opens to its bill of materials with
@@ -122,6 +124,7 @@ function ProductBody({ p, editable, busy, onSave, onAccept, onTick, onTickAll }:
           ))}
         </ul>
       </div>
+      <ConversionsBlock p={p} editable={editable} busy={busy} onSave={onSave} onTick={onTick} />
       <div>
         <p className={s.sub}>Bill of materials <InfoTip label="Bill of materials">{CAD_TIPS.review}</InfoTip></p>
         {editable && (
@@ -240,7 +243,7 @@ export default function SheetReview({ drawingId, revId, select, fileName, embedd
   const mine = answer.proposal;
   const products = answer.products;
   const listed = mine && !products.some((x) => x.revision_id === revId) ? [{ drawing_id: answer.thisDrawing, revision_id: revId, drawing_no: mine.sources.main.drawing_no, title: "", proposal: mine, summary: summaryOf(mine) }, ...products] : products;
-  const canWrite = answer.canRun && answer.draft;
+  const canWrite = answer.canRun && answer.draft && !answer.locked;
 
   return frame(
     <>
@@ -258,6 +261,7 @@ export default function SheetReview({ drawingId, revId, select, fileName, embedd
             {answer.canRun && answer.file !== "dxf" && <Button size="sm" loading={busy === "ai"} disabled={!answer.draft} onClick={() => read(true)} data-guide="drawings.review_ai">Read with AI</Button>}
             {answer.file !== "dxf" && <InfoTip label="Read with AI">{CAD_TIPS.readAi}</InfoTip>}
           </div>
+          {answer.locked && <div className={s.toolbar}><StatusPill label={LOCK_TEXT} tone="green" /><InfoTip label="Locked">{CAD_TIPS.lock}</InfoTip><span className={s.quiet}>Read-only. Make a new revision to change it.</span></div>}
           {!answer.draft && <div className={s.warn}>Only a draft revision takes a proposal. Open the draft revision of this drawing to read it.</div>}
           {!answer.canRun && <div className={s.quiet}>You can view drawings but not read files.</div>}
 

@@ -23,8 +23,20 @@ export const PCBS_ITEM_PUSH: ItemPushOverride = {
     route_version: { field_map: { ProductionSiteId: "Main" } },
     route_properties: { field_map: { ProductionSiteId: "Main" } },
   },
+  // The route is sent. Its process time is 20 hours per cubic metre of the element (0.33 m3 -> 6.6 h), on the one operation PCBS's precast route
+  // has. The resource and cost category are the ones read from a real PCBS route; a drawing whose route lacks one is sent without the route
+  // and the screen says what to set up.
+  routes: true,
+  route_rule: { operation_id: "Hole form", hours_per_m3: 20 },
   route_defaults: {
     "*": { route_group: "RT" },
     "Hole form": { resource: "HF", cost_category: "Hole forming" },
+  },
+  // One piece in square metres, cubic metres and tonnes, as the client described (1 piece = 3.33 m2). The unit symbols are PCBS's own; the
+  // conversion entity and these symbols are checked in UAT before a live send (a wrong symbol fails that one step, not the item).
+  conversions: {
+    area: { enabled: true, from_unit: "Pcs", to_unit: "m2" },
+    volume: { enabled: true, from_unit: "Pcs", to_unit: "m3" },
+    weight: { enabled: true, from_unit: "Pcs", to_unit: "t" },
   },
 };

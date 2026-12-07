@@ -45,6 +45,8 @@ export type ProposalAnswer = {
   /** The kind of sheet file this revision holds, null when it is neither. */
   file: "pdf" | "dxf" | null;
   thisDrawing: string;
+  /** The revision is final in D365: read-only. */
+  locked?: boolean;
   proposal: ProductProposal | null;
   products: { drawing_id: string; revision_id: string; drawing_no: string; title: string; proposal: ProductProposal; summary: ReturnType<typeof summaryOf> }[];
 };
@@ -71,6 +73,18 @@ export type ProductAnswer = {
   sent: { item_number: string | null; bom_id: string | null; at: string | null } | null;
   /** The product's lines are exactly the ticked ones. False after a tick changed: accept and create again. */
   in_sync: boolean;
+  /** D365's answer about the BOM and route approval, and the lock. Null before anything was sent or while migration 0273 is pending. */
+  fo?: FoView | null;
+};
+
+/** What the Send tab and the drawing page show about approval in D365. */
+export type FoView = {
+  row: import("@/lib/drawings/foState").FoStateRow | null;
+  /** The connection has an approver, so the CRM can approve and activate. */
+  approver: boolean;
+  /** The signed-in person may press it (workspace admin). */
+  canApprove: boolean;
+  pending: boolean;
 };
 
 export type ProductMade = {

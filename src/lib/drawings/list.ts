@@ -3,6 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { readAllPages } from "@/lib/pagedRead";
 import { DRAWING_COLS, REVISION_COLS, isMissingSchema, listTypes, normaliseRevision } from "./server";
 import { headlineRevision } from "./rules";
+import { loadFoStates } from "./foStateServer";
+import { listStatus, type ListStatus } from "./foState";
 import type { DrawingRow, RevisionRow, RevisionStatus } from "./types";
 
 // The read model of the drawing list: every drawing of the workspace with the revision it is "at", its type's name, where it is filed and
@@ -15,6 +17,8 @@ export type DrawingListRow = DrawingRow & {
   released: boolean;
   waiting: boolean;
   filed_under: string | null;
+  /** What D365 says about the drawing's BOM, from the last read-back: none when nothing was sent or migration 0273 is pending. */
+  fo_status: ListStatus;
 };
 
 export async function loadDrawingList(admin: SupabaseClient, tenantId: string): Promise<{ rows: DrawingListRow[]; pending: boolean; waiting: number }> {
@@ -36,6 +40,13 @@ export async function loadDrawingList(admin: SupabaseClient, tenantId: string): 
   const oppLabel = new Map(((opps ?? []) as { id: string; ref: string | null; title: string }[]).map((o) => [o.id, o.ref ?? o.title]));
   const prjLabel = new Map(((prjs ?? []) as { id: string; ref: string | null; name: string }[]).map((p) => [p.id, p.ref ?? p.name]));
 
+  const fo = await loadFoStates(admin, tenantId, { drawingIds: drawings.map((d) => d.id) });
+  const foOf = new Map<string, ListStatus>();
+  for (const r of fo.rows) {
+    const st = listStatus(r);
+    const rank: Record<ListStatus, number> = { none: 0, approved: 1, final: 2, waiting: 3 };
+    if (rank[st] >= rank[foOf.get(r.drawing_id) ?? "none"]) foOf.set(r.drawing_id, st);
+  }
   let waiting = 0;
   const rows = drawings.map((d): DrawingListRow => {
     const revs = byDrawing.get(d.id) ?? [];
@@ -44,7 +55,7 @@ export async function loadDrawingList(admin: SupabaseClient, tenantId: string): 
     if (isWaiting) waiting++;
     return {
       ...d, type_name: d.type_id ? typeName.get(d.type_id) ?? null : null, at_label: at?.rev_label ?? null, at_status: at?.status ?? null,
-      released: !!d.current_rev_id, waiting: isWaiting,
+      released: !!d.current_rev_id, waiting: isWaiting, fo_status: foOf.get(d.id) ?? "none",
       filed_under: [d.opportunity_id ? oppLabel.get(d.opportunity_id) : null, d.project_id ? prjLabel.get(d.project_id) : null].filter(Boolean).join(" / ") || null,
     };
   });

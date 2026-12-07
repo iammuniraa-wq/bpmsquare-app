@@ -1,5 +1,5 @@
-import type { ItemPushConfig, ItemPushEntity, ItemPushEntityKey, ItemPushOverride } from "./types";
-import { ITEM_PUSH_ENTITY_KEYS } from "./types";
+import type { ConversionSetting, ItemPushConfig, ItemPushEntity, ItemPushEntityKey, ItemPushOverride } from "./types";
+import { CONVERSION_KINDS, ITEM_PUSH_ENTITY_KEYS } from "./types";
 
 // The generic Finance & Operations defaults for the item / bill of materials / route push. Entity sets and field names are
 // the standard F&O data entities, confirmed against the PCBS UAT metadata and a live write on 2026-12-07
@@ -23,6 +23,11 @@ export const ITEM_PUSH_DEFAULTS: ItemPushConfig = {
     },
     // Fields only the released product holds and the creation entity does not take: a PATCH right after the create. Empty = no PATCH.
     item_update: { entity_set: "ReleasedProductsV2", field_map: {} },
+    // Product-specific unit conversion, from the PCBS UAT metadata (not yet written live): 1 {from_unit} = {factor} {to_unit} for this item only.
+    unit_conversion: {
+      entity_set: "ProductUnitOfMeasureConversions",
+      field_map: { ProductNumber: "{item_number}", FromUnitSymbol: "{from_unit}", ToUnitSymbol: "{to_unit}", Numerator: "{factor}", Denominator: "1", Factor: "{factor}" },
+    },
     // The BOM number comes from F&O's own number sequence (not sent); the name carries our item number so a lost answer can be found again.
     bom_header: { entity_set: "BillOfMaterialsHeaders", field_map: { BOMName: "{bom_name}", ProductGroupId: "{category}" } },
     bom_version: { entity_set: "BillOfMaterialsVersionsV4", field_map: { BOMId: "{bom_id}", ManufacturedItemNumber: "{item_number}", FromQuantity: "1", VersionName: "{bom_name}" } },
@@ -44,6 +49,12 @@ export const ITEM_PUSH_DEFAULTS: ItemPushConfig = {
         RouteGroupId: "{route_group}", CostingOperationResourceId: "{resource}", ProcessCostCategoryId: "{cost_category}",
       },
     },
+    // A project's item requirement (the demand for a made item). Table and Bay are custom fields F&O's OData does not offer yet: add
+    // them here ("TableId": "{table}") only when the F&O partner exposes them; until then they are kept in BPMSquare and not sent.
+    item_requirement: {
+      entity_set: "ProjectSalesItemRequirements",
+      field_map: { ProjectId: "{project_id}", ItemId: "{item_number}", QuantityOrdered: "{qty}", SalesUnit: "{uom}", ReceiptDateRequested: "{plan_date}" },
+    },
   },
   required: {
     item: ["ItemNumber", "ProductName", "ProductGroupId", "ItemModelGroupId", "StorageDimensionGroupName", "TrackingDimensionGroupName", "InventoryUnitSymbol"],
@@ -53,6 +64,18 @@ export const ITEM_PUSH_DEFAULTS: ItemPushConfig = {
   },
   routes: false,
   route_defaults: {},
+  conversions: {
+    area: { enabled: false, from_unit: "", to_unit: "" },
+    volume: { enabled: false, from_unit: "", to_unit: "" },
+    weight: { enabled: false, from_unit: "", to_unit: "" },
+  },
+  approval: {
+    approver: "",
+    approver_field: "ApprovedBy",
+    bom: { entity_set: "BillOfMaterialsVersionsV4", id_field: "BOMId", key_fields: ["BOMId", "ManufacturedItemNumber"], approved: "IsApproved", active: "IsActive", approved_by: "" },
+    route: { entity_set: "RouteVersionsV2", id_field: "RouteId", key_fields: ["RouteId", "ItemNumber"], approved: "IsApproved", active: "IsActive", approved_by: "" },
+  },
+  requirement_key_field: "ReferenceId",
   max_items: 200,
 };
 
@@ -78,6 +101,16 @@ export function resolveItemPushConfig(extension?: ItemPushOverride | null, saved
     if (typeof o.routes === "boolean") out.routes = o.routes;
     if (typeof o.test_prefix === "string") out.test_prefix = o.test_prefix;
     if (o.route_defaults) out.route_defaults = merge ? { ...out.route_defaults, ...o.route_defaults } : { ...o.route_defaults };
+    if (o.route_rule) out.route_rule = { ...o.route_rule };
+    if (o.conversions) for (const k of CONVERSION_KINDS) if (o.conversions[k]) out.conversions[k] = { ...out.conversions[k], ...o.conversions[k] };
+    if (o.approval) {
+      const a = o.approval;
+      if (typeof a.approver === "string") out.approval.approver = a.approver;
+      if (typeof a.approver_field === "string" && a.approver_field) out.approval.approver_field = a.approver_field;
+      if (a.bom) out.approval.bom = { ...out.approval.bom, ...a.bom };
+      if (a.route) out.approval.route = { ...out.approval.route, ...a.route };
+    }
+    if (typeof o.requirement_key_field === "string" && o.requirement_key_field) out.requirement_key_field = o.requirement_key_field;
     if (typeof o.max_items === "number" && o.max_items > 0) out.max_items = Math.min(1000, Math.floor(o.max_items));
   };
   apply(extension, true);
@@ -104,6 +137,7 @@ const TEMPLATE_PLACEHOLDER = /\{([a-z_]+)\}/g;
 const KNOWN_PLACEHOLDERS = new Set([
   "item_number", "name", "search_name", "description", "category", "uom", "bom_name", "bom_id", "line_no", "component", "qty", "scrap_pct",
   "route_name", "route_id", "op_no", "operation_id", "process_time", "resource", "route_group", "cost_category",
+  "from_unit", "to_unit", "factor", "project_id", "plan_date", "table", "bay",
 ]);
 
 export class ItemPushConfigError extends Error {}
@@ -162,5 +196,56 @@ export function cleanItemPushOverride(raw: unknown): ItemPushOverride {
       out.route_defaults[op] = { resource: s(x.resource), route_group: s(x.route_group), cost_category: s(x.cost_category) };
     }
   }
+  if (r.route_rule !== undefined) {
+    const x = r.route_rule as { operation_id?: unknown; hours_per_m3?: unknown } | null;
+    if (!x || typeof x !== "object" || typeof x.operation_id !== "string" || !x.operation_id.trim() || x.operation_id.length > 60) throw new ItemPushConfigError("route_rule needs an operation.");
+    const h = Number(x.hours_per_m3);
+    if (!Number.isFinite(h) || h <= 0 || h > 1000) throw new ItemPushConfigError("route_rule: hours per cubic metre must be above 0 and at most 1000.");
+    out.route_rule = { operation_id: x.operation_id.trim(), hours_per_m3: h };
+  }
+  if (r.conversions !== undefined) {
+    if (!r.conversions || typeof r.conversions !== "object" || Array.isArray(r.conversions)) throw new ItemPushConfigError("conversions must be an object.");
+    out.conversions = {};
+    for (const k of CONVERSION_KINDS) {
+      const c = (r.conversions as Record<string, unknown>)[k] as { enabled?: unknown; from_unit?: unknown; to_unit?: unknown } | undefined;
+      if (!c || typeof c !== "object") continue;
+      const unit = (v: unknown, what: string): string | undefined => {
+        if (v === undefined) return undefined;
+        if (typeof v !== "string" || v.length > 20 || /[^A-Za-z0-9_\-./²³ ]/.test(v)) throw new ItemPushConfigError(`conversions.${k}.${what} must be a unit symbol of at most 20 characters.`);
+        return v.trim();
+      };
+      if (c.enabled !== undefined && typeof c.enabled !== "boolean") throw new ItemPushConfigError(`conversions.${k}.enabled must be true or false.`);
+      const part: Partial<ConversionSetting> = {};
+      if (c.enabled !== undefined) part.enabled = c.enabled as boolean;
+      const from = unit(c.from_unit, "from_unit");
+      const to = unit(c.to_unit, "to_unit");
+      if (from !== undefined) part.from_unit = from;
+      if (to !== undefined) part.to_unit = to;
+      out.conversions[k] = part;
+    }
+  }
+  if (r.approval !== undefined) {
+    if (!r.approval || typeof r.approval !== "object" || Array.isArray(r.approval)) throw new ItemPushConfigError("approval must be an object.");
+    const a = r.approval as Record<string, unknown>;
+    const ap: NonNullable<ItemPushOverride["approval"]> = {};
+    if (a.approver !== undefined) { if (typeof a.approver !== "string" || a.approver.length > 30 || /[^A-Za-z0-9_\-./ ]/.test(a.approver)) throw new ItemPushConfigError("approval.approver must be a personnel number."); ap.approver = a.approver.trim(); }
+    if (a.approver_field !== undefined) { if (typeof a.approver_field !== "string" || !FIELD_RE.test(a.approver_field)) throw new ItemPushConfigError("approval.approver_field is not an F&O field name."); ap.approver_field = a.approver_field; }
+    for (const part of ["bom", "route"] as const) {
+      const e = a[part] as Record<string, unknown> | undefined;
+      if (e === undefined) continue;
+      if (!e || typeof e !== "object" || Array.isArray(e)) throw new ItemPushConfigError(`approval.${part} must be an object.`);
+      const x: NonNullable<ItemPushOverride["approval"]>["bom"] = {};
+      for (const f of ["entity_set", "id_field", "approved", "active"] as const) {
+        if (e[f] === undefined) continue;
+        if (typeof e[f] !== "string" || !SET_RE.test(e[f] as string)) throw new ItemPushConfigError(`approval.${part}.${f} is not a valid name.`);
+        x[f] = e[f] as string;
+      }
+      if (e.approved_by !== undefined) { if (typeof e.approved_by !== "string" || (e.approved_by !== "" && !FIELD_RE.test(e.approved_by))) throw new ItemPushConfigError(`approval.${part}.approved_by is not an F&O field name.`); x.approved_by = e.approved_by; }
+      if (e.key_fields !== undefined) { if (!Array.isArray(e.key_fields) || e.key_fields.length > 8 || e.key_fields.some((k) => typeof k !== "string" || !FIELD_RE.test(k))) throw new ItemPushConfigError(`approval.${part}.key_fields must be a list of F&O field names.`); x.key_fields = e.key_fields as string[]; }
+      ap[part] = x;
+    }
+    out.approval = ap;
+  }
+  if (r.requirement_key_field !== undefined) { if (typeof r.requirement_key_field !== "string" || !FIELD_RE.test(r.requirement_key_field)) throw new ItemPushConfigError("requirement_key_field is not an F&O field name."); out.requirement_key_field = r.requirement_key_field; }
   return out;
 }

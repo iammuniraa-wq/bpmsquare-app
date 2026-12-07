@@ -5,6 +5,8 @@ import { loadProposal } from "@/lib/drawings/proposalStore";
 import { loadCadMapping } from "@/lib/cad/proposalServer";
 import { createProductFromProposal, productStateOf, sendSelection } from "@/lib/cad/productServer";
 import { flagOn } from "@/lib/middleware/ops";
+import { loadFoStates } from "@/lib/drawings/foStateServer";
+import { readItemPushSettings } from "@/lib/connectors/d365/itemPush/server";
 import type { ProductAnswer } from "@/lib/cad/view";
 
 // The product made from an accepted proposal (docs/design/pcbs-cad-extraction.md section 12, slice 4).
@@ -27,7 +29,10 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
   const state = await productStateOf(opened.req, opened.drawing, loaded.stored.proposal.base);
   const sel = state.product ? await sendSelection(admin, tenantId, opened.drawing, loaded.stored.proposal) : null;
   const canSend = role === "admin" && (await flagOn(admin, tenantId));
-  return NextResponse.json({ canSend, ...state, in_sync: sel?.ok === true && sel.inSync } satisfies ProductAnswer);
+  const states = state.sent ? await loadFoStates(admin, tenantId, { revisionIds: [opened.revision.id] }) : null;
+  const settings = canSend && state.sent ? await readItemPushSettings(admin, tenantId) : null;
+  const fo = states ? { row: states.rows[0] ?? null, approver: settings?.ok === true && settings.resolved.approval.approver.trim() !== "", canApprove: canSend, pending: states.pending } : null;
+  return NextResponse.json({ canSend, ...state, in_sync: sel?.ok === true && sel.inSync, fo } satisfies ProductAnswer);
 }
 
 export async function POST(_request: NextRequest, { params }: Ctx) {

@@ -7,6 +7,7 @@ import { sendSelection } from "@/lib/cad/productServer";
 import { checkItemPush, sendItemPush } from "@/lib/connectors/d365/itemPush/server";
 import { erpNumbersOf } from "@/lib/connectors/d365/itemPush/compare";
 import { flagOn } from "@/lib/middleware/ops";
+import { refreshFoState } from "@/lib/drawings/foStateServer";
 
 // Check and Send of ONE product to Finance & Operations, through the existing item push (docs/design/pcbs-cad-extraction.md section 12, slice 4).
 // POST { mode: "check" | "send" }
@@ -44,5 +45,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   }
   const r = await sendItemPush(admin, tenantId, userId, selection);
   if (!r.ok) return NextResponse.json(r, { status: r.status });
-  return NextResponse.json({ ...r, ...erpNumbersOf(r.result.steps, proposal.base) });
+  // What D365 says about the new draft BOM: waiting for approval, normally. A failed read does not undo the send; the Send tab has Refresh.
+  const fo = await refreshFoState(admin, tenantId, { drawingId: opened.drawing.id, revisionId: opened.revision.id, productId: sel.productId, sku: proposal.base }).catch(() => null);
+  return NextResponse.json({ ...r, ...erpNumbersOf(r.result.steps, proposal.base), fo: fo && fo.ok ? fo.row : null });
 }

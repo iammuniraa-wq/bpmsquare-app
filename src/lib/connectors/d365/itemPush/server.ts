@@ -11,7 +11,7 @@ import { odataString, scopedExternalId } from "../mapping";
 import { D365DeadlineError } from "../odata";
 import type { D365Config } from "../types";
 import { cleanItemPushOverride, itemPrefix, resolveItemPushConfig } from "./config";
-import { allowLines, bomWarehouseSet, keyPath, planProduct, stepBody, WAREHOUSE_NOT_SET, type ProductPlan } from "./bodies";
+import { allowLines, bomWarehouseSet, conversionLookupFields, keyPath, planProduct, stepBody, WAREHOUSE_NOT_SET, type PlannedConversion, type ProductPlan } from "./bodies";
 import type {
   BomLineForPush, BomLineView, CheckResult, CheckRow, ItemPushConfig, ItemPushOverride, ItemPushSelection, PartState, ProductForPush, PushStep, SendResult, StepName,
 } from "./types";
@@ -151,7 +151,8 @@ async function prepare(admin: Admin, tenantId: string, sel: ItemPushSelection): 
 
 // ── What F&O has ─────────────────────────────────────────────────────────────
 
-type FoState = { items: Set<string>; boms: Map<string, string[]>; routes: Map<string, string[]>; bomLines: Map<string, BomLineView[]> };
+/** conversions: per item number, the "FROM>TO" pairs F&O holds; null = they could not be read (the entity is not offered, or no lookup fields). */
+type FoState = { items: Set<string>; boms: Map<string, string[]>; routes: Map<string, string[]>; bomLines: Map<string, BomLineView[]>; conversions: Map<string, Set<string>> | null };
 
 async function readFo(client: ErpHttp, p: Prepared): Promise<FoState> {
   const extra = { "cross-company": "true" };
@@ -195,7 +196,26 @@ async function readFo(client: ErpHttp, p: Prepared): Promise<FoState> {
       bomLines.set(item, rows.sort((a, b) => Number(a.LineNumber ?? 0) - Number(b.LineNumber ?? 0)).map((r) => ({ item: String(r.ItemNumber ?? ""), qty: Number(r.Quantity ?? 0), uom: String(r.ProductUnitSymbol ?? "") })));
     }
   }
-  return { items, boms, routes, bomLines };
+  // The unit conversions F&O already holds for these items. A read that fails is not a blocker: the send tries and F&O says no to a duplicate.
+  let conversions: FoState["conversions"] = new Map();
+  const convItems = p.plans.filter((x) => x.conversions.length).map((x) => x.itemNumber);
+  const look = conversionLookupFields(p.conf.entities.unit_conversion);
+  if (convItems.length) {
+    if (!look) conversions = null;
+    else {
+      try {
+        for (const c of chunks(convItems, CHUNK)) {
+          for (const r of await list(p.conf.entities.unit_conversion.entity_set, [look.item, look.from, look.to], where(c, look.item))) {
+            const item = String(r[look.item] ?? "");
+            if (item) (conversions.get(item) ?? conversions.set(item, new Set()).get(item)!).add(`${String(r[look.from] ?? "")}>${String(r[look.to] ?? "")}`);
+          }
+        }
+      } catch {
+        conversions = null;
+      }
+    }
+  }
+  return { items, boms, routes, bomLines, conversions };
 }
 
 type LinkRow = { id: string; object_id: string; external_id: string; external_key: string | null; content_hash: string | null };
@@ -245,7 +265,7 @@ function rowsFor(p: Prepared, fo: FoState | null, links: Awaited<ReturnType<type
     const warnings = [...pl.warnings];
     if (pl.item.missing.length) blockers.push(`F&O needs ${pl.item.missing.join(", ")} for the item. Set it under the item push settings.`);
     if (pl.bom?.missing.length) blockers.push(`Each BOM line needs ${pl.bom.missing.join(", ")}.`);
-    if (pl.route?.missing.length) blockers.push(`The route needs ${pl.route.missing.join(", ")} (set the operation's resource group or cost category defaults).`);
+    if (pl.routeSetup.length) warnings.push(routeSetupLine(pl.routeSetup));
     const itemThere = fo ? fo.items.has(pl.itemNumber) : false;
     const item = stateOf(itemThere, links[L_ITEM].get(pl.productId), pl.item.hash);
     let bom: PartState = "none";
@@ -268,6 +288,11 @@ function rowsFor(p: Prepared, fo: FoState | null, links: Awaited<ReturnType<type
     if (bom === "changed") warnings.push("The BOM changed since it was sent. F&O is not changed from here: add a new BOM version there.");
     if (route === "changed") warnings.push("The route changed since it was sent. F&O is not changed from here.");
     const row: CheckRow = { product_id: pl.productId, sku: pl.sku, item_number: pl.itemNumber, name: pl.name, item, bom, route, blockers, warnings };
+    if (pl.routeSetup.length) row.route_setup = pl.routeSetup;
+    if (pl.conversions.length) {
+      const held = fo?.conversions?.get(pl.itemNumber);
+      row.conversions = pl.conversions.map((c) => ({ kind: c.kind, from: c.from, to: c.to, factor: c.factor, state: !fo || !fo.conversions ? "unknown" : held?.has(`${c.from}>${c.to}`) ? "exists" : "new" }));
+    }
     if (p.detail && pl.bom) {
       const held = fo?.bomLines.get(pl.itemNumber) ?? null;
       row.compare = {
@@ -278,6 +303,9 @@ function rowsFor(p: Prepared, fo: FoState | null, links: Awaited<ReturnType<type
     return row;
   });
 }
+
+/** The one sentence a send or a check says when a route was left out. */
+export const routeSetupLine = (what: readonly string[]): string => `Route needs setup: ${what.join(", ")}. Only the route is left out; the item and BOM go ahead.`;
 
 const AFTER_BOM = "The BOM is created as a draft. In F&O open it and approve and activate it: F&O only accepts an approval from a named person.";
 const AFTER_ROUTE = "The route is created as a draft. Approve and activate it in F&O in the same way.";
@@ -400,13 +428,35 @@ async function sendProduct(c: Ctx, pl: ProductPlan): Promise<boolean> {
   if (itemErr) { note(c, pl, "item", pl.itemNumber, "failed", `Could not record the item (${itemErr}).`); c.counts.failed++; return false; }
   await linkProduct(c.admin, c.tenantId, pl.productId, ext, pl.itemNumber);
 
-  // 2. The bill of materials, 3. the route.
+  // 2. Unit conversions (a failed one is named and the rest of the product goes ahead), 3. the bill of materials, 4. the route.
+  await sendConversions(c, pl);
   if (pl.bom && !(await sendBom(c, pl, failStep))) return false;
   if (pl.route && !(await sendRoute(c, pl, failStep))) return false;
   return true;
 }
 
 type FailStep = (step: StepName, key: string, e: unknown) => false;
+
+/** One product-specific conversion per kind switched on. Found in F&O = left as it is. A failure is noted and does not stop the BOM. */
+async function sendConversions(c: Ctx, pl: ProductPlan): Promise<void> {
+  if (!pl.conversions.length) return;
+  const E = c.p.conf.entities;
+  const held = c.fo.conversions?.get(pl.itemNumber);
+  for (const cv of pl.conversions as PlannedConversion[]) {
+    const key = `${pl.itemNumber} ${cv.from}>${cv.to}`;
+    if (held?.has(`${cv.from}>${cv.to}`)) { note(c, pl, "unit_conversion", key, "exists", "Already in F&O. Left as it is."); c.counts.unchanged++; continue; }
+    try {
+      await c.client.create(E.unit_conversion.entity_set, cv.body);
+    } catch (e) {
+      if (e instanceof D365DeadlineError) throw e;
+      note(c, pl, "unit_conversion", key, "failed", plainError(e), (e as { status?: number }).status ?? null);
+      c.counts.failed++;
+      continue;
+    }
+    note(c, pl, "unit_conversion", key, "created");
+    c.counts.conversions_created++;
+  }
+}
 
 /** Does a header-and-version document (a BOM or a route) of this product already stand in F&O? Four cases: not there (create it), there
  *  and not ours (leave it), ours and finished (report), ours and unfinished (carry on from the first missing part). */
@@ -562,7 +612,7 @@ export async function sendItemPush(
   const run = await startRun(admin, tenantId, ITEM_PUSH_ENTITY, "push", opts.trigger ?? "manual", userId);
   if (run.locked) return fail(409, ALREADY_RUNNING, null);
 
-  const zero: SendResult["counts"] = { items_created: 0, boms_created: 0, routes_created: 0, unchanged: 0, changed: 0, failed: 0, skipped: 0 };
+  const zero: SendResult["counts"] = { items_created: 0, boms_created: 0, routes_created: 0, conversions_created: 0, unchanged: 0, changed: 0, failed: 0, skipped: 0 };
   const steps: PushStep[] = [];
   let recorder: ReturnType<typeof recordingHttp> | null = null;
   const changes: ChangeLogEntryParams[] = [];
@@ -594,14 +644,15 @@ export async function sendItemPush(
     if (c.boms_created) after.push(AFTER_BOM);
     if (c.boms_created && !bomWarehouseSet(p.conf)) after.push(WAREHOUSE_NOT_SET);
     if (c.routes_created) after.push(AFTER_ROUTE);
+    for (const pl of p.plans) if (pl.routeSetup.length && !rows[p.plans.indexOf(pl)].blockers.length) after.push(`${pl.sku}: ${routeSetupLine(pl.routeSetup)}`);
     const firstFail = steps.find((s) => s.status === "failed");
     const headline = bad
       ? `${c.failed} step${c.failed === 1 ? "" : "s"} failed. ${c.items_created} item${c.items_created === 1 ? "" : "s"} and ${c.boms_created} BOM${c.boms_created === 1 ? "" : "s"} were created before that.`
       : c.skipped && !c.items_created && !c.boms_created && !c.routes_created ? `Nothing was sent: ${c.skipped} not ready or out of time.`
-      : c.items_created + c.boms_created + c.routes_created === 0 ? "Everything was already in F&O. Nothing was sent twice."
-      : `Sent ${c.items_created} item${c.items_created === 1 ? "" : "s"}, ${c.boms_created} BOM${c.boms_created === 1 ? "" : "s"}${p.conf.routes ? `, ${c.routes_created} route${c.routes_created === 1 ? "" : "s"}` : ""} to F&O.${c.skipped ? ` ${c.skipped} not sent: press Send again.` : ""}`;
+      : c.items_created + c.boms_created + c.routes_created + c.conversions_created === 0 ? "Everything was already in F&O. Nothing was sent twice."
+      : `Sent ${c.items_created} item${c.items_created === 1 ? "" : "s"}, ${c.boms_created} BOM${c.boms_created === 1 ? "" : "s"}${p.conf.routes ? `, ${c.routes_created} route${c.routes_created === 1 ? "" : "s"}` : ""}${c.conversions_created ? `, ${c.conversions_created} unit conversion${c.conversions_created === 1 ? "" : "s"}` : ""} to F&O.${c.skipped ? ` ${c.skipped} not sent: press Send again.` : ""}`;
     const result: SendResult = { ok: !bad, headline, fix: bad ? (firstFail ? `${firstFail.sku}: ${firstFail.message ?? "failed"}` : null) : null, runId: run.runId, steps, counts: c, after };
-    await finishRun(admin, tenantId, run.runId, { read: p.plans.length, created: c.items_created + c.boms_created + c.routes_created, updated: 0, unchanged: c.unchanged, skipped: c.skipped, failed: c.failed },
+    await finishRun(admin, tenantId, run.runId, { read: p.plans.length, created: c.items_created + c.boms_created + c.routes_created + c.conversions_created, updated: 0, unchanged: c.unchanged, skipped: c.skipped, failed: c.failed },
       steps.filter((s) => s.status === "failed").slice(0, 25).map((s) => `${s.sku} ${s.step}: ${s.message ?? ""}`), null, null);
     await recordItemPushMessage(admin, tenantId, p, result, recorder, Date.now() - started, opts.trigger ?? "manual");
     return { ok: true, result };

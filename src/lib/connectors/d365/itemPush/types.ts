@@ -4,7 +4,7 @@
 // (src/extensions/<slug>). Nothing about a tenant's item groups, sites or units is in this code.
 
 export const ITEM_PUSH_ENTITY_KEYS = [
-  "item", "item_update", "bom_header", "bom_version", "bom_line", "route_header", "route_version", "route_operation", "route_properties",
+  "item", "item_update", "unit_conversion", "bom_header", "bom_version", "bom_line", "route_header", "route_version", "route_operation", "route_properties", "item_requirement",
 ] as const;
 export type ItemPushEntityKey = (typeof ITEM_PUSH_ENTITY_KEYS)[number];
 
@@ -13,6 +13,36 @@ export type ItemPushEntity = { entity_set: string; field_map: Record<string, str
 
 /** What a route operation needs from the operations master, when the product's route list does not say. */
 export type RouteOperationDefaults = { resource?: string; route_group?: string; cost_category?: string };
+
+/** The product-specific unit conversions a drawing can propose: one piece in square metres, in cubic metres, in tonnes. */
+export const CONVERSION_KINDS = ["area", "volume", "weight"] as const;
+export type ConversionKind = (typeof CONVERSION_KINDS)[number];
+/** One conversion a workspace may switch on: 1 `from_unit` = factor `to_unit` (units as F&O spells them). Off, or a unit left empty, = never sent. */
+export type ConversionSetting = { enabled: boolean; from_unit: string; to_unit: string };
+
+/** The process time of a route when the drawing gives none: `hours_per_m3` times the element volume, on one operation. */
+export type RouteRule = { operation_id: string; hours_per_m3: number };
+
+/** How a BOM or route version reports and takes approval in F&O. Field names are data: a wrong one is corrected in the settings, never in code. */
+export type ApprovalEntity = {
+  entity_set: string;
+  /** The field that names the BOM or route this version belongs to. */
+  id_field: string;
+  /** Fields that, with dataAreaId, identify one version row for a PATCH (read from the row). */
+  key_fields: string[];
+  approved: string;
+  active: string;
+  /** The field holding the approver; empty = not read. */
+  approved_by: string;
+};
+export type ApprovalConfig = {
+  /** The F&O personnel number the integration may approve as. Empty = the CRM never approves; a person does it in F&O. */
+  approver: string;
+  /** The field the personnel number is written to. */
+  approver_field: string;
+  bom: ApprovalEntity;
+  route: ApprovalEntity;
+};
 
 export type ItemPushConfig = {
   entities: Record<ItemPushEntityKey, ItemPushEntity>;
@@ -24,6 +54,13 @@ export type ItemPushConfig = {
   test_prefix?: string;
   /** Per operation id, with "*" for any operation not listed. */
   route_defaults: Record<string, RouteOperationDefaults>;
+  /** Where a route's process time comes from when the product has no route list. Absent = no route without a list. */
+  route_rule?: RouteRule;
+  /** Per kind: sent to F&O as a product-specific unit conversion only when switched on. */
+  conversions: Record<ConversionKind, ConversionSetting>;
+  approval: ApprovalConfig;
+  /** The field of the item requirement row F&O answers with (its reference), kept so the row can be found again. */
+  requirement_key_field: string;
   /** Most items one send may carry. */
   max_items: number;
 };
@@ -35,8 +72,15 @@ export type ItemPushOverride = {
   routes?: boolean;
   test_prefix?: string;
   route_defaults?: Record<string, RouteOperationDefaults>;
+  route_rule?: RouteRule;
+  conversions?: Partial<Record<ConversionKind, Partial<ConversionSetting>>>;
+  approval?: { approver?: string; approver_field?: string; bom?: Partial<ApprovalEntity>; route?: Partial<ApprovalEntity> };
+  requirement_key_field?: string;
   max_items?: number;
 };
+
+/** One conversion of a product, as the drawing build leaves it in `products.custom_data.fo_conversions`: 1 piece = factor of the kind's unit. */
+export type ConversionForPush = { kind: ConversionKind; factor: number };
 
 export type ProductForPush = {
   id: string;
@@ -53,7 +97,7 @@ export type BomLineForPush = { component_id: string; component_sku: string | nul
 /** One operation of a product's route, as the drawing build leaves it in `products.custom_data.fo_route`. */
 export type RouteOpForPush = { operation_id: string; process_time: number; resource?: string; route_group?: string; cost_category?: string };
 
-export type StepName = "item" | "item_update" | "bom_header" | "bom_version" | "bom_line" | "route_header" | "route_version" | "route_operation" | "route_properties";
+export type StepName = "item" | "item_update" | "unit_conversion" | "bom_header" | "bom_version" | "bom_line" | "route_header" | "route_version" | "route_operation" | "route_properties" | "item_requirement";
 export type StepStatus = "created" | "exists" | "adopted" | "unchanged" | "changed" | "failed" | "skipped" | "would_create";
 
 export type PushStep = { sku: string; step: StepName; key: string; status: StepStatus; message?: string; http?: number | null };
@@ -76,6 +120,10 @@ export type CheckRow = {
   compare?: BomCompare;
   /** Does not stop it. */
   warnings: string[];
+  /** The route was left out of this send because something it needs is not set up, e.g. "resource, cost category". The rest of the product is sent. */
+  route_setup?: string[];
+  /** The unit conversions this send would carry, and whether F&O has each already. */
+  conversions?: { kind: ConversionKind; from: string; to: string; factor: number; state: "new" | "exists" | "unknown" }[];
 };
 
 /** One BOM line in words: the F&O item number, the quantity per one made, the unit. */
@@ -100,7 +148,7 @@ export type SendResult = {
   fix: string | null;
   runId: string | null;
   steps: PushStep[];
-  counts: { items_created: number; boms_created: number; routes_created: number; unchanged: number; changed: number; failed: number; skipped: number };
+  counts: { items_created: number; boms_created: number; routes_created: number; conversions_created: number; unchanged: number; changed: number; failed: number; skipped: number };
   after: string[];
 };
 

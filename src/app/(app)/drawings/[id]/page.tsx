@@ -24,6 +24,8 @@ import { headlineRevision, mayRelease, mayReturn } from "@/lib/drawings/rules";
 import { STATUS_LABEL } from "@/lib/drawings/types";
 import { cadKindOfName } from "@/lib/cad/sniff";
 import { loadCadMapping } from "@/lib/cad/proposalServer";
+import { loadFoStates } from "@/lib/drawings/foStateServer";
+import { bomChip, listStatus, LIST_STATUS_LABEL, LOCK_TEXT, routeChip } from "@/lib/drawings/foState";
 
 export default async function DrawingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
   await requireWorkcenterView("drawing_register");
@@ -65,6 +67,11 @@ export default async function DrawingPage({ params, searchParams }: { params: Pr
   const hasPdf = revisions.some((r) => /\.pdf$/i.test(r.file_name ?? "")) && !!(await loadCadMapping(admin, tenantId));
   const hasCad = revisions.some((r) => cadKindOfName(r.file_name) !== null) || hasPdf;
 
+  // What D365 says about the BOM of the item sent from this drawing (the revision read last); empty before anything was sent or while 0273 is pending.
+  const foRows = (await loadFoStates(admin, tenantId, { drawingIds: [id] })).rows.sort((a, b) => String(b.checked_at).localeCompare(String(a.checked_at)));
+  const fo = foRows[0] ?? null;
+  const foText = !fo || listStatus(fo) === "none" ? null : fo.locked_at ? LOCK_TEXT : (bomChip(fo)?.waiting ? bomChip(fo)?.text : routeChip(fo)?.waiting ? routeChip(fo)?.text : null) ?? LIST_STATUS_LABEL[listStatus(fo)];
+
   const [{ data: opp }, { data: prj }] = await Promise.all([
     drawing.opportunity_id ? admin.from("opportunities").select("id, ref, title").eq("id", drawing.opportunity_id).eq("tenant_id", tenantId).maybeSingle() : Promise.resolve({ data: null }),
     drawing.project_id ? admin.from("contract_projects").select("id, ref, name").eq("id", drawing.project_id).eq("tenant_id", tenantId).maybeSingle() : Promise.resolve({ data: null }),
@@ -93,6 +100,7 @@ export default async function DrawingPage({ params, searchParams }: { params: Pr
         { label: "Released", value: released ? `${released.rev_label}, ${fmtDate(released.released_at)}` : "Not yet" },
         { label: "Filed under", value: o ? (o.ref ?? o.title) : p ? (p.ref ?? p.name) : "—" },
         { label: "Waiting", value: waiting > 0 ? `${waiting} for release` : "Nothing" },
+        ...(foText ? [{ label: "D365", value: foText }] : []),
       ]}
       externalLine={<ExternalRecordSlot objectType="drawings" objectId={id} />}
       basePath={basePath}

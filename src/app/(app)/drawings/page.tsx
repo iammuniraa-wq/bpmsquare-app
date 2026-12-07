@@ -11,6 +11,7 @@ import { sortRows, readSortParams, type SortExtractor } from "@/lib/listSort";
 import { loadDrawingList, type DrawingListRow } from "@/lib/drawings/list";
 import { DRAWING_TIPS } from "@/lib/drawings/tips";
 import { STATUS_LABEL } from "@/lib/drawings/types";
+import { LIST_STATUS_LABEL } from "@/lib/drawings/foState";
 import { STATUS_TONE } from "@/components/drawings/view";
 
 // The drawing register list. Hidden unless the workspace has the module (feature drawing_register, platform-admin only).
@@ -38,6 +39,7 @@ const COLUMNS: ListColumn<DrawingListRow>[] = [
     render: (d) => d.at_label && d.at_status ? <span style={{ whiteSpace: "nowrap" }}><strong>{d.at_label}</strong> <StatusPill label={STATUS_LABEL[d.at_status]} tone={STATUS_TONE[d.at_status]} /></span> : "—",
   },
   { id: "waiting", label: "Waiting", render: (d) => d.waiting ? <StatusPill label="Release" tone="amber" /> : "" },
+  { id: "fo_status", label: "D365", render: (d) => d.fo_status === "none" ? "" : <StatusPill label={LIST_STATUS_LABEL[d.fo_status]} tone={d.fo_status === "waiting" ? "amber" : "green"} /> },
   { id: "filed_under", label: "Filed under", sortKey: "filed_under", cellStyle: { color: c.muted, fontSize: 13 }, render: (d) => d.filed_under ?? "—" },
 ];
 
@@ -48,7 +50,7 @@ export default async function DrawingsPage({ searchParams }: { searchParams: Pro
   const params = await searchParams;
   const { sort, dir } = readSortParams(params);
   const page = Math.max(1, Number(params.page) || 1);
-  const view = ["waiting", "released", "draft"].includes(params.view ?? "") ? (params.view as string) : "all";
+  const view = ["waiting", "released", "draft", "d365"].includes(params.view ?? "") ? (params.view as string) : "all";
 
   const list = await loadDrawingList(createAdminSupabase(), tenantId);
   const live = list.rows.filter((d) => !d.archived_at);
@@ -56,6 +58,7 @@ export default async function DrawingsPage({ searchParams }: { searchParams: Pro
   const filtered = live.filter((d) => {
     if (view === "waiting" && !d.waiting) return false;
     if (view === "released" && !d.released) return false;
+    if (view === "d365" && d.fo_status !== "waiting") return false;
     if (view === "draft" && (d.released || d.at_status !== "draft")) return false;
     return !q || `${d.drawing_no} ${d.title} ${d.ref ?? ""} ${d.external_no ?? ""}`.toLowerCase().includes(q);
   });
@@ -64,6 +67,7 @@ export default async function DrawingsPage({ searchParams }: { searchParams: Pro
   const chips = [
     { id: "all", label: `All (${live.length})` },
     { id: "waiting", label: `Waiting for release (${live.filter((d) => d.waiting).length})` },
+    { id: "d365", label: `Waiting for approval in D365 (${live.filter((d) => d.fo_status === "waiting").length})` },
     { id: "released", label: `Released (${live.filter((d) => d.released).length})` },
     { id: "draft", label: `Draft only (${live.filter((d) => !d.released && d.at_status === "draft").length})` },
   ].map((ch) => ({ ...ch, href: href(ch.id), active: view === ch.id }));
