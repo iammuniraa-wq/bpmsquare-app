@@ -17,6 +17,7 @@ describe("New drawing", () => {
     expect(inputs[0]).toContain("opacity:0");
     expect(html).toContain("Drop the drawing here");
     expect(html).toContain("Nothing read yet");
-    expect(html).toContain("Save</button>");
+    // Save is in the page header now (FormFooter portals it there after mount); the form keeps its hidden submit for Enter.
+    expect(html).toMatch(/<button[^>]*type="submit"/);
   });
 });
