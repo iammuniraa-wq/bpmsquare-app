@@ -31,7 +31,7 @@ export function useUrlTab(ids: readonly string[], key = "tab", defaultId: string
       const url = new URL(window.location.href);
       if (id === defaultId) url.searchParams.delete(key);
       else url.searchParams.set(key, id);
-      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
     } catch { /* URL state is a convenience; the tab still switches */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ids.join("|"), key, defaultId]);

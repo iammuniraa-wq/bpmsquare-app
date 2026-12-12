@@ -56,7 +56,7 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
     try {
       const url = new URL(window.location.href);
       if (id) url.searchParams.set("order", id); else url.searchParams.delete("order");
-      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
     } catch { /* the URL is a convenience */ }
   };
   useEffect(() => {
@@ -80,7 +80,7 @@ export default function ProductionClient({ data }: { data: VisualizeData }) {
       try {
         const url = new URL(window.location.href);
         url.searchParams.set("project", hit.project_id);
-        window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+        window.history.replaceState(null, "", url.pathname + url.search + url.hash);
       } catch { /* the URL is a convenience */ }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -14,7 +14,7 @@ export function useUrlParam(key: string): [string | null, (value: string | null)
     try {
       const url = new URL(window.location.href);
       if (v) url.searchParams.set(key, v); else url.searchParams.delete(key);
-      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
     } catch { /* the address is a convenience; the selection still works */ }
   }, [key]);
   return [value, set];

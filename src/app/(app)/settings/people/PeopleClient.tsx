@@ -71,7 +71,7 @@ export default function PeopleClient() {
     try {
       const url = new URL(window.location.href);
       url.searchParams.delete("person");
-      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
     } catch { /* the address stays as it is */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, personParam]);
