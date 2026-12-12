@@ -42,7 +42,7 @@ export default function FormFooter({
           <Button variant="quiet" onClick={onCancel} disabled={saving} data-guide="form.cancel">Cancel</Button>
         )}
         <Button type="button" variant="primary" onClick={submit} loading={saving} disabled={disabled} data-guide="form.save">
-          {saving ? "Saving…" : saveLabel}
+          {saving ? "Savingâ€¦" : saveLabel}
         </Button>
       </HeaderActions>
     </>

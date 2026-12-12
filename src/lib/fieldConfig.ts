@@ -25,7 +25,7 @@ type OverrideRow = {
   field_key: string;
   label: string | null;
   is_hidden: boolean | null;
-  /** Migration 0267; undefined until it is applied, in which case the registry default stands. */
+  /** Migration 0277; undefined until it is applied, in which case the registry default stands. */
   is_key?: boolean | null;
   section: string | null;
   position: number | null;
