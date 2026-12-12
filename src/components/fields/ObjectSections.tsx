@@ -9,6 +9,8 @@ import { useEffectiveFieldConfig } from "./useEffectiveFieldConfig";
 import FieldWidget from "./FieldWidget";
 import { Pencil, CheckIcon } from "@/components/Icons";
 import { useRecordEdit } from "@/components/page/RecordEditContext";
+import Button from "@/components/ui/Button";
+import { HeaderActions } from "@/components/ui/HeaderActions";
 
 export type FormHelpers = {
   setValue: (key: string, value: unknown) => void;
@@ -85,8 +87,8 @@ export default function ObjectSections({ objectType, record, patchUrl, onSaved, 
     setValues: (patch) => setValues((old) => ({ ...old, ...patch })),
   };
 
-  function handleSave(e: React.FormEvent) {
-    e.preventDefault();
+  function handleSave(e?: React.FormEvent) {
+    e?.preventDefault();
     setError("");
 
     for (const section of sections) {
@@ -171,21 +173,11 @@ export default function ObjectSections({ objectType, record, patchUrl, onSaved, 
             {saved ? <><CheckIcon size={12} color={c.muted} /> Saved</> : <><Pencil size={12} color={c.accent} /> Edit</>}
           </button>
         ) : (
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            {error && <span style={{ fontSize: 11.5, color: "var(--err-ink)" }}>{error}</span>}
-            <button type="button" onClick={cancelEdit} disabled={pending} style={{
-              padding: "5px 12px", borderRadius: 6, border: `1px solid ${c.line}`,
-              background: "none", color: c.muted, fontWeight: 500, fontSize: 12, cursor: "pointer",
-            }}>
-              Cancel
-            </button>
-            <button type="button" data-guide="record.save_details" onClick={handleSave} disabled={pending} style={{
-              padding: "5px 14px", borderRadius: 6, border: "none",
-              background: `var(--modern-accent, ${c.accent})`, color: "#fff", fontWeight: 600, fontSize: 12, cursor: "pointer",
-            }}>
-              {pending ? "Saving…" : "Save"}
-            </button>
-          </div>
+          <HeaderActions>
+            {error && <span role="alert" className="bpm-save-error">{error}</span>}
+            <Button variant="quiet" onClick={cancelEdit} disabled={pending} data-guide="form.cancel">Cancel</Button>
+            <Button variant="primary" data-guide="record.save_details" onClick={() => handleSave()} loading={pending}>Save</Button>
+          </HeaderActions>
         )}
       </div>
 

@@ -22,7 +22,7 @@ import CustomerDetails from "./CustomerDetails";
 import CustomerPreview from "./CustomerPreview";
 import EmailIntake from "./EmailIntake";
 import PriceCard from "./PriceCard";
-import PriceBar from "./PriceBar";
+import PriceBar, { EstimateSave } from "./PriceBar";
 import { priceBarState } from "./priceBarState";
 import { COST_FOR_BOQ_LABEL } from "@/lib/estimator/tenderEstimate";
 import QuantitiesPanel from "./QuantitiesPanel";
@@ -229,6 +229,11 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
         {locked && <div className="est-note" role="status">This estimate has a quote, so it is locked. To revise it, make a copy from the ⋯ menu.</div>}
         {!t && <Card padding={16}><div className="bpm-t-help">This estimate&apos;s template was deleted, so its inputs can&apos;t be shown or recalculated. Its lines and totals are kept as they were.</div></Card>}
 
+        {barSave && <EstimateSave save={barSave} />}
+        {/* Single column and phone: the running price as one compact line above the inputs. On the wide model layout the bar above
+            the model carries it and this one steps aside (CSS), so the price is never on show twice. */}
+        {t && editable && !blank && <PriceBar money={money} state={barState} stage={stage} label={figureLabel} />}
+
         <div className="est-grid" data-stage={stage || undefined}>
           <div className="est-side" style={{ gridColumn: t ? undefined : "1 / -1" }}>
           {t && (
@@ -262,7 +267,7 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
           </div>
           {stage && (
             <div className="est-stage">
-              {!blank && <PriceBar variant="head" money={money} state={barState} save={barSave} label={figureLabel} />}
+              {!blank && <PriceBar variant="head" money={money} state={barState} label={figureLabel} />}
               <div className="est-stage-model">
                 <QuantitiesPanel groups={quantities} state={barState} money={money} totalLabel={figureLabel} />
                 <VisualStack picture={picture} fenceView={fenceView} rates={t?.rates ?? []} money={money} highlightMarks={marks} visuals={visuals}
@@ -273,9 +278,6 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
           )}
         </div>
 
-        {/* Single column and phone: the price stays in view in the sticky bar, with a saved estimate's one Save. On the wide model
-            layout the bar above the model carries both, and this one steps aside (CSS), so there is never a second Save on show. */}
-        {t && editable && !blank && <PriceBar money={money} state={barState} save={barSave} stage={stage} label={figureLabel} />}
 
         {saved?.quote && view && view.sections.length > 0 && (
           <CustomerPreview view={saved.view} options={options} money={money} customer={draft.customer || ""} quote={saved.quote} strip={t?.customer_visible ? customerStrip(strip) : null} />

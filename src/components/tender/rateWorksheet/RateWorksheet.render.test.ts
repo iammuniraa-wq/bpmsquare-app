@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { WorksheetState } from "@/lib/tender/rateWorksheet/server";
 import type { WsRow } from "@/lib/tender/rateWorksheet/rules";
@@ -68,10 +68,12 @@ describe("the rate worksheet of C1005", () => {
     expect((html.match(/aria-expanded="true"/g) ?? []).length).toBe(4);
   });
 
-  it("one Save, in the form's sticky footer, and it is a submit", () => {
-    expect((html.match(/data-guide="rate_worksheet\.save"/g) ?? []).length).toBe(1);
-    expect(html).toMatch(/class="bpm-form-footer"[\s\S]*type="submit"/);
-    expect(words).toContain("All changes saved");
+  it("one Save, in the page header, and it is a submit tied to the form", () => {
+    const src = readFileSync(path.join(__dirname, "RateWorksheet.tsx"), "utf8");
+    expect(src.match(/data-guide="rate_worksheet\.save"/g)!.length).toBe(1);
+    expect(src).toMatch(/<HeaderActions>[\s\S]*type="submit" form=\{formId\}/);
+    expect(src).not.toContain("bpm-form-footer");
+    expect(src).toContain("All changes saved");
     expect(words).toContain("Prices the BOQ line");
   });
 

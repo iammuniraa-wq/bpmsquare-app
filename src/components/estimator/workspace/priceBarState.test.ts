@@ -98,20 +98,18 @@ describe("what the bar says", () => {
     expect(html).not.toContain("Save changes");
   });
 
-  it("unsaved changes of a saved estimate: how far the price moved, up or down, and the page's Save and Discard", () => {
+  it("unsaved changes of a saved estimate: how far the price moved, up or down (Save and Discard are in the page header)", () => {
     const up = priceBarState({ ...base, savedTotal: view.total - 1200.5 });
     const down = priceBarState({ ...base, savedTotal: view.total + 300 });
     expect(up).toMatchObject({ kind: "price", delta: 1200.5 });
     expect(down).toMatchObject({ kind: "price", delta: -300 });
-    const save = { saving: false, busy: false, blocked: false, onSave: () => {}, onDiscard: () => {} };
-    const html = clean(renderToString(createElement(PriceBar, { state: up, money, save })));
+    const html = clean(renderToString(createElement(PriceBar, { state: up, money })));
     expect(html).toContain("▲ +1,201 vs saved");
     expect(html).toContain('aria-label="Up 1,201 against the saved price"');
-    expect(clean(renderToString(createElement(PriceBar, { state: down, money, save })))).toContain("▼ −300 vs saved");
-    expect(clean(renderToString(createElement(PriceBar, { state: priceBarState({ ...base, savedTotal: view.total }), money, save })))).toContain("Same as saved");
-    expect(html).toMatch(/data-guide="estimate\.save"[^>]*>(?:<[^>]*>)*Save changes/);
-    expect(html).toContain("Discard");
-    for (const b of [...html.matchAll(/<button\b[^>]*>/g)].map((m) => m[0])) expect(b).toContain("min-height:44px");
+    expect(clean(renderToString(createElement(PriceBar, { state: down, money })))).toContain("▼ −300 vs saved");
+    expect(clean(renderToString(createElement(PriceBar, { state: priceBarState({ ...base, savedTotal: view.total }), money })))).toContain("Same as saved");
+    expect(html).not.toContain("Save changes");
+    expect(readFileSync(path.join(__dirname, "PriceBar.tsx"), "utf8")).toMatch(/data-guide="estimate\.save"[^>]*>Save changes/);
     // Customer figures only: no cost and no margin.
     expect(html.replace(/<[^>]*>/g, " ")).not.toMatch(/cost|margin/i);
   });
@@ -152,7 +150,7 @@ describe("the wiring on the estimate page", () => {
   const page = readFileSync(path.join(__dirname, "EstimateWorkspace.tsx"), "utf8");
   const bar = readFileSync(path.join(__dirname, "PriceBar.tsx"), "utf8");
 
-  it("one Save for a saved estimate, in the bar: none under the inputs", () => {
+  it("one Save for a saved estimate, in the page header: none under the inputs, none in the price bar", () => {
     expect(page.match(/act\.saveChanges/g)!.length).toBe(1);
     expect(page.match(/draft\.reset/g)!.length).toBe(1);
     expect(page).not.toContain("Discard changes");
@@ -160,17 +158,18 @@ describe("the wiring on the estimate page", () => {
   });
 
   it("the bar is drawn only for someone who may edit an unlocked estimate, from the same view and status as the Price card", () => {
-    expect(page).toContain("{t && editable && !blank && <PriceBar money={money} state={barState} save={barSave} stage={stage} label={figureLabel} />}");
+    expect(page).toContain("{t && editable && !blank && <PriceBar money={money} state={barState} stage={stage} label={figureLabel} />}");
+    expect(page).toContain("{barSave && <EstimateSave save={barSave} />}");
     expect(page).toContain("const barState = priceBarState({ view, status: liveStatus,");
     expect(page).toContain("state={{ status: liveStatus,");
     expect(page).toContain("savedTotal: saved && dirty ? saved.view.total : null");
   });
 
-  it("is the shared sticky form footer, clear of the assistant's launcher, with theme tokens only", () => {
-    expect(bar).toContain('"bpm-form-footer est-pricebar"');
-    expect(bar).toMatch(/justifyContent: "flex-start", paddingRight: 84/);
+  it("is a compact line above the inputs, not a bar pinned to the bottom, with theme tokens only", () => {
+    expect(bar).toContain('"est-pricesum"');
+    expect(bar).not.toContain("bpm-form-footer");
     expect(bar).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
-    expect(readFileSync(path.join(__dirname, "../../../app/(app)/pipeline/[id]/TenderOverview.tsx"), "utf8")).toContain('className="bpm-form-footer tender-savebar"');
+    expect(bar).toContain("EstimateSave");
   });
 });
 
@@ -229,15 +228,14 @@ describe("the wide model layout (after the Fence Design Studio)", () => {
     expect(renderToString(createElement(QuantitiesPanel, { groups: [], state: priceBarState(base), money }))).toBe("");
   });
 
-  it("the head above the model is the same price bar, with the one Save; the bottom bar steps aside there", () => {
-    const save = { saving: false, busy: false, blocked: false, onSave: () => {}, onDiscard: () => {} };
-    const head = clean(renderToString(createElement(PriceBar, { variant: "head", state: priceBarState({ view, status: "ready", notes: [], blocked: null, savedTotal: view.total - 10 }), money, save })));
+  it("the head above the model is the same price bar, without a Save; the summary line steps aside there", () => {
+    const head = clean(renderToString(createElement(PriceBar, { variant: "head", state: priceBarState({ view, status: "ready", notes: [], blocked: null, savedTotal: view.total - 10 }), money })));
     expect(head).toContain('class="est-pricehead"');
     expect(head).toContain(money(view.total));
-    expect(head).toContain("Save changes");
+    expect(head).not.toContain("Save changes");
     expect(page.match(/<PriceBar /g)!.length).toBe(2);
-    expect(page).toContain('<PriceBar variant="head" money={money} state={barState} save={barSave} label={figureLabel} />');
-    expect(wide).toContain('.est-pricebar[data-stage="true"] { display: none; }');
+    expect(page).toContain('<PriceBar variant="head" money={money} state={barState} label={figureLabel} />');
+    expect(wide).toContain('.est-pricesum[data-stage="true"] { display: none; }');
     expect(css).toContain(".est-pricehead, .est-qty { display: none; }");
   });
 
@@ -259,7 +257,7 @@ describe("the wide model layout (after the Fence Design Studio)", () => {
   });
 
   it("the bars are opaque and the total is the largest figure on them", () => {
-    expect(css).toContain(".bpm-form-footer.est-pricebar { background-color: var(--panel);");
+    expect(css).toContain(".est-pricesum {");
     expect(css).toMatch(/\.est-price-fig > b \{ font-size: 24px; font-weight: 700;[^}]*color: var\(--ink\); font-variant-numeric: tabular-nums;/);
     expect(css).toMatch(/\.est-price-delta \{[^}]*color: var\(--ink\); background: var\(--panel2\);/);
   });

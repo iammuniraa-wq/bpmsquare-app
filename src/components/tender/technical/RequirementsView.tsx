@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
+import { HeaderActions } from "@/components/ui/HeaderActions";
 import InfoTip from "@/components/ui/InfoTip";
 import { CARD_SURFACE } from "@/components/ui/Card";
 import { readiness } from "@/lib/tender/technical/rules";
@@ -112,8 +113,8 @@ export default function RequirementsView({ opportunityId, store, workspace: w, c
         </div>
       )}
       {list.length > SHOWN && <Button variant="quiet" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `Show all ${list.length}`}</Button>}
-      {/* On a phone the one primary action sticks to the screen, the same bar the tender's Overview saves with. */}
-      {cards && add && <div className="bpm-form-footer tender-savebar" style={{ marginTop: 0, justifyContent: "flex-start", paddingRight: 84 }}>{add}</div>}
+      {/* On a phone the one primary action sits in the page header, top right (owner decision 2026-12-12). */}
+      {cards && add && <HeaderActions>{add}</HeaderActions>}
 
       {open === "new" && w.can_edit && <RequirementPanel key="new" opportunityId={opportunityId} store={store} workspace={w} onClose={() => setOpen(null)} />}
       {selected && <RequirementPanel key={selected.id} opportunityId={opportunityId} store={store} workspace={w} requirement={selected} onClose={() => setOpen(null)} />}

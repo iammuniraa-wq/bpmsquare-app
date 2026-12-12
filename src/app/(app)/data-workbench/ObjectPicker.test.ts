@@ -302,8 +302,8 @@ describe("the phone sheet", () => {
     expect(head).toContain("Change ▾");
     expect(head).toContain('data-guide="dw.change"');
     search = "";
-    const start = renderToString(createElement(DataWorkbenchClient, { objects: [], unowned: [], recentsKey: "k" }));
-    expect(start).toContain("Choose an object");
+    // The phone's second way in is a button in the page header slot (drawn on the client after mount, so read from the source).
+    expect(readFileSync(path.join(__dirname, "StartScreen.tsx"), "utf8")).toMatch(/<HeaderActions>[\s\S]*data-guide="dw\.change"[\s\S]*Choose an object/);
   });
 });
 

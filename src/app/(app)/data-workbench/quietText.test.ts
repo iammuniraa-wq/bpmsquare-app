@@ -50,7 +50,7 @@ describe("guide-mode ids", () => {
     for (const id of ["dw.picker", "dw.search", "dw.mode.import", "dw.mode.export", "dw.mode.update", "dw.template", "dw.upload", "dw.required"]) expect(out, id).toContain(`data-guide="${id}"`);
     expect(html("object=contacts")).toContain('data-guide="dw.needs"');
     expect(html("object=quotes")).toContain('data-guide="dw.extract"');
-    expect(html("tab=export&object=accounts")).toContain('data-guide="dw.export.download"');
+    expect(read(DIR + "ExportFlow.tsx")).toContain('data-guide="dw.export.download"');
     expect(html("tab=update&object=accounts")).toContain('data-guide="dw.needs_export"');
     expect(html("")).toContain('data-guide="dw.start.import"');
   });
@@ -128,15 +128,13 @@ describe("every explanation fits behind an i", () => {
 });
 
 describe("the phone", () => {
-  it("the primary action of each step sits in the sticky bar, which clears the fixed tab bar", () => {
+  it("the primary action of each step sits in the page header, never in a bar at the bottom", () => {
     const css = read(DIR + "DataWorkbench.module.css");
-    expect(css).toMatch(/\.actionBar[^}]*position:\s*sticky/);
-    expect(css).toMatch(/max-width:\s*780px\)\s*\{[^}]*bottom:\s*calc\(58px/);
-    expect(css).toMatch(/min-height:\s*44px/);
+    expect(css).not.toMatch(/\.actionBar|\.sticky\b/);
     const client = read(DIR + "DataWorkbenchClient.tsx");
-    expect(client).toContain("sticky-actions-page");
-    expect((client.match(/className=\{s\.actionBar\}/g) ?? []).length).toBeGreaterThanOrEqual(2);
-    expect(read(DIR + "ExportFlow.tsx")).toContain("s.actionBar");
+    expect(client).not.toContain("sticky-actions-page");
+    expect((client.match(/<HeaderActions>/g) ?? []).length).toBeGreaterThanOrEqual(3);
+    expect(read(DIR + "ExportFlow.tsx")).toContain("<HeaderActions>");
   });
 
   it("the step bar wraps instead of scrolling sideways", () => {

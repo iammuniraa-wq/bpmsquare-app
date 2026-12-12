@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
+import PageHeader from "@/components/PageHeader";
+import { HeaderActions, useUnsavedWarning } from "@/components/ui/HeaderActions";
 import InfoTip from "@/components/ui/InfoTip";
 import SidePanel from "@/components/ui/SidePanel";
 import { Input } from "@/components/ui/Input";
@@ -63,7 +65,9 @@ export default function RateWorksheet({ opportunityId, initial, backHref }: { op
   const rows = useMemo(() => drafts.map(toRow), [drafts]);
   const sum = useMemo(() => summarise({ rows, overheadPct: overheadPct != null && overheadPct <= 100 ? overheadPct : 0, boqQty: line.qty, markupPct: line.markup_pct, discountPct: line.discount_pct }), [rows, overheadPct, line.qty, line.markup_pct, line.discount_pct]);
   const perUnit = (n: number) => (line.qty > 0 ? n / line.qty : 0);
+  const formId = useId();
   const dirty = body(drafts.map((d, i) => ({ ...d, key: String(i) })), overhead) !== saved;
+  useUnsavedWarning(dirty);
   const invalid = drafts.some((d) => numberOf(d.qty) === null || numberOf(d.waste) === null || numberOf(d.rate) === null) || overheadPct === null || overheadPct > 100;
   const qtyMoved = !!state.worksheet && Math.abs(state.worksheet.saved_for_qty - line.qty) > 0.0005;
 
@@ -127,18 +131,16 @@ export default function RateWorksheet({ opportunityId, initial, backHref }: { op
   const canApply = canEdit && !!state.worksheet && !dirty && state.other_estimates.length === 0 && !qtyMoved;
 
   return (
-    <form onSubmit={save} data-guide="rate_worksheet" noValidate>
-      <div style={{ marginBottom: 8 }}>
-        <Link href={backHref} style={{ fontSize: 12.5, color: "var(--muted)", textDecoration: "none" }} data-guide="rate_worksheet.back">← Back to the BOQ</Link>
-      </div>
-      <div style={{ display: "flex", alignItems: "flex-start", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <h1 className="bpm-t-page" style={{ margin: 0, fontSize: 22, fontWeight: 800, color: "var(--ink)", overflowWrap: "anywhere" }}>{[line.item_no, line.description].filter(Boolean).join(" · ")}</h1>
-          <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>
-            {qtyText(line.qty)} {unit} · {[state.deal.ref, state.deal.title].filter(Boolean).join(" ")} · Rate worksheet per 1 {unit}{state.worksheet?.ref ? ` · ${state.worksheet.ref}` : ""}
-          </div>
+    <form id={formId} onSubmit={save} data-guide="rate_worksheet" noValidate>
+      <div className="bpm-record-head" data-record-head="">
+        <div className="bpm-record-back" style={{ marginBottom: 8 }}>
+          <Link href={backHref} className="bpm-backlink" data-guide="rate_worksheet.back" aria-label="Back to the BOQ">←<span className="bpm-backlink-label"> Back to the BOQ</span></Link>
         </div>
-        <span className={`${s.chip} ${status.cls}`} data-guide="rate_worksheet.status">{status.text}</span>
+        <PageHeader
+          title={[line.item_no, line.description].filter(Boolean).join(" · ")}
+          subtitle={`${qtyText(line.qty)} ${unit} · ${[state.deal.ref, state.deal.title].filter(Boolean).join(" ")} · Rate worksheet per 1 ${unit}${state.worksheet?.ref ? ` · ${state.worksheet.ref}` : ""}`}
+          badge={<span className={`${s.chip} ${status.cls}`} data-guide="rate_worksheet.status">{status.text}</span>}
+        />
       </div>
 
       {state.locked && <div role="alert" className={`${s.alert} ${s.alertWarn}`}>{state.locked}</div>}
@@ -278,13 +280,11 @@ export default function RateWorksheet({ opportunityId, initial, backHref }: { op
       </div>
 
       {canEdit && (
-        <div className="bpm-form-footer" data-guide="rate_worksheet.footer">
-          <div className="bpm-form-footer-left">
-            <span className={`${s.savemsg} ${dirty ? s.savemsgDirty : ""}`} role="status">{invalid ? "A figure is not a number" : dirty ? "Unsaved changes" : state.worksheet ? "All changes saved" : "Nothing to save yet"}</span>
-          </div>
-          <Button type="button" variant="secondary" disabled={!dirty || busy !== null} onClick={discard} data-guide="rate_worksheet.discard">Discard</Button>
-          <Button type="submit" variant="primary" loading={busy === "save"} disabled={!dirty || invalid || busy !== null} data-guide="rate_worksheet.save">{busy === "save" ? "Saving…" : "Save"}</Button>
-        </div>
+        <HeaderActions>
+          <span className={`${s.savemsg} ${dirty ? s.savemsgDirty : ""}`} role="status" data-guide="rate_worksheet.footer">{invalid ? "A figure is not a number" : dirty ? "Unsaved changes" : state.worksheet ? "All changes saved" : "Nothing to save yet"}</span>
+          <Button type="button" variant="quiet" disabled={!dirty || busy !== null} onClick={discard} data-guide="rate_worksheet.discard">Discard</Button>
+          <Button type="submit" form={formId} variant="primary" loading={busy === "save"} disabled={!dirty || invalid || busy !== null} data-guide="rate_worksheet.save">{busy === "save" ? "Saving…" : "Save"}</Button>
+        </HeaderActions>
       )}
 
       {libraryFor && <LibraryPanel base={base} group={libraryFor} onClose={() => setLibraryFor(null)} onAdd={(item) => addRow(libraryFor, item)} cur={cur} />}

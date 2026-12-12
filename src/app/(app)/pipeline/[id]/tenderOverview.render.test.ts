@@ -176,19 +176,15 @@ describe("the merged Overview", () => {
     expect(read("src/lib/tender/overviewSave.ts")).not.toMatch(/\bref\b/);
   });
 
-  it("has one Save for the whole tab: a sticky bar that is not there until something is unsaved, and never for a view-only person", () => {
+  it("has one Save for the whole tab, top right in the page header, disabled until something is unsaved, and never for a view-only person", () => {
     const src = read("src/app/(app)/pipeline/[id]/TenderOverview.tsx");
     expect(out).not.toContain('data-guide="tender.save"');
-    expect(out).not.toContain('data-guide="tender.savebar"');
-    expect(src.match(/data-guide="tender\.save"/g)!.length).toBe(1);
+    expect(src).toMatch(/\{canEdit && \(\s*<HeaderSave dirty=\{dirty\} saving=\{pending\} error=\{saveError\} onSave=\{saveAll\} cancel=\{\{ onClick: discard, label: "Discard" \}\} \/>/);
+    expect(src).not.toMatch(/tender-savebar|bpm-form-footer/);
     expect(src).not.toMatch(/tender\.addenda\.save|tender\.bond\.save/);
-    expect(src).toMatch(/\{canEdit && dirty && \(\s*<div className="bpm-form-footer tender-savebar"/);
-    // A sticky bar only sticks when the shell's <main> is not a scrolling box (seen in a render: it sat at the end of the page).
-    expect(read("src/app/globals.css")).toContain(".bpm-main:has(.est-pricebar, .tender-savebar) { overflow-x: visible !important; }");
-    expect(src).toContain('data-guide="tender.discard"');
     expect(src).toContain("overviewPatches(sent, base)");
-    // The assistant's launcher floats over the bottom right corner: the bar's buttons start on the left and its right end stays empty.
-    expect(src).toMatch(/justifyContent: "flex-start", paddingRight: 84/);
+    // The record header hosts the slot and stays in view while the page scrolls.
+    expect(read("src/app/(app)/pipeline/[id]/OpportunityDetailClient.tsx")).toMatch(/className="bpm-record-head"[\s\S]*<PageHeader/);
   });
 
   it("has no free-text Competitor field, no Closing/Close by wording and no Addenda or Bid bond wording", () => {

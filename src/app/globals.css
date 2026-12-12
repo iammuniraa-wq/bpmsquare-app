@@ -1994,13 +1994,6 @@ textarea.bpm-input { min-height: 72px; resize: vertical; }
 .bpm-menu-item[data-danger="true"]:hover { background: var(--redbg); }
 .bpm-menu-sep { height: 1px; margin: 5px 4px; background: var(--line); }
 
-.bpm-form-footer {
-  position: sticky; bottom: 0; z-index: 5; margin-top: 18px;
-  display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap;
-  padding: 12px 14px; background: var(--card-bg); color: var(--ink);
-  border: 1px solid var(--line); border-radius: var(--card-radius); box-shadow: var(--card-shadow);
-}
-.bpm-form-footer-left { margin-right: auto; display: flex; align-items: center; gap: 10px; min-width: 0; }
 
 /* Lists: the table is the desktop view, the card stack the phone view. Both
    are rendered by ObjectListPage; the breakpoint is MOBILE_BREAKPOINT (780). */
@@ -2024,13 +2017,7 @@ textarea.bpm-input { min-height: 72px; resize: vertical; }
 @media (max-width: 780px) {
   .bpm-list-cards { display: flex; }
   .bpm-list-table { display: none !important; }
-  /* The fixed bottom tab bar exists on Nova only (MobileTabBar returns null
-     otherwise), so only Nova leaves room for it (same arithmetic as
-     .sticky-actions above); every other look sits the footer on the screen
-     edge instead of floating 58px above it. */
-  .bpm-form-footer { bottom: env(safe-area-inset-bottom, 0px); }
   .bpm-form-page { padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
-  [data-nova="true"] .bpm-form-footer { bottom: calc(58px + env(safe-area-inset-bottom, 0px)); }
   [data-nova="true"] .bpm-form-page { padding-bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
   .bpm-menu { right: 0; left: auto; }
 }
@@ -2237,14 +2224,12 @@ textarea.bpm-input { min-height: 72px; resize: vertical; }
 .est-price-fig > b[data-updating], .est-qty-total > b[data-updating] { opacity: 0.7; }
 .est-price-note { font-size: 13px; font-weight: 600; color: var(--ink); }
 .est-price-delta { font-size: 13px; font-weight: 700; color: var(--ink); background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.est-price-acts { display: inline-flex; gap: 8px; flex-wrap: wrap; }
-/* The sticky bar is a card over the page: its surface must be opaque so nothing shows through, whatever the theme makes of a card. */
-.bpm-form-footer.est-pricebar { background-color: var(--panel); background-image: linear-gradient(var(--card-bg), var(--card-bg)); }
-/* A sticky bar sticks to the nearest scrolling box, and the shell's <main> is one (overflow-x: auto) that never scrolls up and down:
-   inside it a sticky footer just sits at the end of the page (seen in a render, 2026-11-29: the Save bar of the tender Overview and
-   the estimate's price bar were below the fold). On a page that shows one of these two bars, <main> stops being a scrolling box, so
-   the bar sticks to the screen; content wider than the page then scrolls the window sideways instead of <main>. */
-.bpm-main:has(.est-pricebar, .tender-savebar) { overflow-x: visible !important; }
+/* The running price above the inputs: a card line, not pinned (Save is in the page header). */
+.est-pricesum {
+  display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 14px; color: var(--ink);
+  background-color: var(--panel); background-image: linear-gradient(var(--card-bg), var(--card-bg));
+  border: 1px solid var(--line); border-radius: var(--card-radius); box-shadow: var(--card-shadow);
+}
 .est-stack { display: grid; gap: 14px; min-width: 0; }
 .est-stack[hidden] { display: none; }
 .est-fields > * + * { margin-top: 2px; }
@@ -2348,14 +2333,13 @@ textarea.bpm-input { min-height: 72px; resize: vertical; }
     padding-bottom: 84px;
   }
   .est-grid[data-stage="true"] .est-opts { grid-template-columns: minmax(0, 1fr); }
-  .est-pricebar[data-stage="true"] { display: none; }
+  .est-pricesum[data-stage="true"] { display: none; }
   .est-pricehead {
     display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; padding: 10px 16px; color: var(--ink);
     background-color: var(--panel); background-image: linear-gradient(var(--card-bg), var(--card-bg));
     border: 1px solid var(--line); border-radius: var(--card-radius); box-shadow: var(--card-shadow);
   }
   .est-pricehead .est-price-fig > b { font-size: 30px; }
-  .est-pricehead .est-price-acts { margin-left: auto; }
   /* Quantities, over the top left of the model. */
   .est-qty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; position: absolute; z-index: 4; top: 124px; left: 28px; width: 300px; max-width: 42%; pointer-events: none; }
   .est-qty > * { pointer-events: auto; }
@@ -2452,8 +2436,7 @@ textarea.bpm-input { min-height: 72px; resize: vertical; }
 }
 
 /* A record page's header block stays at the top while the page scrolls. <main> is a scroll box that never scrolls up and
-   down (overflow-x: auto), so on these pages it stops being one and the block sticks to the screen, as the tender save bar
-   does (see .est-pricebar above). On a phone it sits under the fixed top bar. Spectacular paints a navy band behind the
+   down (overflow-x: auto), so on these pages it stops being one and the block sticks to the screen. On a phone it sits under the fixed top bar. Spectacular paints a navy band behind the
    top of <main>, which an opaque block would hide: there the header keeps its old, unpinned place. */
 .bpm-main:has(.bpm-record-head) { overflow-x: visible !important; }
 .bpm-record-head {

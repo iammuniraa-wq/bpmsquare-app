@@ -7,6 +7,7 @@ import { c } from "@/lib/theme";
 import { ROUTES } from "@/lib/constants";
 import Button from "@/components/ui/Button";
 import Field from "@/components/ui/Field";
+import { HeaderSave } from "@/components/ui/HeaderActions";
 import InfoTip from "@/components/ui/InfoTip";
 import { Input, Select, Textarea } from "@/components/ui/Input";
 import SettingsSection from "@/components/settings/SettingsSection";
@@ -299,14 +300,9 @@ export default function TenderOverview({
 
       {outcome && <OutcomeSection opportunityId={opportunityId} data={outcome} fmt={fmt ?? ((n) => String(n))} onError={onError} onNotice={onNotice} onChanged={() => router.refresh()} />}
 
-      {/* The tab's one Save: the shared sticky form footer, shown only while something is unsaved. Its buttons sit on the left and the
-          right end stays empty, because the assistant's launcher floats over the bottom right corner of the screen. */}
-      {canEdit && dirty && (
-        <div className="bpm-form-footer tender-savebar" role="region" aria-label="Unsaved changes" data-guide="tender.savebar" style={{ marginTop: 0, justifyContent: "flex-start", paddingRight: 84 }}>
-          <Button variant="primary" loading={pending} data-guide="tender.save" style={{ minHeight: 44 }} onClick={saveAll}>Save</Button>
-          <Button variant="quiet" disabled={pending} data-guide="tender.discard" style={{ minHeight: 44 }} onClick={discard}>Discard</Button>
-          {saveError && <span role="alert" className="bpm-save-error">{saveError}</span>}
-        </div>
+      {/* The tab's one Save, top right in the page header (owner decision 2026-12-12: no Save at the bottom of a screen). */}
+      {canEdit && (
+        <HeaderSave dirty={dirty} saving={pending} error={saveError} onSave={saveAll} cancel={{ onClick: discard, label: "Discard" }} />
       )}
     </div>
   );

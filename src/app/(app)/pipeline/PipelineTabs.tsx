@@ -47,7 +47,7 @@ export default function PipelineTabs({ deals, dealStages, tenders, tenderStages,
         subtitle={tab === "tenders" ? `Tenders · ${openTenders} open` : `Sales · ${openDeals} open deals`}
         action={tab === "tenders"
           ? <Button href={ROUTES.pipelineNewTender} variant="primary" data-guide="tender.new">+ New tender</Button>
-          : <Button href={ROUTES.pipelineNew} variant="primary">+ New Deal</Button>}
+          : <Button href={ROUTES.pipelineNew} variant="primary">+ New deal</Button>}
       />
       <div style={{ marginBottom: 14, display: "flex", alignItems: "center", gap: 6 }}>
         <Tabs tabs={[{ id: "deals", label: "Deals" }, { id: "tenders", label: "Tenders", count: openTenders }]} value={tab} onChange={setTab} label="Pipeline" />
