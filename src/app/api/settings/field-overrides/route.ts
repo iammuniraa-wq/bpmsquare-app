@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
     .single();
 
   if (error) {
-    // Migration 0267 not applied yet: say so rather than failing with a column error.
+    // Migration 0277 not applied yet: say so rather than failing with a column error.
     if ("is_key" in body && /is_key/.test(error.message)) {
       return NextResponse.json({ error: "Key fields need a database update that has not run yet." }, { status: 409 });
     }
