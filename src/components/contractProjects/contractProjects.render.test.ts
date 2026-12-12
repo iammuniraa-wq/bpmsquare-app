@@ -552,8 +552,8 @@ describe("Budget (the allocation screen)", () => {
 
   it("an editor sees Add line and Save allocation in their places", () => {
     expect(out).toContain('data-guide="cp.budget.add"');
-    expect(out).toContain('data-guide="cp.alloc.save"');
-    expect(out).toContain("Save allocation");
+    // Save allocation is the page header's one Save (portalled on the client), so it is read from the source here.
+    expect(readFileSync(path.join(__dirname, "BudgetGrid.tsx"), "utf8")).toContain('<HeaderSave dirty={dirty} saving={pending} saved={notice === "Allocation saved"} onSave={save} label="Save allocation" />');
     expect(draw({ basis: "package" })).not.toContain("cp.budget.add");
   });
 

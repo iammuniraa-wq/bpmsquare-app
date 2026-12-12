@@ -1994,13 +1994,6 @@ textarea.bpm-input { min-height: 72px; resize: vertical; }
 .bpm-menu-item[data-danger="true"]:hover { background: var(--redbg); }
 .bpm-menu-sep { height: 1px; margin: 5px 4px; background: var(--line); }
 
-.bpm-form-footer {
-  position: sticky; bottom: 0; z-index: 5; margin-top: 18px;
-  display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap;
-  padding: 12px 14px; background: var(--card-bg); color: var(--ink);
-  border: 1px solid var(--line); border-radius: var(--card-radius); box-shadow: var(--card-shadow);
-}
-.bpm-form-footer-left { margin-right: auto; display: flex; align-items: center; gap: 10px; min-width: 0; }
 
 /* Lists: the table is the desktop view, the card stack the phone view. Both
    are rendered by ObjectListPage; the breakpoint is MOBILE_BREAKPOINT (780). */
@@ -2024,13 +2017,7 @@ textarea.bpm-input { min-height: 72px; resize: vertical; }
 @media (max-width: 780px) {
   .bpm-list-cards { display: flex; }
   .bpm-list-table { display: none !important; }
-  /* The fixed bottom tab bar exists on Nova only (MobileTabBar returns null
-     otherwise), so only Nova leaves room for it (same arithmetic as
-     .sticky-actions above); every other look sits the footer on the screen
-     edge instead of floating 58px above it. */
-  .bpm-form-footer { bottom: env(safe-area-inset-bottom, 0px); }
   .bpm-form-page { padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
-  [data-nova="true"] .bpm-form-footer { bottom: calc(58px + env(safe-area-inset-bottom, 0px)); }
   [data-nova="true"] .bpm-form-page { padding-bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
   .bpm-menu { right: 0; left: auto; }
 }
@@ -2401,8 +2388,7 @@ textarea.bpm-input { min-height: 72px; resize: vertical; }
 }
 
 /* A record page's header block stays at the top while the page scrolls. <main> is a scroll box that never scrolls up and
-   down (overflow-x: auto), so on these pages it stops being one and the block sticks to the screen, as the tender save bar
-   does (see .est-pricebar above). On a phone it sits under the fixed top bar. Spectacular paints a navy band behind the
+   down (overflow-x: auto), so on these pages it stops being one and the block sticks to the screen. On a phone it sits under the fixed top bar. Spectacular paints a navy band behind the
    top of <main>, which an opaque block would hide: there the header keeps its old, unpinned place. */
 .bpm-main:has(.bpm-record-head) { overflow-x: visible !important; }
 .bpm-record-head {

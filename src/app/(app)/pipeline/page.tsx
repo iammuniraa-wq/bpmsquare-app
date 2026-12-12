@@ -75,7 +75,7 @@ export default async function PipelinePage() {
       <PageHeader
         title="Pipeline"
         subtitle={`Sales · ${rows.filter((r) => r.outcome === "open").length} open deals`}
-        action={<Button href={ROUTES.pipelineNew} variant="primary">+ New Deal</Button>}
+        action={<Button href={ROUTES.pipelineNew} variant="primary">+ New deal</Button>}
       />
       <PipelineBoard rows={rows} stages={stages} members={members} accounts={accounts ?? []} todayKey={todayKey} currentUserId={userId} />
     </>

@@ -47,9 +47,9 @@ const html = (tab: string | null, over: Partial<Parameters<typeof PipelineTabs>[
 };
 
 describe("the Pipeline with the tender edition", () => {
-  it("opens on Deals: the standard board without the tender deals, and the usual New Deal button", () => {
+  it("opens on Deals: the standard board without the tender deals, and the usual New deal button", () => {
     const out = html(null);
-    expect(out).toContain("+ New Deal");
+    expect(out).toContain("+ New deal");
     expect(out).toContain("A plain elevator deal");
     for (const t of ["ARB-1", "ARB-2", "ARB-3"]) expect(out).not.toContain(t);
     expect(out).toContain(">Tenders<");
@@ -61,7 +61,7 @@ describe("the Pipeline with the tender edition", () => {
   it("the Tenders tab has its own button, the tender stages, the tender cards and no standard deal", () => {
     const out = html("tenders");
     expect(out).toContain("+ New tender");
-    expect(out).not.toContain("+ New Deal");
+    expect(out).not.toContain("+ New deal");
     expect(out).not.toContain("A plain elevator deal");
     for (const label of ["Received", "Bid/No-bid", "Estimating", "Submitted", "Clarifications"]) expect(out).toContain(label);
     expect(out).not.toContain("Qualify");

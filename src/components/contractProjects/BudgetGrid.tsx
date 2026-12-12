@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { c, pillar } from "@/lib/theme";
 import Button from "@/components/ui/Button";
 import InfoTip from "@/components/ui/InfoTip";
+import { HeaderSave } from "@/components/ui/HeaderActions";
 import { Select } from "@/components/ui/Input";
 import StatTile, { StatStrip } from "@/components/ui/StatTile";
 import SettingsSection from "@/components/settings/SettingsSection";
@@ -288,12 +289,7 @@ export default function BudgetGrid({
         />
       )}
 
-      {editable && (
-        <div style={{ position: "sticky", bottom: 0, display: "flex", alignItems: "center", gap: 10, padding: "10px 0", background: "var(--bg, transparent)", zIndex: 5 }}>
-          <Button variant="primary" loading={pending} disabled={!dirty} data-guide="cp.alloc.save" style={{ minHeight: 44 }} onClick={save}>Save allocation</Button>
-          {dirty && <span style={{ fontSize: 12.5, color: c.hint }}>Unsaved changes</span>}
-        </div>
-      )}
+      {editable && <HeaderSave dirty={dirty} saving={pending} saved={notice === "Allocation saved"} onSave={save} label="Save allocation" />}
 
       {detail !== null && (
         <LineDetailsPanel

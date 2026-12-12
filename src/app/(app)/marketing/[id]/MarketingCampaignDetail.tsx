@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { c } from "@/lib/theme";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
+import { HeaderActions } from "@/components/ui/HeaderActions";
 import Field from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import dynamic from "next/dynamic";
@@ -165,10 +166,10 @@ export default function MarketingCampaignDetail({
 
       {error && <div role="alert" style={{ fontSize: 12.5, color: "var(--err-ink)" }}>{error}</div>}
 
-      <div className="bpm-form-footer" style={{ marginTop: 0 }}>
+      <HeaderActions>
         <Button variant="secondary" onClick={() => void saveChanges()} loading={saving} disabled={sending}>{saving ? "Saving…" : "Save changes"}</Button>
         <Button variant="primary" onClick={sendNow} loading={sending} disabled={saving}>{sending ? "Sending…" : newsletter ? "Send now" : "Review and send"}</Button>
-      </div>
+      </HeaderActions>
       {reviewing && (
         <ReviewAndSend
           name={name} subject={subject}

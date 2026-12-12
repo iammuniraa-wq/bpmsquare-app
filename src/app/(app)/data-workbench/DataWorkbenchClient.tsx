@@ -21,6 +21,8 @@ import type {
 import { DW_CATALOG, DW_MODES, supportedMode, type DwGroupId, type DwMode, type DwObject } from "@/lib/import/catalog";
 import SidePanel from "@/components/ui/SidePanel";
 import InfoTip from "@/components/ui/InfoTip";
+import Button from "@/components/ui/Button";
+import { HeaderActions } from "@/components/ui/HeaderActions";
 import { useUrlTab } from "@/components/ui/useUrlTab";
 import ColumnMapper from "./ColumnMapper";
 import ExportFlow from "./ExportFlow";
@@ -189,7 +191,7 @@ export default function DataWorkbenchClient({ objects, unowned, recentsKey }: { 
   const needs = spec ? spec.dependsOn.filter((id) => byId.has(id)).map((id) => byId.get(id)!.spec.label) : [];
 
   return (
-    <div className={`${s.grid} sticky-actions-page`}>
+    <div className={s.grid}>
       <aside className={s.col} data-guide="dw.picker" style={{ ...card, padding: 12 }}>
         <ObjectPicker {...pickerProps} inputRef={searchRef} />
       </aside>
@@ -465,17 +467,10 @@ function ImportFlow({ spec: baseSpec, mode, needs, onGoExport }: { spec: ObjectS
             subtitle={`${fileName} — ${sheet.rows.length} data row${sheet.rows.length === 1 ? "" : "s"}, ${sheet.headers.length} columns${sheet.format === "xlsx" ? " (Excel)" : ""}`}
           />
           <ColumnMapper sheet={sheet} spec={spec} mapping={mapping} onChange={setMapping} />
-          <div className={s.actionBar}>
-            <button
-              data-guide="dw.map.continue"
-              onClick={() => setStep("review")}
-              disabled={!canProceedFromMapping}
-              style={{ ...btn(canProceedFromMapping ? c.accent : c.line), cursor: canProceedFromMapping ? "pointer" : "not-allowed" }}
-            >
-              Continue to review →
-            </button>
-            <button onClick={reset} style={btnGhost}>Choose a different file</button>
-          </div>
+          <HeaderActions>
+            <Button variant="primary" data-guide="dw.map.continue" onClick={() => setStep("review")} disabled={!canProceedFromMapping}>Continue to review →</Button>
+            <Button variant="quiet" onClick={reset}>Choose a different file</Button>
+          </HeaderActions>
         </div>
       )}
 
@@ -525,22 +520,14 @@ function ImportFlow({ spec: baseSpec, mode, needs, onGoExport }: { spec: ObjectS
 
           {serverError && <div style={{ ...banner(tone.bad), marginTop: 12 }}>{serverError}</div>}
 
-          <div className={s.actionBar}>
-            <button
-              data-guide="dw.review.run"
-              onClick={runImport}
-              disabled={readyRows.length === 0 || pending}
-              style={{
-                ...btn(readyRows.length > 0 && !pending ? tone.ok.base : c.line),
-                cursor: readyRows.length > 0 && !pending ? "pointer" : "not-allowed",
-              }}
-            >
+          <HeaderActions>
+            <Button variant="primary" data-guide="dw.review.run" onClick={runImport} disabled={readyRows.length === 0 || pending} loading={pending}>
               {pending
                 ? (mode === "update" ? "Updating…" : "Importing…")
                 : `${mode === "update" ? "Update" : "Import"} ${readyRows.length} row${readyRows.length === 1 ? "" : "s"}`}
-            </button>
-            <button onClick={() => setStep("map")} style={btnGhost}>← Back to columns</button>
-          </div>
+            </Button>
+            <Button variant="quiet" onClick={() => setStep("map")} disabled={pending}>← Back to columns</Button>
+          </HeaderActions>
         </div>
       )}
 
@@ -720,9 +707,9 @@ function UploadStep({
       </div>
       {extractError && <div style={{ ...banner(tone.bad), marginTop: 12 }}>{extractError}</div>}
 
-      <div className={`${s.actionBar} ${s.phoneOnly}`}>
-        <button type="button" className="bpm-btn bpm-btn-primary bpm-btn-md" style={{ flex: 1, justifyContent: "center" }} onClick={browse}>Choose a file</button>
-      </div>
+      <HeaderActions>
+        <span className={s.phoneOnly}><Button variant="primary" onClick={browse}>Choose a file</Button></span>
+      </HeaderActions>
     </div>
   );
 }

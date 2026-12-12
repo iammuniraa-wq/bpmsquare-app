@@ -5,6 +5,8 @@ import { c } from "@/lib/theme";
 import { buildExportCsv, downloadCsv } from "@/lib/import/template";
 import type { ExportFilter, ExportFilterOp, ExportResponse, ObjectSpec } from "@/lib/import/types";
 import InfoTip from "@/components/ui/InfoTip";
+import Button from "@/components/ui/Button";
+import { HeaderActions } from "@/components/ui/HeaderActions";
 import { banner, btn, btnGhost, card, tone } from "./ui";
 import { DW_TIPS } from "./tips";
 import s from "./DataWorkbench.module.css";
@@ -153,11 +155,11 @@ export default function ExportFlow({ spec: fullSpec }: { spec: ObjectSpec }) {
         <div style={banner(tone.ok)}>{lastCount} row{lastCount === 1 ? "" : "s"} exported and downloaded.</div>
       )}
 
-      <div className={s.actionBar} style={{ marginTop: 0 }}>
-        <button data-guide="dw.export.download" onClick={runExport} disabled={pending} style={{ ...btn(pending ? c.line : c.accent), minHeight: 44, cursor: pending ? "wait" : "pointer" }}>
+      <HeaderActions>
+        <Button variant="primary" data-guide="dw.export.download" onClick={runExport} loading={pending}>
           {pending ? "Exporting…" : `↓ Download ${spec.label} CSV`}
-        </button>
-      </div>
+        </Button>
+      </HeaderActions>
     </div>
   );
 }

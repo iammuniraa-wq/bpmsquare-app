@@ -496,8 +496,12 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
   return (
     <div className={tender ? "bpm-tender-page" : undefined}>
       <TabTitle title={opp.title} />
-      <div style={{ marginBottom: 8 }}>
-        <Link href={tender ? `${ROUTES.pipeline}?tab=tenders` : ROUTES.pipeline} style={{ fontSize: 11.5, color: c.muted, textDecoration: "none" }}>← Pipeline</Link>
+      {/* Back link and header stay at the top while the page scrolls; Save lands in the header's slot (HeaderSave). */}
+      <div className="bpm-record-head" data-record-head="">
+      <div className="bpm-record-back" style={{ marginBottom: 8 }}>
+        <Link href={tender ? `${ROUTES.pipeline}?tab=tenders` : ROUTES.pipeline} className="bpm-backlink" data-guide="record.back" aria-label="Back to Pipeline">
+          ←<span className="bpm-backlink-label"> Pipeline</span>
+        </Link>
       </div>
       <PageHeader
         title={opp.title}
@@ -524,6 +528,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
           </>
         }
       />
+      </div>
 
       {tender && stepsNow && (
         <>

@@ -6,6 +6,9 @@ import { useRouter } from "next/navigation";
 import { c, pillar, type PillarKey } from "@/lib/theme";
 import { cardStyle } from "@/components/Shell";
 import Pill from "@/components/Pill";
+import PageHeader from "@/components/PageHeader";
+import Button from "@/components/ui/Button";
+import { HeaderActions } from "@/components/ui/HeaderActions";
 import { ROUTES, UOM_OPTIONS, OFFER_TYPE_LABEL } from "@/lib/constants";
 import type { TenantEntity, TenantTaxConfig } from "@/lib/constants";
 import { ACCOUNT_TYPE_LABEL } from "@/lib/data/labels";
@@ -1201,13 +1204,17 @@ export default function QuoteForm({ accounts, contacts, assets: initialAssets, p
         </Link>
       </div>
 
-      <div className="bpm-page-header" style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: hasDraft ? 10 : 20, justifyContent: "space-between" }}>
-        <div>
-          <h1 style={{ fontSize: 22, fontWeight: 700, color: c.ink, margin: 0 }}>{editQuote ? "Edit" : "New"} {OFFER_TYPE_LABEL[offerType] ?? "Quotation"}</h1>
-          <div style={{ fontSize: 12.5, color: c.muted, marginTop: 3, fontFamily: "monospace" }}>{editQuote ? editQuote.quote.ref : "New draft"}</div>
-        </div>
-        <AdaptObjectDrawer objectType="quote" objectLabel="Quotation" isAdmin={isAdmin ?? false} />
-      </div>
+      <PageHeader
+        title={`${editQuote ? "Edit" : "New"} ${OFFER_TYPE_LABEL[offerType] ?? "Quotation"}`}
+        subtitle={editQuote ? editQuote.quote.ref : "New draft"}
+        action={<AdaptObjectDrawer objectType="quote" objectLabel="Quotation" isAdmin={isAdmin ?? false} />}
+      />
+      <HeaderActions>
+        {saveError && <span role="alert" className="bpm-save-error">{saveError}</span>}
+        <Button variant="primary" onClick={handleSave} disabled={!accountId} loading={savePending} data-guide="form.save">
+          {savePending ? "Saving…" : editQuote ? "Save changes" : "Save as draft"}
+        </Button>
+      </HeaderActions>
 
       {/* Case carry-over banner */}
       {caseSource && !carryoverDismissed && (
@@ -1786,18 +1793,6 @@ export default function QuoteForm({ accounts, contacts, assets: initialAssets, p
           <div style={{ fontSize: 11, color: c.hint, textAlign: "center" }}>
             Created by <span style={{ color: c.muted, fontWeight: 600 }}>{owner || "—"}</span>
           </div>
-
-          {/* Actions */}
-          <section style={cardStyle}>
-            <h3 style={sectionTitle}>Actions</h3>
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              {saveError && <div style={{ fontSize: 12, color: "var(--err-ink)", background: "var(--err-bg)", borderRadius: 7, padding: "6px 10px" }}>{saveError}</div>}
-              <button onClick={handleSave} disabled={!accountId || savePending} style={{ width: "100%", padding: "10px 0", borderRadius: 9, fontSize: 13.5, fontWeight: 700, background: accountId ? `var(--modern-accent, ${c.accent})` : c.line, color: accountId ? "#fff" : c.hint, border: "none", cursor: accountId && !savePending ? "pointer" : "not-allowed" }}>
-                {savePending ? "Saving…" : editQuote ? "Save changes" : "Save as draft"}
-              </button>
-              <button disabled style={{ width: "100%", padding: "9px 0", borderRadius: 9, fontSize: 13, fontWeight: 600, background: c.panel2, color: c.muted, border: `1px solid ${c.line}`, cursor: "not-allowed", opacity: 0.7 }}>Send to customer · Coming soon</button>
-            </div>
-          </section>
 
           <div style={{ fontSize: 11.5, color: c.hint, textAlign: "center" }}>
             {parsedLines.filter((l) => l.amount > 0).length} of {allLineItems.length} line{allLineItems.length !== 1 ? "s" : ""} have values

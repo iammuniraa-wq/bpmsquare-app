@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
+import { HeaderActions } from "@/components/ui/HeaderActions";
 import InfoTip from "@/components/ui/InfoTip";
 import EmptyState from "@/components/ui/EmptyState";
 import StatusPill from "@/components/ui/StatusPill";
@@ -120,12 +121,11 @@ export default function SheetReview({ drawingId, revId, reloadKey, pushHref, onL
           {canWrite && ticked === 0 && readyLines === 0 && <div className={s.warn} role="status">No line is ready to use yet. Give each line a code and a quantity, or add a line.</div>}
           <ReviewBoard p={mine} editable={canWrite} busy={busy === "edit"} names={flow.names} findItems={findItems} onSave={save} onTick={tick} onTickAll={tickAll} onAccept={() => { void withdraw(); }} onAddLine={addLine} />
           {canWrite && !flow.locked && (
-            <div className={`bpm-form-footer ${r.bar}`} data-guide="drawings.review_bar">
-              <div className={`bpm-form-footer-left ${r.barText}`}>
-                <span>{tickedShort(ticked, mine.lines.length)}</span>
-              </div>
+            // The review's one primary action sits in the page header, top right (owner decision 2026-12-12: no bar at the bottom).
+            <HeaderActions>
+              <span className="bpm-save-status" data-guide="drawings.review_bar">{tickedShort(ticked, mine.lines.length)}</span>
               <Button variant="primary" loading={flow.busy === "create"} disabled={flow.busy !== "" || busy !== "" || !flow.state} onClick={looksRight} data-guide="drawings.looks_right">Looks right</Button>
-            </div>
+            </HeaderActions>
           )}
           {!canWrite && mine.accepted && <div><Link href={pushHref}>Go to Push to D365</Link></div>}
         </>

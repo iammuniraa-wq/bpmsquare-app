@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { c } from "@/lib/theme";
 import type { DwMode } from "@/lib/import/catalog";
 import { btnGhost, card, tone } from "./ui";
+import Button from "@/components/ui/Button";
+import { HeaderActions } from "@/components/ui/HeaderActions";
 import s from "./DataWorkbench.module.css";
 
 export type StartRecent = { id: string; label: string; icon: string };
@@ -76,11 +78,9 @@ export default function StartScreen({ recents, stray, picked, onTask, onRecent, 
         <div style={{ fontSize: 12.5, color: c.muted }}>Pick a task, then choose an object.</div>
       )}
       {onChoose && (
-        <div className={`${s.sticky} ${s.phoneOnly}`}>
-          <button type="button" className="bpm-btn bpm-btn-primary bpm-btn-md" style={{ flex: 1, justifyContent: "center", minHeight: 44 }} data-guide="dw.change" onClick={onChoose}>
-            Choose an object
-          </button>
-        </div>
+        <HeaderActions>
+          <span className={s.phoneOnly}><Button variant="primary" data-guide="dw.change" onClick={onChoose}>Choose an object</Button></span>
+        </HeaderActions>
       )}
     </div>
   );

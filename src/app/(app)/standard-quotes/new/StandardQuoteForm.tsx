@@ -14,6 +14,7 @@ import StandardQuoteAttachments from "../[id]/StandardQuoteAttachments";
 import PageHeader from "@/components/PageHeader";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
+import { HeaderActions } from "@/components/ui/HeaderActions";
 import Field from "@/components/ui/Field";
 import { Input, Select, Textarea } from "@/components/ui/Input";
 import { hasClientItemNumbers } from "@/lib/sales/lineItemNumbers";
@@ -293,14 +294,13 @@ export default function StandardQuoteForm({
 
   const cancelHref = editQuote ? ROUTES.standardQuote(editQuote.id) : ROUTES.standardQuotes;
 
-  // Pages 1 and 3 close with the shared sticky footer: Cancel and the one
-  // forward step. Page 2 keeps its pinned bar (Save lives there so it is
-  // reachable above a long line editor -- owner decision 2026-09-06).
+  // Pages 1 and 3: Cancel and the one forward step, top right in the page header (owner decision 2026-12-12: no bar at the
+  // bottom). Page 2 keeps its pinned bar at the top, where Save lives above a long line editor (owner 2026-09-06).
   const stepFooter = (primaryLabel: string, onNext: () => void) => (
-    <div className="bpm-form-footer">
-      <Button href={cancelHref} variant="secondary">Cancel</Button>
+    <HeaderActions>
+      <Button href={cancelHref} variant="quiet">Cancel</Button>
       <Button variant="primary" onClick={onNext}>{primaryLabel}</Button>
-    </div>
+    </HeaderActions>
   );
 
   return (
