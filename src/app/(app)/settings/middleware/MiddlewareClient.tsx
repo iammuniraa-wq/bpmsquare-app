@@ -35,7 +35,7 @@ function useConnectorParam(ids: readonly string[]): [string, (id: string) => voi
     try {
       const url = new URL(window.location.href);
       url.searchParams.set("connector", next);
-      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
     } catch { /* the URL is a convenience; the page still switches */ }
   }, []);
 

@@ -185,6 +185,9 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
   const resolved = tender ? resolveTenderTab(initialTab, tenderTabs) : null;
   const startTab: Tab | undefined = tender ? resolved!.tab : (initialTab as string | undefined) === "tender" ? "overview" : (initialTab as Tab | undefined);
   const [tab, setTabState] = useState<Tab>(startTab ?? (tender ? "overview" : initialLines.length === 0 && quotes.length === 0 ? "overview" : "lines"));
+  // A link to this same deal with another ?tab= (the assistant's "Bill of quantities" button) re-renders the server page with a new
+  // initialTab while this component stays mounted; follow it.
+  useEffect(() => { if (startTab && startTab !== tab) setTab(startTab); }, [initialTab]); // eslint-disable-line react-hooks/exhaustive-deps
   const [historyOpen, setHistoryOpen] = useState(!!resolved?.history);
   const [adaptOpen, setAdaptOpen] = useState(false);
   const [decisionOpen, setDecisionOpen] = useState(false);
@@ -203,7 +206,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
   const boqAsks = useRef(0);
   function setTab(next: Tab) {
     setTabState(next);
-    try { window.history.replaceState(window.history.state, "", tabHref(window.location.href, next)); } catch { /* the URL is a convenience; the tab still switches */ }
+    try { window.history.replaceState(null, "", tabHref(window.location.href, next)); } catch { /* the URL is a convenience; the tab still switches */ }
   }
   function openTab(next: Tab) {
     setTab(next);
