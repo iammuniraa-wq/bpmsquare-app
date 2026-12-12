@@ -249,7 +249,7 @@ function FieldsTab({ objectType, sections, sectionNames, onChanged }: {
   const dragOver = useRef<string | null>(null);
   const [dragActive, setDragActive] = useState<string | null>(null);
 
-  async function saveOverride(fieldKey: string, patch: { label?: string; is_hidden?: boolean; section?: string; position?: number }) {
+  async function saveOverride(fieldKey: string, patch: { label?: string; is_hidden?: boolean; is_key?: boolean; section?: string; position?: number }) {
     setSaveErr("");
     const res = await fetch("/api/settings/field-overrides", {
       method: "POST",
@@ -277,6 +277,10 @@ function FieldsTab({ objectType, sections, sectionNames, onChanged }: {
   function toggleHidden(f: EffectiveField) {
     if (f.locked) return;
     saveOverride(f.field_key, { is_hidden: !f.hidden });
+  }
+
+  function toggleKey(f: EffectiveField) {
+    saveOverride(f.field_key, { is_key: !f.keyField });
   }
 
   function reassignSection(f: EffectiveField, section: string) {
@@ -405,6 +409,20 @@ function FieldsTab({ objectType, sections, sectionNames, onChanged }: {
                       >
                         {f.hidden ? "Hidden" : "Visible"}
                       </button>
+                      {!f.hidden && f.editable !== false && (
+                        <button
+                          type="button"
+                          onClick={() => toggleKey(f)}
+                          aria-pressed={!!f.keyField}
+                          title={f.keyField ? "Key field — highlighted on forms, shown first. Click to unmark" : "Click to make this a key field (highlighted, shown first)"}
+                          style={{
+                            background: f.keyField ? "var(--drawer-line-strong)" : "none", border: "1px solid var(--drawer-line-strong)", borderRadius: 5,
+                            color: f.keyField ? c.accent : "var(--drawer-hint)", cursor: "pointer", fontSize: 11, padding: "3px 7px", flexShrink: 0, fontWeight: f.keyField ? 700 : 400,
+                          }}
+                        >
+                          Key
+                        </button>
+                      )}
                       {f.kind === "custom" && f.id && (
                         <button
                           type="button"

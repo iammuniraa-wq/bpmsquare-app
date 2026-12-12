@@ -25,6 +25,8 @@ type OverrideRow = {
   field_key: string;
   label: string | null;
   is_hidden: boolean | null;
+  /** Migration 0267; undefined until it is applied, in which case the registry default stands. */
+  is_key?: boolean | null;
   section: string | null;
   position: number | null;
 };
@@ -99,6 +101,7 @@ export async function getEffectiveFieldConfig(
         position: override?.position ?? index,
         hidden: override?.is_hidden ?? def.hiddenByDefault ?? false,
         required: false,
+        keyField: override?.is_key ?? def.keyField ?? false,
         locked: def.locked ?? false,
         editable: def.editable ?? true,
         exportOnly: def.exportOnly,
@@ -124,6 +127,7 @@ export async function getEffectiveFieldConfig(
       position: override?.position ?? row.position,
       hidden: override?.is_hidden ?? false,
       required: row.is_required,
+      keyField: override?.is_key ?? false,
       locked: false,
       editable: true,
       kind: "custom",

@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
   if (role !== "admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const body = await request.json();
-  const { object_type, field_key, label, is_hidden, section, position } = body;
+  const { object_type, field_key, label, is_hidden, is_key, section, position } = body;
 
   if (!object_type || !field_key) {
     return NextResponse.json({ error: "object_type and field_key are required" }, { status: 400 });
@@ -56,6 +56,7 @@ export async function POST(request: NextRequest) {
   const patch: Record<string, unknown> = { tenant_id: tenantId, object_type, field_key, updated_at: new Date().toISOString() };
   if ("label" in body) patch.label = label;
   if ("is_hidden" in body) patch.is_hidden = effectiveHidden;
+  if ("is_key" in body) patch.is_key = is_key === null ? null : is_key === true;
   if ("section" in body) patch.section = section;
   if ("position" in body) patch.position = position;
 
@@ -65,6 +66,12 @@ export async function POST(request: NextRequest) {
     .select("*")
     .single();
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    // Migration 0267 not applied yet: say so rather than failing with a column error.
+    if ("is_key" in body && /is_key/.test(error.message)) {
+      return NextResponse.json({ error: "Key fields need a database update that has not run yet." }, { status: 409 });
+    }
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
   return NextResponse.json(data, { status: 201 });
 }

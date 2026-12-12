@@ -46,12 +46,12 @@ export default function CreateExtraFields({ objectType, exclude, values, onChang
             {section.label}
           </p>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: "10px 12px" }}>
-            {section.fields.map((f) => {
+            {[...section.fields].sort((a, b) => Number(!!b.keyField) - Number(!!a.keyField)).map((f) => {
               const { required } = applyRules(rules, f.field_key, f.hidden, f.required, values);
               return (
-                <div key={f.field_key} data-guide={`${objectType}.field.${f.field_key}`}>
-                  <label style={{ display: "block", fontSize: 11.5, fontWeight: 600, color: c.muted, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 5 }}>
-                    {f.label}{required ? " *" : ""}
+                <div key={f.field_key} data-guide={`${objectType}.field.${f.field_key}`} className={f.keyField ? "bpm-field-key" : undefined}>
+                  <label data-field-label="" style={{ display: "block", fontSize: 11.5, fontWeight: 600, color: c.muted, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 5 }}>
+                    {f.label}{required && <span className="bpm-req" aria-hidden="true"> *</span>}
                   </label>
                   <FieldWidget
                     field={f}

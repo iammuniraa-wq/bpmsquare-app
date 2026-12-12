@@ -34,6 +34,11 @@ export type StandardFieldDef = {
   widget: WidgetType;
   /** Seed section — tenant can reassign via field_overrides.section. */
   defaultSection: string;
+  /**
+   * A key field: the few fields a record is read by. Highlighted on forms and record pages and listed first in its
+   * section. This is the default set; a workspace admin changes it per field in Adapt fields (field_overrides.is_key).
+   */
+  keyField?: boolean;
   /** Cannot be hidden via a field_overrides.is_hidden override (e.g. name). Rename is still allowed. */
   locked?: boolean;
   /** Exists in the registry (discoverable via Adapt) but not shown out of the box. */
@@ -80,6 +85,8 @@ export type EffectiveField = {
   position: number;
   hidden: boolean;
   required: boolean;
+  /** Key field (see StandardFieldDef.keyField): the registry default, or the workspace's own choice. */
+  keyField?: boolean;
   locked: boolean;
   editable: boolean;
   exportOnly?: boolean;
@@ -181,8 +188,8 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Identity", "Address", "Communication", "Sales", "Business", "Saudi e-invoicing", "Notes"],
     fields: [
       { key: "ref", defaultLabel: "Account ID", widget: "text", defaultSection: "Identity", locked: true, editable: false, exportOnly: true },
-      { key: "name", defaultLabel: "Name", widget: "text", defaultSection: "Identity", locked: true },
-      { key: "type", defaultLabel: "Type", widget: "enum", defaultSection: "Identity", enumOptions: ACCOUNT_TYPE_OPTIONS },
+      { key: "name", keyField: true, defaultLabel: "Name", widget: "text", defaultSection: "Identity", locked: true },
+      { key: "type", keyField: true, defaultLabel: "Type", widget: "enum", defaultSection: "Identity", enumOptions: ACCOUNT_TYPE_OPTIONS },
 
       { key: "address_line1", defaultLabel: "Address line 1", widget: "text", defaultSection: "Address", placeholder: "Street / building" },
       { key: "address_line2", defaultLabel: "Address line 2", widget: "text", defaultSection: "Address", placeholder: "Area / landmark" },
@@ -191,9 +198,9 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
       { key: "postal_code", defaultLabel: "Postal code", widget: "text", defaultSection: "Address" },
       { key: "country", defaultLabel: "Country", widget: "text", defaultSection: "Address" },
 
-      { key: "phone", defaultLabel: "Primary phone", widget: "tel", defaultSection: "Communication" },
+      { key: "phone", keyField: true, defaultLabel: "Primary phone", widget: "tel", defaultSection: "Communication" },
       { key: "phone2", defaultLabel: "Secondary phone", widget: "tel", defaultSection: "Communication" },
-      { key: "email", defaultLabel: "Primary email", widget: "email", defaultSection: "Communication" },
+      { key: "email", keyField: true, defaultLabel: "Primary email", widget: "email", defaultSection: "Communication" },
       { key: "email2", defaultLabel: "Secondary email", widget: "email", defaultSection: "Communication" },
       { key: "website", defaultLabel: "Website", widget: "url", defaultSection: "Communication" },
       { key: "preferred_language", defaultLabel: "Preferred language", widget: "enum", defaultSection: "Communication", enumOptions: PREFERRED_LANGUAGE_OPTIONS, requiresFeature: "newsletter_studio" },
@@ -226,18 +233,18 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Identity", "Phone numbers", "Email & web", "Address", "Sales", "Notes"],
     fields: [
       { key: "ref", defaultLabel: "Contact ID", widget: "text", defaultSection: "Identity", locked: true, editable: false, exportOnly: true },
-      { key: "name", defaultLabel: "Name", widget: "text", defaultSection: "Identity", locked: true },
-      { key: "role", defaultLabel: "Role", widget: "text", defaultSection: "Identity" },
+      { key: "name", keyField: true, defaultLabel: "Name", widget: "text", defaultSection: "Identity", locked: true },
+      { key: "role", keyField: true, defaultLabel: "Role", widget: "text", defaultSection: "Identity" },
       { key: "department", defaultLabel: "Department", widget: "text", defaultSection: "Identity" },
       { key: "birthday", defaultLabel: "Birthday", widget: "date", defaultSection: "Identity" },
       { key: "linkedin_url", defaultLabel: "LinkedIn", widget: "url", defaultSection: "Identity" },
       { key: "preferred_language", defaultLabel: "Preferred language", widget: "enum", defaultSection: "Identity", enumOptions: PREFERRED_LANGUAGE_OPTIONS, requiresFeature: "newsletter_studio" },
 
-      { key: "phone", defaultLabel: "Primary", widget: "tel", defaultSection: "Phone numbers" },
+      { key: "phone", keyField: true, defaultLabel: "Primary", widget: "tel", defaultSection: "Phone numbers" },
       { key: "phone2", defaultLabel: "Secondary", widget: "tel", defaultSection: "Phone numbers" },
       { key: "phone3", defaultLabel: "Third", widget: "tel", defaultSection: "Phone numbers" },
 
-      { key: "email", defaultLabel: "Primary email", widget: "email", defaultSection: "Email & web" },
+      { key: "email", keyField: true, defaultLabel: "Primary email", widget: "email", defaultSection: "Email & web" },
       { key: "email2", defaultLabel: "Secondary email", widget: "email", defaultSection: "Email & web" },
       { key: "website", defaultLabel: "Website", widget: "url", defaultSection: "Email & web" },
 
@@ -256,12 +263,12 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Identity", "Specifications", "Nameplate", "Notes"],
     fields: [
       { key: "ref", defaultLabel: "Asset ID", widget: "text", defaultSection: "Identity", locked: true, editable: false, exportOnly: true },
-      { key: "name", defaultLabel: "Name", widget: "text", defaultSection: "Identity", locked: true },
-      { key: "kind", defaultLabel: "Kind", widget: "enum", defaultSection: "Identity", enumOptions: ASSET_KIND_OPTIONS },
+      { key: "name", keyField: true, defaultLabel: "Name", widget: "text", defaultSection: "Identity", locked: true },
+      { key: "kind", keyField: true, defaultLabel: "Kind", widget: "enum", defaultSection: "Identity", enumOptions: ASSET_KIND_OPTIONS },
 
-      { key: "make", defaultLabel: "Make / Brand", widget: "text", defaultSection: "Specifications" },
+      { key: "make", keyField: true, defaultLabel: "Make / Brand", widget: "text", defaultSection: "Specifications" },
       { key: "model", defaultLabel: "Model", widget: "text", defaultSection: "Specifications" },
-      { key: "serial", defaultLabel: "Serial no.", widget: "text", defaultSection: "Specifications" },
+      { key: "serial", keyField: true, defaultLabel: "Serial no.", widget: "text", defaultSection: "Specifications" },
       { key: "rating", defaultLabel: "Rating / specs", widget: "text", defaultSection: "Specifications" },
 
       // Motor/generator nameplate spec fields — core product, all tenants (see
@@ -294,12 +301,12 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Identity", "Contact", "Notes"],
     fields: [
       { key: "ref", defaultLabel: "Supplier ID", widget: "text", defaultSection: "Identity", locked: true, editable: false, exportOnly: true },
-      { key: "name",   defaultLabel: "Name",   widget: "text", defaultSection: "Identity", locked: true },
-      { key: "type",   defaultLabel: "Type",   widget: "enum", defaultSection: "Identity", enumOptions: SUPPLIER_TYPE_OPTIONS },
-      { key: "status", defaultLabel: "Status", widget: "enum", defaultSection: "Identity", enumOptions: SUPPLIER_STATUS_OPTIONS },
+      { key: "name", keyField: true,   defaultLabel: "Name",   widget: "text", defaultSection: "Identity", locked: true },
+      { key: "type", keyField: true,   defaultLabel: "Type",   widget: "enum", defaultSection: "Identity", enumOptions: SUPPLIER_TYPE_OPTIONS },
+      { key: "status", keyField: true, defaultLabel: "Status", widget: "enum", defaultSection: "Identity", enumOptions: SUPPLIER_STATUS_OPTIONS },
 
       { key: "city",   defaultLabel: "City",   widget: "text",  defaultSection: "Contact" },
-      { key: "phone",  defaultLabel: "Phone",  widget: "tel",   defaultSection: "Contact" },
+      { key: "phone", keyField: true,  defaultLabel: "Phone",  widget: "tel",   defaultSection: "Contact" },
       { key: "email",  defaultLabel: "Email",  widget: "email", defaultSection: "Contact" },
       { key: "gstin",  defaultLabel: "GSTIN",  widget: "text",  defaultSection: "Contact" },
 
@@ -311,18 +318,18 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Identity", "Pricing", "Details"],
     fields: [
       { key: "ref",    defaultLabel: "Product ID", widget: "text", defaultSection: "Identity", locked: true, editable: false, exportOnly: true },
-      { key: "name",   defaultLabel: "Name",     widget: "text", defaultSection: "Identity", locked: true },
+      { key: "name", keyField: true,   defaultLabel: "Name",     widget: "text", defaultSection: "Identity", locked: true },
       { key: "sku",    defaultLabel: "SKU",      widget: "text", defaultSection: "Identity" },
       // Category values come from the tenant's own two-level tree
       // (Settings -> Sales config -> Product categories), not free text.
-      { key: "category",     defaultLabel: "Category",     widget: "select", defaultSection: "Identity", selectSource: "product_category" },
+      { key: "category", keyField: true,     defaultLabel: "Category",     widget: "select", defaultSection: "Identity", selectSource: "product_category" },
       { key: "sub_category", defaultLabel: "Sub-category", widget: "select", defaultSection: "Identity", selectSource: "product_sub_category" },
-      { key: "status", defaultLabel: "Status",   widget: "enum", defaultSection: "Identity", enumOptions: PRODUCT_STATUS_OPTIONS },
+      { key: "status", keyField: true, defaultLabel: "Status",   widget: "enum", defaultSection: "Identity", enumOptions: PRODUCT_STATUS_OPTIONS },
       // Item type (0133): the options are the tenant's own list (Settings -> Item types),
       // filled in server-side; the stored value is the type KEY. Empty = unclassified.
       { key: "item_type", defaultLabel: "Item type", widget: "select", defaultSection: "Identity", selectSource: "product_item_type" },
 
-      { key: "list_price",  defaultLabel: "List price", widget: "number", defaultSection: "Pricing" },
+      { key: "list_price", keyField: true,  defaultLabel: "List price", widget: "number", defaultSection: "Pricing" },
       { key: "cost_price",  defaultLabel: "Cost price", widget: "number", defaultSection: "Pricing" },
       // When the cost price was last confirmed (0113): BPMSquare Pricing's
       // source ladder treats a stale figure as unusable, never as current.
@@ -360,16 +367,16 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Deal", "Customer", "Forecast", "Ownership"],
     fields: [
       { key: "ref",    defaultLabel: "Deal ID", widget: "text", defaultSection: "Deal", locked: true, editable: false, exportOnly: true },
-      { key: "title",  defaultLabel: "Title",   widget: "text", defaultSection: "Deal", locked: true },
+      { key: "title", keyField: true,  defaultLabel: "Title",   widget: "text", defaultSection: "Deal", locked: true },
       { key: "description", defaultLabel: "Description", widget: "textarea", defaultSection: "Deal" },
-      { key: "stage",  defaultLabel: "Stage",   widget: "text", defaultSection: "Deal", locked: true },
+      { key: "stage", keyField: true,  defaultLabel: "Stage",   widget: "text", defaultSection: "Deal", locked: true },
       { key: "source", defaultLabel: "Source",  widget: "enum", defaultSection: "Deal", enumOptions: [
         { value: "lead", label: "Lead" }, { value: "campaign", label: "Campaign" }, { value: "direct", label: "Direct" },
         { value: "referral", label: "Referral" }, { value: "other", label: "Other" },
       ] },
       { key: "competitor", defaultLabel: "Competitor", widget: "text", defaultSection: "Customer" },
-      { key: "expected_close", defaultLabel: "Expected close", widget: "date", defaultSection: "Forecast" },
-      { key: "amount",      defaultLabel: "Amount",        widget: "number", defaultSection: "Forecast", locked: true, editable: false, exportOnly: true },
+      { key: "expected_close", keyField: true, defaultLabel: "Expected close", widget: "date", defaultSection: "Forecast" },
+      { key: "amount", keyField: true,      defaultLabel: "Amount",        widget: "number", defaultSection: "Forecast", locked: true, editable: false, exportOnly: true },
       { key: "probability", defaultLabel: "Probability %", widget: "number", defaultSection: "Forecast", locked: true, editable: false, exportOnly: true },
       { key: "outcome", defaultLabel: "Outcome", widget: "enum", defaultSection: "Forecast", locked: true, enumOptions: [
         { value: "open", label: "Open" }, { value: "won", label: "Won" }, { value: "lost", label: "Lost" }, { value: "dropped", label: "Dropped" },
@@ -390,15 +397,15 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Request", "Timing", "Notes"],
     fields: [
       { key: "ref",    defaultLabel: "RFQ ID", widget: "text", defaultSection: "Request", locked: true, editable: false, exportOnly: true },
-      { key: "title",  defaultLabel: "Title",  widget: "text", defaultSection: "Request", locked: true },
-      { key: "status", defaultLabel: "Status", widget: "enum", defaultSection: "Request", locked: true, editable: false, exportOnly: true, enumOptions: [
+      { key: "title", keyField: true,  defaultLabel: "Title",  widget: "text", defaultSection: "Request", locked: true },
+      { key: "status", keyField: true, defaultLabel: "Status", widget: "enum", defaultSection: "Request", locked: true, editable: false, exportOnly: true, enumOptions: [
         { value: "draft", label: "Draft" }, { value: "sent", label: "Sent" }, { value: "partially_replied", label: "Partly replied" },
         { value: "replied", label: "All replied" }, { value: "awarded", label: "Awarded" }, { value: "closed", label: "Closed" }, { value: "cancelled", label: "Cancelled" },
       ] },
       { key: "origin_label", defaultLabel: "Raised from", widget: "text", defaultSection: "Request", locked: true, editable: false, exportOnly: true },
       { key: "delivery_terms", defaultLabel: "Delivery terms", widget: "text", defaultSection: "Request" },
-      { key: "currency", defaultLabel: "Preferred currency", widget: "text", defaultSection: "Request" },
-      { key: "respond_by", defaultLabel: "Reply by", widget: "date", defaultSection: "Timing" },
+      { key: "currency", keyField: true, defaultLabel: "Preferred currency", widget: "text", defaultSection: "Request" },
+      { key: "respond_by", keyField: true, defaultLabel: "Reply by", widget: "date", defaultSection: "Timing" },
       { key: "required_by", defaultLabel: "Needed by", widget: "date", defaultSection: "Timing" },
       { key: "notes_to_supplier", defaultLabel: "Note to suppliers", widget: "textarea", defaultSection: "Notes" },
       { key: "notes_internal", defaultLabel: "Internal note", widget: "textarea", defaultSection: "Notes" },
@@ -413,12 +420,12 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Estimate", "Pricing", "Notes"],
     fields: [
       { key: "ref",    defaultLabel: "Estimate ID", widget: "text", defaultSection: "Estimate", locked: true, editable: false, exportOnly: true },
-      { key: "name",   defaultLabel: "Name",        widget: "text", defaultSection: "Estimate", locked: true },
-      { key: "status", defaultLabel: "Status",      widget: "enum", defaultSection: "Estimate", enumOptions: [
+      { key: "name", keyField: true,   defaultLabel: "Name",        widget: "text", defaultSection: "Estimate", locked: true },
+      { key: "status", keyField: true, defaultLabel: "Status",      widget: "enum", defaultSection: "Estimate", enumOptions: [
         { value: "draft", label: "Draft" }, { value: "quoted", label: "Quoted" }, { value: "won", label: "Won" }, { value: "lost", label: "Lost" },
       ] },
-      { key: "currency",   defaultLabel: "Currency",     widget: "text",   defaultSection: "Pricing" },
-      { key: "margin_pct", defaultLabel: "Margin %",     widget: "number", defaultSection: "Pricing" },
+      { key: "currency", keyField: true,   defaultLabel: "Currency",     widget: "text",   defaultSection: "Pricing" },
+      { key: "margin_pct", keyField: true, defaultLabel: "Margin %",     widget: "number", defaultSection: "Pricing" },
       { key: "notes",      defaultLabel: "Notes",        widget: "textarea", defaultSection: "Notes" },
     ],
   },
@@ -431,13 +438,13 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Study"],
     fields: [
       { key: "ref",    defaultLabel: "Study ID", widget: "text", defaultSection: "Study", locked: true, editable: false, exportOnly: true },
-      { key: "name",   defaultLabel: "Name",     widget: "text", defaultSection: "Study", locked: true },
-      { key: "status", defaultLabel: "Status",   widget: "enum", defaultSection: "Study", locked: true, editable: false, exportOnly: true, enumOptions: [
+      { key: "name", keyField: true,   defaultLabel: "Name",     widget: "text", defaultSection: "Study", locked: true },
+      { key: "status", keyField: true, defaultLabel: "Status",   widget: "enum", defaultSection: "Study", locked: true, editable: false, exportOnly: true, enumOptions: [
         { value: "telling", label: "Telling us" }, { value: "mapped", label: "Mapped" }, { value: "fit_ready", label: "Fit ready" },
         { value: "changes_ready", label: "Changes ready" }, { value: "plan_ready", label: "Plan ready" }, { value: "submitted", label: "Sent to BPMSquare" },
         { value: "reviewed", label: "Reviewed" }, { value: "accepted", label: "Accepted" }, { value: "rescoped", label: "Re-scoped" }, { value: "closed", label: "Closed" },
       ] },
-      { key: "plan_start_date", defaultLabel: "Plan start date", widget: "date", defaultSection: "Study" },
+      { key: "plan_start_date", keyField: true, defaultLabel: "Plan start date", widget: "date", defaultSection: "Study" },
     ],
   },
 
@@ -448,12 +455,12 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Newsletter"],
     fields: [
       { key: "ref",      defaultLabel: "Newsletter ID", widget: "text", defaultSection: "Newsletter", locked: true, editable: false, exportOnly: true },
-      { key: "name",     defaultLabel: "Name",          widget: "text", defaultSection: "Newsletter", locked: true },
-      { key: "category", defaultLabel: "Category",      widget: "enum", defaultSection: "Newsletter", enumOptions: [
+      { key: "name", keyField: true,     defaultLabel: "Name",          widget: "text", defaultSection: "Newsletter", locked: true },
+      { key: "category", keyField: true, defaultLabel: "Category",      widget: "enum", defaultSection: "Newsletter", enumOptions: [
         { value: "Newsletter", label: "Newsletter" }, { value: "Offer", label: "Offer" }, { value: "Event", label: "Event" },
         { value: "Announcement", label: "Announcement" }, { value: "Festival", label: "Festival" },
       ] },
-      { key: "status",   defaultLabel: "Status",        widget: "enum", defaultSection: "Newsletter", locked: true, editable: false, exportOnly: true, enumOptions: [
+      { key: "status", keyField: true,   defaultLabel: "Status",        widget: "enum", defaultSection: "Newsletter", locked: true, editable: false, exportOnly: true, enumOptions: [
         { value: "draft", label: "Draft" }, { value: "ready", label: "Ready to use" }, { value: "archived", label: "Archived" },
       ] },
       { key: "source_language", defaultLabel: "Written first in", widget: "text", defaultSection: "Newsletter", locked: true, editable: false, exportOnly: true },
@@ -468,11 +475,11 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Program", "Goal", "Window"],
     fields: [
       { key: "ref",  defaultLabel: "Program ID", widget: "text", defaultSection: "Program", locked: true, editable: false, exportOnly: true },
-      { key: "name", defaultLabel: "Name",       widget: "text", defaultSection: "Program", locked: true },
-      { key: "kind", defaultLabel: "Kind",       widget: "enum", defaultSection: "Program", enumOptions: [
+      { key: "name", keyField: true, defaultLabel: "Name",       widget: "text", defaultSection: "Program", locked: true },
+      { key: "kind", keyField: true, defaultLabel: "Kind",       widget: "enum", defaultSection: "Program", enumOptions: [
         { value: "new_business", label: "New business" }, { value: "expansion", label: "Expansion" },
       ] },
-      { key: "status", defaultLabel: "Status", widget: "enum", defaultSection: "Program", enumOptions: [
+      { key: "status", keyField: true, defaultLabel: "Status", widget: "enum", defaultSection: "Program", enumOptions: [
         { value: "draft", label: "Draft" }, { value: "active", label: "Live" }, { value: "paused", label: "Paused" },
         { value: "completed", label: "Done" }, { value: "archived", label: "Archived" },
       ] },
@@ -485,7 +492,7 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
         { value: "accounts_engaged", label: "Accounts engaged" }, { value: "revenue", label: "Revenue" },
       ] },
       { key: "goal_target", defaultLabel: "Goal target", widget: "number", defaultSection: "Goal" },
-      { key: "starts_on", defaultLabel: "Starts on", widget: "date", defaultSection: "Window" },
+      { key: "starts_on", keyField: true, defaultLabel: "Starts on", widget: "date", defaultSection: "Window" },
       { key: "ends_on",   defaultLabel: "Ends on",   widget: "date", defaultSection: "Window" },
     ],
   },
@@ -493,7 +500,7 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Target", "Next step"],
     fields: [
       { key: "program_ref",  defaultLabel: "Program",  widget: "text", defaultSection: "Target", locked: true, editable: false, exportOnly: true },
-      { key: "tier", defaultLabel: "Tier", widget: "enum", defaultSection: "Target", enumOptions: [
+      { key: "tier", keyField: true, defaultLabel: "Tier", widget: "enum", defaultSection: "Target", enumOptions: [
         { value: "one_to_one", label: "1:1" }, { value: "one_to_few", label: "1:few" }, { value: "one_to_many", label: "1:many" },
       ] },
       { key: "progress", defaultLabel: "Progress", widget: "enum", defaultSection: "Target", locked: true, editable: false, exportOnly: true, enumOptions: [
@@ -501,15 +508,15 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
         { value: "in_talks", label: "In talks" }, { value: "deal_open", label: "Deal open" }, { value: "won", label: "Won" },
         { value: "lost", label: "Lost" }, { value: "dropped", label: "Dropped" },
       ] },
-      { key: "next_step",     defaultLabel: "Next step", widget: "text", defaultSection: "Next step" },
-      { key: "next_step_due", defaultLabel: "Due on",    widget: "date", defaultSection: "Next step" },
+      { key: "next_step", keyField: true,     defaultLabel: "Next step", widget: "text", defaultSection: "Next step" },
+      { key: "next_step_due", keyField: true, defaultLabel: "Due on",    widget: "date", defaultSection: "Next step" },
     ],
   },
   abm_member: {
     sections: ["Person"],
     fields: [
       { key: "program_ref",  defaultLabel: "Program",   widget: "text", defaultSection: "Person", locked: true, editable: false, exportOnly: true },
-      { key: "role", defaultLabel: "Role", widget: "enum", defaultSection: "Person", enumOptions: [
+      { key: "role", keyField: true, defaultLabel: "Role", widget: "enum", defaultSection: "Person", enumOptions: [
         { value: "decision_maker", label: "Decision maker" }, { value: "influencer", label: "Influencer" },
         { value: "user", label: "User" }, { value: "blocker", label: "Blocker" }, { value: "unknown", label: "Unknown" },
       ] },
@@ -523,14 +530,14 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Identity", "Schedule", "Details"],
     fields: [
       { key: "ref",    defaultLabel: "Project ID", widget: "text", defaultSection: "Identity", locked: true, editable: false, exportOnly: true },
-      { key: "name",   defaultLabel: "Name",       widget: "text", defaultSection: "Identity", locked: true },
+      { key: "name", keyField: true,   defaultLabel: "Name",       widget: "text", defaultSection: "Identity", locked: true },
       { key: "code",   defaultLabel: "Contract / PO number", widget: "text", defaultSection: "Identity" },
-      { key: "status", defaultLabel: "Status",     widget: "enum", defaultSection: "Identity", enumOptions: [
+      { key: "status", keyField: true, defaultLabel: "Status",     widget: "enum", defaultSection: "Identity", enumOptions: [
         { value: "planned", label: "Planned" }, { value: "active", label: "Active" }, { value: "on_hold", label: "On hold" },
         { value: "completed", label: "Completed" }, { value: "cancelled", label: "Cancelled" },
       ] },
-      { key: "start_date",   defaultLabel: "Runs from",    widget: "date",   defaultSection: "Schedule" },
-      { key: "end_date",     defaultLabel: "Until",        widget: "date",   defaultSection: "Schedule" },
+      { key: "start_date", keyField: true,   defaultLabel: "Runs from",    widget: "date",   defaultSection: "Schedule" },
+      { key: "end_date", keyField: true,     defaultLabel: "Until",        widget: "date",   defaultSection: "Schedule" },
       { key: "budget_hours", defaultLabel: "Budget hours", widget: "number", defaultSection: "Schedule" },
       { key: "bill_rate",    defaultLabel: "Bill rate per hour", widget: "number", defaultSection: "Details" },
     ],
@@ -540,15 +547,15 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Identity", "Case details", "Sales", "Timeline"],
     fields: [
       { key: "ref",  defaultLabel: "Case ID", widget: "text", defaultSection: "Identity", locked: true, editable: false },
-      { key: "type", defaultLabel: "Type",    widget: "enum", defaultSection: "Identity", enumOptions: CASE_TYPE_OPTIONS, editable: false },
+      { key: "type", keyField: true, defaultLabel: "Type",    widget: "enum", defaultSection: "Identity", enumOptions: CASE_TYPE_OPTIONS, editable: false },
       { key: "disposition", defaultLabel: "Disposition", widget: "enum", defaultSection: "Identity", enumOptions: CASE_DISPOSITION_OPTIONS, editable: false },
 
-      { key: "equipment_label", defaultLabel: "Equipment",  widget: "text",     defaultSection: "Case details" },
-      { key: "complaint",       defaultLabel: "Complaint",  widget: "textarea", defaultSection: "Case details" },
+      { key: "equipment_label", keyField: true, defaultLabel: "Equipment",  widget: "text",     defaultSection: "Case details" },
+      { key: "complaint", keyField: true,       defaultLabel: "Complaint",  widget: "textarea", defaultSection: "Case details" },
       { key: "symptom",         defaultLabel: "Symptom",    widget: "textarea", defaultSection: "Case details" },
       { key: "notes",           defaultLabel: "Internal notes", widget: "textarea", defaultSection: "Case details" },
 
-      { key: "intake_at", defaultLabel: "Intake",  widget: "date", defaultSection: "Timeline", locked: true, editable: false, hiddenByDefault: true },
+      { key: "intake_at", keyField: true, defaultLabel: "Intake",  widget: "date", defaultSection: "Timeline", locked: true, editable: false, hiddenByDefault: true },
       { key: "closed_at", defaultLabel: "Closed",   widget: "date", defaultSection: "Timeline", locked: true, editable: false, hiddenByDefault: true },
 
       // account_id / asset_id / assigned_to / quote_id / contract_id /
@@ -564,9 +571,9 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Identity", "Details"],
     fields: [
       { key: "ref",           defaultLabel: "Work Order ID", widget: "text", defaultSection: "Identity", locked: true, editable: false },
-      { key: "scheduled_for", defaultLabel: "Scheduled for", widget: "date", defaultSection: "Identity", editable: false },
+      { key: "scheduled_for", keyField: true, defaultLabel: "Scheduled for", widget: "date", defaultSection: "Identity", editable: false },
 
-      { key: "description", defaultLabel: "Scope of work",      widget: "textarea", defaultSection: "Details" },
+      { key: "description", keyField: true, defaultLabel: "Scope of work",      widget: "textarea", defaultSection: "Details" },
       { key: "notes",        defaultLabel: "Technician notes",   widget: "textarea", defaultSection: "Details" },
 
       // account_id / case_id / asset_id / technician_id (relationship
@@ -579,14 +586,14 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Identity", "Commercial", "Sales", "Notes"],
     fields: [
       { key: "ref",         defaultLabel: "Quote ID",     widget: "text",   defaultSection: "Identity", locked: true, editable: false, exportOnly: true },
-      { key: "type",        defaultLabel: "Offer type",   widget: "enum",   defaultSection: "Identity", enumOptions: QUOTE_TYPE_OPTIONS },
+      { key: "type", keyField: true,        defaultLabel: "Offer type",   widget: "enum",   defaultSection: "Identity", enumOptions: QUOTE_TYPE_OPTIONS },
       // Read-only business state -- exported for reporting, never settable
       // via Import (the import flow computes status/total/revision itself)
       // or bulk Update (own action UI / dedicated flows).
-      { key: "status",          defaultLabel: "Status",          widget: "text",   defaultSection: "Identity", locked: true, editable: false, exportOnly: true },
+      { key: "status", keyField: true,          defaultLabel: "Status",          widget: "text",   defaultSection: "Identity", locked: true, editable: false, exportOnly: true },
       { key: "business_status", defaultLabel: "Business status", widget: "enum",   defaultSection: "Identity", enumOptions: QUOTE_BUSINESS_STATUS_OPTIONS, locked: true, editable: false, exportOnly: true },
       { key: "outcome",         defaultLabel: "Outcome",         widget: "enum",   defaultSection: "Identity", enumOptions: QUOTE_OUTCOME_OPTIONS, locked: true, editable: false, exportOnly: true },
-      { key: "total",           defaultLabel: "Total",           widget: "number", defaultSection: "Identity", locked: true, editable: false, exportOnly: true },
+      { key: "total", keyField: true,           defaultLabel: "Total",           widget: "number", defaultSection: "Identity", locked: true, editable: false, exportOnly: true },
       { key: "revision",        defaultLabel: "Revision",        widget: "number", defaultSection: "Identity", locked: true, editable: false, exportOnly: true },
       { key: "created_at",      defaultLabel: "Created",         widget: "date",   defaultSection: "Identity", locked: true, editable: false, exportOnly: true },
       // The business/document date (settable in QuoteForm, defaults to
@@ -595,7 +602,7 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
       // shows (quote_date ?? created_at), so it needs to be filterable
       // separately or "Created" silently filters the wrong date entirely.
       { key: "quote_date",  defaultLabel: "Quote date",   widget: "date",   defaultSection: "Identity" },
-      { key: "valid_until", defaultLabel: "Valid until",  widget: "date",   defaultSection: "Identity" },
+      { key: "valid_until", keyField: true, defaultLabel: "Valid until",  widget: "date",   defaultSection: "Identity" },
       { key: "ref_no",      defaultLabel: "Customer ref", widget: "text",   defaultSection: "Identity" },
       { key: "pr_no",       defaultLabel: "PR number",    widget: "text",   defaultSection: "Identity" },
 
@@ -629,14 +636,14 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Quote", "Commercial", "Notes"],
     fields: [
       { key: "ref",    defaultLabel: "Quote ID", widget: "text", defaultSection: "Quote", locked: true, editable: false, exportOnly: true },
-      { key: "status", defaultLabel: "Status",   widget: "enum", defaultSection: "Quote", locked: true, editable: false, exportOnly: true, enumOptions: [
+      { key: "status", keyField: true, defaultLabel: "Status",   widget: "enum", defaultSection: "Quote", locked: true, editable: false, exportOnly: true, enumOptions: [
         { value: "draft", label: "Draft" }, { value: "sent", label: "Sent" }, { value: "accepted", label: "Accepted" },
         { value: "rejected", label: "Rejected" }, { value: "expired", label: "Expired" },
       ] },
-      { key: "project_title", defaultLabel: "Project title", widget: "text", defaultSection: "Quote" },
+      { key: "project_title", keyField: true, defaultLabel: "Project title", widget: "text", defaultSection: "Quote" },
       { key: "subject",       defaultLabel: "Subject",       widget: "text", defaultSection: "Quote" },
       { key: "inquiry_date", defaultLabel: "Inquiry date", widget: "date", defaultSection: "Quote" },
-      { key: "valid_until",  defaultLabel: "Valid until",  widget: "date", defaultSection: "Quote" },
+      { key: "valid_until", keyField: true,  defaultLabel: "Valid until",  widget: "date", defaultSection: "Quote" },
       { key: "sent_at",   defaultLabel: "Sent",   widget: "date", defaultSection: "Quote", locked: true, editable: false, exportOnly: true },
       { key: "closed_at", defaultLabel: "Closed", widget: "date", defaultSection: "Quote", locked: true, editable: false, exportOnly: true },
 
@@ -644,7 +651,7 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
       { key: "tax_pct",             defaultLabel: "Tax %",       widget: "number", defaultSection: "Commercial" },
       { key: "shipping_amount",     defaultLabel: "Shipping",    widget: "number", defaultSection: "Commercial" },
       { key: "subtotal", defaultLabel: "Subtotal", widget: "number", defaultSection: "Commercial", locked: true, editable: false, exportOnly: true },
-      { key: "total",    defaultLabel: "Total",    widget: "number", defaultSection: "Commercial", locked: true, editable: false, exportOnly: true },
+      { key: "total", keyField: true,    defaultLabel: "Total",    widget: "number", defaultSection: "Commercial", locked: true, editable: false, exportOnly: true },
 
       { key: "intro_text", defaultLabel: "Introduction", widget: "textarea", defaultSection: "Notes" },
       { key: "notes",      defaultLabel: "Notes",        widget: "textarea", defaultSection: "Notes" },
@@ -664,11 +671,11 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Order", "Commercial", "Notes"],
     fields: [
       { key: "ref",    defaultLabel: "Order ID", widget: "text", defaultSection: "Order", locked: true, editable: false, exportOnly: true },
-      { key: "status", defaultLabel: "Status",   widget: "enum", defaultSection: "Order", locked: true, editable: false, exportOnly: true, enumOptions: [
+      { key: "status", keyField: true, defaultLabel: "Status",   widget: "enum", defaultSection: "Order", locked: true, editable: false, exportOnly: true, enumOptions: [
         { value: "draft", label: "Draft" }, { value: "confirmed", label: "Confirmed" }, { value: "cancelled", label: "Cancelled" },
       ] },
-      { key: "customer_po",    defaultLabel: "Customer PO",    widget: "text", defaultSection: "Order" },
-      { key: "requested_date", defaultLabel: "Requested date", widget: "date", defaultSection: "Order" },
+      { key: "customer_po", keyField: true,    defaultLabel: "Customer PO",    widget: "text", defaultSection: "Order" },
+      { key: "requested_date", keyField: true, defaultLabel: "Requested date", widget: "date", defaultSection: "Order" },
       { key: "expected_date",  defaultLabel: "Expected delivery", widget: "date", defaultSection: "Order", locked: true, editable: false, exportOnly: true },
       { key: "confirmed_at",   defaultLabel: "Confirmed",      widget: "date", defaultSection: "Order", locked: true, editable: false, exportOnly: true },
       { key: "source_type",    defaultLabel: "Made from",      widget: "text", defaultSection: "Order", locked: true, editable: false, exportOnly: true },
@@ -679,7 +686,7 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
       { key: "subtotal",        defaultLabel: "Subtotal",     widget: "number", defaultSection: "Commercial", locked: true, editable: false, exportOnly: true },
       { key: "discount_total",  defaultLabel: "Discount",     widget: "number", defaultSection: "Commercial", locked: true, editable: false, exportOnly: true },
       { key: "tax_total",       defaultLabel: "Tax",          widget: "number", defaultSection: "Commercial", locked: true, editable: false, exportOnly: true },
-      { key: "total",           defaultLabel: "Total",        widget: "number", defaultSection: "Commercial", locked: true, editable: false, exportOnly: true },
+      { key: "total", keyField: true,           defaultLabel: "Total",        widget: "number", defaultSection: "Commercial", locked: true, editable: false, exportOnly: true },
 
       { key: "notes", defaultLabel: "Notes", widget: "textarea", defaultSection: "Notes" },
       { key: "terms", defaultLabel: "Terms", widget: "textarea", defaultSection: "Notes" },
@@ -755,8 +762,8 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Identity", "Commercial", "Saudi e-invoice", "Notes"],
     fields: [
       { key: "ref",       defaultLabel: "Invoice ID", widget: "text", defaultSection: "Identity", locked: true, editable: false },
-      { key: "due_date",  defaultLabel: "Due date",    widget: "date", defaultSection: "Identity" },
-      { key: "issued_at", defaultLabel: "Issued",      widget: "date", defaultSection: "Identity", locked: true, editable: false, hiddenByDefault: true },
+      { key: "due_date", keyField: true,  defaultLabel: "Due date",    widget: "date", defaultSection: "Identity" },
+      { key: "issued_at", keyField: true, defaultLabel: "Issued",      widget: "date", defaultSection: "Identity", locked: true, editable: false, hiddenByDefault: true },
       { key: "created_at", defaultLabel: "Created",    widget: "date", defaultSection: "Identity", locked: true, editable: false, hiddenByDefault: true },
 
       // Same reasoning as quote: these feed the stored `total`, which only
@@ -788,8 +795,8 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Identity", "Notes"],
     fields: [
       { key: "ref",           defaultLabel: "PO ID",      widget: "text", defaultSection: "Identity", locked: true, editable: false },
-      { key: "order_date",    defaultLabel: "Order date",  widget: "date", defaultSection: "Identity" },
-      { key: "expected_date", defaultLabel: "Expected delivery", widget: "date", defaultSection: "Identity" },
+      { key: "order_date", keyField: true,    defaultLabel: "Order date",  widget: "date", defaultSection: "Identity" },
+      { key: "expected_date", keyField: true, defaultLabel: "Expected delivery", widget: "date", defaultSection: "Identity" },
       { key: "created_at",    defaultLabel: "Created",     widget: "date", defaultSection: "Identity", locked: true, editable: false, hiddenByDefault: true },
 
       { key: "notes", defaultLabel: "Notes", widget: "textarea", defaultSection: "Notes" },
@@ -805,14 +812,14 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Identity", "Stock", "Notes"],
     fields: [
       { key: "ref", defaultLabel: "Item ID", widget: "text", defaultSection: "Identity", locked: true, editable: false, exportOnly: true },
-      { key: "name",     defaultLabel: "Name",     widget: "text", defaultSection: "Identity", locked: true },
-      { key: "sku",      defaultLabel: "SKU",      widget: "text", defaultSection: "Identity" },
-      { key: "category", defaultLabel: "Category", widget: "text", defaultSection: "Identity" },
+      { key: "name", keyField: true,     defaultLabel: "Name",     widget: "text", defaultSection: "Identity", locked: true },
+      { key: "sku", keyField: true,      defaultLabel: "SKU",      widget: "text", defaultSection: "Identity" },
+      { key: "category", keyField: true, defaultLabel: "Category", widget: "text", defaultSection: "Identity" },
       { key: "status",   defaultLabel: "Status",   widget: "enum", defaultSection: "Identity", enumOptions: INVENTORY_STATUS_OPTIONS },
 
       { key: "uom",           defaultLabel: "UOM",           widget: "enum",   defaultSection: "Stock", enumOptions: UOM_ENUM_OPTIONS },
       { key: "reorder_level", defaultLabel: "Reorder level", widget: "number", defaultSection: "Stock" },
-      { key: "unit_cost",     defaultLabel: "Unit cost",     widget: "number", defaultSection: "Stock" },
+      { key: "unit_cost", keyField: true,     defaultLabel: "Unit cost",     widget: "number", defaultSection: "Stock" },
 
       { key: "description", defaultLabel: "Description", widget: "textarea", defaultSection: "Notes" },
       { key: "notes",        defaultLabel: "Notes",       widget: "textarea", defaultSection: "Notes" },
@@ -837,12 +844,12 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     sections: ["Identity", "Contact", "Employment", "Custom fields"],
     fields: [
       { key: "employee_code", defaultLabel: "Employee code", widget: "text", defaultSection: "Identity", locked: true, editable: false, exportOnly: true },
-      { key: "first_name", defaultLabel: "First name", widget: "text", defaultSection: "Identity", locked: true },
-      { key: "last_name", defaultLabel: "Last name", widget: "text", defaultSection: "Identity" },
+      { key: "first_name", keyField: true, defaultLabel: "First name", widget: "text", defaultSection: "Identity", locked: true },
+      { key: "last_name", keyField: true, defaultLabel: "Last name", widget: "text", defaultSection: "Identity" },
       { key: "email", defaultLabel: "Email", widget: "email", defaultSection: "Contact" },
       { key: "phone", defaultLabel: "Phone", widget: "tel", defaultSection: "Contact" },
-      { key: "department", defaultLabel: "Department", widget: "text", defaultSection: "Employment" },
-      { key: "designation", defaultLabel: "Designation", widget: "text", defaultSection: "Employment" },
+      { key: "department", keyField: true, defaultLabel: "Department", widget: "text", defaultSection: "Employment" },
+      { key: "designation", keyField: true, defaultLabel: "Designation", widget: "text", defaultSection: "Employment" },
       { key: "valid_from", defaultLabel: "Valid from", widget: "date", defaultSection: "Employment" },
       { key: "valid_to", defaultLabel: "Valid to", widget: "date", defaultSection: "Employment" },
       {

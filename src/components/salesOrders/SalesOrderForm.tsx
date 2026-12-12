@@ -147,7 +147,7 @@ export default function SalesOrderForm({ accounts, contacts, types, products, cu
         </div>
 
         {error && <div role="alert" style={{ background: "var(--err-bg)", border: "1px solid var(--err-line)", borderRadius: 8, padding: "10px 14px", fontSize: 12.5, color: "var(--err-ink)", marginTop: 14 }}>{error}</div>}
-        <FormFooter cancelHref={ROUTES.salesOrders} saving={busy} saveLabel="Create order" left={dirty ? <span className="bpm-t-help" style={{ color: "var(--amberink)", fontWeight: 600 }}>Unsaved changes</span> : undefined} />
+        <FormFooter cancelHref={ROUTES.salesOrders} saving={busy} saveLabel="Create order" dirty={dirty} />
       </form>
     </div>
   );
