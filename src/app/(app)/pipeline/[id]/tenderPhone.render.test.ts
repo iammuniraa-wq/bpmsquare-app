@@ -36,7 +36,9 @@ describe("GEN-02: the tender page keeps its tab in the URL", () => {
   it("every tab change on the page goes through one setter that replaces the URL (no new history entry)", () => {
     const src = read("src/app/(app)/pipeline/[id]/OpportunityDetailClient.tsx");
     expect(src).toContain("const [tab, setTabState] = useState<Tab>");
-    expect(src).toMatch(/function setTab\(next: Tab\) \{\s*setTabState\(next\);\s*try \{ window\.history\.replaceState\(window\.history\.state, "", tabHref\(window\.location\.href, next\)\)/);
+    expect(src).toMatch(/function setTab\(next: Tab\) \{\s*setTabState\(next\);\s*try \{ window\.history\.replaceState\(null, "", tabHref\(window\.location\.href, next\)\)/);
+    // A link to this deal with another ?tab= (the assistant's Bill of quantities button) must switch the open page.
+    expect(src).toMatch(/useEffect\(\(\) => \{ if \(startTab && startTab !== tab\) setTab\(startTab\); \}, \[initialTab\]\)/);
     const withoutSetter = src.replace(/function setTab\(next: Tab\) \{[\s\S]*?\r?\n  \}\r?\n/, "");
     expect(withoutSetter).not.toContain("setTabState(");
     expect(src).not.toMatch(/history\.pushState/);
