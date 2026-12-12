@@ -137,7 +137,8 @@ export default function ObjectSections({ objectType, record, patchUrl, onSaved, 
   const visibleSections = sections
     .map((section) => ({
       label: section.label,
-      fields: section.fields.filter((f) => !fieldState(f).hidden),
+      // Key fields lead their section; the sort is stable, so everything else keeps its configured order.
+      fields: section.fields.filter((f) => !fieldState(f).hidden).sort((a, b) => Number(!!b.keyField) - Number(!!a.keyField)),
     }))
     .filter((s) => s.fields.length > 0);
 
@@ -203,9 +204,9 @@ export default function ObjectSections({ objectType, record, patchUrl, onSaved, 
                 const isEditable = editing && f.editable !== false;
                 const { required } = fieldState(f);
                 return (
-                  <div key={f.field_key} data-guide={`${objectType}.field.${f.field_key}`}>
-                    <div style={{ fontSize: 10, fontWeight: 700, color: c.hint, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: isEditable ? 4 : 2 }}>
-                      {f.label}{isEditable && required ? " *" : ""}
+                  <div key={f.field_key} data-guide={`${objectType}.field.${f.field_key}`} className={f.keyField ? "bpm-field-key" : undefined}>
+                    <div data-field-label="" style={{ fontSize: 10, fontWeight: 700, color: c.hint, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: isEditable ? 4 : 2 }}>
+                      {f.label}{isEditable && required && <span className="bpm-req" aria-hidden="true"> *</span>}
                     </div>
                     <div style={{ fontSize: 13, color: c.ink }}>
                       <FieldWidget

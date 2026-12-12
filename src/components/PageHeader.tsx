@@ -8,6 +8,7 @@
 // band's `main:has(.bpm-page-header)` selector looks for -- a page without
 // this component deliberately gets no band.
 import InfoTip from "@/components/ui/InfoTip";
+import { HEADER_ACTIONS_ID } from "@/components/ui/headerActionsId";
 
 export default function PageHeader({
   title,
@@ -44,7 +45,7 @@ export default function PageHeader({
         marginBottom: 16,
       }}
     >
-      <div>
+      <div style={{ minWidth: 0 }}>
         {badge || info || icon ? (
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             {icon}
@@ -64,7 +65,11 @@ export default function PageHeader({
       {/* The decorative avatar that used to sit here hardcoded "VP" (a
           prototype-era Vikas Pioneers leftover, shown to every tenant) --
           removed rather than dynamized: it carried no information. */}
-      {action && <div style={{ display: "flex", alignItems: "center", gap: 10 }}>{action}</div>}
+      {/* Top right: the slot carries Save / Cancel and its status (HeaderActions portals into it), then the page's own action. */}
+      <div className="bpm-page-header-actions" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", justifyContent: "flex-end" }}>
+        <div id={HEADER_ACTIONS_ID} className="bpm-header-actions" />
+        {action}
+      </div>
     </div>
   );
 }

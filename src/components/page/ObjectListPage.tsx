@@ -151,17 +151,13 @@ export default function ObjectListPage<T>({
                   </thead>
                   <tbody>
                     {rows.map((row) => (
-                      <tr key={rowKey(row)} style={{ borderBottom: `1px solid ${c.line}` }}>
+                      <tr key={rowKey(row)} className={rowHref ? "bpm-row-link" : undefined} style={{ borderBottom: `1px solid ${c.line}` }}>
                         {columns.map((col) => (
                           <td key={col.id} style={{ ...td, ...col.cellStyle }}>{col.render(row)}</td>
                         ))}
                         {rowHref && (
                           <td style={{ ...td, textAlign: "right" }}>
-                            <Link href={rowHref(row)} style={{
-                              fontSize: 11.5, fontWeight: 600, color: c.accent,
-                              background: c.accentbg, borderRadius: 6, padding: "4px 10px",
-                              textDecoration: "none", whiteSpace: "nowrap",
-                            }}>
+                            <Link href={rowHref(row)} className="bpm-link bpm-open-link">
                               Open →
                             </Link>
                           </td>
@@ -188,7 +184,7 @@ export default function ObjectListPage<T>({
                 </dl>
                 {rowHref && (
                   <div style={{ marginTop: 10, textAlign: "right" }}>
-                    <Button href={rowHref(row)} variant="quiet" size="sm">Open →</Button>
+                    <Link href={rowHref(row)} className="bpm-link bpm-open-link">Open →</Link>
                   </div>
                 )}
               </div>

@@ -2167,8 +2167,9 @@ textarea.bpm-input { min-height: 72px; resize: vertical; }
 /* Back link ("<- All suppliers", "<- All settings"): it sits above the page
    header, and on Spectacular navy that is ON the band, where the normal muted
    ink is grey-on-navy. */
-.bpm-backlink { font-size: 11.5px; color: var(--muted); text-decoration: none; }
-.bpm-backlink:hover { color: var(--ink); text-decoration: underline; }
+.bpm-backlink { font-size: 12px; font-weight: 600; color: var(--link); text-decoration: none; text-underline-offset: 3px; }
+.bpm-backlink:hover, .bpm-backlink:focus-visible { color: var(--link); text-decoration: underline; }
+.bpm-backlink:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 3px; }
 /* A 44px tap area on touch screens and phones; the negative margin keeps the text where it was. */
 @media (pointer: coarse), (max-width: 640px) {
   .bpm-backlink { display: inline-flex; align-items: center; min-height: 44px; margin-block: -13px; position: relative; z-index: 1; }
@@ -2403,3 +2404,89 @@ textarea.bpm-input { min-height: 72px; resize: vertical; }
 @media (pointer: coarse) {
   .wfm-punch-toggle { min-height: 44px; min-width: 44px; }
 }
+
+/* ── UI kit wave 1 (owner decisions 2026-12-12, docs/design/ui-consistency-standard.md) ──────────────────────────
+   One place for Save (page header, top right), links that look like links, key fields that stand out, and a
+   gutter so the floating assistant never covers the last row. Theme variables only. */
+
+/* Link colour: the tenant accent mixed toward dark ink (light) or white (dark), so it clears 4.5:1 for text on the
+   page ground. The default accent #378add on white is ~3.5:1 and fails; this mix is 6.8:1 (src/lib/linkContrast.ts
+   holds the arithmetic and a test proves it). The percentages here must match that file. */
+:root { --link: color-mix(in srgb, var(--tenant-accent, var(--accent)) 60%, #0b1a2b); }
+[data-theme="nextgen"][data-mode="dark"] { --link: color-mix(in srgb, var(--tenant-accent, var(--accent)) 60%, #ffffff); }
+
+.bpm-link { color: var(--link); font-weight: 600; text-decoration: none; text-underline-offset: 3px; cursor: pointer; }
+.bpm-link:hover, .bpm-link:focus-visible { color: var(--link); text-decoration: underline; }
+.bpm-link:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 3px; }
+/* A link inside a sentence is always underlined, so it reads as one without hovering. */
+.bpm-link-inline, .bpm-prose a, .rich-content a, .bpm-empty a, .bpm-tip-pop a, .bpm-sheet a, .bpm-tip-learn {
+  color: var(--link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px;
+}
+.bpm-open-link { display: inline-flex; align-items: center; min-height: 32px; padding: 0 4px; white-space: nowrap; }
+@media (pointer: coarse), (max-width: 780px) { .bpm-open-link { min-height: 44px; } }
+/* The first column of every list is the record's name: it is the link. */
+.bpm-list-table tbody td:first-child a:not([class*="bpm-btn"]) { color: var(--link); font-weight: 600; }
+.bpm-list-table tbody td:first-child a:not([class*="bpm-btn"]):hover,
+.bpm-list-table tbody td:first-child a:not([class*="bpm-btn"]):focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+/* Facts on a record page: a value that leads somewhere (the account, the owner) is a link, underlined faintly. */
+.bpm-record-facts a {
+  color: var(--link) !important; font-weight: 600; text-decoration: underline; text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, var(--link) 45%, transparent);
+}
+.bpm-record-facts a:hover, .bpm-record-facts a:focus-visible { text-decoration-color: var(--link); }
+/* A row that opens its record: tint on hover or focus, pointer, and an arrow on its last cell. The name cell stays a real link. */
+.bpm-row-link { cursor: pointer; transition: background-color 0.12s; }
+.bpm-row-link:hover, .bpm-row-link:focus-within { background: color-mix(in srgb, var(--tenant-accent, var(--accent)) 6%, transparent); }
+.bpm-row-chevron::after { content: "›"; color: var(--link); font-size: 18px; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .bpm-row-link { transition: none; } }
+
+/* The page header's right side: Save / Cancel and their status (portalled in by HeaderActions), then the page's own
+   action. The slot takes no room until something is put in it. */
+.bpm-header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.bpm-header-actions:empty { display: none; }
+.bpm-header-actions[data-inline="true"] { margin-bottom: 12px; }
+.bpm-header-left { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; }
+@media (max-width: 780px) {
+  .bpm-page-header-actions { gap: 8px !important; }
+  .bpm-header-actions .bpm-btn, .bpm-page-header-actions .bpm-btn { min-height: 44px; }
+}
+
+/* A record page's header block stays at the top while the page scrolls. <main> is a scroll box that never scrolls up and
+   down (overflow-x: auto), so on these pages it stops being one and the block sticks to the screen, as the tender save bar
+   does (see .est-pricebar above). On a phone it sits under the fixed top bar. Spectacular paints a navy band behind the
+   top of <main>, which an opaque block would hide: there the header keeps its old, unpinned place. */
+.bpm-main:has(.bpm-record-head) { overflow-x: visible !important; }
+.bpm-record-head {
+  position: sticky; top: 0; z-index: 20; margin: -20px -24px 14px; padding: 20px 24px 0;
+  background: var(--app-bg, var(--panel2));
+}
+[data-theme="nextgen"][data-spectacular="true"][data-spectacular-variant="purple"]:not([data-mode="dark"]) .bpm-record-head { background: var(--panel); }
+[data-theme="nextgen"][data-spectacular="true"]:not([data-mode="dark"]):not([data-spectacular-variant="purple"]) .bpm-record-head {
+  position: static; margin: 0; padding: 0; background: none;
+}
+@media (max-width: 780px) {
+  .bpm-record-head { top: calc(48px + env(safe-area-inset-top, 0px)); margin: -12px -12px 12px; padding: 10px 12px 0; }
+  /* Back, title and actions share one row: the back arrow is lifted out of the flow beside the title. */
+  .bpm-record-head { position: sticky; }
+  .bpm-record-back { position: absolute; left: 6px; top: 6px; margin: 0 !important; z-index: 1; }
+  .bpm-record-back .bpm-backlink { min-width: 36px; justify-content: center; font-size: 18px; }
+  .bpm-backlink-label { display: none; }
+  .bpm-record-head .bpm-page-header { flex-wrap: nowrap; padding-left: 30px; margin-bottom: 10px; }
+  .bpm-record-head .bpm-page-header-actions { flex-shrink: 0; flex-wrap: nowrap; }
+  /* Facts scroll sideways in one row instead of stacking into a tall block. */
+  .bpm-record-facts { display: flex !important; overflow-x: auto; gap: 8px; padding-bottom: 4px; scroll-snap-type: x proximity; }
+  .bpm-record-facts > div { flex: 0 0 150px; scroll-snap-align: start; }
+}
+
+/* Required and key fields. The asterisk is red and the control says aria-required; a key field is tinted, carries a
+   3px accent bar and its label is full ink, so the few fields a record is read by are found first. */
+.bpm-req { color: var(--err-ink); font-weight: 700; }
+.bpm-field-key [data-field-label] { color: var(--ink) !important; font-weight: 700 !important; }
+.bpm-field-key :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea, .bpm-input) {
+  background-color: color-mix(in srgb, var(--tenant-accent, var(--accent)) 7%, var(--panel));
+  box-shadow: inset 3px 0 0 var(--tenant-accent, var(--accent));
+}
+
+/* The floating assistant sits bottom right: leave room under the last row so it never covers a control. */
+.bpm-main::after { content: ""; display: block; height: 88px; flex: none; }
+@media (max-width: 780px) { .bpm-main::after { height: 28px; } }

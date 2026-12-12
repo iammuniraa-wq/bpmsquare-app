@@ -19,7 +19,7 @@ export type { RecordFact };
  * The shared record (detail) page.
  *
  *   <- All <objects>
- *   Title  [status]                          [primary action] [...]
+ *   Title  [status]            [Save / form actions] [primary action] [...]
  *   REF . detail
  *   [fact] [fact] [fact] [fact]              (at most four)
  *   Overview | Lines | Related | Activity    (?tab=, first tab is the default)
@@ -27,7 +27,9 @@ export type { RecordFact };
  *
  * Server component: the page loads its data, builds the tab contents and
  * passes them in. `menu` is a RecordMoreMenu; `primaryAction` is the
- * object's single next step, or nothing. A single tab hides the strip.
+ * object's single next step, or nothing. A single tab hides the strip. Everything above the tab content is one
+ * sticky block (`.bpm-record-head`), so the title, facts and actions stay in view; the header's actions slot
+ * (HeaderActions) sits before the primary action.
  */
 export default function ObjectRecordPage({
   backHref, backLabel, title, tabTitle, reference, meta, status,
@@ -65,9 +67,11 @@ export default function ObjectRecordPage({
     <RecordEditProvider>
       <TabTitle title={tabTitle ?? title} />
 
-      <div style={{ marginBottom: 8 }}>
-        <Link href={backHref} className="bpm-backlink" data-guide="record.back">
-          ← {backLabel}
+      {/* The header block (back link, title row, facts, tab row) stays at the top while the page scrolls. */}
+      <div className="bpm-record-head" data-record-head="">
+      <div className="bpm-record-back" style={{ marginBottom: 8 }}>
+        <Link href={backHref} className="bpm-backlink" data-guide="record.back" aria-label={`Back to ${backLabel}`}>
+          ←<span className="bpm-backlink-label"> {backLabel}</span>
         </Link>
       </div>
 
@@ -91,6 +95,7 @@ export default function ObjectRecordPage({
           <Tabs tabs={tabs.map(({ id, label, count }) => ({ id, label, count }))} value={active.id} hrefFor={hrefFor} />
         </div>
       )}
+      </div>
 
       <div
         className="hub-grid"

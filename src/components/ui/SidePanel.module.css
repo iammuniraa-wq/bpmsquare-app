@@ -1,24 +1,24 @@
-/* A drawer on a desktop, a bottom sheet under 780px. Theme variables only. The body scrolls; the footer never does. */
+/* A drawer on a desktop, a bottom sheet under 780px. Theme variables only. The body scrolls; the header (title, actions, Close) never does. */
 .backdrop { position: fixed; inset: 0; z-index: 590; background: rgba(0, 0, 0, 0.4); }
 .panel {
   position: fixed; z-index: 591; top: 0; right: 0; bottom: 0; width: min(520px, 100vw); box-sizing: border-box;
   display: flex; flex-direction: column; color: var(--ink);
   background: var(--panel); border-inline-start: 1px solid var(--line); box-shadow: -10px 0 30px rgba(0, 0, 0, 0.2);
 }
-.head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 16px 16px 8px; min-width: 0; }
-.headText { min-width: 0; }
+/* Title, actions and Close share the header; Close stays top right, and the actions wrap to a second line when the
+   panel is too narrow for them beside the title. */
+.head { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 14px 84px 10px 16px; min-width: 0; border-bottom: 1px solid var(--line); }
+.close { position: absolute; top: 14px; right: 16px; }
+.actions { flex: 0 1 auto; display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-left: auto; min-width: 0; }
+.headText { flex: 1 1 160px; min-width: 0; }
 .title { overflow-wrap: anywhere; }
 .sub { font-size: 12.5px; color: var(--muted); }
-.body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 16px; }
-.foot {
-  flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; padding: 12px 16px; background: var(--panel); border-top: 1px solid var(--line);
-}
-
+.body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 16px; }
 @media (max-width: 780px) {
   .panel {
     top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 90vh; border-inline-start: 0; border-top: 1px solid var(--line);
     border-radius: 16px 16px 0 0; box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.25);
   }
-  .foot { padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
+  .head { padding-top: 16px; }
   .head :global(.bpm-btn) { min-height: 44px; }
 }
