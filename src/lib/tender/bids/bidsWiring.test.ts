@@ -100,7 +100,7 @@ describe("gating and wiring", () => {
   it("the capability text for the edition mentions the bids, the calls and the outcome", () => {
     const doc = read("docs/capabilities/gcc_tender.md");
     expect(doc).toMatch(/Bid tab/);
-    expect(doc).toMatch(/Log a call/);
+    expect(doc).toMatch(/Log activity/);
     expect(doc).toMatch(/outcome/i);
   });
 });

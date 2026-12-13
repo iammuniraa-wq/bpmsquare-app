@@ -15,8 +15,10 @@ import s from "@/components/inbox/inbox.module.css";
  * on the deal (the server marks the deal awarded through its existing won flow); a quote only passes its own id so the
  * PO also shows on it. Labels and values only: what the action does is behind the "i".
  */
-export default function CustomerPoClient({ opportunityId, quoteId, pos, currency, canEdit, dealOpen }: {
+export default function CustomerPoClient({ opportunityId, quoteId, pos, currency, canEdit, dealOpen, layout = "card" }: {
   opportunityId: string; quoteId?: string; pos: CustomerPo[]; currency: string | null; canEdit: boolean; dealOpen: boolean;
+  /** "header": one button in the record header (the PO number once recorded) that opens the PO and the form; no card. */
+  layout?: "card" | "header";
 }) {
   const router = useRouter();
   const { toast } = useFeel();
@@ -64,6 +66,48 @@ export default function CustomerPoClient({ opportunityId, quoteId, pos, currency
   }
 
   const [latest, ...older] = pos;
+  const poLines = latest ? (
+    <div className={s.kv}>
+      <span className={s.label}>PO</span>
+      <span className={s.value}>{poLine({ ...latest, currency: latest.currency ?? currency })}</span>
+      {latest.has_file && <button type="button" className={s.chip} onClick={() => openFile(latest.id)}>{`Open ${latest.file_name ?? "the PO file"}`}</button>}
+      {older.length > 0 && <span className={s.stubNote}>{`${older.length} earlier PO${older.length === 1 ? "" : "s"}: ${older.map((p) => p.po_number).join(", ")}`}</span>}
+    </div>
+  ) : null;
+  const form = (
+    <>
+      {error && <div role="alert" className={`${s.notice} ${s.noticeErr}`}>{error}</div>}
+      <Field label="PO number" required><Input value={number} maxLength={80} onChange={(e) => setNumber(e.target.value)} /></Field>
+      <Field label="PO date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+      <Field label="PO value"><Input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} /></Field>
+      <Field label="PO file" hint={`${PO_FILE_EXT.slice(0, 4).join(", ")} and more · max 15 MB`}>
+        <input type="file" accept={PO_FILE_EXT.map((e) => `.${e}`).join(",")} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+      </Field>
+    </>
+  );
+
+  if (layout === "header") {
+    if (!latest && !canEdit) return null;
+    return (
+      <>
+        <Button variant="secondary" data-guide="deal.customer_po_add" style={{ minHeight: 44 }} onClick={() => setOpen(true)}>
+          {latest ? `PO ${latest.po_number}` : "Customer PO received"}
+        </Button>
+        {open && (
+          <SidePanel
+            title={latest ? "Customer PO" : "Customer PO received"}
+            onClose={() => setOpen(false)}
+            footer={canEdit ? <Button variant="primary" loading={busy} onClick={save}>Record PO</Button> : undefined}
+          >
+            {poLines && <div data-guide="deal.customer_po">{poLines}</div>}
+            {canEdit && (latest ? <div className={s.stubNote}>Record another PO</div> : null)}
+            {canEdit && form}
+          </SidePanel>
+        )}
+      </>
+    );
+  }
+
   return (
     <div className={s.stack} data-guide="deal.customer_po">
       {latest ? (

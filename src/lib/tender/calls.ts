@@ -3,7 +3,7 @@
 
 export const CALL_KINDS = ["call", "meeting", "site_visit", "note"] as const;
 export type CallKind = (typeof CALL_KINDS)[number];
-export const CALL_KIND_LABEL: Record<CallKind, string> = { call: "Call", meeting: "Meeting", site_visit: "Site visit", note: "Note" };
+export const CALL_KIND_LABEL: Record<CallKind, string> = { call: "Call", meeting: "Meeting", site_visit: "Visit", note: "Note" };
 
 export const CALL_LIMITS = {
   summaryMax: 2000, withMax: 200, outcomeMax: 500, nextStepMax: 300,

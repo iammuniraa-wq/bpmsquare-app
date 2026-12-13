@@ -56,12 +56,12 @@ export function LogCallButton({ opportunityId, variant = "secondary", onLogged, 
   return (
     <>
       <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-        <Button variant={variant} size="sm" data-guide="tender.call.log" style={{ minHeight: 44 }} onClick={() => setOpen(true)}>Log a call</Button>
-        <InfoTip label="Log a call">{TENDER_TIPS.callLog}</InfoTip>
+        <Button variant={variant} size="sm" data-guide="tender.call.log" style={{ minHeight: 44 }} onClick={() => setOpen(true)}>Log activity</Button>
+        <InfoTip label="Log activity">{TENDER_TIPS.callLog}</InfoTip>
       </span>
       {open && (
         <SidePanel
-          title="Log a call" label="Log a call" onClose={() => setOpen(false)}
+          title="Log activity" label="Log activity" onClose={() => setOpen(false)}
           footer={<Button variant="primary" loading={busy} data-guide="tender.call.save" style={{ minHeight: 44 }} onClick={save}>Save</Button>}
         >
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>

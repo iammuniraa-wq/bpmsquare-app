@@ -162,10 +162,10 @@ export default async function OpportunityDetailPage({ params, searchParams }: { 
       standardQuotesEnabled={tenant?.features?.standard_quotes === true}
       todayKey={todayKey}
       currentUserId={userId}
+      headerExtra={<CustomerPoSlot opportunityId={id} layout="header" />}
       externalLine={
         <>
           <ExternalRecordSlot objectType="opportunities" objectId={id} />
-          <CustomerPoSlot opportunityId={id} />
           {acceptedQuotes.map((q) => <QuoteProjectAction key={q.id} sourceType="standard_quote" sourceId={q.id} ready strip />)}
         </>
       }

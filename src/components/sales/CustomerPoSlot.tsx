@@ -13,7 +13,7 @@ import CustomerPoClient from "./CustomerPoClient";
  * migration 0272 is pending (the table is missing), or when there is neither a PO to show nor a right to record one.
  * Every query is tenant-scoped; the deal is verified to be this workspace's before anything is read from it.
  */
-export default async function CustomerPoSlot({ opportunityId, quoteId }: { opportunityId: string; quoteId?: string }) {
+export default async function CustomerPoSlot({ opportunityId, quoteId, layout = "card" }: { opportunityId: string; quoteId?: string; layout?: "card" | "header" }) {
   const tenant = await getTenant();
   if (!tenant?.features?.pipeline) return null;
   let ctx;
@@ -30,6 +30,11 @@ export default async function CustomerPoSlot({ opportunityId, quoteId }: { oppor
   const perms = await resolvePermissions(ctx.supabase, ctx.tenantId, ctx.userId, ctx.role);
   const canEdit = canEditWorkcenter(perms, "pipeline");
   if (rows.length === 0 && !canEdit) return null;
+  const currency = (opp as { currency?: string | null }).currency ?? null;
+  // The deal page puts it in the record header (one button), which keeps the middle of the page for the work.
+  if (layout === "header") {
+    return <CustomerPoClient opportunityId={opportunityId} quoteId={quoteId} pos={rows} currency={currency} canEdit={canEdit} dealOpen={opp.outcome === "open"} layout="header" />;
+  }
   return (
     <div style={{ margin: "12px 0", minWidth: 0 }}>
       <Fold id="customer-po" title={<>Customer PO <InfoTip label="Customer PO">{SALES_TIPS.customerPo}</InfoTip></>} defaultOpen>
