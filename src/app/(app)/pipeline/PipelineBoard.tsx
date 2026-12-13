@@ -34,14 +34,14 @@ const initials = (m: Member | undefined) => {
   const s = m?.name || m?.email || "?";
   return s.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0]?.toUpperCase() ?? "").join("") || "?";
 };
-/** Whole days from today to the expected close (negative once past); null without a date. */
-const daysToClose = (r: OpportunityRow, todayKey: string): number | null => {
-  if (!r.expected_close) return null;
-  const d = Date.parse(r.expected_close.slice(0, 10)); const t = Date.parse(todayKey);
+/** Whole days from today to a deadline (negative once past); null without a date. */
+const daysTo = (date: string | null | undefined, todayKey: string): number | null => {
+  if (!date) return null;
+  const d = Date.parse(date.slice(0, 10)); const t = Date.parse(todayKey);
   return Number.isFinite(d) && Number.isFinite(t) ? Math.round((d - t) / MS_DAY) : null;
 };
 
-export default function PipelineBoard({ rows, stages, members, accounts, todayKey, currentUserId, cardExtra, closeLabel = "Close by", showClosedInitially = false, searchText, accountLabel = "Every account" }: {
+export default function PipelineBoard({ rows, stages, members, accounts, todayKey, currentUserId, cardExtra, closeLabel = "Close by", showClosedInitially = false, searchText, accountLabel = "Every account", deadlineOf }: {
   rows: OpportunityRow[];
   stages: OpportunityStageDef[];
   members: Member[];
@@ -58,7 +58,10 @@ export default function PipelineBoard({ rows, stages, members, accounts, todayKe
   searchText?: (r: OpportunityRow) => string;
   /** The "no filter" option of the account select ("Every client" on tenders). */
   accountLabel?: string;
+  /** The date the "ending in 7 days" figure counts: the expected close by default; a tender's bid end lives on the tender, not the deal. */
+  deadlineOf?: (r: OpportunityRow) => string | null;
 }) {
+  const daysToClose = (r: OpportunityRow, today: string) => daysTo(deadlineOf ? deadlineOf(r) : r.expected_close, today);
   const cur = useCurrency();
   const money = (n: number) => formatMoneyCompact(n, cur, n >= 10_000_000 ? 2 : 1);
   const router = useRouter();

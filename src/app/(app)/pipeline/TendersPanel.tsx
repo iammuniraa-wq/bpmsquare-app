@@ -134,6 +134,7 @@ export default function TendersPanel({ rows, stages, pending, members, accounts,
         key={chips.join("|")}
         rows={filtered} stages={boardStages} members={members} accounts={accounts} todayKey={todayKey} currentUserId={currentUserId} closeLabel="Bid ends" accountLabel="Every client" showClosedInitially={!!filter.outcome}
         searchText={(r) => byId.get(r.id)?.tender.tender_no ?? ""}
+        deadlineOf={(r) => { const t = byId.get(r.id)?.tender; return t && tenderIsLive(r, t) ? t.closing_at : null; }}
         cardExtra={(r) => {
           const t = byId.get(r.id)?.tender;
           if (!t) return null;
