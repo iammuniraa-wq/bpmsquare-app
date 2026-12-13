@@ -2461,6 +2461,18 @@ textarea.bpm-input { min-height: 72px; resize: vertical; }
   .bpm-record-facts > div { flex: 0 0 150px; scroll-snap-align: start; }
 }
 
+/* Once the user scrolls into the work area the pinned header folds to one slim line: title, actions and tabs
+   (useRecordHeadCompact, mounted by the shell). Back near the top it opens again. */
+.bpm-record-head[data-compact="true"] { padding-top: 10px; border-bottom: 1px solid var(--line); }
+.bpm-record-head[data-compact="true"] :is(.bpm-record-back, .bpm-record-facts, .bpm-record-extra, .bpm-page-header-sub) { display: none !important; }
+.bpm-record-head[data-compact="true"] .bpm-page-header { margin-bottom: 8px !important; }
+.bpm-record-head[data-compact="true"] .bpm-page-header-title { font-size: 18px !important; line-height: 1.25; }
+@media (max-width: 780px) {
+  .bpm-record-head[data-compact="true"] { padding-top: 6px; }
+  .bpm-record-head[data-compact="true"] .bpm-page-header { padding-left: 0 !important; }
+  .bpm-record-head[data-compact="true"] .bpm-page-header-title { font-size: 16px !important; }
+}
+
 /* Required and key fields. The asterisk is red and the control says aria-required; a key field is tinted, carries a
    3px accent bar and its label is full ink, so the few fields a record is read by are found first. */
 .bpm-req { color: var(--err-ink); font-weight: 700; }

@@ -23,6 +23,7 @@ import NovaInbox from "@/components/NovaInbox";
 import Account360Drawer from "@/components/Account360Drawer";
 import FeelProvider from "@/components/FeelProvider";
 import MobileTabBar from "@/components/MobileTabBar";
+import { useRecordHeadCompact } from "@/components/page/useRecordHeadCompact";
 
 // ── Mobile: top bar + slide-in drawer ────────────────────────────────────────
 // Renders the same <Sidebar> as desktop so nav items, ordering, favourites and
@@ -323,6 +324,7 @@ function IdentityMenu({ appearance = false }: { appearance?: boolean }) {
 
 export default function Shell({ children }: { children: React.ReactNode }) {
   const [mobile, setMobile] = useState(false);
+  useRecordHeadCompact();
   const uiTheme = useUiTheme();
   // `nova` gates the experiment itself (its own sidebar, inbox, draft,
   // Account 360 drawer). `topBarIdentity` and `commandPalette` are the two

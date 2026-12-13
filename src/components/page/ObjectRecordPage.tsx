@@ -88,7 +88,7 @@ export default function ObjectRecordPage({
       />
 
       <RecordFacts facts={shownFacts} />
-      {externalLine}
+      {externalLine && <div className="bpm-record-extra">{externalLine}</div>}
 
       {tabs.length > 1 && (
         <div style={{ marginBottom: 14 }}>
