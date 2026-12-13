@@ -18,6 +18,7 @@ import { loadOpportunity, loadOpportunityLines, loadLinkedQuotes, stageSinceMap,
 import { standardQuoteProducts, pricingOnStandardQuotes } from "../../standard-quotes/formData";
 import OpportunityDetailClient, { type TenderTabData } from "./OpportunityDetailClient";
 import ExternalRecordSlot from "@/components/ExternalRecordSlot";
+import DocumentFlowSlot from "@/components/docflow/DocumentFlowSlot";
 import RecordRfqsCard from "@/components/rfq/RecordRfqsCard";
 import RecordActivity from "@/components/page/RecordActivity";
 import SourceEmailSlot from "@/components/inbox/SourceEmailSlot";
@@ -166,6 +167,7 @@ export default async function OpportunityDetailPage({ params, searchParams }: { 
       externalLine={
         <>
           <ExternalRecordSlot objectType="opportunities" objectId={id} />
+          <DocumentFlowSlot kind="opportunity" id={id} />
           {acceptedQuotes.map((q) => <QuoteProjectAction key={q.id} sourceType="standard_quote" sourceId={q.id} ready strip />)}
         </>
       }

@@ -5,6 +5,7 @@ import { getTenant, getTenantCurrency, requireFeature } from "@/lib/tenant";
 import { ROUTES } from "@/lib/constants";
 import ExternalRecordSlot from "@/components/ExternalRecordSlot";
 import SalesOrderDetail from "@/components/salesOrders/SalesOrderDetail";
+import DocumentFlowSlot from "@/components/docflow/DocumentFlowSlot";
 import { standardQuoteProducts } from "../../standard-quotes/formData";
 
 /**
@@ -29,6 +30,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
         tenantCurrency={currency.code}
         middlewareHref={isAdmin && tenant?.features?.integration_middleware ? ROUTES.settingsMiddleware : null}
         externalLine={<ExternalRecordSlot objectType="sales_orders" objectId={id} />}
+        documentFlow={<DocumentFlowSlot kind="sales_order" id={id} />}
       />
     </Suspense>
   );
