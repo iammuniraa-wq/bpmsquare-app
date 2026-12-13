@@ -100,3 +100,24 @@ describe("READ_SCHEMA", () => {
     walk(READ_SCHEMA);
   });
 });
+
+describe("READ_SCHEMA unions", () => {
+  it("has no anyOf or type arrays (the model service refuses many of them)", () => {
+    const json = JSON.stringify(READ_SCHEMA);
+    expect(json).not.toContain("anyOf");
+    expect(json).not.toMatch(/"type":\[/);
+  });
+  it("empty and zero answers clean to null", () => {
+    const p = cleanProposal({
+      language: "ar",
+      tender: { title: { value: "", file: "", page: 0, quote: "" }, portal: { value: "unknown", file: "", page: 0, quote: "" }, bid_bond_pct: { value: 0, file: "", page: 0, quote: "" } },
+      boq: { found: true, truncated: false, note: "", lines: [{ item_no: "", description: "x", description_en: "", uom: "", qty: 1, rate: 0, details: "", file: "", page: 0 }] },
+      terms: [], missing: [],
+    }, ["a.pdf"]);
+    expect(p.tender.title).toBeNull();
+    expect(p.tender.portal).toBeNull();
+    expect(p.tender.bid_bond_pct).toBeNull();
+    expect(p.boq.note).toBeNull();
+    expect(p.boq.lines[0]).toMatchObject({ item_no: null, description_en: null, uom: null, rate: null, details: null, file: null, page: null });
+  });
+});
