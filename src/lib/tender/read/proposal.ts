@@ -69,19 +69,18 @@ export type ReadFileReport = { id: string; name: string; kind: ReadKind | null; 
 export type ReadAnswer = { configured: true; files: ReadFileReport[]; proposal: TenderProposal };
 
 // ── Output schema ───────────────────────────────────────────────────────────────────────────────────────────────
+// No nullable unions: the model service refuses a schema with many of them, so "not stated" is an empty string, a 0 page and a 0 number,
+// and cleanProposal turns each back into null.
 
 type JsonSchema = Record<string, unknown>;
-const nullable = (inner: JsonSchema): JsonSchema => ({ anyOf: [inner, { type: "null" }] });
 const str = (description: string): JsonSchema => ({ type: "string", description });
-const where = { file: nullable(str("The file name exactly as given.")), page: nullable({ type: "integer", description: "1-based page in that file; null for a Word, Excel or photo file." }) };
+const where = { file: str("The file name exactly as given, or an empty string."), page: { type: "integer", description: "1-based page in that file; 0 for a Word, Excel or photo file or when unknown." } };
 
 function sourced(value: JsonSchema, what: string): JsonSchema {
   return {
-    ...nullable({
-      type: "object", additionalProperties: false, required: ["value", "file", "page", "quote"],
-      properties: { value, ...where, quote: nullable(str("The exact words this was read from, in the document's own language, at most 120 characters.")) },
-    }),
-    description: `${what} null when the documents do not say.`,
+    type: "object", additionalProperties: false, required: ["value", "file", "page", "quote"],
+    description: `${what} Empty value (or 0 for a number) when the documents do not say.`,
+    properties: { value, ...where, quote: str("The exact words this was read from, in the document's own language, at most 120 characters; empty if none.") },
   };
 }
 
@@ -98,7 +97,7 @@ export const READ_SCHEMA: JsonSchema = {
         title: sourced(str("A short English title of the tender (what is bought), at most 120 characters."), "The tender's name."),
         tender_no: sourced(str("The tender or booklet number exactly as printed."), "The tender number."),
         issuer: sourced(str("The organisation that issues the tender, in English when the document is Arabic (e.g. Ministry of Hajj and Umrah)."), "Who issues the tender."),
-        portal: sourced({ type: "string", enum: ["etimad", "ariba", "email", "other"] }, "Where bids are submitted (Etimad, SAP Ariba, by e-mail, other)."),
+        portal: sourced({ type: "string", enum: ["etimad", "ariba", "email", "other", "unknown"] }, "Where bids are submitted (Etimad, SAP Ariba, by e-mail, other); unknown when not said."),
         closing_at: sourced(str("The bid submission deadline as an ISO 8601 date-time (Gregorian). Convert a Hijri date only when the day is stated."), "The bid end date."),
         bid_bond_pct: sourced({ type: "number", description: "The bid bond as a percent of the offer, e.g. 1 for 1%." }, "The bid bond percent."),
         bid_bond_amount: sourced({ type: "number", description: "A fixed bid bond amount." }, "A fixed bid bond amount."),
@@ -111,20 +110,20 @@ export const READ_SCHEMA: JsonSchema = {
       properties: {
         found: { type: "boolean", description: "True only when the documents hold a bill of quantities / price schedule table (e.g. جدول الكميات والأسعار)." },
         truncated: { type: "boolean", description: `True when the table has more than ${READ_LIMITS.maxLines} lines and only the first ${READ_LIMITS.maxLines} are given.` },
-        note: nullable(str("One short English sentence about the table (where it is, anything odd), or null.")),
+        note: str("One short English sentence about the table (where it is, anything odd), or an empty string."),
         lines: {
           type: "array",
           items: {
             type: "object", additionalProperties: false,
             required: ["item_no", "description", "description_en", "uom", "qty", "rate", "details", "file", "page"],
             properties: {
-              item_no: nullable(str("The line's number or item code as printed (serial, or the item code when there is no serial).")),
+              item_no: str("The line's number or item code as printed (serial, or the item code when there is no serial); empty if none."),
               description: str("The line as written in the document, in its own language, at most 300 characters."),
-              description_en: nullable(str("The line in English when the document is not English; null when it already is.")),
-              uom: nullable(str("The unit as written (hour, m2, each, ساعة...).")),
+              description_en: str("The line in English when the document is not English; empty when it already is."),
+              uom: str("The unit as written (hour, m2, each, ساعة...); empty if none."),
               qty: { type: "number", description: "The total quantity. When the table splits it over years, phases or sites, add them up." },
-              rate: nullable({ type: "number", description: "A unit price ONLY when the document already prints one; never estimate." }),
-              details: nullable(str("In English: how the quantity is split (e.g. 1,000 per year for 3 years), the category or item code, and specifications printed on the line. At most 500 characters.")),
+              rate: { type: "number", description: "A unit price ONLY when the document already prints one, else 0; never estimate." },
+              details: str("In English: how the quantity is split (e.g. 1,000 per year for 3 years), the category or item code, and specifications printed on the line. At most 500 characters; empty if none."),
               ...where,
             },
           },
@@ -147,7 +146,7 @@ export function buildReadPrompt(fileNames: readonly string[]): string {
   return `The documents above are one tender package sent to a bidder. Files: ${fileNames.map((n) => `"${n}"`).join(", ")}.
 
 Read every file and return:
-1. tender: the tender's fields. Each value comes with the file name exactly as listed, the page, and the exact words it was read from. Use null when the documents do not state a value; never guess one. The closing date is often only on the portal: then it is null and listed under missing.
+1. tender: the tender's fields. Each value comes with the file name exactly as listed, the page, and the exact words it was read from. Leave the value empty (0 for a number) when the documents do not state it; never guess one. The closing date is often only on the portal: then leave it empty and list it under missing.
 2. boq: the lines of the bill of quantities or price schedule, in the table's order, one per table row. Take lines ONLY from such a table; never turn scope text into lines. Keep the description in the document's own language and give an English translation beside it. When the quantity is split over years, phases or sites, give the total as qty and write the split in details. A unit price only when the document prints one. Leave out section headings, subtotals and totals.
 3. terms: the commercial and compliance terms a bid manager must act on, in plain English.
 4. missing: what an estimator would need that the documents do not give.
