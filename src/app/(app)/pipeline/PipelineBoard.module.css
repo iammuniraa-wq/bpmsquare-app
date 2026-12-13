@@ -111,3 +111,18 @@ button.kpi:focus-visible { outline: 2px solid var(--link); outline-offset: -2px;
   .moveWrap { display: block; margin-left: 4px; }
   .av { margin-left: auto; }
 }
+
+/* The Tenders tab's "Bids ending soon" button: a toolbar control that opens the list in a side panel. */
+.soonBtn { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 12.5px; font-weight: 650; color: var(--ink); white-space: nowrap; }
+.soonBtn:hover { border-color: color-mix(in srgb, var(--line), var(--ink) 25%); }
+.soonBtn:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.soonBtn[data-none="true"] { color: var(--muted); font-weight: 600; }
+.soonCount { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 750; background: var(--amberbg); color: var(--amberink); }
+.soonCount[data-urgent="true"] { background: var(--err-bg); color: var(--err-ink); }
+@media (pointer: coarse), (max-width: 780px) { .soonBtn { height: 44px; } }
+.soonList { display: grid; gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.soonRow { display: grid; gap: 4px; padding: 10px 12px; border-top: 1px solid var(--line); min-height: 44px; }
+.soonRow:first-child { border-top: 0; }
+.soonTitle { font-size: 13px; font-weight: 700; color: var(--ink); text-decoration: none; }
+.soonTitle:hover, .soonTitle:focus-visible { color: var(--link); text-decoration: underline; }
+.soonMeta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; color: var(--hint); }

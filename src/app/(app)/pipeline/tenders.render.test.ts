@@ -12,6 +12,7 @@ vi.mock("next/link", () => ({ default: (p: { href: string; children: unknown }) 
 
 import PipelineTabs from "./PipelineTabs";
 import BidDecisionMarker from "./[id]/BidDecisionMarker";
+import { ClosingSoonList } from "./TendersPanel";
 import ClosingChip from "@/components/tender/ClosingChip";
 import { DEFAULT_OPPORTUNITY_STAGES, DEFAULT_TENDER_STAGES } from "@/lib/constants";
 import { TENDER_TIPS } from "@/lib/tender/tips";
@@ -69,24 +70,29 @@ describe("the Pipeline with the tender edition", () => {
     expect(out).toContain("/pipeline/2");
   });
 
-  it("'Bids ending soon' lists the tenders still facing their deadline, soonest first, with a countdown in words", () => {
+  it("'Bids ending soon' is a closed toolbar button with the count, and its list opens in a side panel, not above the board", () => {
     const out = html("tenders");
-    expect(out).toContain("Bids ending soon");
-    expect(out).toContain('data-guide="tender.closing_soon"');
-    expect(out).toContain("Bid ends in 2 days"); // ARB-1, amber
-    expect(out).toMatch(/data-tone="amber"/);
-    // ARB-3 is submitted: it is on the board but no longer a deadline, and ARB-2 is six weeks out.
-    const listStart = out.indexOf('data-guide="tender.closing_soon"');
-    const list = out.slice(listStart, out.indexOf("Show all", listStart) > 0 ? undefined : listStart + 1500);
+    expect(out).toMatch(/data-guide="tender\.closing_soon\.open"[^>]*>Bids ending soon<span[^>]*>1<\/span>/);
+    expect(out).not.toContain('data-guide="tender.closing_soon"');
+    expect(out).not.toContain('data-urgent="true"'); // ARB-1 ends in 2 days: amber, not red (red is under 2 days or past)
+  });
+
+  it("the side panel's list holds the tenders still facing their deadline, soonest first, with a countdown in words", () => {
+    const soon = tenders.filter((t) => t.tender.tender_no !== "ARB-3" && t.tender.tender_no !== "ARB-2");
+    const list = renderToString(createElement(ClosingSoonList, { rows: soon, nowIso: NOW, timezone: TZ })).replace(/<!-- -->/g, "");
+    expect(list).toContain('data-guide="tender.closing_soon"');
     expect(list).toContain("ARB-1");
-    expect(list).not.toContain("ARB-3");
+    expect(list).toContain("Bid ends in 2 days");
+    expect(list).toMatch(/data-tone="amber"/);
+    expect(renderToString(createElement(ClosingSoonList, { rows: [], nowIso: NOW, timezone: TZ })).replace(/<!-- -->/g, "")).toContain("No bid ends in the next 14 days");
   });
 
   it("shows how many Deal Room messages are unread on a tender, on the board and in 'Bids ending soon', and nothing when none", () => {
     const withRoom = tenders.map((t, i) => (i === 0 ? { ...t, tender: { ...t.tender, room_unread: 3 } } : t)) as TenderBoardRow[];
     const out = html("tenders", { tenders: withRoom });
     expect(out).toContain('data-guide="tender.room_unread"');
-    expect(out.match(/3 new in Room/g)?.length).toBe(2);
+    expect(out.match(/3 new in Room/g)?.length).toBe(1);
+    expect(renderToString(createElement(ClosingSoonList, { rows: [withRoom[0]], nowIso: NOW, timezone: TZ })).replace(/<!-- -->/g, "")).toContain("3 new in Room");
     expect(html("tenders")).not.toContain("new in Room");
   });
 
@@ -94,7 +100,6 @@ describe("the Pipeline with the tender edition", () => {
     const out = html("tenders");
     for (const tip of Object.values(TENDER_TIPS)) expect(out).not.toContain(tip);
     expect(out).toContain('aria-label="About Tenders"');
-    expect(out).toContain('aria-label="About Bids ending soon"');
   });
 
   it("says plainly, and keeps the board off, while migration 0220 is pending", () => {
@@ -104,7 +109,7 @@ describe("the Pipeline with the tender edition", () => {
     expect(out).not.toContain("Bids ending soon");
   });
 
-  it("an empty Tenders tab shows the empty board and an empty 'Bids ending soon'", () => {
+  it("an empty Tenders tab shows the empty board and says no bid ends soon", () => {
     const out = html("tenders", { tenders: [] });
     expect(out).toContain("No bid ends in the next 14 days");
     expect(out).toContain("Nothing here");
