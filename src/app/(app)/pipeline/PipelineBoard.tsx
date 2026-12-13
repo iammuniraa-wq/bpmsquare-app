@@ -41,7 +41,7 @@ const daysTo = (date: string | null | undefined, todayKey: string): number | nul
   return Number.isFinite(d) && Number.isFinite(t) ? Math.round((d - t) / MS_DAY) : null;
 };
 
-export default function PipelineBoard({ rows, stages, members, accounts, todayKey, currentUserId, cardExtra, closeLabel = "Close by", showClosedInitially = false, searchText, accountLabel = "Every account", deadlineOf }: {
+export default function PipelineBoard({ rows, stages, members, accounts, todayKey, currentUserId, cardExtra, closeLabel = "Close by", showClosedInitially = false, searchText, accountLabel = "Every account", deadlineOf, toolbarExtra }: {
   rows: OpportunityRow[];
   stages: OpportunityStageDef[];
   members: Member[];
@@ -60,6 +60,8 @@ export default function PipelineBoard({ rows, stages, members, accounts, todayKe
   accountLabel?: string;
   /** The date the "ending in 7 days" figure counts: the expected close by default; a tender's bid end lives on the tender, not the deal. */
   deadlineOf?: (r: OpportunityRow) => string | null;
+  /** A control beside the filters (the Tenders tab's "Bids ending soon" button). */
+  toolbarExtra?: React.ReactNode;
 }) {
   const daysToClose = (r: OpportunityRow, today: string) => daysTo(deadlineOf ? deadlineOf(r) : r.expected_close, today);
   const cur = useCurrency();
@@ -211,6 +213,7 @@ export default function PipelineBoard({ rows, stages, members, accounts, todayKe
         </div>
         <Input className={css.search} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={closeLabel === "Close by" ? "Search deal, account, ref…" : "Search tender, client, number…"} aria-label="Search the board" data-guide="pipeline.board.search" />
         <span className={css.spacer} />
+        {toolbarExtra}
         <Select value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="Owner" style={{ width: "auto" }}>
           <option value="">Every owner</option>
           {members.map((m) => <option key={m.user_id} value={m.user_id}>{m.name ?? m.email ?? m.user_id.slice(0, 8)}</option>)}

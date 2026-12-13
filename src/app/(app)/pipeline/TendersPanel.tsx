@@ -4,17 +4,18 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { c } from "@/lib/theme";
-import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
-import SettingsSection from "@/components/settings/SettingsSection";
+import SidePanel from "@/components/ui/SidePanel";
+import InfoTip from "@/components/ui/InfoTip";
 import ClosingChip from "@/components/tender/ClosingChip";
 import { ROUTES, type OpportunityStageDef } from "@/lib/constants";
-import { TENDER_CLOSING_SOON_DAYS, TENDER_CLOSING_SOON_SHOWN, closingSoon, tenderIsLive } from "@/lib/tender/rules";
+import { TENDER_CLOSING_SOON_DAYS, closingSoon, closingState, tenderIsLive } from "@/lib/tender/rules";
 import { TENDER_TIPS } from "@/lib/tender/tips";
 import { applyTenderFilter, parseTenderFilter, tenderFilterActive, type TenderFilter } from "@/lib/tender/filters";
 import { TENDERS_TAB } from "@/lib/tenderDesk/links";
 import type { TenderBoardRow } from "@/lib/tender/views";
 import PipelineBoard from "./PipelineBoard";
+import css from "./PipelineBoard.module.css";
 
 type Member = { user_id: string; name: string | null; email: string | null };
 
@@ -42,6 +43,28 @@ export function filterChips(f: TenderFilter, stages: OpportunityStageDef[], acco
   return chips;
 }
 
+/** The "Bids ending soon" list: open tenders whose bid ends within the window, soonest (and overdue) first. */
+export function ClosingSoonList({ rows, nowIso, timezone }: { rows: TenderBoardRow[]; nowIso: string; timezone: string }) {
+  if (rows.length === 0) return <div className={css.empty} data-guide="tender.closing_soon">No bid ends in the next {TENDER_CLOSING_SOON_DAYS} days.</div>;
+  return (
+    <div className={css.soonList} data-guide="tender.closing_soon">
+      {rows.map((r) => {
+        const more = extra(r.title, [r.tender.tender_no, r.tender.issuer_name ?? r.account_name]);
+        return (
+          <div key={r.id} className={css.soonRow}>
+            <Link href={ROUTES.pipelineDetail(r.id)} className={css.soonTitle}>{r.title}</Link>
+            <div className={css.soonMeta}>
+              <ClosingChip closingAt={r.tender.closing_at} nowIso={nowIso} timezone={timezone} size="sm" />
+              {more && <span>{more}</span>}
+              <RoomBadge n={r.tender.room_unread} />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /**
  * The Tenders tab: a "Bids ending soon" list (open tenders closing within 14 days, overdue ones first) above the same board as
  * Deals, drawn with the tender stages. Cards carry the tender number and a bid end date chip. The board, its drag-to-move and
@@ -59,11 +82,10 @@ export default function TendersPanel({ rows, stages, pending, members, accounts,
   nowIso: string;
   timezone: string;
 }) {
-  const [all, setAll] = useState(false);
+  const [soonOpen, setSoonOpen] = useState(false);
   const params = useSearchParams();
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
   const soon = useMemo(() => closingSoon(rows, new Date(nowIso), timezone), [rows, nowIso, timezone]);
-  const shown = all ? soon : soon.slice(0, TENDER_CLOSING_SOON_SHOWN);
   // Filters written by the dashboard's tender blocks (?stage= ?closing= ?client= ?outcome= ?month=); none in the address, nothing changes.
   const stageValues = useMemo(() => stages.map((s) => s.value), [stages]);
   const filter = useMemo(() => parseTenderFilter((k) => params?.get(k) ?? null, stageValues), [params, stageValues]);
@@ -74,6 +96,8 @@ export default function TendersPanel({ rows, stages, pending, members, accounts,
     return stages;
   }, [stages, filter]);
   const chips = filterChips(filter, stages, accounts);
+  // Red when any bid ends within two days or is already past, as the bid end chip does.
+  const urgent = soon.some((r) => closingState(r.tender.closing_at, new Date(nowIso), timezone).tone === "red");
 
   if (pending) {
     return (
@@ -87,37 +111,6 @@ export default function TendersPanel({ rows, stages, pending, members, accounts,
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <SettingsSection
-        id="tender.closing_soon"
-        title="Bids ending soon"
-        info={TENDER_TIPS.closingSoon}
-        summary={soon.length === 0 ? `No bid ends in the next ${TENDER_CLOSING_SOON_DAYS} days` : `${soon.length} tender${soon.length === 1 ? "" : "s"} within ${TENDER_CLOSING_SOON_DAYS} days`}
-        defaultOpen
-      >
-        <div data-guide="tender.closing_soon">
-          {soon.length === 0 ? (
-            <div style={{ fontSize: 12.5, color: c.hint }}>No bid ends in the next {TENDER_CLOSING_SOON_DAYS} days.</div>
-          ) : (
-            <div style={{ border: `1px solid ${c.line}`, borderRadius: 8, overflow: "hidden" }}>
-              {shown.map((r, i) => (
-                <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 12px", borderTop: i === 0 ? "none" : `1px solid ${c.line}`, flexWrap: "wrap", minHeight: 44 }}>
-                  <Link href={ROUTES.pipelineDetail(r.id)} style={{ color: c.ink, fontWeight: 600, textDecoration: "none", fontSize: 13, flex: "1 1 200px", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.title}</Link>
-                  {extra(r.title, [r.tender.tender_no, r.tender.issuer_name ?? r.account_name]) && (
-                    <span style={{ fontSize: 11.5, color: c.hint }}>{extra(r.title, [r.tender.tender_no, r.tender.issuer_name ?? r.account_name])}</span>
-                  )}
-                  <ClosingChip closingAt={r.tender.closing_at} nowIso={nowIso} timezone={timezone} size="sm" />
-                  <RoomBadge n={r.tender.room_unread} />
-                </div>
-              ))}
-            </div>
-          )}
-          {soon.length > TENDER_CLOSING_SOON_SHOWN && (
-            <div style={{ marginTop: 8 }}>
-              <Button size="sm" variant="quiet" onClick={() => setAll((v) => !v)}>{all ? "Show fewer" : `Show all ${soon.length}`}</Button>
-            </div>
-          )}
-        </div>
-      </SettingsSection>
 
       {chips.length > 0 && (
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }} data-guide="tender.filter">
@@ -133,6 +126,12 @@ export default function TendersPanel({ rows, stages, pending, members, accounts,
       <PipelineBoard
         key={chips.join("|")}
         rows={filtered} stages={boardStages} members={members} accounts={accounts} todayKey={todayKey} currentUserId={currentUserId} closeLabel="Bid ends" accountLabel="Every client" showClosedInitially={!!filter.outcome}
+        toolbarExtra={
+          <button type="button" className={css.soonBtn} data-none={soon.length === 0 || undefined} onClick={() => setSoonOpen(true)} data-guide="tender.closing_soon.open" aria-haspopup="dialog">
+            {soon.length === 0 ? `No bid ends in the next ${TENDER_CLOSING_SOON_DAYS} days` : "Bids ending soon"}
+            {soon.length > 0 && <span className={css.soonCount} data-urgent={urgent || undefined}>{soon.length}</span>}
+          </button>
+        }
         searchText={(r) => byId.get(r.id)?.tender.tender_no ?? ""}
         deadlineOf={(r) => { const t = byId.get(r.id)?.tender; return t && tenderIsLive(r, t) ? t.closing_at : null; }}
         cardExtra={(r) => {
@@ -148,6 +147,16 @@ export default function TendersPanel({ rows, stages, pending, members, accounts,
           );
         }}
       />
+      {soonOpen && (
+        <SidePanel
+          title="Bids ending soon"
+          subtitle={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{soon.length} within {TENDER_CLOSING_SOON_DAYS} days<InfoTip label="Bids ending soon">{TENDER_TIPS.closingSoon}</InfoTip></span>}
+          onClose={() => setSoonOpen(false)}
+          label="Bids ending soon"
+        >
+          <ClosingSoonList rows={soon} nowIso={nowIso} timezone={timezone} />
+        </SidePanel>
+      )}
     </div>
   );
 }
