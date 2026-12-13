@@ -90,8 +90,8 @@ describe("the tender WBS routes", () => {
     }
   });
 
-  it("the BOQ keeps its seven routes: the WBS is not one of them", () => {
-    expect(walk("src/app/api/opportunities/[id]/boq").filter((f) => f.endsWith("route.ts"))).toHaveLength(7);
+  it("the BOQ keeps its eight routes (seven plus Read from documents): the WBS is not one of them", () => {
+    expect(walk("src/app/api/opportunities/[id]/boq").filter((f) => f.endsWith("route.ts"))).toHaveLength(8);
   });
 });
 

@@ -904,7 +904,7 @@ export async function exportPriced(r: BoqRequest, opts: { withWbs?: boolean } = 
   if (!b) return { ok: false, status: 404, error: "Upload a BOQ first" };
   const { source, items } = b;
   if (source.sheet_name === TYPED_SOURCE_NAME) return { ok: false, status: 422, error: "These lines were typed in, so there is no client file to price. Download the answer sheet instead." };
-  if (!source.storage_path) return { ok: false, status: 422, error: "This Bill of quantities came from a Data Workbench file. Download the answer sheet instead." };
+  if (!source.storage_path) return { ok: false, status: 422, error: "This Bill of quantities did not come from an Excel file. Download the answer sheet instead." };
   if (!isOwnStoragePath(source.storage_path, r.tenantId, r.opp.id)) return { ok: false, status: 404, error: "The original file is no longer available. Upload the BOQ again." };
   const dl = await r.admin.storage.from(BOQ_BUCKET).download(source.storage_path);
   if (dl.error || !dl.data) return { ok: false, status: 404, error: "The original file is no longer available. Upload the BOQ again." };

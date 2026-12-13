@@ -78,7 +78,7 @@ describe("the BOQ routes", () => {
   const routes = walk("src/app/api/opportunities/[id]/boq").filter((f) => f.endsWith("route.ts"));
 
   it("every route goes through the one gate and takes nothing about the workspace from the request", () => {
-    expect(routes.length).toBe(7);
+    expect(routes.length).toBe(8);
     for (const f of routes) {
       const src = read(f);
       expect(src, f).toMatch(/openBoqRequest\(/);
@@ -141,10 +141,10 @@ describe("the BOQ routes", () => {
     expect(read("src/lib/tender/boq/server.ts")).toMatch(/candidatesFor\(ctx, sourceLine\(\{ boq, line \}\)\)\.find\(\(c\) => c\.source === body\.source && c\.ref === \(body\.ref \?\? ""\)\)/);
   });
 
-  it("the priced workbook is refused for a BOQ that came from a Data Workbench file (it has no workbook), the answer sheet is not", () => {
+  it("the priced workbook is refused for a BOQ that came from a Data Workbench file or the documents reader (it has no workbook), the answer sheet is not", () => {
     const server = read("src/lib/tender/boq/server.ts");
     const priced = server.slice(server.indexOf("export async function exportPriced"), server.indexOf("export async function exportAnswerSheet"));
-    expect(priced).toMatch(/if \(!source\.storage_path\) return \{ ok: false, status: 422, error: "This Bill of quantities came from a Data Workbench file\. Download the answer sheet instead\." \}/);
+    expect(priced).toMatch(/if \(!source\.storage_path\) return \{ ok: false, status: 422, error: "This Bill of quantities did not come from an Excel file\. Download the answer sheet instead\." \}/);
     expect(priced.indexOf("!source.storage_path")).toBeLessThan(priced.indexOf("storage.from(BOQ_BUCKET).download"));
     expect(server.slice(server.indexOf("export async function exportAnswerSheet"))).not.toMatch(/storage_path/);
     // A Data Workbench source is written with an empty path (the column is NOT NULL) and no stored file.

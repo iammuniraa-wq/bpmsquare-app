@@ -87,6 +87,8 @@ export type StructuredCall = {
   maxTokens?: number;
   /** Extra user content (documents, images, text) sent before the prompt. Absent or empty = the text-only call as before. */
   extra?: Anthropic.ContentBlockParam[];
+  /** Stream the answer (and wait for the whole of it): needed for a long answer, which the SDK refuses to wait for in one plain request. */
+  stream?: boolean;
 };
 
 /** The user message: the plain prompt string when there is nothing extra, otherwise the extra blocks then the prompt. */
@@ -102,13 +104,14 @@ export async function askStructuredMetered(call: StructuredCall): Promise<unknow
   const client = new Anthropic();
   let response: Anthropic.Message;
   try {
-    response = await client.messages.create({
+    const params: Anthropic.MessageCreateParamsNonStreaming = {
       model: AI_MODEL,
       max_tokens: call.maxTokens ?? 6000,
       system: call.system,
       output_config: { effort: call.effort ?? "medium", format: { type: "json_schema", schema: call.schema } },
       messages: [{ role: "user", content: userContent(call) }],
-    });
+    };
+    response = call.stream ? await client.messages.stream(params).finalMessage() : await client.messages.create(params);
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError) throw new AiError("The AI service rejected the API key.", 502);
     if (e instanceof Anthropic.RateLimitError) throw new AiError("The AI service is busy. Try again in a moment.", 429);
