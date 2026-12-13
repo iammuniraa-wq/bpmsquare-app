@@ -132,17 +132,18 @@ export default function TendersPanel({ rows, stages, pending, members, accounts,
 
       <PipelineBoard
         key={chips.join("|")}
-        rows={filtered} stages={boardStages} members={members} accounts={accounts} todayKey={todayKey} currentUserId={currentUserId} closeLabel="Bid ends" showClosedInitially={!!filter.outcome}
+        rows={filtered} stages={boardStages} members={members} accounts={accounts} todayKey={todayKey} currentUserId={currentUserId} closeLabel="Bid ends" accountLabel="Every client" showClosedInitially={!!filter.outcome}
+        searchText={(r) => byId.get(r.id)?.tender.tender_no ?? ""}
         cardExtra={(r) => {
           const t = byId.get(r.id)?.tender;
           if (!t) return null;
           const live = tenderIsLive(r, t);
           return (
-            <div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <>
               <ClosingChip closingAt={t.closing_at} nowIso={nowIso} timezone={timezone} size="sm" closed={!live} />
-              {t.tender_no && !r.title.includes(t.tender_no) && <span style={{ fontSize: 10.5, color: c.hint }}>{t.tender_no}</span>}
+              {t.tender_no && !r.title.includes(t.tender_no) && <span style={{ fontFamily: "ui-monospace, Consolas, monospace", fontSize: 11, color: c.hint, fontWeight: 600 }}>{t.tender_no}</span>}
               <RoomBadge n={t.room_unread} />
-            </div>
+            </>
           );
         }}
       />

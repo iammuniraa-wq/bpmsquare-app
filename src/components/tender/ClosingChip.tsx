@@ -8,7 +8,7 @@ const TONE: Record<ClosingTone, { bg: string; fg: string; line: string }> = {
   none: { bg: "var(--panel2)", fg: "var(--muted)", line: "var(--line)" },
   ok: { bg: "var(--tealbg)", fg: "var(--tealink)", line: "transparent" },
   amber: { bg: "var(--amberbg)", fg: "var(--amberink)", line: "var(--amberline)" },
-  red: { bg: "var(--redbg)", fg: "var(--redink)", line: "var(--red)" },
+  red: { bg: "var(--err-bg)", fg: "var(--err-ink)", line: "var(--err-line)" },
 };
 
 export default function ClosingChip({ closingAt, nowIso, timezone, closed = false, size = "md" }: {
@@ -28,8 +28,8 @@ export default function ClosingChip({ closingAt, nowIso, timezone, closed = fals
       data-tone={tone}
       title={closingAt ? new Date(closingAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: timezone }) : undefined}
       style={{
-        display: "inline-flex", alignItems: "center", gap: 5, whiteSpace: "nowrap", fontWeight: 600,
-        fontSize: size === "sm" ? 10.5 : 12, padding: size === "sm" ? "1px 7px" : "3px 10px", borderRadius: 999,
+        display: "inline-flex", alignItems: "center", gap: 5, whiteSpace: "nowrap", fontWeight: size === "sm" ? 700 : 600,
+        fontSize: size === "sm" ? 11 : 12, padding: size === "sm" ? "2px 8px" : "3px 10px", borderRadius: size === "sm" ? 6 : 999,
         background: t.bg, color: t.fg, border: `1px solid ${t.line}`,
       }}
     >
