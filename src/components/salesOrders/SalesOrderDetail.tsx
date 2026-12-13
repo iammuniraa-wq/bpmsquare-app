@@ -26,7 +26,7 @@ import {
 } from "@/lib/salesOrders/client";
 import { orderAnnotatable } from "@/lib/salesOrders/types";
 import { confirmNeeded } from "@/lib/salesOrders/erpChecks";
-import { documentFlow, erpStockByLine, orderActions, pricingLine, type FlowRoutes } from "./logic";
+import { erpStockByLine, orderActions, pricingLine, type FlowRoutes } from "./logic";
 import { ORDER_TIPS } from "./tips";
 import type { PickProduct } from "./lines";
 import OrderChips from "./OrderChips";
@@ -35,7 +35,6 @@ import OverviewTab from "./OverviewTab";
 import LinesTab from "./LinesTab";
 import AvailabilityTab from "./AvailabilityTab";
 import ErpTab from "./ErpTab";
-import DocumentFlow from "./DocumentFlow";
 import FilesAndLinks from "./FilesAndLinks";
 import EditDetailsPanel from "./EditDetailsPanel";
 import s from "./salesOrders.module.css";
@@ -59,7 +58,7 @@ export function failureCopy(f: Extract<State, { phase: "failed" }>): { title: st
   return { title: "Sales orders are not available right now", text: "The order service did not answer. Try again in a moment.", retry: true };
 }
 
-export default function SalesOrderDetail({ orderId, isAdmin, products, tenantCurrency, middlewareHref, externalLine }: {
+export default function SalesOrderDetail({ orderId, isAdmin, products, tenantCurrency, middlewareHref, externalLine, documentFlow = null }: {
   orderId: string;
   isAdmin: boolean;
   products: PickProduct[];
@@ -67,6 +66,8 @@ export default function SalesOrderDetail({ orderId, isAdmin, products, tenantCur
   middlewareHref: string | null;
   /** The ERP id line, rendered on the server (ExternalRecordSlot). */
   externalLine: React.ReactNode;
+  /** The shared document flow strip (DocumentFlowSlot), rendered on the server, shown under the header. */
+  documentFlow?: React.ReactNode;
 }) {
   const router = useRouter();
   const { confirm, toast } = useFeel();
@@ -258,6 +259,8 @@ export default function SalesOrderDetail({ orderId, isAdmin, products, tenantCur
       />
       <p className={s.quiet} data-guide="sales_order.pricing">{detail.pricingLabel ?? pricingLine(order.pricing_mode, detail.source ? { type: detail.source.type, ref: detail.source.ref } : null)}</p>
 
+      {documentFlow}
+
       <div style={{ marginBottom: 14 }}>
         <Tabs
           tabs={[
@@ -299,9 +302,6 @@ export default function SalesOrderDetail({ orderId, isAdmin, products, tenantCur
 
         {tab === "documents" && (
           <>
-            <Card title="Document flow" info={ORDER_TIPS.flow} padding={16}>
-              <DocumentFlow model={documentFlow(detail, FLOW_ROUTES)} currency={currency} />
-            </Card>
             <FilesAndLinks orderId={order.id} items={attachments} canAdd={annotatable} onChanged={() => void load()} />
           </>
         )}

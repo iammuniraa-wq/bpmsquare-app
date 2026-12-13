@@ -4,6 +4,7 @@ import { getTenant } from "@/lib/tenant";
 import { OFFER_TYPE_LABEL, DEFAULT_QUOTE_STATUSES, type QuoteStatusDef } from "@/lib/constants";
 import PageHeader from "@/components/PageHeader";
 import ExternalRecordSlot from "@/components/ExternalRecordSlot";
+import DocumentFlowSlot from "@/components/docflow/DocumentFlowSlot";
 import QuoteSalesOrder from "@/components/salesOrders/QuoteSalesOrder";
 import QuoteProjectAction from "@/components/contractProjects/QuoteProjectAction";
 import TabTitle from "@/components/TabTitle";
@@ -48,6 +49,7 @@ export default async function QuotationDetailPage({
         subtitle={`Sales · ${offerLabel} · ${account?.name ?? ""}`}
       />
       <ExternalRecordSlot objectType="quotes" objectId={quote.id} />
+      <DocumentFlowSlot kind="quotation" id={quote.id} />
       <QuoteSalesOrder sourceType="quotation" sourceId={quote.id} ready={quote.outcome === "won" && !quote.superseded_by} />
       <QuoteProjectAction sourceType="quotation" sourceId={quote.id} ready={quote.outcome === "won" && !quote.superseded_by} strip />
       <QuoteDetailLayout

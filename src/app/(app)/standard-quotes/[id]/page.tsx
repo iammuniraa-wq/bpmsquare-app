@@ -25,6 +25,7 @@ import { findInvoiceForStandardQuote } from "@/lib/sales/standardQuoteInvoice";
 import { pricingOnStandardQuotes } from "../formData";
 import ObjectRecordPage from "@/components/page/ObjectRecordPage";
 import ExternalRecordSlot from "@/components/ExternalRecordSlot";
+import DocumentFlowSlot from "@/components/docflow/DocumentFlowSlot";
 import CreateSalesOrderButton from "@/components/salesOrders/CreateSalesOrderButton";
 import { findOrderForSource } from "@/components/salesOrders/serverData";
 import QuoteProjectAction, { findQuoteProject } from "@/components/contractProjects/QuoteProjectAction";
@@ -36,7 +37,6 @@ import ObjectSections from "@/components/fields/ObjectSections";
 import SourceEmailSlot from "@/components/inbox/SourceEmailSlot";
 import { FIELD_REGISTRY } from "@/lib/fieldRegistry";
 import StandardQuoteDocumentTab, { type DocSectionDef } from "./StandardQuoteDocumentTab";
-import { madeFromChips } from "@/lib/sales/quoteSource";
 import { editableSections } from "@/lib/pdf/framedQuote";
 import { quoteBlocks } from "@/lib/pdf/standardQuoteFrame";
 import { docColumnsReady } from "../formData";
@@ -123,7 +123,6 @@ export default async function StandardQuoteDetailPage({
   const workingRev = workingRevisionNo(quote);
   const revLabel = (n: number) => `Rev. ${String(n).padStart(2, "0")}`;
   // "Made from" (0251) and the per-quotation sections of a framed layout (the "Document" tab).
-  const madeFrom = await madeFromChips(createAdminSupabase(), quote.tenant_id, quote);
   const framed = Boolean(tenant?.config?.pdf_design) && docColumnsReady(quote);
   const docSections: DocSectionDef[] = framed
     ? editableSections(quoteBlocks(template)).map(({ block, kind }) => (kind === "clause"
@@ -187,7 +186,7 @@ export default async function StandardQuoteDetailPage({
         ...(contact ? [{ label: "Contact", value: contact.name }] : []),
         ...(invoice ? [{ label: "Invoice", value: <Link href={ROUTES.invoice(invoice.id)} style={{ color: c.accent, textDecoration: "none" }}>{invoice.ref}</Link> }] : []),
       ]}
-      externalLine={<ExternalRecordSlot objectType="standard_quotes" objectId={quote.id} />}
+      externalLine={<><ExternalRecordSlot objectType="standard_quotes" objectId={quote.id} /><DocumentFlowSlot kind="standard_quote" id={quote.id} /></>}
       basePath={basePath}
       activeTab={tab}
       tabs={[
@@ -196,19 +195,6 @@ export default async function StandardQuoteDetailPage({
           label: "Overview",
           content: (
             <>
-            {madeFrom.length > 1 && (
-              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginBottom: 10 }} data-guide="sq-made-from" aria-label="Made from">
-                <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.6, color: c.hint }}>Made from</span>
-                {madeFrom.map((chip, i) => (
-                  <span key={chip.key} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                    {i > 0 && <span aria-hidden="true" style={{ color: c.hint }}>›</span>}
-                    {chip.href
-                      ? <Link href={chip.href} style={{ color: c.accent, textDecoration: "none", fontSize: 12.5, minHeight: 44, display: "inline-flex", alignItems: "center" }}>{chip.label}: {chip.text}</Link>
-                      : <span style={{ fontSize: 12.5, color: c.muted }}>{chip.label}: {chip.text}</span>}
-                  </span>
-                ))}
-              </div>
-            )}
             <Card title="Quote details">
               {framed && quote.project_title && <CtxRow label="Project title" value={quote.project_title} />}
               {framed && quote.subject && <CtxRow label="Subject" value={quote.subject} />}
