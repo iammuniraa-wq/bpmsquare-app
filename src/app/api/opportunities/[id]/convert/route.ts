@@ -98,6 +98,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     product_id: p.line.product_id ?? null, pricing_document_id: p.pricing_document_id,
     group_id: p.line.group_id ?? null, group_label: p.line.group_label ?? null, group_type: p.line.group_type ?? null,
     break_of: p.line.break_of ?? null, break_qty: p.line.break_qty ?? null, is_selected: p.line.is_selected !== false, show_on_pdf: p.line.show_on_pdf !== false,
+    ...(p.line.unit_cost != null ? { unit_cost: p.line.unit_cost } : {}),
   }));
   const cleanLines = resolveLineIdsAndSelection(rows);
   const subtotal = cleanLines.filter((l) => l.is_selected && !l.break_of).reduce((s, l) => s + l.amount, 0);

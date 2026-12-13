@@ -14,6 +14,8 @@ import { tenderStages } from "@/lib/tender/rules";
 import type { TenderBoardRow } from "@/lib/tender/views";
 import PipelineBoard from "./PipelineBoard";
 import PipelineTabs from "./PipelineTabs";
+import FollowUpsDue from "./FollowUpsDue";
+import { listDueFollowUps } from "@/lib/tender/callsServer";
 
 /**
  * Pipeline -- the deals board (Sales Engine Piece B, docs/
@@ -40,6 +42,7 @@ export default async function PipelinePage() {
     admin.from("accounts").select("id, name").eq("tenant_id", tenantId).order("name"),
   ]);
   const stages = opportunityStages(tenant?.config);
+  const followUps = await listDueFollowUps(admin, tenantId, todayKey);
 
   if (tenderEnabled(tenant?.features)) {
     const [{ rows: tenderRows, pending }, timezone, unread] = await Promise.all([
@@ -55,6 +58,7 @@ export default async function PipelinePage() {
     return (
       <PipelineTabs
         deals={rows.filter((r) => !tenderById.has(r.id))}
+        followUps={followUps.filter((f) => !tenderById.has(f.opportunity_id))}
         dealStages={stages}
         tenders={tenders}
         tenderStages={tenderStages()}
@@ -77,7 +81,8 @@ export default async function PipelinePage() {
         subtitle={`Sales · ${rows.filter((r) => r.outcome === "open").length} open deals`}
         action={<Button href={ROUTES.pipelineNew} variant="primary">+ New deal</Button>}
       />
-      <PipelineBoard rows={rows} stages={stages} members={members} accounts={accounts ?? []} todayKey={todayKey} currentUserId={userId} />
+      <PipelineBoard rows={rows} stages={stages} members={members} accounts={accounts ?? []} todayKey={todayKey} currentUserId={userId}
+        toolbarExtra={<FollowUpsDue rows={followUps} todayKey={todayKey} currentUserId={userId} />} />
     </>
   );
 }

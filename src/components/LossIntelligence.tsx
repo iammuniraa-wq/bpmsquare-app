@@ -24,6 +24,7 @@ type Recent = {
 const REASON_COLOR: Record<LossReason, string> = {
   price: "#d97706", silent: "#64748b", competitor: "#dc2626",
   budget: "#7c5cff", timing: "#0891b2", other: "#94a3b8",
+  transport: "#b45309", capacity: "#0f766e", scope: "#6d28d9",
 };
 
 export default function LossIntelligence() {

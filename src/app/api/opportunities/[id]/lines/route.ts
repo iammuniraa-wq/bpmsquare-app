@@ -5,6 +5,7 @@ import { logChange, diffLineItems, type LineSnapshot } from "@/lib/changeLog";
 import { derivePricingFlags, withPricingColumns, insertLinesTolerant, verifiedProductIds, verifiedRfqLineIds, resolveLineIdsAndSelection } from "@/lib/pricing/quoteLineFlags";
 import { opportunityStages } from "@/lib/sales/opportunity";
 import { loadOpportunity, loadOpportunityLines, refreshOpportunityDerived } from "@/lib/sales/opportunityServer";
+import { parseUnitCost } from "@/lib/sales/lineMargin";
 import { linesVersion } from "@/lib/sales/dealLines";
 import { boqOrderedLines, dealHasBoq, restoreBoqLinks, snapshotBoqLinks } from "@/lib/tender/boq/lineSync";
 import { pricesLockText } from "@/lib/tender/closedPrices";
@@ -41,7 +42,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     product_id?: string | null; pricing_document_id?: string | null;
     group_id?: string | null; group_label?: string | null; group_type?: string | null;
     break_of?: string | null; break_qty?: number | null; is_selected?: boolean; show_on_pdf?: boolean;
-    rfq_line_id?: string | null;
+    rfq_line_id?: string | null; unit_cost?: unknown;
   };
   const raw: RawLine[] = Array.isArray(body.lines) ? body.lines.filter((l: RawLine) => l?.description?.trim()).slice(0, 200) : [];
   const knownProducts = await verifiedProductIds(admin, tenantId, raw);
@@ -78,6 +79,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       is_selected: l.is_selected !== false,
       show_on_pdf: l.show_on_pdf !== false,
       rfq_line_id: l.rfq_line_id && knownRfqLines.has(l.rfq_line_id) ? l.rfq_line_id : null,
+      // Internal cost (0278): only an editor that shows it sends it; a pending migration drops the column (insertLinesTolerant).
+      ...("unit_cost" in l ? { unit_cost: parseUnitCost(l.unit_cost) } : {}),
     };
   });
   const cleanLines = resolveLineIdsAndSelection(withAmounts);

@@ -13,6 +13,8 @@ import RfqDialog from "@/components/rfq/RfqDialog";
 import RfqLineChip from "@/components/rfq/RfqLineChip";
 import { rfqLineActionState } from "@/components/rfq/lineAction";
 import { moneyFormatter, moneyLabel } from "@/lib/currency";
+import InfoTip from "@/components/ui/InfoTip";
+import { marginPct, marginSummary, rateForMargin } from "@/lib/sales/lineMargin";
 
 // The ONE document-line editor (docs/sales-engine-architecture.md §4.5):
 // Standard Quotes and Opportunities (and later Quotations) render the same
@@ -48,6 +50,8 @@ export type Line = {
   rfq_line_id?: string;
   /** The client's item number, carried across a save only on a quote that has them (a tender bid's quote); absent = the server numbers 1..n. */
   sl_no?: string;
+  /** Internal cost per unit (0278), "" = none. Shown and saved only where the editor's showCost is on; never printed. */
+  unit_cost?: string;
 };
 
 /** Where an RFQ line stands (GET /api/rfqs/lookup) -- status and counts only. */
@@ -60,6 +64,8 @@ export type StandardQuoteProduct = {
   category: string | null; sub_category: string | null;
   /** The product's own quantity breaks (0118), local or ERP-synced. */
   qty_breaks: { from: number; rate: number | null }[];
+  /** The product's cost price, loaded only where line cost is shown (internal: never sent otherwise). */
+  cost_price?: number | null;
 };
 
 export type PrintOptions = { alternatives: "all" | "chosen"; breaks: "all" | "chosen" };
@@ -104,7 +110,13 @@ const GRID_COLUMNS_RFQ = "minmax(0,1fr) 92px 88px 100px 76px 104px 96px 140px 46
 // The "#" column is 26px for a running number, wider when the lines carry the client's item numbers ("1.1.2").
 // A workspace with the estimator gets one more column too, "Price with estimate" (placed before the row actions).
 const withEstimateColumn = (cols: string) => cols.replace(/ 46px$/, " 150px 46px");
-const gridRowFor = (rfq: boolean, numWidth = "26px", est = false): React.CSSProperties => ({ display: "grid", gridTemplateColumns: `${numWidth} ${est ? withEstimateColumn(rfq ? GRID_COLUMNS_RFQ : GRID_COLUMNS) : rfq ? GRID_COLUMNS_RFQ : GRID_COLUMNS}`, alignItems: "center", borderBottom: `1px solid ${c.line}` });
+// Line cost (0278): two internal columns after the quantity, "Cost" and "Margin %".
+const withCostColumns = (cols: string) => cols.replace(/^(minmax\(0,1fr\) 92px 88px)/, "$1 96px 76px");
+const gridRowFor = (rfq: boolean, numWidth = "26px", est = false, cost = false): React.CSSProperties => {
+  const base = est ? withEstimateColumn(rfq ? GRID_COLUMNS_RFQ : GRID_COLUMNS) : rfq ? GRID_COLUMNS_RFQ : GRID_COLUMNS;
+  return { display: "grid", gridTemplateColumns: `${numWidth} ${cost ? withCostColumns(base) : base}`, alignItems: "center", borderBottom: `1px solid ${c.line}` };
+};
+const internalCell: React.CSSProperties = { background: "var(--amberbg)" };
 const cell: React.CSSProperties = { padding: "4px 4px", display: "flex", alignItems: "center", minWidth: 0 };
 const headCell: React.CSSProperties = { padding: "6px 6px", fontSize: 10.5, fontWeight: 600, color: c.hint, textTransform: "uppercase", letterSpacing: 0.4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
 const cinp: React.CSSProperties = { ...inp, padding: "6px 8px", fontSize: 12.5, borderRadius: 6 };
@@ -170,7 +182,7 @@ function groupedRows(lines: Line[]): Row[] {
 
 export default function DocumentLinesEditor({
   lines, onChange, products = [], pricingEnabled = false, accountId, accountName, documentType, documentId, documentRef,
-  taxPct, onTaxPct, printOptions, onPrintOptions, onError,
+  taxPct, onTaxPct, printOptions, onPrintOptions, onError, showCost: showCostProp,
 }: {
   lines: Line[];
   onChange: React.Dispatch<React.SetStateAction<Line[]>>;
@@ -193,6 +205,8 @@ export default function DocumentLinesEditor({
   onPrintOptions?: (o: PrintOptions) => void;
   /** Where a document-level error goes (the parent's error box). */
   onError: (message: string) => void;
+  /** Internal cost and margin per line (0278). Absent: on for a workspace with the estimator or the RFQ module (the ones that cost). */
+  showCost?: boolean;
 }) {
   const setLines = onChange;
   const traceDetail = useTraceDetail();
@@ -232,6 +246,8 @@ export default function DocumentLinesEditor({
   // across saves. Without the module the single-supplier flow below is
   // unchanged.
   const rfqModule = useTenantFeature("rfq");
+  const estimatorModule = useTenantFeature("estimator");
+  const showCost = showCostProp ?? (estimatorModule || !!rfqModule);
   const [rfqTrack, setRfqTrack] = useState<Record<string, RfqTrack>>({});
   // The line whose own "Request quotation" form is open (one item, one RFQ).
   const [rfqLineOpen, setRfqLineOpen] = useState<string | null>(null);
@@ -241,7 +257,18 @@ export default function DocumentLinesEditor({
   const estimatorOn = useTenantFeature("estimator") && (viewable === "all" || viewable.includes("estimates"));
   const [estLineOpen, setEstLineOpen] = useState<string | null>(null);
   const [estBusy, setEstBusy] = useState<string | null>(null);
-  const gridRow = gridRowFor(!!rfqModule, hasItemNos ? "56px" : "26px", estimatorOn);
+  const gridRow = gridRowFor(!!rfqModule, hasItemNos ? "56px" : "26px", estimatorOn, showCost);
+  // The margin box keeps what the person is typing ("18." is not a number yet) until it loses focus; the rate follows each valid value.
+  const [marginDraft, setMarginDraft] = useState<Record<string, string>>({});
+  const costSummary = showCost ? marginSummary(lines.map((l) => ({ ...l, amount: lineAmount(l), group_type: l.group_type || null, group_id: l.group_id || null, break_of: l.break_of || null, break_qty: l.break_qty ? parseFloat(l.break_qty) || null : null }))) : null;
+  function onMarginChange(line: Line, text: string) {
+    setMarginDraft((d) => ({ ...d, [line.id]: text }));
+    const rate = rateForMargin(line.unit_cost, text, line.discount_pct);
+    if (rate !== null) onRateChange(line, String(rate));
+  }
+  function addTransportLine() {
+    setLines((ls) => [...ls, { ...newLine(), description: "Transport", uom: uomChoices("Trip").includes("Trip") ? "Trip" : "Nos", unit_cost: "" }]);
+  }
   const docLabel = `${documentType === "opportunity" ? "Deal" : "Standard Quote"}${documentRef ? ` ${documentRef}` : ""}${accountName ? ` for ${accountName}` : ""}`;
   const trackedKey = lines.map((l) => l.rfq_line_id ?? "").filter(Boolean).sort().join(",");
   useEffect(() => {
@@ -277,6 +304,7 @@ export default function DocumentLinesEditor({
             description: parent.description.trim() ? parent.description : p.name,
             uom: p.uom && (UOM_OPTIONS as readonly string[]).includes(p.uom) ? p.uom : parent.uom,
             rate: parseFloat(parent.rate) > 0 ? parent.rate : String(p.list_price ?? 0),
+            ...(showCost && !(parent.unit_cost ?? "").trim() && p.cost_price != null && p.cost_price > 0 ? { unit_cost: String(p.cost_price) } : {}),
           };
       // A quantity break is the same item: it follows the parent's product.
       return ls.map((l) => (l.id === lineId ? next : l.break_of === lineId ? { ...l, product_id: next.product_id, description: next.description, uom: next.uom, pricing_document_id: "" } : l));
@@ -571,7 +599,9 @@ export default function DocumentLinesEditor({
     const priced = priceFromEstimate(e.price, line.qty);
     if (!priced) { onError(`${e.ref ?? "This estimate"} has no price yet.`); return; }
     const base = stripEstimateTag(line.description).trim() || e.name;
-    updateLine(line.id, { qty: priced.qty, rate: priced.rate, description: e.ref ? withEstimateTag(base, e.ref) : base });
+    // The line's cost is the estimate's cost spread the same way as its price (the estimate's own margin then shows on the line).
+    const unitCost = showCost && e.cost != null && e.cost > 0 && e.price > 0 ? String(Math.round(Number(priced.rate) * (e.cost / e.price) * 100) / 100) : undefined;
+    updateLine(line.id, { qty: priced.qty, rate: priced.rate, description: e.ref ? withEstimateTag(base, e.ref) : base, ...(unitCost ? { unit_cost: unitCost } : {}) });
   }
 
   /** "Update price": re-read the estimate behind the line's tag and apply its current price. */
@@ -581,9 +611,9 @@ export default function DocumentLinesEditor({
       const r = await fetch(`/api/estimates?q=${encodeURIComponent(ref)}&page_size=10`);
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { onError(j.error ?? "Could not read the estimate."); return; }
-      const hit = ((j.estimates ?? []) as { id: string; ref: string | null; name: string; totals: { price?: number } | null }[]).find((x) => x.ref === ref);
+      const hit = ((j.estimates ?? []) as { id: string; ref: string | null; name: string; totals: { price?: number; cost_total?: number } | null }[]).find((x) => x.ref === ref);
       if (!hit) { onError(`Estimate ${ref} was not found.`); return; }
-      applyEstimate(line, { id: hit.id, ref: hit.ref, name: hit.name, price: Number(hit.totals?.price ?? 0) });
+      applyEstimate(line, { id: hit.id, ref: hit.ref, name: hit.name, price: Number(hit.totals?.price ?? 0), cost: hit.totals?.cost_total ?? null });
     } catch { onError("Could not read the estimate."); } finally { setEstBusy(null); }
   }
 
@@ -758,6 +788,26 @@ export default function DocumentLinesEditor({
               if (line.product_id && line.pricing_document_id) scheduleAutoReprice(line.id, line.product_id, qty);
             }} />
           </div>
+          {showCost && (
+            <div style={{ ...cell, ...internalCell }}>
+              <input style={cnum} type="number" min="0" step="0.01" value={line.unit_cost ?? ""} placeholder="—" aria-label="Cost per unit" data-guide="lines.cost" onChange={(e) => updateLine(line.id, { unit_cost: e.target.value })} />
+            </div>
+          )}
+          {showCost && (() => {
+            const m = marginPct(line.unit_cost, line.rate, line.discount_pct);
+            const costed = parseFloat(line.unit_cost ?? "") > 0;
+            return (
+              <div style={{ ...cell, ...internalCell }}>
+                <input
+                  style={{ ...cnum, color: m !== null && m < 0 ? "var(--err-ink)" : c.ink }} type="text" inputMode="decimal" aria-label="Margin percent" data-guide="lines.margin"
+                  value={marginDraft[line.id] ?? (m === null ? "" : String(m))} placeholder="—" disabled={!costed}
+                  title={costed ? "Type a margin and the rate follows" : "Enter the cost first"}
+                  onChange={(e) => onMarginChange(line, e.target.value)}
+                  onBlur={() => setMarginDraft((d) => { const { [line.id]: _drop, ...rest } = d; return rest; })}
+                />
+              </div>
+            );
+          })()}
           <div style={cell}>
             <input style={cnum} type="number" min="0" step="0.01" value={line.rate} onChange={(e) => onRateChange(line, e.target.value)} />
           </div>
@@ -799,6 +849,8 @@ export default function DocumentLinesEditor({
           </div>
           <div style={{ ...cell, fontSize: 11.5, color: c.hint }}>{parent.uom}</div>
           <div style={{ ...cell, justifyContent: "flex-end", fontSize: 12.5, color: c.muted, fontVariantNumeric: "tabular-nums" }}>{b.qty || "—"}</div>
+          {showCost && <div style={{ ...cell, ...internalCell }} />}
+          {showCost && <div style={{ ...cell, ...internalCell }} />}
           <div style={cell}>
             <input style={cnum} type="number" min="0" step="0.01" value={b.rate} onChange={(e) => onRateChange(b, e.target.value)} />
           </div>
@@ -1195,12 +1247,14 @@ export default function DocumentLinesEditor({
     )}
 
     <div style={{ overflowX: "auto" }}>
-      <div style={{ minWidth: (rfqModule ? 860 : 720) + (estimatorOn ? 150 : 0), border: `1px solid ${c.line}`, borderRadius: 8, overflow: "hidden" }}>
+      <div style={{ minWidth: (rfqModule ? 860 : 720) + (estimatorOn ? 150 : 0) + (showCost ? 172 : 0), border: `1px solid ${c.line}`, borderRadius: 8, overflow: "hidden" }}>
         <div style={{ ...gridRow, background: c.panel2 }}>
           <div style={{ ...headCell, textAlign: "center" }}>{hasItemNos ? "Item" : "#"}</div>
           <div style={headCell}>{products.length > 0 ? "Product · description" : "Description"}</div>
           <div style={headCell}>UOM</div>
           <div style={{ ...headCell, textAlign: "right" }}>Qty</div>
+          {showCost && <div style={{ ...headCell, ...internalCell, textAlign: "right", color: "var(--amberink)" }}>Cost</div>}
+          {showCost && <div style={{ ...headCell, ...internalCell, textAlign: "right", color: "var(--amberink)" }}>Margin %</div>}
           <div style={{ ...headCell, textAlign: "right" }}>{moneyLabel("Rate", cur)}</div>
           <div style={{ ...headCell, textAlign: "right" }}>Disc %</div>
           <div style={{ ...headCell, textAlign: "right" }}>Amount</div>
@@ -1293,6 +1347,19 @@ export default function DocumentLinesEditor({
       >
         + Alternative option
       </button>
+      {showCost && (
+        <button type="button" onClick={addTransportLine} data-guide="lines.add_transport" style={{ fontSize: 12, fontWeight: 600, color: c.muted, background: "none", border: "none", cursor: "pointer", padding: "4px 0" }}>
+          + Transport line
+        </button>
+      )}
+      {costSummary && (
+        <span data-guide="lines.margin_summary" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: c.muted }}>
+          {costSummary.pct === null
+            ? "No cost entered"
+            : <>Cost <b style={{ color: c.ink }}>{inr(costSummary.cost)}</b> · margin <b style={{ color: costSummary.margin < 0 ? "var(--err-ink)" : c.ink }}>{inr(costSummary.margin)} ({costSummary.pct}%)</b>{costSummary.uncosted > 0 ? ` · ${costSummary.uncosted} without cost` : ""}</>}
+          <InfoTip label="Cost and margin">Internal only: cost and margin never print and never reach the customer. Type a cost and a margin and the rate follows.</InfoTip>
+        </span>
+      )}
       {printOptions && onPrintOptions && altGroupIds.length > 0 && (
         <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 8, fontSize: 11.5, color: c.muted }} title="What the PDF prints for the options the customer did not choose — the total never changes">
           On the PDF:

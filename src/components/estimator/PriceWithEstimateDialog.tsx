@@ -9,8 +9,9 @@ import { moneyFormatter } from "@/lib/currency";
 // "Price with estimate": pick one of this workspace's estimates to price a single quote line (the line takes the estimate's selling
 // price, see lib/estimator/lineEstimate.ts). Reads the tenant-scoped GET /api/estimates; nothing is written here.
 
-export type PickedEstimate = { id: string; ref: string | null; name: string; price: number };
-type Row = { id: string; ref: string | null; name: string; status: string; account_id: string | null; account_name: string | null; totals: { price?: number } | null };
+/** `cost` is the estimate's cost before margin (totals.cost_total), so a line priced from it can carry its internal cost too. */
+export type PickedEstimate = { id: string; ref: string | null; name: string; price: number; cost?: number | null };
+type Row = { id: string; ref: string | null; name: string; status: string; account_id: string | null; account_name: string | null; totals: { price?: number; cost_total?: number } | null };
 
 export default function PriceWithEstimateDialog({ onClose, onPick, accountId, newEstimateHref }: {
   onClose: () => void;
@@ -70,7 +71,7 @@ export default function PriceWithEstimateDialog({ onClose, onPick, accountId, ne
                   const price = Number(e.totals?.price ?? 0);
                   const usable = price > 0;
                   return (
-                    <button key={e.id} type="button" disabled={!usable} onClick={() => onPick({ id: e.id, ref: e.ref, name: e.name, price })}
+                    <button key={e.id} type="button" disabled={!usable} onClick={() => onPick({ id: e.id, ref: e.ref, name: e.name, price, cost: e.totals?.cost_total ?? null })}
                       title={usable ? "Use this estimate's price on the line" : "This estimate has no price yet"}
                       style={{ textAlign: "left", background: "none", border: "none", borderBottom: `1px solid ${c.line}`, padding: "10px 12px", minHeight: 44, cursor: usable ? "pointer" : "not-allowed", opacity: usable ? 1 : 0.55, display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
                       <span style={{ minWidth: 0 }}>

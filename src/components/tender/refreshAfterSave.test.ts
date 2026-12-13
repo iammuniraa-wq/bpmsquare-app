@@ -121,7 +121,7 @@ describe("the wiring", () => {
   it("the calls list reloads after Log a call, Mark done, Reopen and Remove, then tells the page", () => {
     expect(panel).toContain("onLogged={() => { void reload(); }}");
     expect(panel).toMatch(/setAsking\(null\);\s*await reload\(\);/);
-    expect(panel).toContain("callsUrl(opportunityId)");
+    expect(panel).toContain("callsUrl(opportunityId, scope)");
     expect(panel).toContain("onChanged");
     expect(panel).not.toContain("router.refresh");
     expect(panel).toMatch(/useEffect\(\(\) => \{ setData\(serverData\); \}, \[serverData\]\)/);

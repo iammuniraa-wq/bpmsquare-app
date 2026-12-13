@@ -77,7 +77,8 @@ describe("migration 0225", () => {
 describe("gating and wiring", () => {
   it("the new tables are owned by the tender module", () => {
     expect(featureForObject("tender_bid_versions")).toBe("gcc_tender");
-    expect(featureForObject("deal_activities")).toBe("gcc_tender");
+    // Logged calls are on every deal since 0278, so the pipeline module owns them; the tender routes still gate on gcc_tender.
+    expect(featureForObject("deal_activities")).toBe("pipeline");
   });
 
   it("the explanations fit behind an i", () => {

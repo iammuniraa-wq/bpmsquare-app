@@ -28,6 +28,8 @@ import { listBidVersions } from "@/lib/tender/bids/server";
 import { listSends } from "@/lib/tender/bids/sends";
 import { priceValidityDays } from "@/lib/tender/boq/price";
 import { listCalls } from "@/lib/tender/callsServer";
+import { buildEstimationView } from "@/lib/sales/estimationServer";
+import type { EstimationView } from "@/lib/sales/estimationRequest";
 import { isOutcomeStage, type OutcomeData } from "@/lib/tender/outcome";
 import { linesVersion } from "@/lib/sales/dealLines";
 import { rfqLineStatuses } from "@/lib/rfq/server";
@@ -120,6 +122,20 @@ export default async function OpportunityDetailPage({ params, searchParams }: { 
     };
   }
 
+  // A standard deal (0278): its logged calls and the Send to estimation request. A tender keeps its own calls (History) and Costing.
+  let dealCalls: CallsData | null = null;
+  let estimation: EstimationView | null = null;
+  if (!tender) {
+    const memberRole = role === "admin" ? "admin" : "member";
+    const perms = await resolvePermissions(supabase, tenantId, userId, memberRole);
+    const [callList, est] = await Promise.all([
+      listCalls(admin, tenantId, id, { userId, isAdmin: role === "admin" }),
+      buildEstimationView(admin, supabase, { tenantId, userId, role: memberRole, estimatorOn: tenant?.features?.estimator === true }, opp),
+    ]);
+    dealCalls = { calls: callList.calls, pending: callList.pending, canEdit: canEditWorkcenter(perms, "pipeline") };
+    estimation = est;
+  }
+
   // A deal that is not a tender can go on to a contract project through the standard quote the customer accepted (one project per quote).
   const acceptedQuotes = !tender && tenant?.features?.contract_projects === true && tenant?.features?.standard_quotes === true
     ? quotes.filter((q) => q.object === "standard_quote" && q.status === "accepted").slice(0, 3)
@@ -164,6 +180,8 @@ export default async function OpportunityDetailPage({ params, searchParams }: { 
       ) : undefined}
       activity={<RecordActivity objectType="opportunities" objectId={id} extraChangeLogTypes={tender ? ["opportunity_tenders", "opportunity_competitors"] : undefined} isAdmin={role === "admin"} />}
       tender={tenderTab}
+      calls={dealCalls}
+      estimation={estimation}
       initialTab={tenderTab ? wantedTab : undefined}
       initialOpenRow={tenderTab && sp?.row && /^[0-9a-f-]{36}$/i.test(sp.row) ? sp.row : undefined}
       contractProject={contractProject}

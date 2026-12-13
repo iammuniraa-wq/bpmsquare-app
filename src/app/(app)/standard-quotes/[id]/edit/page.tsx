@@ -51,6 +51,7 @@ export default async function EditStandardQuotePage({ params }: { params: Promis
           break_of: l.break_of ?? null, break_qty: l.break_qty ?? null,
           is_selected: l.is_selected ?? true,
           show_on_pdf: l.show_on_pdf ?? true,
+          unit_cost: l.unit_cost ?? null,
         })),
       }}
     />

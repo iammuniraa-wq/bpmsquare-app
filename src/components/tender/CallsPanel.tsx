@@ -6,7 +6,7 @@ import Button from "@/components/ui/Button";
 import SettingsSection from "@/components/settings/SettingsSection";
 import { CALL_KIND_LABEL, CALL_LIMITS, isOverdue, type CallsData, type CallView } from "@/lib/tender/calls";
 import { LogCallButton } from "./LogCall";
-import { callsUrl, mergeCalls, reloadAfterSave } from "./refreshAfterSave";
+import { callsUrl, mergeCalls, reloadAfterSave, type CallsScope } from "./refreshAfterSave";
 
 // The calls, meetings and site visits logged on a tender deal, newest first, on the deal's Activity tab beside the change history.
 // Text is shown as text (never HTML). A next step shows its due date and turns red once past; "Done" ticks it off.
@@ -14,8 +14,10 @@ import { callsUrl, mergeCalls, reloadAfterSave } from "./refreshAfterSave";
 const fmtStamp = (s: string) => new Date(s).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const fmtDay = (s: string) => new Date(`${s}T00:00:00`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 
-export default function CallsPanel({ opportunityId, data: serverData, todayKey, initialShowAll = false, onChanged }: {
+export default function CallsPanel({ opportunityId, data: serverData, todayKey, initialShowAll = false, onChanged, scope = "tender" }: {
   opportunityId: string;
+  /** Which door the panel talks to: a tender deal's, or any deal's. */
+  scope?: CallsScope;
   data: CallsData;
   todayKey: string;
   initialShowAll?: boolean;
@@ -30,12 +32,12 @@ export default function CallsPanel({ opportunityId, data: serverData, todayKey, 
   const [asking, setAsking] = useState<string | null>(null);
   const shown = showAll ? data.calls : data.calls.slice(0, CALL_LIMITS.shown);
 
-  const reload = () => reloadAfterSave<{ calls?: CallsData["calls"]; pending?: boolean }>(callsUrl(opportunityId), (fresh) => setData((cur) => mergeCalls(cur, fresh)), onChanged);
+  const reload = () => reloadAfterSave<{ calls?: CallsData["calls"]; pending?: boolean }>(callsUrl(opportunityId, scope), (fresh) => setData((cur) => mergeCalls(cur, fresh)), onChanged);
 
   async function call(id: string, init: RequestInit, failure: string) {
     setError(""); setBusy(id);
     try {
-      const res = await fetch(`/api/opportunities/${opportunityId}/tender/calls/${id}`, { ...init, headers: { "Content-Type": "application/json" } });
+      const res = await fetch(`${callsUrl(opportunityId, scope)}/${id}`, { ...init, headers: { "Content-Type": "application/json" } });
       if (!res.ok) { const j = await res.json().catch(() => ({})); setError(j.error ?? failure); return; }
       setAsking(null);
       await reload();
@@ -49,8 +51,8 @@ export default function CallsPanel({ opportunityId, data: serverData, todayKey, 
       <div data-guide="tender.calls" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {data.pending && <div role="alert" data-guide="tender.calls.pending" style={{ fontSize: 13, color: "var(--amberink)" }}>Logged calls need a database update (migration 0225). Ask your administrator to apply it.</div>}
         {error && <div role="alert" style={{ background: "var(--err-bg)", border: "1px solid var(--err-line)", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, color: "var(--err-ink)" }}>{error}</div>}
-        {data.canEdit && !data.pending && <div><LogCallButton opportunityId={opportunityId} variant="primary" onLogged={() => { void reload(); }} /></div>}
-        {!data.pending && data.calls.length === 0 && <div style={{ fontSize: 13, color: c.hint }}>No calls logged yet. Log one after you speak to the client or consultant.</div>}
+        {data.canEdit && !data.pending && <div><LogCallButton opportunityId={opportunityId} scope={scope} variant="primary" onLogged={() => { void reload(); }} /></div>}
+        {!data.pending && data.calls.length === 0 && <div style={{ fontSize: 13, color: c.hint }}>No calls logged yet. Log one after you speak to the client.</div>}
         {shown.map((k: CallView) => {
           const late = isOverdue(k, todayKey);
           const done = !!k.next_step_done_at;
@@ -59,6 +61,7 @@ export default function CallsPanel({ opportunityId, data: serverData, todayKey, 
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline", color: c.hint, fontSize: 12 }}>
                 <span style={{ fontWeight: 700, color: c.ink }}>{CALL_KIND_LABEL[k.kind]}</span>
                 {k.with_whom && <span>with {k.with_whom}</span>}
+                {k.changes_quote && <span data-guide="tender.call.changes_quote" style={{ fontSize: 11.5, fontWeight: 600, padding: "1px 8px", borderRadius: 999, color: "var(--amberink)", background: "var(--amberbg)" }}>Changes the quote</span>}
                 <span style={{ marginLeft: "auto" }}>{[k.logged_by_name, fmtStamp(k.occurred_at)].filter(Boolean).join(" · ")}</span>
               </div>
               <div style={{ marginTop: 4, color: c.ink, wordBreak: "break-word", whiteSpace: "pre-wrap" }}>{k.summary}</div>

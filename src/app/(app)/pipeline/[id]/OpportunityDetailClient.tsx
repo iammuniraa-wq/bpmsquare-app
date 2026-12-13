@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { c } from "@/lib/theme";
-import { useCurrency } from "@/lib/tenant-context";
+import { useCurrency, useTenantFeature } from "@/lib/tenant-context";
 import { formatMoney } from "@/lib/currency";
 import { useFeel } from "@/components/FeelProvider";
 import { ROUTES, LOSS_REASONS, LOSS_REASON_LABEL, type OpportunityStageDef } from "@/lib/constants";
@@ -48,7 +48,10 @@ import BidsTab from "@/components/tender/BidsTab";
 import InteractionsTab from "@/components/tender/InteractionsTab";
 import CallsPanel from "@/components/tender/CallsPanel";
 import { LogCallButton } from "@/components/tender/LogCall";
-import { overdueSummary, type CallsData } from "@/lib/tender/calls";
+import { nextFollowUp, overdueSummary, type CallsData } from "@/lib/tender/calls";
+import { marginSummary } from "@/lib/sales/lineMargin";
+import type { EstimationView } from "@/lib/sales/estimationRequest";
+import { EstimateReadyButton, EstimationFact, SendToEstimationButton, SendToEstimationPanel, withdrawEstimation } from "@/components/sales/EstimationRequest";
 import type { BidsData } from "@/lib/tender/bids/rules";
 import type { OutcomeData } from "@/lib/tender/outcome";
 import DealRoom from "@/components/tender/DealRoom";
@@ -100,10 +103,15 @@ function toEditorLines(rows: OpportunityLine[]): Line[] {
     group_id: l.group_id ?? "", group_label: l.group_label ?? "", group_type: l.group_type === "alternative" ? "alternative" : "",
     break_of: l.break_of ?? "", break_qty: l.break_qty != null ? String(l.break_qty) : "",
     is_selected: l.is_selected !== false, show_on_pdf: l.show_on_pdf !== false,
+    unit_cost: l.unit_cost != null ? String(l.unit_cost) : "",
   }));
 }
 
-export default function OpportunityDetailClient({ opp, accountName, contacts, initialLines, linesVersion, quotes, stages, members, products, pricingEnabled, standardQuotesEnabled, todayKey, currentUserId, related, activity, externalLine, tender, sourceEmail, priceValidityDays, contractProject, canStartContractProject = false, initialTab, initialOpenRow }: {
+export default function OpportunityDetailClient({ opp, accountName, contacts, initialLines, linesVersion, quotes, stages, members, products, pricingEnabled, standardQuotesEnabled, todayKey, currentUserId, related, activity, externalLine, tender, sourceEmail, priceValidityDays, contractProject, canStartContractProject = false, initialTab, initialOpenRow, calls = null, estimation = null }: {
+  /** A standard deal's logged calls (0225, on every deal since 0278); a tender deal has its own in `tender.calls`. */
+  calls?: CallsData | null;
+  /** Send to estimation (0278): set for a standard deal in a workspace with the estimator. */
+  estimation?: EstimationView | null;
   /**
    * The tab to open on: a server render (and its test) passes a Tab, the page passes the raw ?tab= of a tender deal. A tender resolves it
    * to one of its six tabs (an old name lands on the nearest one; "activity" opens History); a standard deal only takes its own tabs.
@@ -186,6 +194,9 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
   const shownTab = useRef<Tab>(tab);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [estimationEdit, setEstimationEdit] = useState(false);
+  const estimatorFeature = useTenantFeature("estimator");
+  const rfqFeature = useTenantFeature("rfq");
   const [roomUnread, setRoomUnread] = useState(tender?.room?.unread ?? 0);
   const [narrow, setNarrow] = useState(false);
   useEffect(() => {
@@ -328,6 +339,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
           group_id: l.group_id || null, group_label: l.group_label || null, group_type: l.group_type || null,
           break_of: l.break_of || null, break_qty: l.break_qty ? parseFloat(l.break_qty) || null : null,
           is_selected: l.is_selected, show_on_pdf: l.show_on_pdf,
+          ...(l.unit_cost !== undefined ? { unit_cost: l.unit_cost } : {}),
         })) }),
       });
       const j = await res.json().catch(() => ({}));
@@ -437,6 +449,13 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
 
   const outcomeLabel = closed ? `${opp.outcome}${opp.loss_reason ? ` (${LOSS_REASON_LABEL[opp.loss_reason]})` : ""}` : null;
 
+  // A standard deal's sales extras (0278): the next follow-up from the logged calls, the estimation request, and the margin of the
+  // saved lines (internal; only where line cost is shown).
+  const costOn = estimatorFeature || rfqFeature;
+  const followUp = !tender && calls && !calls.pending ? nextFollowUp(calls.calls, todayKey) : null;
+  const savedMargin = !tender && costOn ? marginSummary(initialLines.map((l) => ({ ...l, amount: Number(l.amount) || 0 }))) : null;
+  const flash = (msg: string, err?: string) => { if (err) setError(err); else { setError(""); setNotice(msg); } router.refresh(); };
+
   // Tender deal: the bid decision marker, the bid end date and the guarantee state take the place of probability and owner in the
   // header, on every tab (the owner is on the Overview). The countdown stops once the bid is in or the tender is closed.
   const tenderLive = tender ? tenderIsLive(opp, tender.view) : false;
@@ -476,7 +495,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
     <RecordFacts
       stack
       facts={[
-        { label: "Amount", value: <>{inr(Number(opp.amount || 0))}<div style={{ fontSize: 11, fontWeight: 400, color: c.hint }}>{quotes.length > 0 ? "latest quote" : tender && lines.length === 0 && Number(opp.amount) > 0 ? "expected value" : "lines total"}</div></> },
+        { label: "Amount", value: <>{inr(Number(opp.amount || 0))}<div style={{ fontSize: 11, fontWeight: 400, color: c.hint }}>{quotes.length > 0 ? "latest quote" : tender && lines.length === 0 && Number(opp.amount) > 0 ? "expected value" : "lines total"}{savedMargin?.pct != null ? <> · <span data-guide="deal.margin" style={{ color: savedMargin.pct < 0 ? "var(--err-ink)" : c.muted, fontWeight: 600 }}>margin {savedMargin.pct}%</span></> : null}</div></> },
         {
           label: "Stage",
           value: (
@@ -488,6 +507,16 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
         ...(tenderFacts ?? [
           { label: "Probability", value: <>{opp.probability ?? 0}%</> },
           { label: "Owner", value: <>{memberName(opp.owner_id)}<div style={{ fontSize: 11, fontWeight: 400, color: c.hint }}>{daysBetween(opp.stage_since, todayKey)}d in {stageDefNow?.label ?? opp.stage}</div></> },
+          ...(followUp ? [{
+            label: "Next follow-up",
+            value: (
+              <span data-guide="deal.next_follow_up" style={{ display: "inline-flex", flexWrap: "wrap", gap: 6, alignItems: "baseline" }}>
+                {followUp.due && <span style={{ fontSize: 11.5, fontWeight: 600, padding: "1px 8px", borderRadius: 999, color: followUp.late ? "var(--redink)" : "var(--amberink)", background: followUp.late ? "var(--redbg)" : "var(--amberbg)" }}>{followUp.late ? `Overdue ${daysBetween(followUp.due, todayKey)}d` : followUp.today ? "Today" : fmtDate(followUp.due)}</span>}
+                <span style={{ wordBreak: "break-word" }}>{followUp.text}</span>
+              </span>
+            ),
+          }] : []),
+          ...(estimation && estimation.state !== "none" ? [{ label: "Estimation", value: <EstimationFact view={estimation} todayKey={todayKey} /> }] : []),
         ]),
       ]}
     />
@@ -515,9 +544,14 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
         }
         action={
           <>
+            {!tender && calls?.canEdit && !calls.pending && <LogCallButton scope="deal" opportunityId={opp.id} onLogged={() => router.refresh()} />}
+            {!tender && estimation?.canReady && <EstimateReadyButton opportunityId={opp.id} onDone={flash} />}
+            {!tender && estimation?.canSend && estimation.state !== "open" && <SendToEstimationButton opportunityId={opp.id} view={estimation} members={members} onDone={(m) => flash(m)} />}
             {tender ? null : primary}
             <MoreMenu
               items={[
+                { label: "Change estimation request", onSelect: () => setEstimationEdit(true), hidden: !(!tender && estimation?.canSend && estimation.state === "open") },
+                { label: "Withdraw estimation request", onSelect: () => { void withdrawEstimation(opp.id).then((err) => flash("Estimation request withdrawn.", err ?? undefined)); }, hidden: !(!tender && estimation?.canCancel) },
                 { label: "History", onSelect: () => setHistoryOpen(true), hidden: !tender },
                 { label: "Mark won", onSelect: markWon, hidden: tender ? closed : closed || !canConvert },
                 { label: "Mark lost", onSelect: markLost, hidden: closed },
@@ -693,7 +727,15 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
       )}
 
       {tab === "related" && !tender && related}
-      {tab === "activity" && !tender && activity}
+      {tab === "activity" && !tender && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          {calls && <CallsPanel scope="deal" opportunityId={opp.id} data={calls} todayKey={todayKey} onChanged={() => router.refresh()} />}
+          {activity}
+        </div>
+      )}
+      {estimationEdit && estimation && (
+        <SendToEstimationPanel opportunityId={opp.id} view={estimation} members={members} onClose={() => setEstimationEdit(false)} onDone={(m) => { setEstimationEdit(false); flash(m); }} />
+      )}
 
       {tender && historyOpen && (
         <SidePanel title="History" label="History" subtitle={<InfoTip label="History">{TENDER_TIPS.history}</InfoTip>} onClose={() => setHistoryOpen(false)}>

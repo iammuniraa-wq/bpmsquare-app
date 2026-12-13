@@ -23,6 +23,8 @@ export type CallFields = {
   outcome: string | null;
   next_step: string | null;
   next_step_due: string | null;
+  /** The contact changed what we quote (0278). Sent only when true, so a workspace without the column still saves. */
+  changes_quote?: boolean;
 };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -47,7 +49,7 @@ export function parseNewCall(body: unknown, now: Date): Parsed<CallFields> {
   if (summary.length > CALL_LIMITS.summaryMax) return { ok: false, error: `The summary is too long (${CALL_LIMITS.summaryMax} characters at most)` };
   const common = parseCommon(b, now);
   if (!common.ok) return common;
-  return { ok: true, value: { kind: kind as CallKind, occurred_at: common.value.occurred_at ?? now.toISOString(), with_whom: common.value.with_whom ?? null, summary, outcome: common.value.outcome ?? null, next_step: common.value.next_step ?? null, next_step_due: common.value.next_step_due ?? null } };
+  return { ok: true, value: { kind: kind as CallKind, occurred_at: common.value.occurred_at ?? now.toISOString(), with_whom: common.value.with_whom ?? null, summary, outcome: common.value.outcome ?? null, next_step: common.value.next_step ?? null, next_step_due: common.value.next_step_due ?? null, ...(b.changes_quote === true ? { changes_quote: true } : {}) } };
 }
 
 /** The fields an edit may change. Only keys present in the body are returned. */
@@ -68,6 +70,7 @@ export function parseCallEdit(body: unknown, now: Date): Parsed<Partial<CallFiel
   if (!common.ok) return common;
   Object.assign(out, common.value);
   if ("next_step_done" in b) out.next_step_done = b.next_step_done === true;
+  if ("changes_quote" in b) out.changes_quote = b.changes_quote === true;
   if (Object.keys(out).length === 0) return { ok: false, error: "Nothing to change" };
   return { ok: true, value: out };
 }
@@ -113,6 +116,8 @@ export type CallView = {
   next_step: string | null;
   next_step_due: string | null;
   next_step_done_at: string | null;
+  /** The contact changed what we quote (0278); false before that migration. */
+  changes_quote?: boolean;
   logged_by_name: string | null;
   /** The caller logged it (or is an admin): may edit and delete. */
   can_change: boolean;
@@ -137,6 +142,14 @@ export type OverdueSummary = { count: number; oldest_due: string | null; first: 
 export function overdueSummary(calls: readonly { next_step: string | null; next_step_due: string | null; next_step_done_at: string | null }[], todayKey: string): OverdueSummary {
   const late = calls.filter((c) => isOverdue(c, todayKey)).sort((a, b) => (a.next_step_due as string).localeCompare(b.next_step_due as string));
   return { count: late.length, oldest_due: late[0]?.next_step_due ?? null, first: late[0]?.next_step ?? null };
+}
+
+/** The next follow-up of a deal: the open next step with the earliest due date (one without a date comes last). */
+export function nextFollowUp(calls: readonly { next_step: string | null; next_step_due: string | null; next_step_done_at: string | null }[], todayKey: string): { text: string; due: string | null; late: boolean; today: boolean } | null {
+  const open = calls.filter((c) => !!c.next_step && !c.next_step_done_at);
+  if (open.length === 0) return null;
+  const first = [...open].sort((a, b) => (a.next_step_due ?? "9999").localeCompare(b.next_step_due ?? "9999"))[0];
+  return { text: first.next_step as string, due: first.next_step_due, late: !!first.next_step_due && first.next_step_due < todayKey, today: first.next_step_due === todayKey };
 }
 
 /** Newest first, by when the contact happened. */
