@@ -48,6 +48,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
     product_id: (l.product_id as string | null) ?? null, pricing_document_id: (l.pricing_document_id as string | null) ?? null, pricing_flags: l.pricing_flags ?? null,
     group_id: (l.group_id as string | null) ?? null, group_label: (l.group_label as string | null) ?? null, group_type: (l.group_type as string | null) ?? null,
     break_of: (l.break_of as string | null) ?? null, break_qty: (l.break_qty as number | null) ?? null, is_selected: l.is_selected !== false, show_on_pdf: l.show_on_pdf !== false,
+    ...(l.unit_cost != null ? { unit_cost: Number(l.unit_cost) } : {}),
   }));
   if (rows.length > 0) {
     const { error: lErr } = await insertLinesTolerant(admin, "opportunity_lines", resolveLineIdsAndSelection(rows));

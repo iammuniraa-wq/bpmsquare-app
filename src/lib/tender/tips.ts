@@ -58,6 +58,7 @@ export const TENDER_TIPS = {
   bidQuote: "Makes a Standard Quote from the saved version you pick. It keeps the client's item numbers and links back to this tender.",
   history: "Everything that changed on this tender, with calls and visits above it. Open it from the menu at the top.",
   callLog:"Record a call, meeting or site visit with the client or consultant. Add a next step with a date and it shows here until it is done.",
+  callChangesQuote: "Tick it when the client asked for something that changes the price or the scope. The entry is marked so the estimator and the next quote see it.",
   callNextStep: "What happens next and by when. A next step past its date shows as overdue in Open work until you tick it done.",
   callOverdue: "Next steps from logged calls that are past their date and not done. Open History to tick them off.",
   outcome: "How the tender ended: the awarded value, who won and why we lost. These facts feed win and loss reporting later.",

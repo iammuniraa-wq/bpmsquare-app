@@ -104,7 +104,8 @@ export const OBJECT_FEATURE: Record<string, keyof TenantFeatures | null> = {
   tender_bid_version_costs: "gcc_tender",
   // The payment-term template a bid version went out with (0240): service-role writes, in-app only.
   tender_bid_version_terms: "gcc_tender",
-  deal_activities: "gcc_tender",
+  // Logged calls: on every deal since 0278 (they began on tender deals in 0225), so owned by the pipeline.
+  deal_activities: "pipeline",
   // Competitors of a tender deal (0229): a child record of the deal, gated like the tender block.
   opportunity_competitors: "gcc_tender",
   // What went to the client on a tender (0237): service-role writes, in-app only; a log entry, not a business object (no import, export or v1).

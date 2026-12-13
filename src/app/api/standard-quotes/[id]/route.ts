@@ -1,3 +1,4 @@
+import { parseUnitCost } from "@/lib/sales/lineMargin";
 import { NextResponse, type NextRequest } from "next/server";
 import { requireTenantUser, getAuthUser } from "@/lib/supabase-server";
 import { tenantHasFeature, getTenant } from "@/lib/tenant";
@@ -178,7 +179,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     qty: number; rate: number; discount_pct: number; amount: number; product_id: string | null; pricing_document_id: string | null;
     group_id: string | null; group_label: string | null; group_type: string | null;
     break_of: string | null; break_qty: number | null; is_selected: boolean; show_on_pdf: boolean;
-    rfq_line_id: string | null;
+    rfq_line_id: string | null; unit_cost?: number | null;
   };
   let cleanLines: CleanLine[] | null = null;
   if (Array.isArray(body.lines)) {
@@ -187,7 +188,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       product_id?: string | null; pricing_document_id?: string | null;
       group_id?: string | null; group_label?: string | null; group_type?: string | null;
       break_of?: string | null; break_qty?: number | null; is_selected?: boolean; show_on_pdf?: boolean;
-      rfq_line_id?: string | null;
+      rfq_line_id?: string | null; unit_cost?: unknown;
     };
     const raw: RawLine[] = body.lines.filter((l: { description?: string }) => l?.description?.trim()).slice(0, 200);
     // Foreign ids from the body (0114): products verified against the
@@ -217,6 +218,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           is_selected: l.is_selected !== false,
           show_on_pdf: l.show_on_pdf !== false,
           rfq_line_id: l.rfq_line_id && knownRfqLines.has(l.rfq_line_id) ? l.rfq_line_id : null,
+          ...("unit_cost" in l ? { unit_cost: parseUnitCost(l.unit_cost) } : {}),
         };
       });
     // local_id/break_of/group_id/is_selected decide real money -- resolved

@@ -17,13 +17,17 @@ export async function standardQuoteProducts(supabase: SupabaseClient, tenantId: 
       .eq("tenant_id", tenantId).eq("status", "active").order("name").limit(500);
     return error ? null : ((data ?? []) as unknown as Record<string, unknown>[]);
   };
-  const data = (await load("id, ref, name, uom, list_price, category, sub_category, qty_breaks"))
+  // The cost price goes to the line editor only where it shows line cost (estimator or RFQ module, 0278): it is internal.
+  const withCost = tenant?.features?.estimator === true || tenant?.features?.rfq === true;
+  const data = (withCost ? await load("id, ref, name, uom, list_price, category, sub_category, qty_breaks, cost_price") : null)
+    ?? (await load("id, ref, name, uom, list_price, category, sub_category, qty_breaks"))
     ?? (await load("id, ref, name, uom, list_price, category, sub_category"))
     ?? [];
   return data.map((p) => ({
     id: p.id as string, ref: (p.ref as string | null) ?? null, name: p.name as string, uom: (p.uom as string | null) ?? null,
     list_price: (p.list_price as number | null) ?? null, category: (p.category as string | null) ?? null,
     sub_category: (p.sub_category as string | null) ?? null, qty_breaks: parseQtyBreaks(p.qty_breaks),
+    ...(withCost && p.cost_price != null ? { cost_price: Number(p.cost_price) } : {}),
   }));
 }
 

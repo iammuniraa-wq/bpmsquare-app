@@ -525,6 +525,8 @@ export type StandardQuoteLine = {
   /** Rep's per-line PDF override (0118): false hides the row from the
    *  PDF. Presentation only -- never changes what is charged. */
   show_on_pdf?: boolean;
+  /** Internal cost per unit (0278): never printed, never in the v1 API or a customer export. */
+  unit_cost?: number | null;
 };
 
 /** Opportunity / deal (0120, Sales Engine Piece B, docs/

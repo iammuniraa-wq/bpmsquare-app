@@ -15,6 +15,9 @@ import { parseListParams, ESTIMATE_STATUSES, DEFAULT_PAGE_SIZE } from "@/lib/est
 import { customerFigures } from "@/lib/estimator/quoteLines";
 import { PENDING_MESSAGE, listEstimates, type ListedEstimate } from "@/lib/estimator/server";
 import EstimateStatusPill from "./EstimateStatusPill";
+import RequestedQueue from "./RequestedQueue";
+import { listOpenEstimationRequests } from "@/lib/sales/estimationServer";
+import { tenantToday } from "@/lib/tenantClock";
 
 const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
 const CHIP_LABEL: Record<string, string> = { draft: "Draft", quoted: "Quoted", won: "Won", lost: "Lost" };
@@ -55,6 +58,12 @@ export default async function EstimatesPage({
   const perms = await resolvePermissions(supabase, tenantId, userId, role);
   const canOpenTender = canViewWorkcenter(perms, "pipeline");
   const tenderOf: Awaited<ReturnType<typeof estimateTenderTags>> = canOpenTender ? await estimateTenderTags(createAdminSupabase(), tenantId, tenant?.features, list.rows.map((r) => r.id)) : new Map();
+
+  // Deals sales sent to estimation (0278): only for someone who can open a deal.
+  const pipelineOn = tenant?.features?.pipeline === true;
+  const [requested, todayKey] = canOpenTender && pipelineOn
+    ? await Promise.all([listOpenEstimationRequests(createAdminSupabase(), tenantId), tenantToday(tenantId)])
+    : [[], ""];
 
   const countOf = (i: number) => counts[i].total;
   const all = counts.reduce((a, r) => a + r.total, 0);
@@ -120,6 +129,7 @@ export default async function EstimatesPage({
       dir={p.dir}
       linkParams={{ q: p.q || undefined, status: p.status ?? undefined }}
       filtered={filtered}
+      beforeTable={requested.length > 0 ? <div style={{ marginBottom: 14 }}><RequestedQueue rows={requested} currentUserId={userId} todayKey={todayKey} /></div> : undefined}
       empty={{
         title: "No estimates yet",
         text: "Pick a template, enter the inputs and get a bill of materials, a cost build-up and a quote.",

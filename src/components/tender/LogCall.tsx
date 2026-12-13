@@ -9,14 +9,17 @@ import InfoTip from "@/components/ui/InfoTip";
 import SidePanel from "@/components/ui/SidePanel";
 import { CALL_KINDS, CALL_KIND_LABEL, CALL_LIMITS } from "@/lib/tender/calls";
 import { TENDER_TIPS } from "@/lib/tender/tips";
+import { callsUrl, type CallsScope } from "./refreshAfterSave";
 
 // "Log a call": a side panel on a desktop, a bottom sheet on a phone (the shared SidePanel). One required field (what was discussed);
 // the rest is optional and a next step only needs a date if you want it to be chased. Who logged it and when are the server's.
 
-const emptyForm = { kind: "call", with_whom: "", occurred_at: "", summary: "", outcome: "", next_step: "", next_step_due: "" };
+const emptyForm = { kind: "call", with_whom: "", occurred_at: "", summary: "", outcome: "", next_step: "", next_step_due: "", changes_quote: false };
 
-export function LogCallButton({ opportunityId, variant = "secondary", onLogged, initialOpen = false }: {
+export function LogCallButton({ opportunityId, variant = "secondary", onLogged, initialOpen = false, scope = "tender" }: {
   opportunityId: string;
+  /** Which door the call is saved through: a tender deal's, or any deal's. */
+  scope?: CallsScope;
   variant?: "primary" | "secondary" | "quiet";
   /** Called after the call is saved. Without it the page is refreshed. */
   onLogged?: () => void;
@@ -28,7 +31,7 @@ export function LogCallButton({ opportunityId, variant = "secondary", onLogged, 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [form, setForm] = useState(emptyForm);
-  const set = (k: keyof typeof emptyForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const set = (k: Exclude<keyof typeof emptyForm, "changes_quote">) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   async function save() {
     setError("");
@@ -39,8 +42,9 @@ export function LogCallButton({ opportunityId, variant = "secondary", onLogged, 
       if (form.with_whom.trim()) body.with_whom = form.with_whom;
       if (form.occurred_at) body.occurred_at = new Date(form.occurred_at).toISOString();
       if (form.outcome.trim()) body.outcome = form.outcome;
+      if (form.changes_quote) body.changes_quote = true;
       if (form.next_step.trim()) { body.next_step = form.next_step; if (form.next_step_due) body.next_step_due = form.next_step_due; }
-      const res = await fetch(`/api/opportunities/${opportunityId}/tender/calls`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const res = await fetch(callsUrl(opportunityId, scope), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) { setError(j.error ?? "Could not save"); return; }
       setForm(emptyForm); setOpen(false);
@@ -71,6 +75,13 @@ export function LogCallButton({ opportunityId, variant = "secondary", onLogged, 
             <Field label="With whom" guide="tender.call.with"><Input value={form.with_whom} onChange={set("with_whom")} maxLength={CALL_LIMITS.withMax} /></Field>
             <Field label="What was discussed" required guide="tender.call.summary"><Textarea value={form.summary} onChange={set("summary")} maxLength={CALL_LIMITS.summaryMax} style={{ minHeight: 90 }} /></Field>
             <Field label="Outcome" guide="tender.call.outcome"><Input value={form.outcome} onChange={set("outcome")} maxLength={CALL_LIMITS.outcomeMax} /></Field>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <label data-guide="tender.call.changes_quote" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--ink)", minHeight: 44, cursor: "pointer" }}>
+                <input type="checkbox" checked={form.changes_quote} onChange={(e) => setForm((f) => ({ ...f, changes_quote: e.target.checked }))} style={{ width: 18, height: 18, margin: 0 }} />
+                This call changes the quote
+              </label>
+              <InfoTip label="Changes the quote">{TENDER_TIPS.callChangesQuote}</InfoTip>
+            </div>
             <div className="fg2">
               <Field label="Next step" info={TENDER_TIPS.callNextStep} guide="tender.call.next_step"><Input value={form.next_step} onChange={set("next_step")} maxLength={CALL_LIMITS.nextStepMax} /></Field>
               <Field label="Due" guide="tender.call.due"><Input type="date" value={form.next_step_due} onChange={set("next_step_due")} disabled={!form.next_step.trim()} /></Field>

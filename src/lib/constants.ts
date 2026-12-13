@@ -1324,7 +1324,8 @@ export type QuoteOutcome = (typeof QUOTE_OUTCOMES)[number];
 // vocabulary like outcome itself, so the reasons AGGREGATE (dashboard loss
 // mix) and the AI can reason over them. The free-text nuance goes in
 // loss_note, never into the reason value.
-export const LOSS_REASONS = ["price", "silent", "competitor", "budget", "timing", "other"] as const;
+// transport / capacity / scope (0278): jobs WE declined ("regretted"), so the loss mix shows how often transport kills a job.
+export const LOSS_REASONS = ["price", "silent", "competitor", "budget", "timing", "transport", "capacity", "scope", "other"] as const;
 export type LossReason = (typeof LOSS_REASONS)[number];
 export const LOSS_REASON_LABEL: Record<LossReason, string> = {
   price: "Price too high",
@@ -1332,6 +1333,9 @@ export const LOSS_REASON_LABEL: Record<LossReason, string> = {
   competitor: "Chose competitor",
   budget: "Budget cut",
   timing: "Bad timing",
+  transport: "We declined: transport makes it unviable",
+  capacity: "We declined: no capacity",
+  scope: "We declined: outside our scope",
   other: "Other",
 };
 

@@ -37,6 +37,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
     group_id: (l.group_id as string | null) ?? null, group_label: (l.group_label as string | null) ?? null, group_type: (l.group_type as string | null) ?? null,
     break_of: (l.break_of as string | null) ?? null, break_qty: (l.break_qty as number | null) ?? null,
     is_selected: l.is_selected !== false, show_on_pdf: l.show_on_pdf !== false, rfq_line_id: (l.rfq_line_id as string | null) ?? null,
+    ...(l.unit_cost != null ? { unit_cost: Number(l.unit_cost) } : {}),
   }));
   const cleanLines = resolveLineIdsAndSelection(rows);
   const subtotal = cleanLines.filter((l) => l.is_selected && !l.break_of).reduce((s, l) => s + l.amount, 0);

@@ -46,6 +46,7 @@ type EditQuote = {
     product_id?: string | null; pricing_document_id?: string | null; rfq_line_id?: string | null;
     group_id?: string | null; group_label?: string | null; group_type?: string | null;
     break_of?: string | null; break_qty?: number | null; is_selected?: boolean | null; show_on_pdf?: boolean | null;
+    unit_cost?: number | null;
   }[];
 };
 
@@ -107,6 +108,7 @@ export default function StandardQuoteForm({
           break_of: l.break_of ?? "", break_qty: l.break_qty != null ? String(l.break_qty) : "",
           is_selected: l.is_selected !== false,
           show_on_pdf: l.show_on_pdf !== false,
+          unit_cost: l.unit_cost != null ? String(l.unit_cost) : "",
         }))
       : [newLine()]
   );
@@ -216,6 +218,7 @@ export default function StandardQuoteForm({
       break_of: l.break_of || null, break_qty: l.break_qty ? parseFloat(l.break_qty) || null : null,
       is_selected: l.is_selected,
       show_on_pdf: l.show_on_pdf,
+      ...(l.unit_cost !== undefined ? { unit_cost: l.unit_cost } : {}),
     }));
     startTransition(async () => {
       const commercial = {

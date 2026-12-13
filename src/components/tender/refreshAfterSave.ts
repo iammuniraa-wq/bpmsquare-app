@@ -19,7 +19,9 @@ export async function reloadAfterSave<T>(url: string, apply: (fresh: T) => void,
   return reloaded;
 }
 
-export const callsUrl = (opportunityId: string) => `/api/opportunities/${opportunityId}/tender/calls`;
+/** "tender": the tender door (gcc_tender, a tender deal). "deal": the same calls on any deal (pipeline). */
+export type CallsScope = "tender" | "deal";
+export const callsUrl = (opportunityId: string, scope: CallsScope = "tender") => scope === "deal" ? `/api/opportunities/${opportunityId}/calls` : `/api/opportunities/${opportunityId}/tender/calls`;
 export const approvalUrl = (opportunityId: string) => `/api/opportunities/${opportunityId}/tender/approval`;
 export const bidsUrl =(opportunityId: string) => `/api/opportunities/${opportunityId}/tender/bids`;
 

@@ -12,6 +12,8 @@ import type { TenderBoardRow } from "@/lib/tender/views";
 import type { OpportunityRow } from "@/lib/sales/opportunityServer";
 import PipelineBoard from "./PipelineBoard";
 import TendersPanel from "./TendersPanel";
+import FollowUpsDue from "./FollowUpsDue";
+import type { DueFollowUp } from "@/lib/tender/callsServer";
 
 type Member = { user_id: string; name: string | null; email: string | null };
 
@@ -22,7 +24,9 @@ const TABS = ["deals", "tenders"] as const;
  * in `?tab=`. A workspace without the flag never renders this; its page is the board exactly as before. The Deals tab is the
  * same board with the tender deals taken out, so the two never mix.
  */
-export default function PipelineTabs({ deals, dealStages, tenders, tenderStages, tendersPending, members, accounts, todayKey, currentUserId, nowIso, timezone }: {
+export default function PipelineTabs({ deals, dealStages, tenders, tenderStages, tendersPending, members, accounts, todayKey, currentUserId, nowIso, timezone, followUps = [] }: {
+  /** Open next steps on the deals (not tenders) due within 7 days: the Deals board's "Follow-ups due". */
+  followUps?: DueFollowUp[];
   deals: OpportunityRow[];
   dealStages: OpportunityStageDef[];
   tenders: TenderBoardRow[];
@@ -59,7 +63,8 @@ export default function PipelineTabs({ deals, dealStages, tenders, tenderStages,
           todayKey={todayKey} currentUserId={currentUserId} nowIso={nowIso} timezone={timezone}
         />
       ) : (
-        <PipelineBoard rows={deals} stages={dealStages} members={members} accounts={accounts} todayKey={todayKey} currentUserId={currentUserId} />
+        <PipelineBoard rows={deals} stages={dealStages} members={members} accounts={accounts} todayKey={todayKey} currentUserId={currentUserId}
+          toolbarExtra={<FollowUpsDue rows={followUps} todayKey={todayKey} currentUserId={currentUserId} />} />
       )}
     </>
   );
