@@ -126,7 +126,9 @@ function toEditorLines(rows: OpportunityLine[]): Line[] {
   }));
 }
 
-export default function OpportunityDetailClient({ opp, accountName, contacts, initialLines, linesVersion, quotes, stages, members, products, pricingEnabled, standardQuotesEnabled, todayKey, currentUserId, related, activity, externalLine, tender, sourceEmail, priceValidityDays, contractProject, canStartContractProject = false, initialTab, initialOpenRow, calls = null, estimation = null }: {
+export default function OpportunityDetailClient({ opp, accountName, contacts, initialLines, linesVersion, quotes, stages, members, products, pricingEnabled, standardQuotesEnabled, todayKey, currentUserId, related, activity, externalLine, tender, sourceEmail, priceValidityDays, contractProject, canStartContractProject = false, initialTab, initialOpenRow, calls = null, estimation = null, headerExtra = null }: {
+  /** Server-rendered header actions (the Customer PO button), placed before the primary step. */
+  headerExtra?: React.ReactNode;
   /** A standard deal's logged calls (0225, on every deal since 0278); a tender deal has its own in `tender.calls`. */
   calls?: CallsData | null;
   /** Send to estimation (0278): set for a standard deal in a workspace with the estimator. */
@@ -615,6 +617,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
             {!tender && calls?.canEdit && !calls.pending && <LogCallButton scope="deal" opportunityId={opp.id} onLogged={() => router.refresh()} />}
             {!tender && estimation?.canReady && <EstimateReadyButton opportunityId={opp.id} onDone={flash} />}
             {!tender && estimation?.canSend && estimation.state !== "open" && <SendToEstimationButton opportunityId={opp.id} view={estimation} members={members} onDone={(m) => flash(m)} />}
+            {headerExtra}
             {tender ? null : primary}
             <MoreMenu
               items={[

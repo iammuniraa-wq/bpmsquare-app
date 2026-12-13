@@ -193,7 +193,7 @@ describe("the calls on the Activity tab", () => {
     expect(out).not.toContain("Entry number 5");
     expect(out).toContain("Show all 9");
     expect(html(many, { initialShowAll: true })).toContain("Entry number 8");
-    expect(html(data([]))).toContain("No calls logged yet");
+    expect(html(data([]))).toContain("No activity logged yet");
   });
 
   it("says a database update is needed while the migration is pending, and every button is a 44 px target", () => {
@@ -212,13 +212,13 @@ describe("the Log a call panel", () => {
     expect(open).toContain("What was discussed");
     expect(open).toContain('class="fg2"');
     expect(open).toContain("Call");
-    expect(open).toContain("Site visit");
+    expect(open).toContain("Visit");
   });
 
   it("the button that opens it is a 44 px target with its explanation behind an i", () => {
     const closed = clean(renderToString(createElement(LogCallButton, { opportunityId: OPP })));
     expect(buttonsOf(closed, "tender.call.log")[0]).toMatch(/min-height:44px/);
-    expect(closed).toContain('aria-label="About Log a call"');
+    expect(closed).toContain('aria-label="About Log activity"');
     expect(closed).not.toContain('role="dialog"');
   });
 

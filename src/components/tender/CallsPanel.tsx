@@ -52,7 +52,7 @@ export default function CallsPanel({ opportunityId, data: serverData, todayKey, 
         {data.pending && <div role="alert" data-guide="tender.calls.pending" style={{ fontSize: 13, color: "var(--amberink)" }}>Logged calls need a database update (migration 0225). Ask your administrator to apply it.</div>}
         {error && <div role="alert" style={{ background: "var(--err-bg)", border: "1px solid var(--err-line)", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, color: "var(--err-ink)" }}>{error}</div>}
         {data.canEdit && !data.pending && <div><LogCallButton opportunityId={opportunityId} scope={scope} variant="primary" onLogged={() => { void reload(); }} /></div>}
-        {!data.pending && data.calls.length === 0 && <div style={{ fontSize: 13, color: c.hint }}>No calls logged yet. Log one after you speak to the client.</div>}
+        {!data.pending && data.calls.length === 0 && <div style={{ fontSize: 13, color: c.hint }}>No activity logged yet. Log one after you call, meet or visit the client.</div>}
         {shown.map((k: CallView) => {
           const late = isOverdue(k, todayKey);
           const done = !!k.next_step_done_at;
