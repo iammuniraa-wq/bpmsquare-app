@@ -10,11 +10,11 @@ import Field from "@/components/ui/Field";
 import { Input, Select } from "@/components/ui/Input";
 
 /** New contract project by hand: a name, optionally the customer and the contract value. The budget is built on the project. */
-export default function NewContractProjectForm({ accounts }: { accounts: { id: string; name: string }[] }) {
+export default function NewContractProjectForm({ accounts, initialAccountId = "" }: { accounts: { id: string; name: string }[]; initialAccountId?: string }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
-  const [form, setForm] = useState({ name: "", account_id: "", contract_value: "" });
+  const [form, setForm] = useState({ name: "", account_id: initialAccountId, contract_value: "" });
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   function submit(e: React.FormEvent) {

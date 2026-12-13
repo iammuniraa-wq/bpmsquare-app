@@ -18,7 +18,7 @@ import { ROUTES, DEFAULT_QUOTE_STATUSES, type QuoteStatusDef, type TenantFeature
 import TabTitle from "@/components/TabTitle";
 import ObjectSections from "@/components/fields/ObjectSections";
 import QuickCreateDeck from "@/components/QuickCreateDeck";
-import { Gear, Activity as ActivityIcon, Package, FileText, Phone } from "@/components/Icons";
+import { Gear, Activity as ActivityIcon, Package, FileText, Phone, Briefcase, Calculator, Receipt } from "@/components/Icons";
 import ObjectRecordPage from "@/components/page/ObjectRecordPage";
 import AccountPrintIds from "./AccountPrintIds";
 import ExternalRecordSlot from "@/components/ExternalRecordSlot";
@@ -236,6 +236,13 @@ export default async function AccountHubPage({
     // Same gating as the tabs above and as invoices/projects below --
     // offering "New case" to a tenant without the Cases module sends
     // them to a route the nav doesn't even list (snasquare, 2026-09-22).
+    // Every document a sale can start from this account, each only when the workspace has its module (2026-12-13).
+    ...(features?.pipeline ? [{ href: `${ROUTES.pipelineNew}?account_id=${id}`, label: "New deal", icon: <Briefcase size={13} color={pillar.blue.base} />, bg: pillar.blue.bg }] : []),
+    ...(features?.standard_quotes ? [{ href: `${ROUTES.standardQuoteNew}?account_id=${id}`, label: "New standard quote", icon: <FileText size={13} color={pillar.amber.base} />, bg: pillar.amber.bg }] : []),
+    ...(features?.estimator ? [{ href: `${ROUTES.estimateNew}?account_id=${id}`, label: "New estimate", icon: <Calculator size={13} color={pillar.purple.base} />, bg: pillar.purple.bg }] : []),
+    ...(features?.sales_orders ? [{ href: `${ROUTES.salesOrderNew}?account_id=${id}`, label: "New sales order", icon: <Receipt size={13} color={pillar.green.base} />, bg: pillar.green.bg }] : []),
+    ...(features?.rfq ? [{ href: `${ROUTES.rfqNew}?account_id=${id}`, label: "New RFQ", icon: <Package size={13} color={pillar.teal.base} />, bg: pillar.teal.bg }] : []),
+    ...(features?.contract_projects ? [{ href: `${ROUTES.contractProjectNew}?account_id=${id}`, label: "New contract project", icon: <Gear size={13} color={pillar.purple.base} />, bg: pillar.purple.bg }] : []),
     ...(features?.cases ? [{ href: `${ROUTES.caseNew}?account_id=${id}`, label: "New case", icon: <ActivityIcon size={13} color={pillar.teal.base} />, bg: pillar.teal.bg }] : []),
     ...(features?.contacts ? [{ href: `${ROUTES.contactNew}?account_id=${id}`, label: "New contact", icon: <Phone size={13} color={pillar.blue.base} />, bg: pillar.blue.bg }] : []),
     ...(features?.assets ? [{ href: `${ROUTES.assetNew}?account_id=${id}`, label: "New asset", icon: <Gear size={13} color={pillar.green.base} />, bg: pillar.green.bg }] : []),
@@ -481,7 +488,13 @@ export default async function AccountHubPage({
     const actions: RichAction[] = [
       ...(account.phone ? [{ key: "call", label: "Call", href: `tel:${account.phone}`, kind: "call" as const }] : []),
       ...(account.email ? [{ key: "mail", label: "Email", href: `mailto:${account.email}`, kind: "mail" as const }] : []),
+      ...(features?.pipeline ? [{ key: "deal", label: "Deal", href: `${ROUTES.pipelineNew}?account_id=${id}`, kind: "deal" as const }] : []),
+      ...(features?.standard_quotes ? [{ key: "standard_quote", label: "Standard quote", href: `${ROUTES.standardQuoteNew}?account_id=${id}`, kind: "standard_quote" as const }] : []),
       ...(features?.quotations ? [{ key: "quotation", label: "Quote", href: `${ROUTES.quotationNew}?account_id=${id}`, kind: "quotation" as const }] : []),
+      ...(features?.estimator ? [{ key: "estimate", label: "Estimate", href: `${ROUTES.estimateNew}?account_id=${id}`, kind: "estimate" as const }] : []),
+      ...(features?.sales_orders ? [{ key: "sales_order", label: "Sales order", href: `${ROUTES.salesOrderNew}?account_id=${id}`, kind: "sales_order" as const }] : []),
+      ...(features?.rfq ? [{ key: "rfq", label: "RFQ", href: `${ROUTES.rfqNew}?account_id=${id}`, kind: "rfq" as const }] : []),
+      ...(features?.contract_projects ? [{ key: "contract_project", label: "Contract project", href: `${ROUTES.contractProjectNew}?account_id=${id}`, kind: "contract_project" as const }] : []),
       ...(features?.cases ? [{ key: "case", label: "Case", href: `${ROUTES.caseNew}?account_id=${id}`, kind: "case" as const }] : []),
       ...(features?.contacts ? [{ key: "contact", label: "Contact", href: `${ROUTES.contactNew}?account_id=${id}`, kind: "contact" as const }] : []),
       ...(features?.invoices ? [{ key: "invoice", label: "Invoice", href: `${ROUTES.invoiceNew}?account_id=${id}`, kind: "invoice" as const }] : []),
