@@ -538,7 +538,7 @@ export async function applyUpload(r: BoqRequest, input: UploadInput): Promise<Ap
  * A current source row for lines that came through Data Workbench. No workbook was stored, so storage_path is empty (the column is NOT
  * NULL) and the priced-workbook download refuses it; the version history and the "revised upload" comparison stay honest.
  */
-export async function insertDwSource(r: BoqRequest, input: { fileName: string; lineCount: number }): Promise<{ ok: true; sourceId: string; fileLabel: string; previous: { file_name: string; version: number } | null } | ({ ok: false } & Failure)> {
+export async function insertDwSource(r: BoqRequest, input: { fileName: string; lineCount: number; /** What brought the lines in; Data Workbench when not said. */ sheetName?: string }): Promise<{ ok: true; sourceId: string; fileLabel: string; previous: { file_name: string; version: number } | null } | ({ ok: false } & Failure)> {
   const { admin, tenantId, userId, opp } = r;
   const closed = closedFailure(r);
   if (closed) return closed;
@@ -553,7 +553,7 @@ export async function insertDwSource(r: BoqRequest, input: { fileName: string; l
   const sourceId = randomUUID();
   const { error } = await admin.from("tender_boq_sources").insert({
     id: sourceId, tenant_id: tenantId, opportunity_id: opp.id, version: (previous?.version ?? 0) + 1, is_current: true,
-    file_name: fileLabel, storage_path: "", size_bytes: 0, sheet_name: "Data Workbench", header_row: 1,
+    file_name: fileLabel, storage_path: "", size_bytes: 0, sheet_name: input.sheetName ?? "Data Workbench", header_row: 1,
     header_labels: ["item_no", "description", "unit", "quantity", "cost_code", "rate"], column_map: { item_no: 1, description: 2, uom: 3, qty: 4, cost_code: 5, rate: 6 },
     rate_col: null, amount_col: null, added_columns: false, total_row: null, line_count: input.lineCount, uploaded_by: userId,
   });
@@ -852,7 +852,7 @@ export async function exportPriced(r: BoqRequest, opts: { withWbs?: boolean } = 
   const b = await bundles(r);
   if (!b) return { ok: false, status: 404, error: "Upload a BOQ first" };
   const { source, items } = b;
-  if (!source.storage_path) return { ok: false, status: 422, error: "This Bill of quantities came from a Data Workbench file. Download the answer sheet instead." };
+  if (!source.storage_path) return { ok: false, status: 422, error: "This Bill of quantities did not come from an Excel file. Download the answer sheet instead." };
   if (!isOwnStoragePath(source.storage_path, r.tenantId, r.opp.id)) return { ok: false, status: 404, error: "The original file is no longer available. Upload the BOQ again." };
   const dl = await r.admin.storage.from(BOQ_BUCKET).download(source.storage_path);
   if (dl.error || !dl.data) return { ok: false, status: 404, error: "The original file is no longer available. Upload the BOQ again." };

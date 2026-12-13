@@ -34,6 +34,7 @@ import type { EstimatesState } from "@/lib/tender/estimates/server";
 import type { OpportunityLine } from "@/lib/types";
 import DealLinesBoq, { HAND_LINE_LIMIT } from "./DealLinesBoq";
 import { useCards } from "./useCards";
+import BoqReadPanel from "./read/BoqReadPanel";
 
 // The Bill of quantities of a tender deal (GCC tender deals, redesign 2026-10-27): ONE table, one row per line of the client's BOQ, that
 // replaces the old BOQ tab and the Lines tab. The client's item number is always shown. A row opens a side panel; awarding a supplier is
@@ -81,7 +82,7 @@ export function leftText(left: { item: string; reason: string }[] | undefined): 
  * The one "Add" control of a tender with no client file yet: upload the Excel, download the template, or type a line. The same menu
  * markup and keys as the kit's MoreMenu (Esc, outside click, Tab or a choice close it; arrows move), with a labelled trigger.
  */
-function AddMenu({ onUpload, onAddLine, loading, initialOpen }: { onUpload: () => void; onAddLine?: () => void; loading: boolean; initialOpen?: boolean }) {
+function AddMenu({ onUpload, onRead, onAddLine, loading, initialOpen }: { onUpload: () => void; onRead?: () => void; onAddLine?: () => void; loading: boolean; initialOpen?: boolean }) {
   const [open, setOpen] = useState(initialOpen ?? false);
   const wrap = useRef<HTMLDivElement>(null);
   const menuId = useId();
@@ -111,6 +112,7 @@ function AddMenu({ onUpload, onAddLine, loading, initialOpen }: { onUpload: () =
       {open && (
         <div id={menuId} role="menu" aria-label="Add" className="bpm-menu" style={{ left: 0, right: "auto", minWidth: 220 }}>
           <button type="button" {...item} data-guide="boq.add.upload" onClick={() => { setOpen(false); onUpload(); }}>Upload BOQ (.xlsx)</button>
+          {onRead && <button type="button" {...item} data-guide="boq.add.read" onClick={() => { setOpen(false); onRead(); }}>Read from documents (AI)</button>}
           <a {...item} href={BOQ_TEMPLATE_PATH} download="BPMSquare-BOQ-template.xlsx" data-guide="boq.add.template" onClick={() => setOpen(false)}>Download BOQ template</a>
           {onAddLine && <button type="button" {...item} data-guide="boq.add.line" onClick={() => { setOpen(false); onAddLine(); }}>Add a line by hand</button>}
         </div>
@@ -163,6 +165,7 @@ export default function BoqTab({ opportunityId, canEdit, onError, onNotice, onLi
   const [respread, setRespread] = useState<Set<string>>(new Set());
   const wbsBase = `/api/opportunities/${opportunityId}/tender/wbs`;
   const [addLine, setAddLine] = useState(0);
+  const [reading, setReading] = useState(false);
   const askedFilter = useRef(0);
   useEffect(() => {
     if (!filterRequest || filterRequest.n <= askedFilter.current) return;
@@ -274,13 +277,17 @@ export default function BoqTab({ opportunityId, canEdit, onError, onNotice, onLi
 
   return (
     <div data-guide="boq.tab" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      {reading && (
+        <BoqReadPanel opportunityId={opportunityId} onClose={() => setReading(false)}
+          onSaved={(r) => { setReading(false); onNotice(`${r.added} line${r.added === 1 ? "" : "s"} read from the documents`); setShown(0); setRespread(new Set(r.respread_ids)); changed(); }} />
+      )}
       <div data-guide="boq.toolbar" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
         {priceEdit && hasBoq && upload.button}
         {priceEdit && !hasBoq && (
           <>
             {upload.input}
             <AddMenu
-              onUpload={upload.pickFile} loading={upload.reading} initialOpen={initialAddOpen}
+              onUpload={upload.pickFile} onRead={() => setReading(true)} loading={upload.reading} initialOpen={initialAddOpen}
               onAddLine={dealLines && !upload.open && dealLines.length < HAND_LINE_LIMIT ? () => setAddLine((n) => n + 1) : undefined}
             />
             <InfoTip label="Add">{TENDER_TIPS.boqUpload}</InfoTip>
