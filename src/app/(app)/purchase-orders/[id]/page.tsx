@@ -12,6 +12,7 @@ import type { PurchaseOrderStatus } from "@/lib/types";
 import ObjectSections from "@/components/fields/ObjectSections";
 import ObjectRecordPage from "@/components/page/ObjectRecordPage";
 import ExternalRecordSlot from "@/components/ExternalRecordSlot";
+import DocumentFlowSlot from "@/components/docflow/DocumentFlowSlot";
 import RecordMoreMenu from "@/components/page/RecordMoreMenu";
 import RecordActivity from "@/components/page/RecordActivity";
 import RelatedList from "@/components/page/RelatedList";
@@ -101,7 +102,7 @@ export default async function PurchaseOrderDetailPage({
         { label: "Expected", value: po.expected_date ? fmtDate(po.expected_date) : "—" },
         { label: "Total", value: inr(po.total) },
       ]}
-      externalLine={<ExternalRecordSlot objectType="purchase_orders" objectId={id} />}
+      externalLine={<><ExternalRecordSlot objectType="purchase_orders" objectId={id} /><DocumentFlowSlot kind="purchase_order" id={id} /></>}
       basePath={basePath}
       activeTab={tab}
       tabs={[

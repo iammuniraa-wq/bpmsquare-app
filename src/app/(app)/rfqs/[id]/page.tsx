@@ -8,6 +8,7 @@ import { c } from "@/lib/theme";
 import { ROUTES } from "@/lib/constants";
 import TabTitle from "@/components/TabTitle";
 import ExternalRecordSlot from "@/components/ExternalRecordSlot";
+import DocumentFlowSlot from "@/components/docflow/DocumentFlowSlot";
 import NovaTimelineSlot from "@/components/NovaTimelineSlot";
 import RfqDetailClient from "./RfqDetailClient";
 
@@ -28,7 +29,7 @@ export default async function RfqDetailPage({ params }: { params: Promise<{ id: 
       <div style={{ marginBottom: 8 }}>
         <Link href={costing?.href ?? ROUTES.rfqs} style={{ fontSize: 11.5, color: c.muted, textDecoration: "none" }}>{costing ? `← ${costing.dealRef ?? "Deal"} · Costing` : "← All RFQs"}</Link>
       </div>
-      <RfqDetailClient id={id} canEdit={canEditWorkcenter(perms, "rfqs")} isAdmin={role === "admin"} externalLine={<ExternalRecordSlot objectType="rfqs" objectId={id} />} />
+      <RfqDetailClient id={id} canEdit={canEditWorkcenter(perms, "rfqs")} isAdmin={role === "admin"} externalLine={<><ExternalRecordSlot objectType="rfqs" objectId={id} /><DocumentFlowSlot kind="rfq" id={id} /></>} />
       <NovaTimelineSlot objectType="rfqs" objectId={id} />
     </>
   );

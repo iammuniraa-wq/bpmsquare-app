@@ -26,6 +26,7 @@ import { PROJECT_STATUS_LABEL, isTenderProject, projectSourceNote, sourceTypeOf 
 import BuyoutSection from "@/components/contractProjects/buyout/BuyoutSection";
 import { buyoutVisible } from "@/components/contractProjects/buyout/rules";
 import { wbsSummary } from "@/lib/contractProjects/wbsSummary";
+import DocumentFlowSlot from "@/components/docflow/DocumentFlowSlot";
 
 /** The record page of a contract project: Overview (the visual summary), Budget, WBS, Buy-out (tender-made projects), Variations, Invoicing, Revisions, Handover, Activity. */
 export default async function ContractProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; revision?: string }> }) {
@@ -82,7 +83,7 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
       meta={originMeta || undefined}
       status={<StatusPill label={PROJECT_STATUS_LABEL[p.status]} tone={projectTone(p.status)} />}
       menu={<ProjectMenu projectId={p.id} status={p.status} canEdit={view.canEdit} deletable={deletable} />}
-      externalLine={<><ProjectPathBar path={view.path} /><ProjectKpiStrip view={view} buyoutOn={buyoutOn} /></>}
+      externalLine={<><ProjectPathBar path={view.path} /><ProjectKpiStrip view={view} buyoutOn={buyoutOn} /><DocumentFlowSlot kind="contract_project" id={id} /></>}
       basePath={ROUTES.contractProject(p.id)}
       activeTab={tab}
       tabs={[
