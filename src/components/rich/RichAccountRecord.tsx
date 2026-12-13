@@ -7,7 +7,7 @@ import Ring from "@/components/ui/Ring";
 import PhotoFrame from "@/components/ui/PhotoFrame";
 import StatusPill from "@/components/ui/StatusPill";
 import { RecordEditProvider } from "@/components/page/RecordEditContext";
-import { Activity, Briefcase, FileText, Gear, LifeBuoy, Mail, Package, Phone, Receipt, Shield, Sparkles, Users, CheckIcon } from "@/components/Icons";
+import { Activity, Briefcase, Calculator, FileText, Gear, LifeBuoy, Mail, Package, Phone, Receipt, Shield, Sparkles, Users, CheckIcon } from "@/components/Icons";
 import type { CurrencyDef } from "@/lib/currency";
 import type { PillarKey } from "@/lib/theme";
 import {
@@ -17,7 +17,7 @@ import {
 import RichCount from "./RichCount";
 import RichScrollSelected from "./RichScrollSelected";
 
-export type RichActionKind = "call" | "mail" | "quotation" | "case" | "contact" | "asset" | "invoice" | "project";
+export type RichActionKind = "call" | "mail" | "deal" | "standard_quote" | "quotation" | "sales_order" | "estimate" | "rfq" | "contract_project" | "case" | "contact" | "asset" | "invoice" | "project";
 /** A link-style quick action: the hero shows them as round buttons, the phone shows them in the sticky bar. */
 export type RichAction = { key: string; label: string; href: string; kind: RichActionKind };
 
@@ -26,7 +26,13 @@ export type RichRecordTab = { id: string; label: string; count?: number; content
 const ACTION_ICON: Record<RichActionKind, (p: { size: number }) => React.ReactElement> = {
   call: (p) => <Phone {...p} />,
   mail: (p) => <Mail {...p} />,
+  deal: (p) => <Briefcase {...p} />,
+  standard_quote: (p) => <FileText {...p} />,
   quotation: (p) => <Package {...p} />,
+  sales_order: (p) => <Receipt {...p} />,
+  estimate: (p) => <Calculator {...p} />,
+  rfq: (p) => <Package {...p} />,
+  contract_project: (p) => <Briefcase {...p} />,
   case: (p) => <Activity {...p} />,
   contact: (p) => <Users {...p} />,
   asset: (p) => <Gear {...p} />,

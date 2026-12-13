@@ -147,17 +147,26 @@ export default async function AccountsPage({
   const rich = isRichTenant(tenant);
   let richRows: ReturnType<typeof toRichRow>[] = [];
   if (rich) {
+    // The tile's quote shortcut opens the quote kind this workspace has: Quotations, else Standard Quotes.
+    const f = tenant?.features;
+    const quoteKind = f?.quotations === true ? "quotations" as const : f?.standard_quotes === true ? "standard_quotes" as const : null;
     let canQuote = false;
-    if (tenant?.features?.quotations === true) {
+    if (quoteKind) {
       const { supabase, tenantId, userId, role } = await requireTenantUser();
       const perms = await resolvePermissions(supabase, tenantId, userId, role);
-      canQuote = canCreateWorkcenter(perms, "quotations");
+      canQuote = canCreateWorkcenter(perms, quoteKind);
     }
-    richRows = pageRows.map((r) => toRichRow(r, {
+    const quoteNew = quoteKind === "standard_quotes" ? ROUTES.standardQuoteNew : ROUTES.quotationNew;
+    // A count chip only for a module the workspace has (contracts are AMC).
+    const gate = (c: AccountSummary["counts"]) => ({
+      contacts: f?.contacts ? c.contacts : 0, cases: f?.cases ? c.cases : 0,
+      assets: f?.assets ? c.assets : 0, contracts: f?.amc ? c.contracts : 0,
+    });
+    richRows = pageRows.map((r) => toRichRow({ ...r, counts: gate(r.counts) }, {
       href: ROUTES.account(r.account.id),
       typeLabel: ACCOUNT_TYPE_LABEL[r.account.type],
       typeTone: TYPE_TONE[r.account.type],
-      quoteHref: canQuote ? listHref(ROUTES.quotationNew, { account_id: r.account.id }) : null,
+      quoteHref: canQuote ? listHref(quoteNew, { account_id: r.account.id }) : null,
     }));
   }
 
