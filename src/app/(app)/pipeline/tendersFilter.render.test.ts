@@ -44,7 +44,7 @@ const html = (qs: string) => {
   })).replace(/<!-- -->/g, "");
 };
 /** The board, without the "Bids ending soon" section above it. */
-const board = (out: string) => out.slice(out.indexOf('data-guide="tender.filter"') > 0 ? out.indexOf('data-guide="tender.filter"') : out.indexOf("Open <b"));
+const board = (out: string) => out.slice(out.indexOf('data-guide="tender.filter"') > 0 ? out.indexOf('data-guide="tender.filter"') : out.indexOf('data-guide="pipeline.board.kpi"'));
 const titles = (out: string) => ["Estimating one", "Received soon", "Far one", "Submitted soon", "Won in October", "Lost in October", "Won in September"].filter((t) => board(out).includes(t));
 
 describe("the Tenders tab opened from the dashboard", () => {
