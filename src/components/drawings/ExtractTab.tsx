@@ -147,7 +147,7 @@ export default function ExtractTab({ drawingId, revisions, canEdit, hasRules, ha
           {hasFile && <Button size="sm" variant="quiet" href={`${base}/file`} data-guide="drawings.download">Download</Button>}
         </div>
         <div className={s.chips}>
-          {hasFile && <AutoReadLine drawingId={drawingId} revId={rev.id} fileKey={rev.file_sha256} onSettled={reload} onState={setAutoState} />}
+          {hasFile && <AutoReadLine drawingId={drawingId} revId={rev.id} fileKey={rev.file_sha256} reloadKey={reloadKey} onSettled={reload} onState={setAutoState} />}
           {hasFile && editable && mode !== "kept" && (
             <>
               <Button size="sm" variant="primary" loading={busy === "extract"} onClick={extractAgain} data-guide="drawings.extract_again">Extract again</Button>

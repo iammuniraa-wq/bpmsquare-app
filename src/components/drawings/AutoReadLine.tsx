@@ -15,7 +15,7 @@ import s from "./Extraction.module.css";
 const POLL_MS = 3000;
 const TONE = { reading: "blue", read: "green", failed: "red", skipped: "blue" } as const;
 
-export default function AutoReadLine({ drawingId, revId, fileKey, onSettled, onState }: { drawingId: string; revId: string; fileKey: string | null; onSettled?: () => void; onState?: (v: AutoReadView | null) => void }) {
+export default function AutoReadLine({ drawingId, revId, fileKey, reloadKey = 0, onSettled, onState }: { drawingId: string; revId: string; fileKey: string | null; reloadKey?: number; onSettled?: () => void; onState?: (v: AutoReadView | null) => void }) {
   const base = `/api/drawings/${drawingId}/revisions/${revId}`;
   const [state, setState] = useState<AutoReadView | null>(null);
   const [hidden, setHidden] = useState(false);
@@ -45,7 +45,7 @@ export default function AutoReadLine({ drawingId, revId, fileKey, onSettled, onS
     last.current = null;
     void tick();
     return () => { live = false; if (timer) clearTimeout(timer); };
-  }, [load, fileKey]);
+  }, [load, fileKey, reloadKey]);
 
   const label = autoReadLabel(state);
   if (hidden || !state || !label) return null;

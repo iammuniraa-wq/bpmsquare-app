@@ -215,6 +215,16 @@ export async function proposeProduct(ctx: DrawingCtx, drawing: DrawingRow, rev: 
     edits: old?.edits ?? [], accepted: null, ticks: old?.ticks,
   });
   if (!proposal) return fail(422, main.read.file === "dxf" ? "No specification table was found among the texts of this DXF. Check that the sheet's text is in the file, or attach the PDF sheet." : "No specification table was found on the main sheet. Use \"Read with AI\" to read it with the model.", { noSpec: true });
+  // Read alone and nothing found, but the sheet's own title block names it a rebar drawing or an extra sheet (a renamed file): say so, and
+  // what to do, instead of an empty review.
+  if (proposal.lines.length === 0 && !partOf) {
+    const printed = proposal.title.dwg_no?.value?.trim();
+    const own = printed ? parseDrawingNumber(printed, cfg.numbers, null) : null;
+    if (printed && own && own.role !== "main") {
+      const what = own.role === "rebar" ? "the rebar drawing" : "an extra sheet";
+      return fail(422, `Nothing to propose: this file is ${what} of ${own.base} (its title block says ${printed}), which has no product table. Upload the main drawing ${own.base} to the same project, then change this drawing's number to ${printed} on the Details tab so the two are read together.`);
+    }
+  }
   await adoptTitleRevision(ctx, drawing, rev, proposal);
   const saved = await saveProposal(ctx, rev, proposal, prior.kind === "ok" ? prior.stored.id : null);
   if (!saved.ok) return saved;
