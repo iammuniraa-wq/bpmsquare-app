@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import s from "./SidePanel.module.css";
 
 /**
@@ -22,14 +23,18 @@ export default function SidePanel({ title, subtitle, onClose, children, footer, 
 }) {
   const headActions = actions ?? footer;
   const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => { closeRef.current?.focus(); }, []);
+  // Drawn at the top of the themed shell, not where it was opened: a sticky record header (or any ancestor with its own
+  // stacking context) would otherwise keep the panel under the top bar, hiding its title and Save.
+  const [host, setHost] = useState<Element | null>(null);
+  useLayoutEffect(() => { setHost(document.querySelector("[data-theme]") ?? document.body); }, []);
+  useEffect(() => { closeRef.current?.focus(); }, [host]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  return (
+  const panel = (
     <>
       <div className={s.backdrop} data-side-backdrop="" onClick={onClose} />
       <aside className={s.panel} data-side-panel="" role="dialog" aria-modal="true" aria-label={label ?? title}>
@@ -45,4 +50,6 @@ export default function SidePanel({ title, subtitle, onClose, children, footer, 
       </aside>
     </>
   );
+  // A server render (and the first client paint) draws it in place; once mounted it moves to the shell.
+  return host ? createPortal(panel, host) : panel;
 }

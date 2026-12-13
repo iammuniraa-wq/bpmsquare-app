@@ -337,7 +337,8 @@ html[data-rich-root="true"] .bpm-sheet p { font-size: 1rem; }
 [data-rich="true"] .bpm-pager button:not(:disabled):hover { transform: translateY(-2px); box-shadow: var(--rich-shadow-2); }
 
 /* Side panel: a floating glass drawer on a desktop (a bottom sheet on a phone, section 9). */
-[data-rich="true"] [data-side-backdrop], html[data-rich-root="true"] [data-side-backdrop] { background: var(--rich-scrim) !important; backdrop-filter: blur(3px); }
+/* No blur behind the drawer: blurring a whole record page (with its glass header) made opening a panel slow. */
+[data-rich="true"] [data-side-backdrop], html[data-rich-root="true"] [data-side-backdrop] { background: var(--rich-scrim) !important; }
 [data-rich="true"] [data-side-panel], html[data-rich-root="true"] [data-side-panel] {
   top: 16px !important; right: 16px !important; bottom: 16px !important; border: 0 !important; border-radius: 32px !important;
   background: var(--rich-surface) !important; box-shadow: var(--rich-shadow-3) !important; overflow: hidden;
