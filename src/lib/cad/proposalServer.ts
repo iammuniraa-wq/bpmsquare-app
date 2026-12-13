@@ -11,7 +11,7 @@ import { loadProposal, loadProposalsOf, needsProposalUpdate, saveProposal, type 
 import type { DrawingRow, RevisionRow } from "@/lib/drawings/types";
 import { revLabelProblem } from "@/lib/drawings/rules";
 import { loadExtraction, needsExtractionUpdate, persistExtraction } from "./extractionServer";
-import { parseDrawingNumber, siblingNumbers } from "./drawingNumbers";
+import { ownProduct, parseDrawingNumber, siblingNumbers, type ParsedNumber } from "./drawingNumbers";
 import { revisionLocked } from "@/lib/drawings/foStateServer";
 import { LOCK_REFUSAL } from "@/lib/drawings/foState";
 import { buildProposal, CONVERSION_MAX_FACTOR, EDITABLE_SPEC, summaryOf, tickableKeys, tickProblem, type Edit, type ProductProposal, type SourceRef } from "./proposal";
@@ -158,6 +158,26 @@ async function adoptTitleRevision(ctx: DrawingCtx, drawing: DrawingRow, rev: Rev
   } catch { /* the register's label stays and the Revision check shows the difference */ }
 }
 
+/**
+ * How this drawing is read. The number rules group a product's sheets (V2C-IPL-1001 main, ...R rebar, ...A extra sheet); they never stop a file
+ * from being read. A number the rules do not know, or a rebar/extra sheet whose main drawing is not in the register (same project and tender, as
+ * the sibling lookup), is read as a product of its own. `main` is the main drawing when this one is read as part of it. Tenant-scoped.
+ */
+export async function resolveProductNumber(ctx: Pick<DrawingCtx, "admin" | "tenantId">, drawing: DrawingRow, cfg: CadMappingConfig, typeName: string | null): Promise<{ parsed: ParsedNumber; main: Pick<DrawingRow, "id" | "drawing_no" | "ref"> | null }> {
+  const parsed = parseDrawingNumber(drawing.drawing_no, cfg.numbers, typeName);
+  if (!parsed) return { parsed: ownProduct(drawing.drawing_no, cfg.numbers, typeName), main: null };
+  if (parsed.skip || parsed.role === "main") return { parsed, main: null };
+  const { data } = await ctx.admin.from("drawings").select("id, drawing_no, ref, project_id, opportunity_id, archived_at").eq("tenant_id", ctx.tenantId).ilike("drawing_no", parsed.base).limit(10);
+  const main = ((data ?? []) as unknown as DrawingRow[]).find((d) => !d.archived_at && d.id !== drawing.id && d.project_id === drawing.project_id && d.opportunity_id === drawing.opportunity_id && d.drawing_no.toUpperCase() === parsed.base.toUpperCase());
+  return main ? { parsed, main } : { parsed: ownProduct(drawing.drawing_no, cfg.numbers, typeName), main: null };
+}
+
+/** Why a sheet is read with its main drawing and what to do about it, in one sentence the person can act on. */
+export function partOfMessage(drawingNo: string, parsed: ParsedNumber, main: Pick<DrawingRow, "drawing_no" | "ref">): string {
+  const what = parsed.role === "rebar" ? "the rebar drawing" : "an extra sheet";
+  return `${drawingNo} is read as ${what} of ${main.drawing_no} (${main.ref}) because its number ends in "${parsed.suffix ?? ""}", so its lines show on ${main.drawing_no}. To read it on its own, change its number on the Details tab so it does not end in that letter.`;
+}
+
 // ── Propose ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 async function actor(ctx: DrawingCtx): Promise<{ id: string; email: string | null }> {
@@ -177,10 +197,9 @@ export async function proposeProduct(ctx: DrawingCtx, drawing: DrawingRow, rev: 
   if (rev.status !== "draft") return fail(409, "Only a draft revision can take a proposal. Open the draft revision of this drawing");
   if (await revisionLocked(ctx.admin, ctx.tenantId, rev.id)) return fail(409, LOCK_REFUSAL);
   const type = await loadType(ctx.admin, ctx.tenantId, drawing.type_id);
-  const parsed = parseDrawingNumber(drawing.drawing_no, cfg.numbers, type?.name ?? null);
-  if (!parsed) return fail(422, "This drawing number is not one the workspace's reading rules know");
-  if (parsed.skip) return fail(422, parsed.skip);
-  if (parsed.role !== "main") return fail(422, `This is ${parsed.role === "rebar" ? "the rebar drawing" : "an extra sheet"} of ${parsed.base}. Propose the product from its main drawing`);
+  const { parsed, main: partOf } = await resolveProductNumber(ctx, drawing, cfg, type?.name ?? null);
+  if (parsed.skip) return fail(422, `${parsed.skip}. If this drawing is a product, change its type on the Details tab and extract again.`);
+  if (partOf) return fail(422, partOfMessage(drawing.drawing_no, parsed, partOf));
 
   const prior = await loadProposal(ctx.admin, ctx.tenantId, rev.id);
   if (prior.kind === "pending") return { ok: false, ...needsProposalUpdate() };

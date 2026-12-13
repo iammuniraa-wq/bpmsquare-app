@@ -20,10 +20,10 @@ export type ParsedNumber = {
   skip: string | null;
 };
 
-const strip = (raw: string): string => raw.slice(0, 400).replace(/\\/g, "/").split("/").pop()!.replace(/\.(pdf|dxf|dwg|rvt|ifc|png|jpe?g)$/i, "").replace(/\s+/g, " ").trim().toUpperCase();
+export const cleanNumber = (raw: string): string => raw.slice(0, 400).replace(/\\/g, "/").split("/").pop()!.replace(/\.(pdf|dxf|dwg|rvt|ifc|png|jpe?g)$/i, "").replace(/\s+/g, " ").trim().toUpperCase();
 
 export function parseDrawingNumber(raw: string, cfg: CadMappingConfig["numbers"], drawingTypeName?: string | null): ParsedNumber | null {
-  const text = strip(raw);
+  const text = cleanNumber(raw);
   if (!text || numberPatternProblem(cfg.pattern)) return null;
   const m = new RegExp(cfg.pattern).exec(text);
   const g = m?.groups;
@@ -36,6 +36,20 @@ export function parseDrawingNumber(raw: string, cfg: CadMappingConfig["numbers"]
   const typeWords = (drawingTypeName ?? "").toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
   const hit = (typeCode && skipSet.has(typeCode)) ? typeCode : typeWords.find((w) => skipSet.has(w)) ?? null;
   return { base: g.base, suffix, role, rev: g.rev ?? null, tail: g.tail ?? null, typeCode, skip: hit ? `${hit} drawings are not products, so nothing is proposed from them` : null };
+}
+
+/**
+ * A number the rules do not know, or a sheet whose main drawing is not in the register, is read as a product of its own: the whole number is
+ * the base. Owner decision 2026-12-13: a file is always read; the number rules only decide how sheets are grouped, never whether a file is read.
+ */
+export function ownProduct(raw: string, cfg: CadMappingConfig["numbers"], drawingTypeName?: string | null): ParsedNumber {
+  const base = cleanNumber(raw);
+  let typeCode: string | null = null;
+  try { typeCode = new RegExp(cfg.typePattern).exec(base)?.[1] ?? null; } catch { typeCode = null; }
+  const skipSet = new Set(cfg.skipTypes.map((s) => s.toUpperCase()));
+  const typeWords = (drawingTypeName ?? "").toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+  const hit = (typeCode && skipSet.has(typeCode)) ? typeCode : typeWords.find((w) => skipSet.has(w)) ?? null;
+  return { base, suffix: null, role: "main", rev: null, tail: null, typeCode, skip: hit ? `${hit} drawings are not products, so nothing is proposed from them` : null };
 }
 
 /** The numbers a product's sibling drawings can carry: the rebar drawing and the extra sheets. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUTO_READ_STALE_MS, autoReadKey, autoReadLabel, effectiveState, shortReason, shouldAutoRead } from "./autoRead";
+import { AUTO_READ_STALE_MS, autoReadKey, autoReadLabel, autoReadProblem, effectiveState, shortReason, shouldAutoRead } from "./autoRead";
 
 const SHA = "a".repeat(64);
 const NOW = Date.parse("2026-12-07T10:00:00Z");
@@ -37,7 +37,7 @@ describe("labels", () => {
     expect(autoReadLabel({ status: "reading", lines: null, message: null, updated_at: ago(0) })).toBe("Reading the sheet…");
     expect(autoReadLabel({ status: "read", lines: 12, message: null, updated_at: ago(0) })).toBe("Read: 12 lines to review");
     expect(autoReadLabel({ status: "read", lines: 1, message: null, updated_at: ago(0) })).toBe("Read: 1 line to review");
-    expect(autoReadLabel({ status: "failed", lines: null, message: "No text layer.", updated_at: ago(0) })).toBe("Could not read: No text layer");
+    expect(autoReadLabel({ status: "failed", lines: null, message: "No text layer.", updated_at: ago(0) })).toBe("Could not read");
     expect(autoReadLabel({ status: "skipped", lines: null, message: null, updated_at: ago(0) })).toBeNull();
     expect(autoReadLabel(null)).toBeNull();
   });
@@ -48,5 +48,16 @@ describe("labels", () => {
   it("shortens a reason to one line", () => {
     expect(shortReason("a\n  b ".repeat(200)).length).toBeLessThanOrEqual(300);
     expect(shortReason("x\ny")).toBe("x y");
+  });
+});
+
+describe("autoReadProblem (shown at the top of the Extract tab)", () => {
+  it("says why the file was not read and what to do", () => {
+    expect(autoReadProblem({ status: "failed", lines: null, message: "No text layer.", updated_at: ago(0) })).toEqual({ tone: "error", text: "The file could not be read: No text layer. Press Extract again. If it still fails, save the drawing again as DXF or PDF and replace the file." });
+    expect(autoReadProblem({ status: "failed", lines: null, message: "Check that the sheet's text is in the file.", updated_at: ago(0) })?.text).toBe("The file could not be read: Check that the sheet's text is in the file.");
+    expect(autoReadProblem({ status: "failed", lines: null, message: null, updated_at: ago(0) })?.text).toMatch(/^The file could not be read\. Press Extract again/);
+    expect(autoReadProblem({ status: "skipped", lines: null, message: "X is read as the rebar drawing of Y.", updated_at: ago(0) })).toEqual({ tone: "warn", text: "X is read as the rebar drawing of Y." });
+    expect(autoReadProblem({ status: "read", lines: 3, message: null, updated_at: ago(0) })).toBeNull();
+    expect(autoReadProblem(null)).toBeNull();
   });
 });

@@ -9,7 +9,7 @@ import { claimAutoRead, rereadMainOf, runAutoRead } from "@/lib/cad/autoReadServ
 // browser computed. That fingerprint is checked again, against the stored bytes, when the revision is released.
 // A PDF or DXF sheet is then read in the background (after the response; see autoReadServer.ts), so the engineer only reviews. That read can never fail this call.
 
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 type Ctx = { params: Promise<{ id: string; revId: string }> };
 

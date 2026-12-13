@@ -15,6 +15,8 @@ import { ACCEPT_ATTR, MAX_FILE_BYTES } from "@/lib/drawings/files";
 import { STATUS_LABEL } from "@/lib/drawings/types";
 import { attachFile, call } from "./api";
 import AutoReadLine from "./AutoReadLine";
+import TopAlert from "./TopAlert";
+import { autoReadProblem, type AutoReadView } from "@/lib/cad/autoRead";
 import ExtractionExplorer from "./ExtractionPanel";
 import ProofCard, { useProof } from "./ProofCard";
 import SheetReview from "./SheetReview";
@@ -65,6 +67,7 @@ export default function ExtractTab({ drawingId, revisions, canEdit, hasRules, ha
   const [busy, setBusy] = useState<"" | "new" | "file" | "extract">("");
   const [error, setError] = useState("");
   const [extracted, setExtracted] = useState(false);
+  const [autoState, setAutoState] = useState<AutoReadView | null>(null);
   const rev = revisions.find((r) => r.id === pickedId) ?? pickRevision(revisions);
   const reload = () => setReloadKey((k) => k + 1);
 
@@ -131,7 +134,11 @@ export default function ExtractTab({ drawingId, revisions, canEdit, hasRules, ha
       </div>
       <div className={s.approval} style={{ padding: "4px 18px" }}><div style={{ flex: "1 1 auto", minWidth: 0 }}><StepBar steps={steps} label="Extract steps" /></div></div>
 
-      {error && <div role="alert" className={s.alert}>{error}</div>}
+      {(() => {
+        // One message at the top: what just failed, else why the automatic read did not read the file. It scrolls into view when it appears.
+        const auto = error ? null : autoReadProblem(autoState);
+        return <TopAlert message={error ? `${error.replace(/[.\s]+$/, "")}.` : auto?.text} tone={error ? "error" : auto?.tone} />;
+      })()}
 
       <div className={s.approval} data-guide="drawings.upload">
         <div className={s.chips}>
@@ -140,7 +147,7 @@ export default function ExtractTab({ drawingId, revisions, canEdit, hasRules, ha
           {hasFile && <Button size="sm" variant="quiet" href={`${base}/file`} data-guide="drawings.download">Download</Button>}
         </div>
         <div className={s.chips}>
-          {hasFile && <AutoReadLine drawingId={drawingId} revId={rev.id} fileKey={rev.file_sha256} onSettled={reload} />}
+          {hasFile && <AutoReadLine drawingId={drawingId} revId={rev.id} fileKey={rev.file_sha256} onSettled={reload} onState={setAutoState} />}
           {hasFile && editable && mode !== "kept" && (
             <>
               <Button size="sm" variant="primary" loading={busy === "extract"} onClick={extractAgain} data-guide="drawings.extract_again">Extract again</Button>

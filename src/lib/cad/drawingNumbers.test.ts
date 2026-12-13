@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PCBS_CAD_MAPPING } from "@/extensions/pcbs/cadMapping";
 import { numberPatternProblem } from "./config";
-import { parseDrawingNumber, sameProduct, siblingNumbers } from "./drawingNumbers";
+import { ownProduct, parseDrawingNumber, sameProduct, siblingNumbers } from "./drawingNumbers";
 
 const N = PCBS_CAD_MAPPING.numbers;
 
@@ -47,5 +47,14 @@ describe("reading a drawing number", () => {
     expect(s.sheets).not.toContain("V2C-IPL-1001R");
     expect(sameProduct("V2C-IPL-1001", " v2c-ipl-1001 ")).toBe(true);
     expect(sameProduct("V2C-IPL-1001", "V2C-IPL-1002")).toBe(false);
+  });
+});
+
+describe("a number the rules do not know (owner 2026-12-13: a file is always read)", () => {
+  it("is read as a product of its own, the whole number as its base", () => {
+    expect(parseDrawingNumber("ZV-IPL-2026ee", N)).toBeNull();
+    const p = ownProduct("ZV-IPL-2026ee", N);
+    expect(p).toMatchObject({ base: "ZV-IPL-2026EE", suffix: null, role: "main", skip: null });
+    expect(ownProduct("folder/ZV-IPL-2026s.dxf", N).base).toBe("ZV-IPL-2026S");
   });
 });

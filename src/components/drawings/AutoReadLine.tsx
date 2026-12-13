@@ -15,19 +15,21 @@ import s from "./Extraction.module.css";
 const POLL_MS = 3000;
 const TONE = { reading: "blue", read: "green", failed: "red", skipped: "blue" } as const;
 
-export default function AutoReadLine({ drawingId, revId, fileKey, onSettled }: { drawingId: string; revId: string; fileKey: string | null; onSettled?: () => void }) {
+export default function AutoReadLine({ drawingId, revId, fileKey, onSettled, onState }: { drawingId: string; revId: string; fileKey: string | null; onSettled?: () => void; onState?: (v: AutoReadView | null) => void }) {
   const base = `/api/drawings/${drawingId}/revisions/${revId}`;
   const [state, setState] = useState<AutoReadView | null>(null);
   const [hidden, setHidden] = useState(false);
   const last = useRef<string | null>(null);
   const settled = useRef(onSettled);
   settled.current = onSettled;
+  const report = useRef(onState);
+  report.current = onState;
 
   const load = useCallback(async () => {
     const r = await call<AutoReadAnswer>(`${base}/auto-read`, "GET");
-    if (!r.ok || !r.data.available) { setHidden(true); return null; }
+    if (!r.ok || !r.data.available) { setHidden(true); report.current?.(null); return null; }
     const next = effectiveState(r.data.state, Date.now());
-    setHidden(false); setState(next);
+    setHidden(false); setState(next); report.current?.(next);
     if (last.current === "reading" && next && next.status !== "reading") settled.current?.();
     last.current = next?.status ?? null;
     return next;

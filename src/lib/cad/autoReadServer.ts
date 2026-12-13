@@ -3,7 +3,7 @@ import { isMissingSchema, loadRevisions, loadType, type DrawingCtx } from "@/lib
 import type { DrawingRow, RevisionRow } from "@/lib/drawings/types";
 import { autoReadKey, effectiveState, shortReason, shouldAutoRead, type AutoReadKind, type AutoReadView, type StoredAutoRead } from "./autoRead";
 import { parseDrawingNumber } from "./drawingNumbers";
-import { isDxfName, isPdfName, isSheetName, loadCadMapping, proposeProduct } from "./proposalServer";
+import { isDxfName, isPdfName, isSheetName, loadCadMapping, partOfMessage, proposeProduct, resolveProductNumber } from "./proposalServer";
 import type { CadMappingConfig } from "./config";
 
 // The read that follows a sheet upload: when a file lands on a draft revision, the same read the engineer starts with "Read the sheet" runs in
@@ -65,9 +65,9 @@ export async function claimAutoRead(ctx: DrawingCtx, drawing: DrawingRow, rev: R
     if (existing.kind === "ok" && !shouldAutoRead({ read_key: existing.row.read_key, status: existing.row.status, updated_at: existing.row.updated_at }, key, Date.now())) return null;
 
     const type = await loadType(ctx.admin, ctx.tenantId, drawing.type_id);
-    const parsed = parseDrawingNumber(drawing.drawing_no, cfg.numbers, type?.name ?? null);
-    if (parsed && (parsed.skip || parsed.role !== "main")) {
-      await write(ctx, drawing, rev, key, { status: "skipped", message: parsed.skip ?? "Read together with its main drawing", finished: true });
+    const { parsed, main } = await resolveProductNumber(ctx, drawing, cfg, type?.name ?? null);
+    if (parsed.skip || main) {
+      await write(ctx, drawing, rev, key, { status: "skipped", message: parsed.skip ?? (main ? partOfMessage(drawing.drawing_no, parsed, main) : "Read together with its main drawing"), finished: true });
       return null;
     }
     if (!(await write(ctx, drawing, rev, key, { status: "reading" }))) return null;

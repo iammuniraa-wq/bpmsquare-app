@@ -17,6 +17,9 @@ import { revisionLocked } from "@/lib/drawings/foStateServer";
 
 type Ctx = { params: Promise<{ id: string; revId: string }> };
 
+// A large DXF (20+ MB) takes longer than the default to read.
+export const maxDuration = 300;
+
 export async function GET(_request: NextRequest, { params }: Ctx) {
   const { id, revId } = await params;
   const opened = await openRevision(id, revId);

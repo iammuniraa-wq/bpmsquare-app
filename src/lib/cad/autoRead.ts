@@ -50,7 +50,22 @@ export function autoReadLabel(v: AutoReadView | null): string | null {
   if (!v) return null;
   if (v.status === "reading") return "Reading the sheet…";
   if (v.status === "read") return `Read: ${v.lines ?? 0} line${v.lines === 1 ? "" : "s"} to review`;
-  if (v.status === "failed") return `Could not read: ${(v.message ?? "unknown reason").replace(/[.\s]+$/, "")}`;
+  // The reason itself is shown at the top of the Extract tab (autoReadProblem), where it is seen; the line only names the state.
+  if (v.status === "failed") return "Could not read";
+  return null;
+}
+
+const RETRY_HINT = "Press Extract again. If it still fails, save the drawing again as DXF or PDF and replace the file.";
+
+/** What the top of the Extract tab says about the automatic read: why it did not read the file and what to do. Null when there is nothing to say. */
+export function autoReadProblem(v: AutoReadView | null): { tone: "error" | "warn"; text: string } | null {
+  if (!v) return null;
+  if (v.status === "failed") {
+    const why = (v.message ?? "").replace(/[.\s]+$/, "");
+    if (!why) return { tone: "error", text: `The file could not be read. ${RETRY_HINT}` };
+    return { tone: "error", text: /\b(press|change|open|attach|use|check|upload|save|type)\b/i.test(why) ? `The file could not be read: ${why}.` : `The file could not be read: ${why}. ${RETRY_HINT}` };
+  }
+  if (v.status === "skipped" && v.message) return { tone: "warn", text: v.message };
   return null;
 }
 

@@ -17,6 +17,7 @@ import { pairSheets, titleFor, withRoleOverrides } from "@/lib/cad/pairing";
 import { parseDrawingNumber } from "@/lib/cad/drawingNumbers";
 import type { CadMappingConfig } from "@/lib/cad/config";
 import { attachFile, call } from "./api";
+import TopAlert from "./TopAlert";
 import s from "./NewDrawing.module.css";
 
 type Options = { types: { id: string; name: string; numbering_pattern: string | null }[]; tenders: { id: string; label: string }[]; projects: { id: string; label: string }[]; buildings: { id: string; label: string }[]; sheetNumbers?: CadMappingConfig["numbers"] | null };
@@ -110,23 +111,31 @@ export default function NewDrawingForm({ projectId = null }: { projectId?: strin
 
   async function submitMany(e: React.FormEvent) {
     e.preventDefault();
-    if (pending.length === 0) { setError("No file has a drawing number the workspace can read"); return; }
+    if (pending.length === 0) { setError("Every file in the list is already saved. Open the drawings from the register, or add another file."); return; }
     setSaving(true); setError("");
     let first: string | null = null;
     let firstMain: string | null = null;
+    let problem = "";
     const done = new Set(made);
+    // Every drawing is made first and the files follow, the main sheet's last: a rebar or extra sheet is read as part of its main drawing only
+    // when that drawing is already in the register, and the main sheet's read picks up the files of its sheets.
+    const created: { entry: (typeof pending)[number]; id: string; revId: string }[] = [];
     for (const entry of pending) {
       const r = await call<{ id: string; revision: { id: string } }>("/api/drawings", "POST", {
         drawing_no: entry.drawing_no, title: form.title.trim() || titleFor(entry), type_id: form.type_id || undefined, opportunity_id: form.opportunity_id || undefined,
         project_id: form.project_id || undefined, wbs_item_id: form.wbs_item_id || undefined, external_no: undefined, notes: form.notes,
       });
-      if (!r.ok) { setMade(done); setSaving(false); setError(`${entry.drawing_no}: ${r.error}. The sheets above this one were saved; fix this and save again.`); return; }
+      if (!r.ok) { problem = `${entry.drawing_no} could not be saved: ${r.error}. Fix it and press Save again; the other drawings are kept.`; break; }
       done.add(entry.drawing_no);
       first ??= r.data.id;
       if (entry.role === "main") firstMain ??= r.data.id;
-      const up = await attachFile(r.data.id, r.data.revision.id, files[entry.index]);
-      if (!up.ok) { setMade(done); setSaving(false); setError(`${entry.drawing_no} was saved but its file could not be sent (${up.error}). Attach it from the drawing.`); return; }
+      created.push({ entry, id: r.data.id, revId: r.data.revision.id });
     }
+    for (const c of created) {
+      const up = await attachFile(c.id, c.revId, files[c.entry.index]);
+      if (!up.ok && !problem) problem = `${c.entry.drawing_no} was saved but its file could not be sent (${up.error}). Open the drawing and upload the file again on its Extract tab.`;
+    }
+    if (problem) { setMade(done); setSaving(false); setError(problem); return; }
     const open = firstMain ?? first;
     rememberProject();
     router.push(open ? ROUTES.drawing(open) : ROUTES.drawings);
@@ -135,8 +144,8 @@ export default function NewDrawingForm({ projectId = null }: { projectId?: strin
   async function submit(e: React.FormEvent) {
     if (pairing) return submitMany(e);
     e.preventDefault();
-    if (!form.drawing_no.trim()) { setError("A drawing number is needed"); return; }
-    if (!form.title.trim()) { setError("A title is needed"); return; }
+    if (!form.drawing_no.trim()) { setError("A drawing number is needed. Type it under Drawing, or drop a file whose name carries it."); return; }
+    if (!form.title.trim()) { setError("A title is needed. Type it under Drawing."); return; }
     setSaving(true); setError("");
     const made = await call<{ id: string; revision: { id: string } }>("/api/drawings", "POST", {
       ...form, type_id: form.type_id || undefined, opportunity_id: form.opportunity_id || undefined, project_id: form.project_id || undefined, wbs_item_id: form.wbs_item_id || undefined,
@@ -166,6 +175,7 @@ export default function NewDrawingForm({ projectId = null }: { projectId?: strin
       <div style={{ marginBottom: 8 }}><Link href={ROUTES.drawings} className="bpm-backlink">← All drawings</Link></div>
       <PageHeader title="New drawing" />
       <form onSubmit={submit} className="bpm-form-page">
+        <TopAlert message={error} />
         <div className={s.cols}>
           <div className={s.stack}>
             <Card title="Files" info={DRAWING_TIPS.file} padding={18} action={<span className={s.limit}>PDF, DXF, DWG · up to 50 MB each</span>}>
@@ -280,9 +290,6 @@ export default function NewDrawingForm({ projectId = null }: { projectId?: strin
           </div>
         </div>
 
-        {error && (
-          <div role="alert" style={{ marginTop: 14, background: "var(--err-bg)", border: "1px solid var(--err-line)", borderRadius: 8, padding: "10px 14px", fontSize: 12.5, color: "var(--err-ink)" }}>{error}</div>
-        )}
         <FormFooter cancelHref={ROUTES.drawings} saving={saving} saveLabel={files.length > 0 ? "Save and read the sheet" : "Save"} left={<span>{summary}</span>} />
       </form>
     </div>

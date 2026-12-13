@@ -12,10 +12,10 @@ describe("pairSheets", () => {
     expect(out.products[0].entries.map((e) => [e.drawing_no, e.role])).toEqual([["V2C-IPL-1001", "main"], ["V2C-IPL-1001R", "rebar"], ["V2C-IPL-1001A", "sheet"]]);
     expect(out.products[0].entries[0].tail).toBe("EXTERNAL WALL");
   });
-  it("leaves out a file with no number and a second file with the same number", () => {
+  it("makes a file with no known number a drawing of its own, and leaves out a second file with the same number", () => {
     const out = pairSheets(["notes.pdf", "V2C-IPL-1001.pdf", "V2C-IPL-1001-D.dxf"], numbers);
-    expect(out.leftOut.map((l) => [l.name, l.reason])).toEqual([["notes.pdf", "No drawing number found in the file name"], ["V2C-IPL-1001-D.dxf", "Same drawing number as V2C-IPL-1001.pdf"]]);
-    expect(out.products).toHaveLength(1);
+    expect(out.leftOut.map((l) => [l.name, l.reason])).toEqual([["V2C-IPL-1001-D.dxf", "Same drawing number as V2C-IPL-1001.pdf"]]);
+    expect(out.products.map((p) => p.entries.map((e) => [e.drawing_no, e.role]))).toEqual([[["NOTES", "main"]], [["V2C-IPL-1001", "main"]]]);
   });
   it("is empty for no files", () => expect(pairSheets([], numbers)).toEqual({ products: [], leftOut: [] }));
 });

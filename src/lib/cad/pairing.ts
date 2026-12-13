@@ -2,7 +2,7 @@
 // V2C-IPL-1001, V2C-IPL-1001R.dxf its rebar drawing). Pure: the number rules are the workspace's own data (CadMappingConfig["numbers"]).
 // Each file becomes ONE drawing with that number; the reading step later finds a product's rebar and extra sheets by the same numbers.
 
-import { parseDrawingNumber, type NumberRole } from "./drawingNumbers";
+import { cleanNumber, parseDrawingNumber, type NumberRole } from "./drawingNumbers";
 import type { CadMappingConfig } from "./config";
 
 export type PairEntry = {
@@ -26,8 +26,9 @@ export function pairSheets(names: readonly string[], numbers: CadMappingConfig["
   const leftOut: PairLeftOut[] = [];
   const taken = new Map<string, string>();
   names.forEach((name, index) => {
-    const parsed = parseDrawingNumber(name, numbers, null);
-    if (!parsed) { leftOut.push({ index, name, reason: "No drawing number found in the file name" }); return; }
+    // A name without a number the rules know still becomes a drawing, numbered after the file, and is read on its own.
+    const parsed = parseDrawingNumber(name, numbers, null) ?? { base: cleanNumber(name).slice(0, 80), suffix: null, role: "main" as NumberRole, rev: null, tail: null };
+    if (!parsed.base) { leftOut.push({ index, name, reason: "The file name is empty" }); return; }
     const drawing_no = `${parsed.base}${parsed.suffix ?? ""}`;
     const key = drawing_no.toUpperCase();
     const first = taken.get(key);
