@@ -100,3 +100,42 @@ describe("POST /api/leads/[id]/convert -- the deal's contact", () => {
     expect(current.tables.opportunities[0].contact_id).toBeNull();
   });
 });
+
+describe("POST /api/leads/[id]/convert -- a lead made from an e-mail", () => {
+  const fromEmail = (name: string) => lead({ contact_id: null, custom_data: { enquiry: { contact_name: name, contact_email: "" } } });
+
+  it("takes the contact the enquiry names when this account has exactly one by that name", async () => {
+    seed(fromEmail("majed al-otaibi"), [contact({ name: "Majed Al-Otaibi" })]);
+    expect((await post()).status).toBe(201);
+    expect(current.tables.opportunities[0].contact_id).toBe(CONTACT);
+  });
+
+  it("does not guess when two contacts share the name, or the name belongs to another account", async () => {
+    seed(fromEmail("Majed"), [contact({ name: "Majed" }), contact({ id: "22222222-2222-4222-8222-222222222222", name: "Majed" })]);
+    await post();
+    expect(current.tables.opportunities[0].contact_id).toBeNull();
+    seed(fromEmail("Majed"), [contact({ name: "Majed", account_id: "a2" })]);
+    await post();
+    expect(current.tables.opportunities[0].contact_id).toBeNull();
+  });
+
+  it("when the database refuses 'converted' the lead still leaves New", async () => {
+    seed();
+    const real = current.client;
+    client = {
+      from: (table: string) => {
+        const q = real.from(table) as unknown as Record<string, (...a: unknown[]) => unknown>;
+        if (table !== "leads") return q;
+        return new Proxy(q, {
+          get: (t, p) => p === "update"
+            ? (row: { status?: string }) => row.status === "converted"
+              ? { eq: () => ({ eq: async () => ({ data: null, error: { code: "23514", message: "violates check constraint" } }) }) }
+              : (t[p as string] as (r: unknown) => unknown)(row)
+            : t[p as string],
+        });
+      },
+    } as unknown as SupabaseClient;
+    expect((await post()).status).toBe(201);
+    expect(current.tables.leads[0].status).toBe("quoted");
+  });
+});

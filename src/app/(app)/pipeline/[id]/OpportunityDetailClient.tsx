@@ -53,6 +53,7 @@ import { LogCallButton } from "@/components/tender/LogCall";
 import { nextFollowUp, overdueSummary, type CallsData } from "@/lib/tender/calls";
 import { marginSummary } from "@/lib/sales/lineMargin";
 import type { EstimationView } from "@/lib/sales/estimationRequest";
+import { useRefreshOnReturn } from "@/components/sales/useRefreshOnReturn";
 import { EstimateReadyButton, EstimationFact, SendToEstimationButton, SendToEstimationPanel, withdrawEstimation } from "@/components/sales/EstimationRequest";
 import type { BidsData } from "@/lib/tender/bids/rules";
 import type { OutcomeData } from "@/lib/tender/outcome";
@@ -175,6 +176,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
   const inr = (n: number) => formatMoney(Math.round(n), cur, {});
   const rate2 = (n: number) => formatMoney(n, cur, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const router = useRouter();
+  useRefreshOnReturn();
   const { confirm } = useFeel();
   const [pending, startTransition] = useTransition();
   // The technical bid: one workspace shared by the Overview block and its tabs. Without the module nothing is requested.
