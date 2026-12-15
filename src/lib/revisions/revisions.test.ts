@@ -248,3 +248,13 @@ describe("snapshot and history", () => {
     expect(p.lines[0].description).toBe("Item 1");
   });
 });
+
+describe("headerStatusKey", () => {
+  it("shows an issued but unsent draft as issued, and leaves every other status alone", async () => {
+    const { headerStatusKey } = await import("./state");
+    expect(headerStatusKey({ status: "draft", revision_state: "issued" }, true)).toBe("issued");
+    expect(headerStatusKey({ status: "draft", revision_state: "issued" }, false)).toBe("draft");
+    expect(headerStatusKey({ status: "draft", revision_state: "working" }, true)).toBe("draft");
+    expect(headerStatusKey({ status: "sent", revision_state: "issued" }, true)).toBe("sent");
+  });
+});

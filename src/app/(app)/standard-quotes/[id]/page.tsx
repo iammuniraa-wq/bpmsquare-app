@@ -40,7 +40,7 @@ import StandardQuoteDocumentTab, { type DocSectionDef } from "./StandardQuoteDoc
 import { editableSections } from "@/lib/pdf/framedQuote";
 import { quoteBlocks } from "@/lib/pdf/standardQuoteFrame";
 import { docColumnsReady } from "../formData";
-import { canEditContent, isLockedByIssue, printedRevisionNo, revisionsActive, workingRevisionNo } from "@/lib/revisions/state";
+import { canEditContent, headerStatusKey, isLockedByIssue, printedRevisionNo, revisionsActive, workingRevisionNo } from "@/lib/revisions/state";
 import { listRevisions } from "@/lib/revisions/server";
 import RevisionActions from "./RevisionActions";
 import RevisionsPanel from "./RevisionsPanel";
@@ -161,7 +161,9 @@ export default async function StandardQuoteDetailPage({
       backLabel="All standard quotes"
       title={quote.ref}
       meta={`Standard Quote${account?.name ? ` · ${account.name}` : ""}${revActive ? ` · ${locked ? `${revLabel(printedRevisionNo(quote))} issued` : `${revLabel(workingRev)} in preparation`}` : ""}`}
-      status={<StatusPill label={STATUS_LABEL[quote.status]} tone={STATUS_TONE[quote.status]} />}
+      status={headerStatusKey(quote, revActive) === "issued"
+        ? <StatusPill label="Issued" tone="blue" />
+        : <StatusPill label={STATUS_LABEL[quote.status]} tone={STATUS_TONE[quote.status]} />}
       primaryAction={(() => {
         // With revisions on, a working copy is issued before it is sent: Issue replaces the send step until then.
         if (revActive && !locked) return <RevisionActions quoteId={quote.id} mode="issue" workingRevision={workingRev} pendingReason={quote.pending_revision_reason ?? null} />;
