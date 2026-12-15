@@ -51,6 +51,7 @@ import { LogCallButton } from "@/components/tender/LogCall";
 import { nextFollowUp, overdueSummary, type CallsData } from "@/lib/tender/calls";
 import { marginSummary } from "@/lib/sales/lineMargin";
 import type { EstimationView } from "@/lib/sales/estimationRequest";
+import { useRefreshOnReturn } from "@/components/sales/useRefreshOnReturn";
 import { EstimateReadyButton, EstimationFact, SendToEstimationButton, SendToEstimationPanel, withdrawEstimation } from "@/components/sales/EstimationRequest";
 import type { BidsData } from "@/lib/tender/bids/rules";
 import type { OutcomeData } from "@/lib/tender/outcome";
@@ -156,6 +157,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
   const inr = (n: number) => formatMoney(Math.round(n), cur, {});
   const rate2 = (n: number) => formatMoney(n, cur, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const router = useRouter();
+  useRefreshOnReturn();
   const { confirm } = useFeel();
   const [pending, startTransition] = useTransition();
   // A tender has six tabs and no others (lib/tender/tabs.ts): an old ?tab= value or a remembered state that names a tab that is gone

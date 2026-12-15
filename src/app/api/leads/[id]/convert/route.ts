@@ -6,6 +6,8 @@ import { logChange, diffForLog } from "@/lib/changeLog";
 import { opportunityStages, initialStage, probabilityFor } from "@/lib/sales/opportunity";
 import { isSchemaPending } from "@/lib/marketing/pending";
 import { emitOpportunityCreated } from "@/lib/events/emitters";
+import { decrypt } from "@/lib/encryption";
+import { findContactByEmail } from "@/lib/marketing/contactLookup";
 
 // Lead -> deal (§4.3). Creates the opportunity from the lead (title,
 // account, source) and marks the lead "converted" -- a lead is optional
@@ -24,9 +26,9 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
   }
   const { id } = await params;
   const admin = createAdminSupabase();
-  type LeadRow = { id: string; title: string; account_id: string; source: string | null; source_campaign_id: string | null; status: string; contact_id?: string | null };
+  type LeadRow = { id: string; title: string; account_id: string; source: string | null; source_campaign_id: string | null; status: string; contact_id?: string | null; custom_data?: { enquiry?: { contact_name?: string; contact_email?: string } } | null };
   // contact_id is migration 0140; a database that has not had it yet still converts, just without the contact.
-  let { data: lead, error: leadErr } = await admin.from("leads").select("id, title, account_id, source, source_campaign_id, status, contact_id").eq("id", id).eq("tenant_id", tenantId).maybeSingle<LeadRow>();
+  let { data: lead, error: leadErr } = await admin.from("leads").select("id, title, account_id, source, source_campaign_id, status, contact_id, custom_data").eq("id", id).eq("tenant_id", tenantId).maybeSingle<LeadRow>();
   if (leadErr && isSchemaPending(leadErr)) {
     ({ data: lead } = await admin.from("leads").select("id, title, account_id, source, source_campaign_id, status").eq("id", id).eq("tenant_id", tenantId).maybeSingle<LeadRow>());
   }
@@ -37,6 +39,20 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
   if (lead.contact_id) {
     const { data: contact } = await admin.from("contacts").select("id").eq("id", lead.contact_id).eq("tenant_id", tenantId).eq("account_id", lead.account_id).maybeSingle();
     contactId = contact?.id ?? null;
+  }
+  // A lead made from a customer email (Read with AI) keeps the sender only as the enquiry's name and address, not as a contact id.
+  // Find that person among this account's contacts (by e-mail, then by exact name) so the deal does not start without them.
+  if (!contactId) {
+    const enquiry = lead.custom_data?.enquiry;
+    const email = enquiry?.contact_email ? decrypt(enquiry.contact_email) : null;
+    const byEmail = email ? await findContactByEmail(admin, tenantId, email) : null;
+    if (byEmail && byEmail.account_id === lead.account_id) contactId = byEmail.id;
+    else if (enquiry?.contact_name?.trim()) {
+      const want = enquiry.contact_name.trim().toLowerCase();
+      const { data: people } = await admin.from("contacts").select("id, name").eq("tenant_id", tenantId).eq("account_id", lead.account_id).limit(500);
+      const named = ((people ?? []) as { id: string; name: string | null }[]).filter((p) => (p.name ?? "").trim().toLowerCase() === want);
+      if (named.length === 1) contactId = named[0].id;
+    }
   }
 
   const { data: existing } = await admin.from("opportunities").select("id, ref").eq("lead_id", id).eq("tenant_id", tenantId).maybeSingle();
@@ -54,7 +70,10 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
   const { data, error } = await insertWithMasterRef<{ id: string; ref: string | null }>(admin, "opportunities", tenantId, record, "id, ref");
   if (error || !data) return NextResponse.json({ error: error?.message ?? "Insert failed" }, { status: 500 });
 
-  await admin.from("leads").update({ status: "converted" }).eq("id", id).eq("tenant_id", tenantId);
+  // leads.status has a CHECK that older databases never widened to "converted"; that update then fails and the lead stayed "New" in the
+  // Document flow. Fall back to the nearest allowed value ("quoted" = being worked, shown as done) so the lead always leaves "New".
+  const marked = await admin.from("leads").update({ status: "converted" }).eq("id", id).eq("tenant_id", tenantId);
+  if (marked.error) await admin.from("leads").update({ status: "quoted" }).eq("id", id).eq("tenant_id", tenantId);
 
   const user = await getAuthUser();
   await logChange(supabase, {
