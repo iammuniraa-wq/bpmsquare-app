@@ -69,3 +69,9 @@ export const LOCKED_PATCH_KEYS = [
 export function lockedKeysIn(body: Record<string, unknown>): string[] {
   return LOCKED_PATCH_KEYS.filter((k) => k in body);
 }
+
+/** The status word the record header shows. An issued revision is not a draft any more, even though `status` stays "draft"
+ *  until the quotation is sent: show "Issued" so the header agrees with the "Rev. NN issued" line beside it. */
+export function headerStatusKey(quote: Pick<StandardQuote, "status" | "revision_state">, active: boolean): StandardQuote["status"] | "issued" {
+  return quote.status === "draft" && isLockedByIssue(quote, active) ? "issued" : quote.status;
+}

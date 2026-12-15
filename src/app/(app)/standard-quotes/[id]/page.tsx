@@ -42,7 +42,7 @@ import StandardQuoteDocumentTab, { type DocSectionDef } from "./StandardQuoteDoc
 import { editableSections } from "@/lib/pdf/framedQuote";
 import { quoteBlocks } from "@/lib/pdf/standardQuoteFrame";
 import { docColumnsReady } from "../formData";
-import { canEditContent, isLockedByIssue, printedRevisionNo, revisionsActive, workingRevisionNo } from "@/lib/revisions/state";
+import { canEditContent, headerStatusKey, isLockedByIssue, printedRevisionNo, revisionsActive, workingRevisionNo } from "@/lib/revisions/state";
 import { listRevisions } from "@/lib/revisions/server";
 import RevisionActions from "./RevisionActions";
 import RevisionsPanel from "./RevisionsPanel";
@@ -150,6 +150,11 @@ export default async function StandardQuoteDetailPage({
   const base = `/api/standard-quotes/${quote.id}`;
   const terms = tenant?.config?.standard_quote_terms;
   const accept: RecordAction = { label: terms?.accept_action?.trim() || "Mark accepted", endpoint: base, body: { status: "accepted" }, errorText: "Failed to update status" };
+  // With a deal the quote is accepted by recording the customer's PO (one form, the same as the Customer PO panel);
+  // the plain status action stays for a quote without a deal, and as the fallback when the PO form is not available.
+  const acceptControl = pipelineOn && deal && isSent
+    ? <CustomerPoSlot opportunityId={deal.id} quoteId={quote.id} layout="header" acceptQuoteLabel={accept.label} fallback={<RecordActionButton action={accept} />} />
+    : <RecordActionButton action={accept} />;
   const actions: RecordAction[] = [
     { label: "Mark as sent", endpoint: base, body: { status: "sent" }, hidden: !isDraft || (revActive && !locked), errorText: "Failed to update status" },
     { label: "Copy to a new quotation", endpoint: `${base}/copy`, method: "POST", redirectTo: ROUTES.standardQuote("{id}"), successText: "Copied as {ref}", errorText: "Failed to copy the quotation" },
@@ -162,12 +167,14 @@ export default async function StandardQuoteDetailPage({
       backLabel="All standard quotes"
       title={quote.ref}
       meta={`Standard Quote${account?.name ? ` · ${account.name}` : ""}${revActive ? ` · ${locked ? `${revLabel(printedRevisionNo(quote))} issued` : `${revLabel(workingRev)} in preparation`}` : ""}`}
-      status={<StatusPill label={quote.status === "accepted" && terms?.accepted?.trim() ? terms.accepted.trim() : STATUS_LABEL[quote.status]}tone={STATUS_TONE[quote.status]} />}
+      status={headerStatusKey(quote, revActive) === "issued"
+        ? <StatusPill label="Issued" tone="blue" />
+        : <StatusPill label={quote.status === "accepted" && terms?.accepted?.trim() ? terms.accepted.trim() : STATUS_LABEL[quote.status]} tone={STATUS_TONE[quote.status]} />}
       primaryAction={(() => {
         // With revisions on, a working copy is issued before it is sent: Issue replaces the send step until then.
         if (revActive && !locked) return <RevisionActions quoteId={quote.id} mode="issue" workingRevision={workingRev} pendingReason={quote.pending_revision_reason ?? null} />;
         const send = <SendStandardQuote quoteId={quote.id} quoteRef={quote.ref} resend={!isDraft} />;
-        const main = isDraft ? send : isSent ? <><RecordActionButton action={accept} />{send}</> : invoicesOn && isAccepted && !invoice ? <RecordActionButton action={createInvoice} /> : undefined;
+        const main = isDraft ? send : isSent ? <>{acceptControl}{send}</> : invoicesOn && isAccepted && !invoice ? <RecordActionButton action={createInvoice} /> : undefined;
         const extras = createSalesOrder || projectAction ? <>{createSalesOrder}{projectAction}</> : null;
         return main && extras ? <>{main}{extras}</> : main ?? extras ?? undefined;
       })()}

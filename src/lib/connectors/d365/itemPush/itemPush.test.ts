@@ -225,14 +225,14 @@ describe("the BOM line warehouse", () => {
 
   it("says warehouse not set while no BOM line field names one, and still sends the line as before", () => {
     const pl = planProduct({ product, lines: [line], cfg: resolveItemPushConfig(PCBS_ITEM_PUSH, null), prefix: "", area: "pcbs", sentSkus: new Set() });
-    expect(pl.warnings.join(" ")).toMatch(/Warehouse not set/);
+    expect(pl.warnings.join(" ")).toMatch(/Warehouse not named/);
     expect(pl.problems).toEqual([]);
   });
 
   it("goes quiet and puts the value on every line once the mapping names it", () => {
     const cfg = resolveItemPushConfig(PCBS_ITEM_PUSH, { entities: { bom_line: { field_map: { ...ITEM_PUSH_DEFAULTS.entities.bom_line.field_map, ConsumptionWarehouseId: "MAIN" } } } });
     const pl = planProduct({ product, lines: [line], cfg, prefix: "", area: "pcbs", sentSkus: new Set() });
-    expect(pl.warnings.join(" ")).not.toMatch(/Warehouse not set/);
+    expect(pl.warnings.join(" ")).not.toMatch(/Warehouse not named/);
     expect(renderBody(cfg.entities.bom_line, { ...pl.bom!.lines[0].vars, bom_id: "B1" }, "pcbs")).toMatchObject({ ConsumptionWarehouseId: "MAIN" });
   });
 });

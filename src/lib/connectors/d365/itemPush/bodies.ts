@@ -47,7 +47,7 @@ export function bomWarehouseSet(cfg: Pick<ItemPushConfig, "entities">): boolean 
   return Object.entries(cfg.entities.bom_line.field_map).some(([field, template]) => /warehouse/i.test(field) && template.trim() !== "");
 }
 
-export const WAREHOUSE_NOT_SET = "Warehouse not set on the BOM lines: F&O takes none. Name it in the item push settings (the BOM line's warehouse field) when the company has chosen one.";
+export const WAREHOUSE_NOT_SET = "Warehouse not named on the BOM lines: F&O will use the site default. Name one in the item push settings to override.";
 
 /** The required fields a body does not carry (null and empty text count as missing). */
 export function missingFields(body: Body, required: readonly string[] | undefined): string[] {

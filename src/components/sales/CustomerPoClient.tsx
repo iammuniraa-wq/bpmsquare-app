@@ -15,10 +15,12 @@ import s from "@/components/inbox/inbox.module.css";
  * on the deal (the server marks the deal awarded through its existing won flow); a quote only passes its own id so the
  * PO also shows on it. Labels and values only: what the action does is behind the "i".
  */
-export default function CustomerPoClient({ opportunityId, quoteId, pos, currency, canEdit, dealOpen, layout = "card" }: {
+export default function CustomerPoClient({ opportunityId, quoteId, pos, currency, canEdit, dealOpen, layout = "card", acceptQuoteLabel }: {
   opportunityId: string; quoteId?: string; pos: CustomerPo[]; currency: string | null; canEdit: boolean; dealOpen: boolean;
   /** "header": one button in the record header (the PO number once recorded) that opens the PO and the form; no card. */
   layout?: "card" | "header";
+  /** On a quote's header: the button label, and recording the PO also marks that quote accepted (the deal is already awarded by the PO). */
+  acceptQuoteLabel?: string;
 }) {
   const router = useRouter();
   const { toast } = useFeel();
@@ -55,6 +57,10 @@ export default function CustomerPoClient({ opportunityId, quoteId, pos, currency
       const res = await fetch(`/api/opportunities/${opportunityId}/po`, { method: "POST", body: form });
       const json = (await res.json().catch(() => ({}))) as { error?: string; award?: string };
       if (!res.ok) { setError(json.error ?? "Could not record the PO."); return; }
+      if (quoteId && acceptQuoteLabel) {
+        const acc = await fetch(`/api/standard-quotes/${quoteId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "accepted" }) }).catch(() => null);
+        if (!acc || !acc.ok) toast({ text: "PO recorded, but the quote could not be marked accepted.", tone: "error" });
+      }
       toast({ text: json.award === "closed" ? "PO recorded. The deal is awarded." : "PO recorded.", tone: "success" });
       setOpen(false); setNumber(""); setValue(""); setFile(null);
       router.refresh();
@@ -91,11 +97,11 @@ export default function CustomerPoClient({ opportunityId, quoteId, pos, currency
     return (
       <>
         <Button variant="secondary" data-guide="deal.customer_po_add" style={{ minHeight: 44 }} onClick={() => setOpen(true)}>
-          {latest ? `PO ${latest.po_number}` : "Customer PO received"}
+          {latest ? `PO ${latest.po_number}` : acceptQuoteLabel ?? "Customer PO received"}
         </Button>
         {open && (
           <SidePanel
-            title={latest ? "Customer PO" : "Customer PO received"}
+            title={latest ? "Customer PO" : acceptQuoteLabel ?? "Customer PO received"}
             onClose={() => setOpen(false)}
             footer={canEdit ? <Button variant="primary" loading={busy} onClick={save}>Record PO</Button> : undefined}
           >
