@@ -54,7 +54,7 @@ export default function StandardQuoteDealCard({ quoteId, accountId, deal }: { qu
       {deal ? (
         <div>
           <Link href={ROUTES.pipelineDetail(deal.id)} style={{ fontSize: 13, fontWeight: 600, color: c.accent, textDecoration: "none" }}>{deal.ref ? `${deal.ref} · ` : ""}{deal.title}</Link>
-          <div style={{ fontSize: 11.5, color: c.hint, marginTop: 2, textTransform: "capitalize" }}>{deal.stage} · {deal.outcome}</div>
+          <div style={{ fontSize: 11.5, color: c.hint, marginTop: 2, textTransform: "capitalize" }}>{deal.stage.toLowerCase() === deal.outcome.toLowerCase() ? deal.stage : `${deal.stage} · ${deal.outcome}`}</div>
           <div style={{ marginTop: 6 }}>
             <Button variant="quiet" size="sm" disabled={pending} onClick={() => link(null)}>Unlink</Button>
           </div>
