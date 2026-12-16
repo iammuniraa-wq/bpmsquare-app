@@ -46,7 +46,11 @@ export type EstimateScreenProps = {
   /** The `?tab=` (today's, or an old bookmarked one) and the old `?line=`. */
   tab?: string;
   line?: string;
+  /** The Rich record page's "Related" tab, as one more tab of the one strip. */
+  related?: React.ReactNode;
 };
+
+const TAB_IDS_WITH_RELATED = [...ESTIMATE_TAB_IDS, "related"];
 
 /**
  * /estimates/[id]: a saved estimate as three or four tabs (`?tab=`, so a reload or a shared link lands on the same one).
@@ -64,8 +68,9 @@ export default function EstimateScreen(p: EstimateScreenProps) {
   const { estimate: e, template } = p;
   const schedule = hasScheduleRiskTab(template);
   const scenarioTab = hasScenarioTab(template);
-  const tabs = useMemo(() => estimateTabs({ schedule, saved: true, scenarios: scenarioTab }), [schedule, scenarioTab]);
-  const [tab, setTab] = useUrlTab(ESTIMATE_TAB_IDS);
+  const hasRelated = !!p.related;
+  const tabs = useMemo(() => [...estimateTabs({ schedule, saved: true, scenarios: scenarioTab }), ...(hasRelated ? [{ id: "related", label: "Related" }] : [])], [schedule, scenarioTab, hasRelated]);
+  const [tab, setTab] = useUrlTab(hasRelated ? TAB_IDS_WITH_RELATED : ESTIMATE_TAB_IDS);
   const active = tabs.some((t) => t.id === tab) ? tab : "estimate";
   const target = useMemo(() => tabTarget(p.tab), [p.tab]);
   const [priceOpen, setPriceOpen] = useState(!!target?.openPrice);
@@ -124,6 +129,7 @@ export default function EstimateScreen(p: EstimateScreenProps) {
           {active === "scenarios" && tpl && scenarios && <ScenarioLab template={tpl} host={scenarios} onUsed={() => setTab("estimate")} />}
           {active === "schedule" && <ScheduleRiskPanel shown={shown} rules={template?.rules ?? []} rates={template?.rates ?? []} geometry={template?.geometry}
               record={{ id: e.id, canEdit: p.canEdit, locked, hasQuote: !!p.quote || !!e.standard_quote_id }} />}
+          {active === "related" && p.related}
           {active === "activity" && (
             <>
               <DetailsCard

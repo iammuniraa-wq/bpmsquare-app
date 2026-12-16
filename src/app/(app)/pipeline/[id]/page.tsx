@@ -193,6 +193,7 @@ export default async function OpportunityDetailPage({ params, searchParams }: { 
             <RelatedFlowList kind="opportunity" id={id} />
             <ExternalRecordSlot objectType="opportunities" objectId={id} />
             <SourceEmailSlot objectType="opportunities" objectId={id} bare />
+            {acceptedQuotes.map((q) => <QuoteProjectAction key={q.id} sourceType="standard_quote" sourceId={q.id} ready strip />)}
             {opp.stage === "awarded" ? <CustomerPoSlot opportunityId={id} layout="card" /> : null}
           </>
         )

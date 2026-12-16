@@ -7,6 +7,8 @@ import StepBar, { type StepDef } from "@/components/ui/StepBar";
 import { useFeel } from "@/components/FeelProvider";
 import { bomChip, routeChip, LOCK_TEXT, type FoStateRow } from "@/lib/drawings/foState";
 import type { ProductAnswer } from "@/lib/cad/view";
+import { tickedLines, type ProductProposal } from "@/lib/cad/proposal";
+import { NOT_RECORDED, whereRead } from "@/lib/cad/whereRead";
 import { FlowResults, type SendFlow } from "./sendFlow";
 import { fmtDate } from "./view";
 import "@/styles/rich-push.css";
@@ -45,7 +47,7 @@ export function nextLine(o: { final: boolean; sent: boolean; approved: boolean; 
 }
 
 export default function RichPushView({
-  flow, row, state, steps, rev, final, approved, sentNow, canSend, canWrite, why, ticked, running, push, extractHref, error,
+  flow, row, state, steps, rev, final, approved, sentNow, canSend, canWrite, why, ticked, running, push, extractHref, error, proposal,
 }: {
   flow: SendFlow;
   row: FoStateRow | null;
@@ -63,7 +65,10 @@ export default function RichPushView({
   push: () => void;
   extractHref: string;
   error: string;
+  proposal: ProductProposal;
 }) {
+  // One item can be built from several lines of the drawing (a bar diameter on two pages): every place is named once.
+  const readFrom = (sku: string): string => [...new Set(tickedLines(proposal).filter((l) => l.sku === sku).map((l) => whereRead(proposal, l).text))].join("; ") || NOT_RECORDED;
   const sent = state?.sent ?? null;
   const item = sent?.item_number ?? row?.item_number ?? null;
   const bom = sent?.bom_id ?? row?.bom_id ?? null;
@@ -129,8 +134,8 @@ export default function RichPushView({
         <summary>{`Bill of materials lines (${lines.length})`}</summary>
         {lines.length === 0 ? <p>No lines yet.</p> : (
           <table className="rich-push__table">
-            <thead><tr><th>Item</th><th>Line</th><th className="n">Qty</th></tr></thead>
-            <tbody>{lines.map((l) => <tr key={l.sku}><td><code>{l.sku}</code></td><td>{l.name}</td><td className="n">{l.qty.toLocaleString("en-GB", { maximumFractionDigits: 4 })} {l.uom ?? ""}</td></tr>)}</tbody>
+            <thead><tr><th>Item</th><th>Line</th><th>Read from</th><th className="n">Qty</th></tr></thead>
+            <tbody>{lines.map((l) => <tr key={l.sku}><td><code>{l.sku}</code></td><td>{l.name}</td><td>{readFrom(l.sku)}</td><td className="n">{l.qty.toLocaleString("en-GB", { maximumFractionDigits: 4 })} {l.uom ?? ""}</td></tr>)}</tbody>
           </table>
         )}
       </details>

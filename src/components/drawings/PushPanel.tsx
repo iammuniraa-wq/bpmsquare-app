@@ -138,7 +138,7 @@ export default function PushPanel({ drawingId, revisions, extractHref }: { drawi
     return (
       <RichPushView
         flow={flow} row={row} state={flow.state} steps={pushSteps([stages[0], stages[1], stages[2], stages[3]])} rev={rev.rev_label} final={final} approved={approved}
-        sentNow={sentNow} canSend={canSend} canWrite={!!canWrite} why={why} ticked={ticked} running={running} push={push} extractHref={extractHref} error={error}
+        sentNow={sentNow} canSend={canSend} canWrite={!!canWrite} why={why} ticked={ticked} running={running} push={push} extractHref={extractHref} error={error} proposal={mine}
       />
     );
   }

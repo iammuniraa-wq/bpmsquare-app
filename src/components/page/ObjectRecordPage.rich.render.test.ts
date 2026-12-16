@@ -50,7 +50,10 @@ describe("every wired record page switches only on the Rich theme", () => {
     });
   }
   it("the plain-deal client and the push panel decide with useRichUi", () => {
-    expect(read("src/app/(app)/pipeline/[id]/OpportunityDetailClient.tsx")).toMatch(/useRichUi\(\) && !tender/);
+    const deal = read("src/app/(app)/pipeline/[id]/OpportunityDetailClient.tsx");
+    expect(deal).toMatch(/const richOn = useRichUi\(\)/);
+    expect(deal).toMatch(/const richDeal = richOn && !tender/);
+    expect(deal).toMatch(/const richTender = richOn && !!tender/);
     expect(read("src/components/drawings/PushPanel.tsx")).toMatch(/const rich = useRichUi\(\)/);
   });
 });

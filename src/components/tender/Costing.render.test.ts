@@ -491,7 +491,7 @@ describe("the Costing tab on the deal page", () => {
     // The page hands a tender the raw ?tab= (an old "estimates" lands on Costing in lib/tender/tabs.ts); ?boqfilter= alone opens the Bill of quantities.
     expect(pageSrc).toContain("initialTab={tenderTab ? wantedTab : undefined}");
     expect(pageSrc).toContain('sp?.boqfilter ? "boq"');
-    expect(pageSrc).toMatch(/related=\{rfqOn && !tender \?/);
+    expect(pageSrc).toMatch(/const rfqCard = rfqOn && !tender \?/);
   });
 
   it("the standard deal's RFQ card is untouched: it still gets its Related tab", () => {

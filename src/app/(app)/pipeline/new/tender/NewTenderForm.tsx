@@ -41,7 +41,7 @@ export default function NewTenderForm({ accounts: initialAccounts, contacts = []
   const rich = useRichUi();
   const [readOpen, setReadOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const showMore = !rich || moreOpen;
+  const showMore = !rich || moreOpen || !!read;
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [form, setForm] = useState({ account_id: "", title: "", contact_id: "", amount: "", tender_no: "", issuer_name: "", portal: "", closing_at: "", source: "direct" });
@@ -210,7 +210,7 @@ export default function NewTenderForm({ accounts: initialAccounts, contacts = []
             </Select>
           </Field>}
         </div>
-        {rich && !moreOpen && <div style={{ marginTop: 8 }}><Button variant="quiet" style={{ minHeight: 44 }} data-guide="tender.new.more" onClick={() => setMoreOpen(true)}>More: contact, issuer, portal, source</Button></div>}
+        {!showMore && <div style={{ marginTop: 8 }}><Button variant="quiet" style={{ minHeight: 44 }} data-guide="tender.new.more" onClick={() => setMoreOpen(true)}>More: contact, issuer, portal, source</Button></div>}
       </Card>
     </ObjectFormPage>
   );

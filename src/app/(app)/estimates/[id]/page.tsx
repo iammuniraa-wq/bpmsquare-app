@@ -79,12 +79,17 @@ export default async function EstimatePage({
   // Rich record header: the page-level pieces only (key fields, stage bar, the document flow as the Related tab); the working screen is untouched.
   const rich = isRichTenant(tenant);
   const totals = estimate.totals;
+  const dealId = (estimate as { opportunity_id?: string | null }).opportunity_id ?? dealLine?.opportunityId ?? null;
+  const { data: standardDeal } = rich && !tenderCtx && dealId && tenant?.features?.pipeline === true && canViewWorkcenter(perms, "pipeline")
+    ? await supabase.from("opportunities").select("id, ref, title").eq("id", dealId).eq("tenant_id", tenantId).maybeSingle()
+    : { data: null };
+  const deal = tenderCtx?.deal ?? (standardDeal as { id: string; ref: string | null; title: string } | null);
   const closedStage = estimate.status === "lost" ? "Lost" : "Won";
   const richSpec = rich ? {
     stages: { labels: ["Draft", "Quoted", closedStage], current: estimate.status === "draft" ? 0 : estimate.status === "quoted" ? 1 : 2, allDone: estimate.status === "won" },
     fields: [
       { label: "Account", value: account?.name ?? "—", href: account ? ROUTES.account(account.id) : undefined },
-      { label: "Deal", value: tenderCtx ? (tenderCtx.deal.ref ?? tenderCtx.deal.title) : "—", href: tenderCtx ? ROUTES.pipelineDetail(tenderCtx.deal.id) : undefined },
+      { label: "Deal", value: deal ? (deal.ref ?? deal.title) : "—", href: deal ? ROUTES.pipelineDetail(deal.id) : undefined },
       { label: "Price", value: totals ? formatMoney(totals.price, resolveCurrency(tenant?.config), {}) : "—" },
       { label: "Margin", value: totals ? `${totals.margin_pct.toLocaleString("en-US", { maximumFractionDigits: 1 })}%` : "—" },
     ],
@@ -131,11 +136,11 @@ export default async function EstimatePage({
             accounts={(accountsRes.data ?? []) as { id: string; name: string }[]}
             contacts={(contactsRes.data ?? []) as { id: string; name: string; account_id: string | null }[]}
             lineProducts={lineProducts}
-            tab={tab} line={line}
+            tab={tab} line={line} related={rich ? <RelatedFlowList kind="estimate" id={id} /> : undefined}
           />
           </>
         ),
-      }, ...(rich ? [{ id: "related", label: "Related", content: <RelatedFlowList kind="estimate" id={id} /> }] : [])]}
+      }]}
     />
   );
 }
