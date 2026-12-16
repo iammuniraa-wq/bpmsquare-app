@@ -7,7 +7,8 @@ import { uomChoices } from "@/lib/sales/uom";
 import PriceTrace, { type PriceTraceStep } from "@/components/pricing/PriceTrace";
 import { useTraceDetail, useCurrency, useTenantFeature, useViewableWorkcenters } from "@/lib/tenant-context";
 import PriceWithEstimateDialog, { type PickedEstimate } from "@/components/estimator/PriceWithEstimateDialog";
-import { estimateRefOf, priceFromEstimate, stripEstimateTag, withEstimateTag } from "@/lib/estimator/lineEstimate";
+import { estimateRefOf } from "@/lib/estimator/lineEstimate";
+import { estimateLineFields } from "@/lib/estimator/dealLine";
 import CreateRfqButton from "@/components/rfq/CreateRfqButton";
 import RfqDialog from "@/components/rfq/RfqDialog";
 import RfqLineChip from "@/components/rfq/RfqLineChip";
@@ -596,12 +597,9 @@ export default function DocumentLinesEditor({
 
   /** Apply an estimate's selling price to one line (see lib/estimator/lineEstimate.ts for the rule). */
   function applyEstimate(line: Line, e: PickedEstimate) {
-    const priced = priceFromEstimate(e.price, line.qty);
-    if (!priced) { onError(`${e.ref ?? "This estimate"} has no price yet.`); return; }
-    const base = stripEstimateTag(line.description).trim() || e.name;
-    // The line's cost is the estimate's cost spread the same way as its price (the estimate's own margin then shows on the line).
-    const unitCost = showCost && e.cost != null && e.cost > 0 && e.price > 0 ? String(Math.round(Number(priced.rate) * (e.cost / e.price) * 100) / 100) : undefined;
-    updateLine(line.id, { qty: priced.qty, rate: priced.rate, description: e.ref ? withEstimateTag(base, e.ref) : base, ...(unitCost ? { unit_cost: unitCost } : {}) });
+    const f = estimateLineFields(line, e, showCost);
+    if (!f) { onError(`${e.ref ?? "This estimate"} has no price yet.`); return; }
+    updateLine(line.id, f);
   }
 
   /** "Update price": re-read the estimate behind the line's tag and apply its current price. */
@@ -1300,10 +1298,16 @@ export default function DocumentLinesEditor({
       if (!l) return null;
       const q = new URLSearchParams();
       if (accountId) q.set("account_id", accountId);
-      if (documentType === "opportunity" && documentId) q.set("opportunity", documentId);
+      if (documentType === "opportunity" && documentId) {
+        q.set("opportunity", documentId);
+        // The line itself, so the estimate page can offer "Use on deal line N" (checked there against this workspace's deal).
+        q.set("deal_line", l.id);
+        q.set("deal_line_no", String(lines.findIndex((x) => x.id === l.id) + 1));
+      }
       return (
         <PriceWithEstimateDialog
           accountId={accountId || undefined}
+          opportunityId={documentType === "opportunity" ? documentId : undefined}
           newEstimateHref={`/estimates/new${q.size ? `?${q}` : ""}`}
           onClose={() => setEstLineOpen(null)}
           onPick={(e) => { setEstLineOpen(null); applyEstimate(l, e); }}

@@ -8,7 +8,13 @@ describe("priceFromEstimate", () => {
   });
   it("a quantity spreads the lump sum into a unit price", () => {
     expect(priceFromEstimate(1200, "4")).toEqual({ qty: "4", rate: "300" });
-    expect(priceFromEstimate(100, "3")).toEqual({ qty: "3", rate: "33.33" });
+    expect(priceFromEstimate(100, "3")).toEqual({ qty: "3", rate: "33.333333" });
+  });
+  it("the line total equals the estimate total for a large quantity", () => {
+    const r = priceFromEstimate(2090632, "9360")!;
+    expect(Math.round(Number(r.qty) * Number(r.rate))).toBe(2090632);
+    // the old two-place rate gave 2,090,650
+    expect(Math.round(9360 * (Math.round((2090632 / 9360) * 100) / 100))).toBe(2090650);
   });
   it("no price, no change", () => {
     expect(priceFromEstimate(0, "2")).toBeNull();

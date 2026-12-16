@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import Field from "@/components/ui/Field";
 import { Input, Select, Textarea } from "@/components/ui/Input";
@@ -88,6 +89,7 @@ export function SendToEstimationPanel({ opportunityId, view, members, onClose, o
 
 export function EstimateReadyButton({ opportunityId, onDone }: { opportunityId: string; onDone: (notice: string, error?: string) => void }) {
   const [busy, setBusy] = useState(false);
+  const router = useRouter();
   return (
     <Button
       variant="primary" loading={busy} data-guide="deal.estimation.ready" style={{ minHeight: 44 }}
@@ -95,6 +97,8 @@ export function EstimateReadyButton({ opportunityId, onDone }: { opportunityId: 
         setBusy(true);
         try {
           const err = await post(opportunityId, { action: "ready" });
+          // The header fact and the estimators' queue are server-rendered: re-read them whatever the caller does with the message.
+          if (!err) router.refresh();
           onDone(err ? "" : "Marked ready. The deal owner has been told.", err ?? undefined);
         } finally { setBusy(false); }
       }}

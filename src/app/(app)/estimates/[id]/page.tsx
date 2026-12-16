@@ -17,6 +17,7 @@ import RecordMoreMenu from "@/components/page/RecordMoreMenu";
 import EstimateStatusPill from "../EstimateStatusPill";
 import { quoteAbility } from "../quoteAbility";
 import EstimateScreen from "./EstimateScreen";
+import { verifiedDealLine } from "@/lib/estimator/dealLineServer";
 import SourceEmailSlot from "@/components/inbox/SourceEmailSlot";
 import QuoteProjectAction from "@/components/contractProjects/QuoteProjectAction";
 
@@ -26,13 +27,13 @@ export default async function EstimatePage({
   params, searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tab?: string; line?: string }>;
+  searchParams: Promise<{ tab?: string; line?: string; opportunity?: string; deal_line?: string }>;
 }) {
   await requireWorkcenterView("estimates");
   await requireFeature("estimator");
   const { supabase, tenantId, userId, role } = await requireTenantUser();
   const { id } = await params;
-  const { tab, line } = await searchParams;
+  const { tab, line, opportunity: dealParam, deal_line: dealLineParam } = await searchParams;
 
   const { bundle, missing } = await loadEstimateBundle(supabase, tenantId, id);
   if (missing) {
@@ -69,6 +70,8 @@ export default async function EstimatePage({
       })
     : null;
   const { canQuote, quoteUnavailable } = quoteAbility(perms, tenant, canEdit, !!quote, tenderCtx !== null);
+  // Came from a deal line's "Price with estimate" (Save as draft keeps the link): offer "Use on deal line" while nothing has been quoted.
+  const dealLine = tenderCtx === null && !quote && canEdit && tenant?.features?.pipeline === true ? await verifiedDealLine(createAdminSupabase(), tenantId, dealParam, dealLineParam) : null;
 
   return (
     <ObjectRecordPage
@@ -106,7 +109,7 @@ export default async function EstimatePage({
             estimate={estimate} lines={lines} template={template} templateOutdated={template_outdated}
             account={account} contact={contact} quote={quote}
             vatPct={estimate.totals?.vat_pct ?? meta.vat_pct} createdLabel={fmtDate(estimate.created_at)}
-            canEdit={canEdit} canQuote={canQuote} quoteUnavailable={quoteUnavailable} fromTender={tenderCtx !== null} isAdmin={isAdmin}
+            canEdit={canEdit} canQuote={canQuote} quoteUnavailable={quoteUnavailable} fromTender={tenderCtx !== null} dealLine={dealLine} isAdmin={isAdmin}
             accounts={(accountsRes.data ?? []) as { id: string; name: string }[]}
             contacts={(contactsRes.data ?? []) as { id: string; name: string; account_id: string | null }[]}
             lineProducts={lineProducts}

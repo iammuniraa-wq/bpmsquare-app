@@ -11,6 +11,7 @@ export const ESTIMATE_TIPS = {
   margin: "Added to the cost to give the price. The customer only sees the price.",
   price: "Each bar is one line of the quote as a share of the price before VAT. Costs and margin are under How the price is built.",
   createQuote: "Creates a quote for the customer with one line per section. Unit costs and margin are never shown to the customer.",
+  useOnDealLine: "Saves the estimate and puts its price on the deal line you came from, then takes you back to the deal. The line total equals the estimate total.",
   needsSave: "Available once the estimate is saved.",
   exportScope: "Physical items only, or every line including labour, transport and overhead.",
 } as const;

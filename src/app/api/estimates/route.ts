@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { createAdminSupabase } from "@/lib/supabase-server";
 import { logChange, diffForLog } from "@/lib/changeLog";
 import { linkEstimateToEmail } from "@/lib/inbox/estimateLink";
 import { validateTemplate } from "@/lib/estimator/template";
@@ -48,9 +49,17 @@ export async function POST(req: NextRequest) {
       if (!isUuid(rawDeal)) return NextResponse.json({ error: "opportunity_id must be an id." }, { status: 422 });
       const { openTenderDealRequest } = await import("@/lib/tender/dealAccess");
       const gate = await openTenderDealRequest(rawDeal, false);
-      if (!gate.ok) return NextResponse.json({ error: "Tender deal not found." }, { status: 404 });
-      dealId = gate.req.opp.id;
-      dealCustomer = { account_id: gate.req.opp.account_id ?? null, contact_id: gate.req.opp.contact_id ?? null };
+      if (gate.ok) {
+        dealId = gate.req.opp.id;
+        dealCustomer = { account_id: gate.req.opp.account_id ?? null, contact_id: gate.req.opp.contact_id ?? null };
+      } else {
+        // Not a tender deal: a standard deal of THIS workspace may still be linked (the estimate started from its line's "Price with estimate").
+        const { loadOpportunity } = await import("@/lib/sales/opportunityServer");
+        const opp = await loadOpportunity(createAdminSupabase(), tenantId, rawDeal);
+        if (!opp) return NextResponse.json({ error: "Deal not found." }, { status: 404 });
+        dealId = opp.id;
+        dealCustomer = { account_id: opp.account_id ?? null, contact_id: opp.contact_id ?? null };
+      }
     }
 
     // An estimate made from a contract project's Estimates tab: the project must be one of this workspace's own.

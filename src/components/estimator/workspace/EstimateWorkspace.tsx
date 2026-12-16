@@ -23,6 +23,7 @@ import CustomerPreview from "./CustomerPreview";
 import EmailIntake from "./EmailIntake";
 import PriceCard from "./PriceCard";
 import QuoteActions from "./QuoteActions";
+import type { DealLineLink } from "@/lib/estimator/dealLine";
 import SenderCard from "./SenderCard";
 import VisualStack from "./VisualStack";
 import { fenceViewOf } from "@/lib/estimator/fenceView";
@@ -70,6 +71,8 @@ export type WorkspaceProps = {
   quoteUnavailable: string | null;
   /** The estimate belongs to a tender deal: no Create quote (the BOQ is the end of the road) and the email source starts closed. */
   fromTender?: boolean;
+  /** Opened from a deal line (checked against this workspace on the server): the main action prices that line. Never set for a tender estimate. */
+  dealLine?: DealLineLink | null;
   saved?: SavedEstimate;
   /** A bill-of-materials code to light up on arrival (old ?line= links). */
   initialHighlight?: string | null;
@@ -126,7 +129,7 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
     template: t, values: draft.values, margin: draft.margin, vatPct: p.vatPct,
     fixedUnitCosts: carriedUnitCosts(saved, params), schedule: saved?.schedule,
   });
-  const act = useEstimateActions({ draft, savedId: saved?.id, savedAccountId: saved?.accountId, savedContactId: saved?.contactId, dirty });
+  const act = useEstimateActions({ draft, savedId: saved?.id, savedAccountId: saved?.accountId, savedContactId: saved?.contactId, dirty, dealLine: p.fromTender ? null : p.dealLine ?? null });
 
   const showStored = !!saved && !dirty;
   const preview = live.preview;
@@ -260,7 +263,7 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
                     onContinue={(id) => { draft.setAccountId(id); void act.createQuote(id); }} onCancel={() => act.setNeedAccount(false)} />
                 </div>
               )}
-              <QuoteActions quote={saved?.quote ?? null} canQuote={p.canQuote && p.canEdit} quoteUnavailable={p.quoteUnavailable} forTender={!!p.fromTender} blocked={blocked} blockedShown={!view}
+              <QuoteActions quote={saved?.quote ?? null} canQuote={p.canQuote && p.canEdit} quoteUnavailable={p.quoteUnavailable} forTender={!!p.fromTender} dealLine={p.dealLine ?? null} canUseOnLine={p.canEdit && !locked} onUseOnLine={() => void act.useOnDealLine()} blocked={blocked} blockedShown={!view}
                 busy={act.busy} isNew={!saved} error={act.error} onCreate={() => void act.createQuote()} onSaveDraft={() => void act.saveDraft()} />
             </PriceCard>
             </div>

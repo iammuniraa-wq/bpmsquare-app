@@ -148,24 +148,26 @@ export type ListedEstimate = {
   template_id: string | null; template_name: string | null; template_version: number | null;
   currency: string | null; margin_pct: number; totals: EstimateTotals | null;
   standard_quote_id: string | null; created_at: string; updated_at: string;
+  opportunity_id?: string | null;
 };
 
 export async function listEstimates(
   supabase: SupabaseClient, tenantId: string, p: ListParams
 ): Promise<{ rows: ListedEstimate[]; total: number; missing: boolean }> {
-  let q = supabase
-    .from("estimates")
-    .select("id, ref, name, status, account_id, contact_id, template_id, template_version, currency, margin_pct, totals, standard_quote_id, created_at, updated_at, accounts(name), estimate_templates(name)", { count: "exact" })
-    .eq("tenant_id", tenantId);
-  if (p.status) q = q.eq("status", p.status);
-  if (p.account_id) q = q.eq("account_id", p.account_id);
-  if (p.template_id) q = q.eq("template_id", p.template_id);
-  if (p.q) q = q.or(`name.ilike.%${p.q}%,ref.ilike.%${p.q}%`);
+  const base = "id, ref, name, status, account_id, contact_id, template_id, template_version, currency, margin_pct, totals, standard_quote_id, created_at, updated_at, accounts(name), estimate_templates(name)";
   const from = (p.page - 1) * p.page_size;
-  const { data, error, count } = await q
-    .order(p.sort, { ascending: p.dir === "asc" })
-    .order("id")
-    .range(from, from + p.page_size - 1);
+  // opportunity_id (0227) is read when it exists, so the picker can put this deal's estimates first; a database without it lists as before.
+  const run = (cols: string) => {
+    let q = supabase.from("estimates").select(cols, { count: "exact" }).eq("tenant_id", tenantId);
+    if (p.status) q = q.eq("status", p.status);
+    if (p.account_id) q = q.eq("account_id", p.account_id);
+    if (p.template_id) q = q.eq("template_id", p.template_id);
+    if (p.q) q = q.or(`name.ilike.%${p.q}%,ref.ilike.%${p.q}%`);
+    return q.order(p.sort, { ascending: p.dir === "asc" }).order("id").range(from, from + p.page_size - 1);
+  };
+  let res = await run(`${base}, opportunity_id`);
+  if (res.error && (res.error.code === "42703" || res.error.code === "PGRST204")) res = await run(base);
+  const { data, error, count } = res;
   if (error) {
     if (isMissingRelation(error)) return { rows: [], total: 0, missing: true };
     throw { status: 500, message: error.message };
