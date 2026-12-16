@@ -71,7 +71,7 @@ export default function MappingTab() {
   );
   const choice = choices.find((c) => c.key === key) ?? choices[0];
 
-  const discard = async () => !dirty || (await confirm({ title: "Discard your changes?", body: "The fields you changed in this mapping have not been saved.", confirmLabel: "Discard", tone: "danger" }));
+  const discard = async () => !dirty || (await confirm({ title: "Discard your changes?", body: "Your changes in this mapping have not been saved.", confirmLabel: "Discard", tone: "danger" }));
   const pick = async (next: string) => {
     if (next === key || !(await discard())) return;
     setDirty(false); setKey(next);
@@ -101,7 +101,7 @@ export default function MappingTab() {
         </span>
       </div>
       {view === "values" && hasValues
-        ? <MappingValueLists connection={choice.connection} system={/^(webhook|conn):/.test(choice.connection) ? choice.label : mw.connector.shortName} />
+        ? <MappingValueLists connection={choice.connection} system={/^(webhook|conn):/.test(choice.connection) ? choice.label : mw.connector.shortName} onDirty={setDirty} />
         : <MappingFields key={choice.key} choice={choice} onDirty={setDirty} />}
     </>
   );

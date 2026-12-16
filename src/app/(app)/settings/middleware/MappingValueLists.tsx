@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Button from "@/components/ui/Button";
 import InfoTip from "@/components/ui/InfoTip";
+import MoreMenu from "@/components/ui/MoreMenu";
+import { SettingsSave } from "@/components/settings/SettingsHeaderActions";
 import { Input, Select } from "@/components/ui/Input";
 import { useFeel } from "@/components/FeelProvider";
 import s from "./middleware.module.css";
@@ -34,9 +36,9 @@ function OrgPick({ draft, org, i, invalid, onChange }: { draft: ListDraft; org: 
   );
 }
 
-/** One list as a two-column table. Plain props, so a test renders it as it is. */
-export function ListTable({ draft, counts, unmapped, org, onChange }: {
-  draft: ListDraft; counts?: ValueListView["counts"]; unmapped?: ValueListView["unmapped"]; org?: OrgDirectoryView | null; onChange: (d: ListDraft) => void;
+/** One list: its options and actions on top, then the two-column table. Plain props, so a test renders it as it is. */
+export function ListTable({ draft, counts, unmapped, org, actions, onChange }: {
+  draft: ListDraft; counts?: ValueListView["counts"]; unmapped?: ValueListView["unmapped"]; org?: OrgDirectoryView | null; actions?: ReactNode; onChange: (d: ListDraft) => void;
 }) {
   const problems = listProblems(draft);
   const choices = defaultChoices(draft);
@@ -44,6 +46,21 @@ export function ListTable({ draft, counts, unmapped, org, onChange }: {
   const gaps = unmapped ? [...unmapped.out.map((v) => ({ side: "out" as const, v })), ...unmapped.in.map((v) => ({ side: "in" as const, v }))] : [];
   return (
     <div className={s.stack} style={{ gap: 10 }}>
+      <div className={s.rowBetween}>
+        {orgList ? (
+          <InfoTip label={draft.label}>{draft.kind === "sales_area" ? MIDDLEWARE_TIPS.orgSalesArea : MIDDLEWARE_TIPS.orgCompany}</InfoTip>
+        ) : (
+          <div className={s.row}>
+            <label className={`${s.small} ${s.muted}`} htmlFor={`def-${draft.kind}`}>Default for unknown inbound</label>
+            <Select id={`def-${draft.kind}`} style={{ width: "auto", maxWidth: "100%" }} value={draft.default_in ?? ""} onChange={(e) => onChange({ ...draft, default_in: e.target.value || null })}>
+              <option value="">Keep the code</option>
+              {choices.map((c) => <option key={c} value={c}>{c}</option>)}
+            </Select>
+            <InfoTip label="Default for unknown inbound">{MIDDLEWARE_TIPS.listDefault}</InfoTip>
+          </div>
+        )}
+        {actions && <span className={s.row}>{actions}</span>}
+      </div>
       {gaps.length > 0 && (
         <div className={s.valueChips} role="group" aria-label="Values without a row">
           {gaps.slice(0, 12).map((g) => (
@@ -88,25 +105,11 @@ export function ListTable({ draft, counts, unmapped, org, onChange }: {
           {counts && <span className={`${s.small} ${s.muted}`}>{counterLine(counts)}</span>}
         </div>
       </div>
-      {orgList ? (
-        <div className={s.row}>
-          <InfoTip label={draft.label}>{draft.kind === "sales_area" ? MIDDLEWARE_TIPS.orgSalesArea : MIDDLEWARE_TIPS.orgCompany}</InfoTip>
-        </div>
-      ) : (
-        <div className={s.row}>
-          <label className={`${s.small} ${s.muted}`} htmlFor={`def-${draft.kind}`}>Default for unknown inbound</label>
-          <Select id={`def-${draft.kind}`} style={{ width: "auto", maxWidth: "100%" }} value={draft.default_in ?? ""} onChange={(e) => onChange({ ...draft, default_in: e.target.value || null })}>
-            <option value="">Keep the code</option>
-            {choices.map((c) => <option key={c} value={c}>{c}</option>)}
-          </Select>
-          <InfoTip label="Default for unknown inbound">{MIDDLEWARE_TIPS.listDefault}</InfoTip>
-        </div>
-      )}
     </div>
   );
 }
 
-export default function MappingValueLists({ connection, system }: { connection: string; system: string }) {
+export default function MappingValueLists({ connection, system, onDirty }: { connection: string; system: string; onDirty?: (dirty: boolean) => void }) {
   const { confirm } = useFeel();
   const data = useLoad(() => getValueLists(connection), [connection]);
   const d = data.data;
@@ -120,6 +123,13 @@ export default function MappingValueLists({ connection, system }: { connection: 
   const fileRef = useRef<HTMLInputElement>(null);
   const importFor = useRef<string>("");
   const { flash, show } = useFlash();
+
+  const dirtyKinds = Object.keys(drafts).filter((k) => {
+    const live = d?.lists.find((l) => l.kind === k);
+    return isListDirty(live ? draftOf(live) : null, drafts[k]);
+  });
+  const anyDirty = dirtyKinds.length > 0;
+  useEffect(() => { onDirty?.(anyDirty); }, [anyDirty, onDirty]);
 
   useEffect(() => {
     if (!d) return;
@@ -155,13 +165,22 @@ export default function MappingValueLists({ connection, system }: { connection: 
     }
   };
 
-  const saveOne = (kind: string) => run(`save:${kind}`, async () => {
-    const x = drafts[kind];
-    await saveValueList(connection, kind, { label: x.label, rows: cleanListRows(x.rows), default_in: x.default_in });
-    setDrafts((c) => { const n = { ...c }; delete n[kind]; return n; });
-    await data.reload();
-    show(true, `${x.label} saved.`);
-  });
+  const save = () => {
+    // A list with a marked row can be closed, so open it rather than leave Save grey with no reason in sight.
+    const bad = dirtyKinds.find((k) => listProblems(drafts[k]).length > 0);
+    if (bad) { setOpen(bad); setProblem(new ApiProblem(`${drafts[bad].label}: correct the marked rows first.`, 422)); return; }
+    void run("save", async () => {
+      const names: string[] = [];
+      for (const kind of dirtyKinds) {
+        const x = drafts[kind];
+        await saveValueList(connection, kind, { label: x.label, rows: cleanListRows(x.rows), default_in: x.default_in });
+        setDrafts((c) => { const n = { ...c }; delete n[kind]; return n; });
+        names.push(x.label);
+      }
+      await data.reload();
+      show(true, `${names.join(", ")} saved.`);
+    });
+  };
 
   const removeOne = async (kind: string) => {
     if (!(await confirm({ title: "Delete this list?", body: "A list a mapping line uses cannot be deleted.", confirmLabel: "Delete", tone: "danger" }))) return;
@@ -186,7 +205,7 @@ export default function MappingValueLists({ connection, system }: { connection: 
       return next;
     });
     setOpen(lists[0].kind);
-    show(true, `${lists.length} list${lists.length === 1 ? "" : "s"} proposed. Press Save list to keep them.`);
+    show(true, `${lists.length} list${lists.length === 1 ? "" : "s"} proposed. Press Save mapping to keep them.`);
   });
 
   const chooseFile = async (f: File | undefined) => {
@@ -208,6 +227,7 @@ export default function MappingValueLists({ connection, system }: { connection: 
 
   return (
     <>
+      <SettingsSave dirty={anyDirty} saving={busy === "save"} onSave={save} label="Save mapping" />
       <div className={s.rowBetween}>
         <span className="bpm-label-row"><h3 className="bpm-t-label">Lists for {system}</h3><InfoTip label="Value mapping">{MIDDLEWARE_TIPS.valueMapping}</InfoTip></span>
         <span className={s.row}>
@@ -243,10 +263,10 @@ export default function MappingValueLists({ connection, system }: { connection: 
         if (!draft) return null;
         const live = saved(kind);
         const isOpen = open === kind;
-        const dirty = isListDirty(live ? draftOf(live) : null, draft);
+        const dirty = dirtyKinds.includes(kind);
         const counts = live?.counts ?? { rows: cleanListRows(draft.rows).length, unused: 0, unmapped: draft.rows.filter(needsCode).length };
         return (
-          <section key={kind} className={s.listCard} aria-label={draft.label}>
+          <section key={kind} className={`${s.listCard} ${s.vlCard}`} aria-label={draft.label}>
             <button type="button" className={s.listHead} aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : kind)}>
               <span className={s.fieldName}>{draft.label}</span>
               <span className={`${s.small} ${s.muted}`}>{counterLine(counts)}{dirty ? " · unsaved" : ""}</span>
@@ -254,14 +274,22 @@ export default function MappingValueLists({ connection, system }: { connection: 
             </button>
             {isOpen && (
               <div className={s.listBody}>
-                <ListTable draft={draft} counts={live?.counts} unmapped={live?.unmapped} org={d.org} onChange={(x) => setDrafts((c) => ({ ...c, [kind]: x }))} />
-                <div className={s.row}>
-                  <Button size="sm" variant="primary" onClick={() => void saveOne(kind)} disabled={!dirty || listProblems(draft).length > 0} loading={busy === `save:${kind}`}>Save list</Button>
-                  {!isOrgKind(kind) && <Button size="sm" onClick={() => void proposeOne(kind)} loading={busy === `prop:${kind}`}>Propose from target</Button>}
-                  {live && <a className="bpm-btn bpm-btn-quiet bpm-btn-sm" href={valueListCsvUrl(connection, kind)} download>Export CSV</a>}
-                  <Button size="sm" variant="quiet" onClick={() => { importFor.current = kind; fileRef.current?.click(); }}>Import CSV</Button>
-                  <Button size="sm" variant="quiet" onClick={() => void removeOne(kind)}>Delete</Button>
-                </div>
+                <ListTable
+                  draft={draft} counts={live?.counts} unmapped={live?.unmapped} org={d.org} onChange={(x) => setDrafts((c) => ({ ...c, [kind]: x }))}
+                  actions={(
+                    <>
+                      {!isOrgKind(kind) && <Button size="sm" onClick={() => void proposeOne(kind)} loading={busy === `prop:${kind}`}>Propose from target</Button>}
+                      <MoreMenu
+                        label={`More for ${draft.label}`}
+                        items={[
+                          { label: "Export CSV", href: valueListCsvUrl(connection, kind), hidden: !live },
+                          { label: "Import CSV", onSelect: () => { importFor.current = kind; fileRef.current?.click(); } },
+                          { label: "Delete list", danger: true, onSelect: () => void removeOne(kind) },
+                        ]}
+                      />
+                    </>
+                  )}
+                />
               </div>
             )}
           </section>

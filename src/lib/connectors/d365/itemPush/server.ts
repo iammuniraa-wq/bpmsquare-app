@@ -319,6 +319,7 @@ function summarise(p: Prepared, rows: CheckRow[], fo: FoState | null): CheckResu
   const newItems = rows.filter((r) => todo(r.item) && !r.blockers.length).length;
   const newBoms = rows.filter((r) => todo(r.bom) && !r.blockers.length).length;
   const newRoutes = rows.filter((r) => todo(r.route) && !r.blockers.length).length;
+  const newUnits = rows.filter((r) => !r.blockers.length).flatMap((r) => r.conversions ?? []).filter((c) => c.state === "new").length;
   const ready = rows.filter((r) => !r.blockers.length).length;
   const after: string[] = [];
   if (newBoms) after.push(AFTER_BOM);
@@ -326,7 +327,7 @@ function summarise(p: Prepared, rows: CheckRow[], fo: FoState | null): CheckResu
   const headline = p.demo ? "Demo workspace: nothing is read from or sent to the ERP."
     : blocked ? `${blocked} of ${rows.length} ${rows.length === 1 ? "item is" : "items are"} not ready to send.`
     : !fo ? "Checked offline."
-    : newItems + newBoms + newRoutes === 0 ? "Everything is already in F&O."
+    : newItems + newBoms + newRoutes === 0 ? (newUnits ? `Ready: ${newUnits} new unit conversion${newUnits === 1 ? "" : "s"}. The rest is already in F&O.` : "Everything is already in F&O.")
     : `Ready: ${newItems} new ${newItems === 1 ? "item" : "items"}, ${newBoms} new ${newBoms === 1 ? "BOM" : "BOMs"}${p.conf.routes ? `, ${newRoutes} new ${newRoutes === 1 ? "route" : "routes"}` : ""}.`;
   return {
     ok: blocked === 0 && !p.demo, headline, environment: p.cfg.environment_url, company: p.area, prefix: p.prefix, rows,

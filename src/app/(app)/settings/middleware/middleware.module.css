@@ -352,6 +352,9 @@
   display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 14px; box-sizing: border-box; text-align: start;
   font: inherit; color: var(--ink); background: none; border: 0; cursor: pointer;
 }
+/* The card clips its corners; a value list must not, or its menu is cut off when the list is short. */
+.vlCard { overflow: visible; }
+.vlCard .listHead { border-radius: var(--card-radius); }
 .listHead:hover { background: var(--panel2); }
 .listHead:focus-visible { outline: 2px solid var(--modern-accent, var(--tenant-accent, var(--accent))); outline-offset: -2px; }
 .listHead .chev { margin-inline-start: auto; }
