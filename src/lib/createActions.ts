@@ -27,5 +27,6 @@ export const CREATE_ACTIONS: CreateAction[] = [
   { label: "New ABM program", href: "/marketing/abm/new", featureKey: "abm", workcenterKey: "abm" },
   { label: "New Journey",   href: "/marketing/journeys/new", featureKey: "journeys", workcenterKey: "marketing_journeys" },
   { label: "New Project",   href: "/wfm/projects/new", featureKey: "wfm_projects", workcenterKey: "wfm" },
+  { label: "New migration", href: "/migration/new", featureKey: "data_migration", workcenterKey: "migration" },
   { label: "New Technician", href: "/technicians/new", featureKey: "technicians", workcenterKey: "technicians" },
 ];

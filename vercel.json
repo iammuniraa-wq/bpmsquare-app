@@ -103,6 +103,10 @@
       "schedule": "30 4 * * *"
     },
     {
+      "path": "/api/migration/cron",
+      "schedule": "*/2 * * * *"
+    },
+    {
       "path": "/api/tenders/cron/room-digest",
       "schedule": "*/15 * * * *"
     }

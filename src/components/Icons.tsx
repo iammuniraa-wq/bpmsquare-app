@@ -441,6 +441,18 @@ export function ArrowLeftRight(p: P) {
   );
 }
 
+/** Two records changing places: the data migration app. */
+export function ArrowRightLeft(p: P) {
+  return (
+    <Svg {...p}>
+      <path d="m16 3 4 4-4 4" />
+      <path d="M20 7H9" />
+      <path d="m8 21-4-4 4-4" />
+      <path d="M4 17h11" />
+    </Svg>
+  );
+}
+
 export function FileStack(p: P) {
   return (
     <Svg {...p}>

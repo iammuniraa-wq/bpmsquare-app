@@ -21,7 +21,7 @@ describe("NAV groups", () => {
   it("Insights holds Analytics and Pricing; Admin holds Data Workbench, Audit & Users, Settings", () => {
     const labels = (k: string) => NAV.find((g) => g.group === k)!.items.map((i) => i.label);
     expect(labels("INSIGHTS")).toEqual(["Analytics", "Pricing"]);
-    expect(labels("ADMIN")).toEqual(["Data Workbench", "Audit & Users", "Settings"]);
+    expect(labels("ADMIN")).toEqual(["Data Workbench", "Migration", "Audit & Users", "Settings"]);
   });
 
   it("lists Employees once under Master data; Workforce has 'Workforce employees' for supervisors", () => {

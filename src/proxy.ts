@@ -140,6 +140,10 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/api/signals/cron/") ||
     pathname.startsWith("/api/pricing/cron/") ||
     pathname === "/api/webhooks/cron" ||
+    // Migration: the scheduled run (CRON_SECRET) and the three bridge calls (a per-project random token, only its hash stored)
+    // carry their own credential, checked inside the router. Exact paths, nothing deeper rides along.
+    pathname === "/api/migration/cron" ||
+    /^\/api\/migration\/bridge\/(hello|next|rows)$/.test(pathname) ||
     // RFQ supplier reply link (lib/rfq/token.ts + lib/rfq/publicReply.ts):
     // the signed token IS the credential, checked inside the page and route
     // against the recipient's current nonce and the tenant's own host.
