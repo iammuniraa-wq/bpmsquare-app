@@ -41,13 +41,14 @@ export default function NewTenderForm({ accounts: initialAccounts, contacts = []
   const rich = useRichUi();
   const [readOpen, setReadOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const showMore = !rich || moreOpen || !!read;
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [form, setForm] = useState({ account_id: "", title: "", contact_id: "", amount: "", tender_no: "", issuer_name: "", portal: "", closing_at: "", source: "direct" });
   const [titleEdited, setTitleEdited] = useState(false);
   const [accounts, setAccounts] = useState(initialAccounts);
   const [read, setRead] = useState<ReadResult | null>(null);
+  // Fields the reader filled in are never hidden.
+  const showMore = !rich || moreOpen || !!read;
   const [kept, setKept] = useState<Set<number>>(new Set());
   const [language, setLanguage] = useState<LineLanguage>("original");
   const [createdId, setCreatedId] = useState<string | null>(null);

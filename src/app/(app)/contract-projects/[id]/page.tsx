@@ -60,7 +60,9 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
   }
   if (found.kind !== "ok") notFound();
   // The WBS and the employees who can own an item are read only where they are drawn: Overview (its counts), Budget and WBS.
-  const onBudgetTab = tab === "budget";
+  // In Rich the page can open on Budget, so no ?tab= needs what Budget needs.
+  const rich = isRichTenant(tenant);
+  const onBudgetTab = tab === "budget" || (rich && !tab);
   const onWbsTab = tab === "wbs";
   const withPackages = onBudgetTab || onWbsTab || !tab || tab === "overview";
   const view = await buildProjectView(req, found.project, { revisionId: revision && UUID_RE.test(revision) ? revision : null, withPackages });
@@ -111,7 +113,6 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
     : { href: ROUTES.contractProjects, label: "All contract projects" };
   const originMeta = [view.account_name, qo ? projectSourceNote(sourceType, qo.ref) : null, origin?.bid ? `from bid v${origin.bid.version_no}` : null, origin?.boq?.file_name, wbsLine].filter(Boolean).join(" · ");
 
-  const rich = isRichTenant(tenant);
   const allTabs = pickTabs(tenant?.config?.contract_project_tabs, tenant?.config?.contract_project_tab_labels, [
         ...(tenant?.config?.contract_project_tabs?.includes("boq") ? [{
           id: "boq", label: "BOQ",
