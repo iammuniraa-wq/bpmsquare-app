@@ -5,7 +5,7 @@ import { c } from "@/lib/theme";
 import { UOM_OPTIONS } from "@/lib/constants";
 import { uomChoices } from "@/lib/sales/uom";
 import PriceTrace, { type PriceTraceStep } from "@/components/pricing/PriceTrace";
-import { useTraceDetail, useCurrency, useTenantFeature, useViewableWorkcenters } from "@/lib/tenant-context";
+import { useTraceDetail, useCurrency, useRichUi, useTenantFeature, useViewableWorkcenters } from "@/lib/tenant-context";
 import PriceWithEstimateDialog, { type PickedEstimate } from "@/components/estimator/PriceWithEstimateDialog";
 import { estimateRefOf } from "@/lib/estimator/lineEstimate";
 import { estimateLineFields } from "@/lib/estimator/dealLine";
@@ -117,6 +117,13 @@ const gridRowFor = (rfq: boolean, numWidth = "26px", est = false, cost = false):
   const base = est ? withEstimateColumn(rfq ? GRID_COLUMNS_RFQ : GRID_COLUMNS) : rfq ? GRID_COLUMNS_RFQ : GRID_COLUMNS;
   return { display: "grid", gridTemplateColumns: `${numWidth} ${cost ? withCostColumns(base) : base}`, alignItems: "center", borderBottom: `1px solid ${c.line}` };
 };
+// Rich theme: the product and its description are stacked so both can be read at laptop width, the RFQ and the estimate share one "Price from"
+// column, and "Price" (the engine's answer) shows only once a line has one.
+const richGridRow = (numWidth: string, cost: boolean, price: boolean, from: boolean): React.CSSProperties => ({
+  display: "grid", alignItems: "center", borderBottom: `1px solid ${c.line}`,
+  gridTemplateColumns: [numWidth, "minmax(240px,1fr)", "88px", "96px", ...(cost ? ["92px", "76px"] : []), "104px", "64px", "116px", ...(price ? ["96px"] : []), ...(from ? ["168px"] : []), "46px"].join(" "),
+});
+const richMinWidth = (cost: boolean, price: boolean, from: boolean): number => 780 + (cost ? 168 : 0) + (price ? 96 : 0) + (from ? 168 : 0);
 const internalCell: React.CSSProperties = { background: "var(--amberbg)" };
 const cell: React.CSSProperties = { padding: "4px 4px", display: "flex", alignItems: "center", minWidth: 0 };
 const headCell: React.CSSProperties = { padding: "6px 6px", fontSize: 10.5, fontWeight: 600, color: c.hint, textTransform: "uppercase", letterSpacing: 0.4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
@@ -258,7 +265,9 @@ export default function DocumentLinesEditor({
   const estimatorOn = useTenantFeature("estimator") && (viewable === "all" || viewable.includes("estimates"));
   const [estLineOpen, setEstLineOpen] = useState<string | null>(null);
   const [estBusy, setEstBusy] = useState<string | null>(null);
-  const gridRow = gridRowFor(!!rfqModule, hasItemNos ? "56px" : "26px", estimatorOn, showCost);
+  const rich = useRichUi();
+  const numWidth = hasItemNos ? "56px" : "26px";
+  const priceFrom = !!rfqModule || estimatorOn;
   // The margin box keeps what the person is typing ("18." is not a number yet) until it loses focus; the rate follows each valid value.
   const [marginDraft, setMarginDraft] = useState<Record<string, string>>({});
   const costSummary = showCost ? marginSummary(lines.map((l) => ({ ...l, amount: lineAmount(l), group_type: l.group_type || null, group_id: l.group_id || null, break_of: l.break_of || null, break_qty: l.break_qty ? parseFloat(l.break_qty) || null : null }))) : null;
@@ -633,7 +642,7 @@ export default function DocumentLinesEditor({
     if (ref) {
       return (
         <span style={{ display: "inline-flex", alignItems: "center", gap: 4, maxWidth: "100%" }}>
-          <button type="button" data-guide="line-estimate-chip" onClick={() => openEstimate(ref)} title="Open this estimate" style={{ ...chip, background: "var(--tealbg)", color: "var(--tealink)", cursor: "pointer", minHeight: 24 }}>Estimate {ref}</button>
+          <button type="button" data-guide="line-estimate-chip" onClick={() => openEstimate(ref)} title="Open this estimate" style={{ ...chip, background: "var(--tealbg)", color: "var(--tealink)", cursor: "pointer", minHeight: 24 }}>{rich ? ref : `Estimate ${ref}`}</button>
           <button type="button" data-guide="line-estimate-update" disabled={estBusy === line.id} onClick={() => refreshFromEstimate(line, ref)} title="Read the estimate again and apply its current price" style={{ ...chip, background: "none", border: `1px solid ${c.line}`, color: c.accent, cursor: "pointer" }}>{estBusy === line.id ? "…" : "Update price"}</button>
         </span>
       );
@@ -750,6 +759,9 @@ export default function DocumentLinesEditor({
     );
   }
 
+  const showPrice = !rich || pricingBusyIds.size > 0 || lines.some((l) => !!statusChip(l));
+  const gridRow = rich ? richGridRow(numWidth, showCost, showPrice, priceFrom) : gridRowFor(!!rfqModule, numWidth, estimatorOn, showCost);
+
   function lineRow(line: Line, no: number, opts: { dim?: boolean; breaks?: Line[] }) {
     const breaks = opts.breaks ?? [];
     const product = products.find((p) => p.id === line.product_id);
@@ -757,7 +769,7 @@ export default function DocumentLinesEditor({
       <div key={line.id}>
         <div style={{ ...gridRow, opacity: opts.dim ? 0.55 : 1 }}>
           <div style={{ ...cell, justifyContent: "center", fontSize: 11.5, color: c.hint, textDecoration: line.show_on_pdf ? "none" : "line-through" }} title={line.show_on_pdf ? undefined : "Hidden from the PDF"}>{line.sl_no || no}</div>
-          <div style={{ ...cell, gap: 4 }}>
+          <div style={rich ? { ...cell, gap: 4, flexDirection: "column-reverse", alignItems: "stretch" } : { ...cell, gap: 4 }}>
             {products.length > 0 && (
               <select
                 value={line.product_id} title={product ? `${product.ref ? `${product.ref} · ` : ""}${product.name}` : "Pick a catalog product to price it with the engine"}
@@ -766,13 +778,13 @@ export default function DocumentLinesEditor({
                   chooseProduct(line.id, e.target.value);
                   if (hadPrice && e.target.value) scheduleAutoReprice(line.id, e.target.value, line.qty);
                 }}
-                style={{ ...cinp, width: 140, flexShrink: 0, color: line.product_id ? c.ink : c.hint }}
+                style={{ ...cinp, width: rich ? "100%" : 140, flexShrink: 0, color: line.product_id ? c.ink : c.hint }}
               >
                 <option value="">No product</option>
                 {products.map((p) => <option key={p.id} value={p.id}>{p.ref ? `${p.ref} · ` : ""}{p.name}</option>)}
               </select>
             )}
-            <input style={cinp} value={line.description} onChange={(e) => updateLine(line.id, { description: e.target.value })} placeholder="What's being quoted" />
+            <input style={cinp} value={line.description} title={rich ? line.description : undefined} onChange={(e) => updateLine(line.id, { description: e.target.value })} placeholder="What's being quoted" />
           </div>
           <div style={cell}>
             <select style={cinp} value={line.uom} onChange={(e) => updateLine(line.id, { uom: e.target.value })}>
@@ -815,9 +827,16 @@ export default function DocumentLinesEditor({
           <div style={{ ...cell, justifyContent: "flex-end" }}>
             <span style={{ ...amountText, color: c.ink }}>{inr(lineAmount(line))}</span>
           </div>
-          <div style={{ ...cell, overflow: "hidden" }}>{statusChip(line)}</div>
-          {rfqModule && <div style={{ ...cell, overflow: "hidden" }}>{rfqCell(line)}</div>}
-          {estimatorOn && <div style={{ ...cell, overflow: "hidden" }}>{estimateCell(line)}</div>}
+          {showPrice && <div style={{ ...cell, overflow: "hidden" }}>{statusChip(line)}</div>}
+          {rich ? priceFrom && (
+            <div style={{ ...cell, flexDirection: "column", alignItems: "flex-start", justifyContent: "center", gap: 6, overflow: "hidden" }}>
+              {estimatorOn && estimateCell(line)}
+              {rfqModule && !(estimatorOn && estimateRefOf(line.description)) && rfqCell(line)}
+            </div>
+          ) : (<>
+            {rfqModule && <div style={{ ...cell, overflow: "hidden" }}>{rfqCell(line)}</div>}
+            {estimatorOn && <div style={{ ...cell, overflow: "hidden" }}>{estimateCell(line)}</div>}
+          </>)}
           {rowActions(line)}
         </div>
         {expandedIds.has(line.id) && detailPanel(line, false)}
@@ -860,9 +879,11 @@ export default function DocumentLinesEditor({
             </label>
             <span style={{ ...amountText, color: c.muted }}>{inr(lineAmount(b))}</span>
           </div>
-          <div style={{ ...cell, overflow: "hidden" }}>{statusChip(b)}</div>
-          {rfqModule && <div style={cell} />}
-          {estimatorOn && <div style={cell} />}
+          {showPrice && <div style={{ ...cell, overflow: "hidden" }}>{statusChip(b)}</div>}
+          {rich ? priceFrom && <div style={cell} /> : (<>
+            {rfqModule && <div style={cell} />}
+            {estimatorOn && <div style={cell} />}
+          </>)}
           <div style={{ ...cell, gap: 2, justifyContent: "flex-end" }}>
             <button type="button" onClick={() => toggleExpanded(b.id)} title="Details" style={{ ...iconBtn, transform: expandedIds.has(b.id) ? "rotate(90deg)" : "none" }}>›</button>
             <button type="button" onClick={() => removeBreak(b.id)} title="Remove this quantity break" style={{ ...iconBtn, color: "var(--red)" }}>×</button>
@@ -1245,7 +1266,7 @@ export default function DocumentLinesEditor({
     )}
 
     <div style={{ overflowX: "auto" }}>
-      <div style={{ minWidth: (rfqModule ? 860 : 720) + (estimatorOn ? 150 : 0) + (showCost ? 172 : 0), border: `1px solid ${c.line}`, borderRadius: 8, overflow: "hidden" }}>
+      <div className="bpm-dle" style={{ minWidth: rich ? richMinWidth(showCost, showPrice, priceFrom) : (rfqModule ? 860 : 720) + (estimatorOn ? 150 : 0) + (showCost ? 172 : 0), border: `1px solid ${c.line}`, borderRadius: 8, overflow: "hidden" }}>
         <div style={{ ...gridRow, background: c.panel2 }}>
           <div style={{ ...headCell, textAlign: "center" }}>{hasItemNos ? "Item" : "#"}</div>
           <div style={headCell}>{products.length > 0 ? "Product · description" : "Description"}</div>
@@ -1256,9 +1277,11 @@ export default function DocumentLinesEditor({
           <div style={{ ...headCell, textAlign: "right" }}>{moneyLabel("Rate", cur)}</div>
           <div style={{ ...headCell, textAlign: "right" }}>Disc %</div>
           <div style={{ ...headCell, textAlign: "right" }}>Amount</div>
-          <div style={headCell}>Price</div>
-          {rfqModule && <div style={headCell}>RFQ</div>}
-          {estimatorOn && <div style={headCell}>Estimate</div>}
+          {showPrice && <div style={headCell}>Price</div>}
+          {rich ? priceFrom && <div style={headCell}>Price from</div> : (<>
+            {rfqModule && <div style={headCell}>RFQ</div>}
+            {estimatorOn && <div style={headCell}>Estimate</div>}
+          </>)}
           <div style={headCell} />
         </div>
         {(() => { let no = 0; return rows.map((row) => {

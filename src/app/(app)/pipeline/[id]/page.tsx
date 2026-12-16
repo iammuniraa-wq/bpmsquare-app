@@ -40,6 +40,9 @@ import { loadProjectBySource } from "@/lib/contractProjects/server";
 import { buildBoqState } from "@/lib/tender/boq/server";
 import QuoteProjectAction from "@/components/contractProjects/QuoteProjectAction";
 
+/** The tabs a plain deal has in the Rich theme: a link may open any of them. */
+const RICH_DEAL_TABS = ["lines", "quotes", "related", "activity", "overview"];
+
 export default async function OpportunityDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ tab?: string; boqfilter?: string; row?: string }> }) {
   await requireWorkcenterView("pipeline");
   await requireFeature("pipeline");
@@ -179,12 +182,12 @@ export default async function OpportunityDetailPage({ params, searchParams }: { 
       standardQuotesEnabled={tenant?.features?.standard_quotes === true}
       todayKey={todayKey}
       currentUserId={userId}
-      headerExtra={richTender ? null : <CustomerPoSlot opportunityId={id} layout="header" />}
+      headerExtra={richTender ? null : <><CustomerPoSlot opportunityId={id} layout="header" />{rich && acceptedQuotes[0] ? <QuoteProjectAction sourceType="standard_quote" sourceId={acceptedQuotes[0].id} ready variant={opp.outcome === "won" ? "primary" : "secondary"} /> : null}</>}
       externalLine={richTender ? null : (
         <>
           <ExternalRecordSlot objectType="opportunities" objectId={id} />
           {rich ? null : <DocumentFlowSlot kind="opportunity" id={id} />}
-          {acceptedQuotes.map((q) => <QuoteProjectAction key={q.id} sourceType="standard_quote" sourceId={q.id} ready strip />)}
+          {rich ? null : acceptedQuotes.map((q) => <QuoteProjectAction key={q.id} sourceType="standard_quote" sourceId={q.id} ready strip />)}
         </>
       )}
       related={richTender
@@ -197,12 +200,12 @@ export default async function OpportunityDetailPage({ params, searchParams }: { 
             {opp.stage === "awarded" ? <CustomerPoSlot opportunityId={id} layout="card" /> : null}
           </>
         )
-        : rich ? <><RelatedFlowList kind="opportunity" id={id} />{rfqCard}</> : rfqCard}
+        : rich ? <><RelatedFlowList kind="opportunity" id={id} />{acceptedQuotes.slice(1).map((q) => <QuoteProjectAction key={q.id} sourceType="standard_quote" sourceId={q.id} ready strip />)}{rfqCard}</> : rfqCard}
       activity={<RecordActivity objectType="opportunities" objectId={id} extraChangeLogTypes={tender ? ["opportunity_tenders", "opportunity_competitors"] : undefined} isAdmin={role === "admin"} />}
       tender={tenderTab}
       calls={dealCalls}
       estimation={estimation}
-      initialTab={tenderTab ? wantedTab : undefined}
+      initialTab={tenderTab ? wantedTab : rich && wantedTab && RICH_DEAL_TABS.includes(wantedTab) ? wantedTab : undefined}
       initialOpenRow={tenderTab && sp?.row && /^[0-9a-f-]{36}$/i.test(sp.row) ? sp.row : undefined}
       contractProject={contractProject}
       canStartContractProject={canStartProject}
