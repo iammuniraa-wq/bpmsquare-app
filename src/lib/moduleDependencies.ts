@@ -183,7 +183,7 @@ export const FEATURE_GROUP: Partial<Record<Key, SettingsGroupId>> = {
   // Users & access
   business_roles: "access", administration: "access",
   // Data
-  reports: "data", data_workbench: "data", db_export: "data", change_history: "data",
+  reports: "data", data_workbench: "data", data_migration: "data", db_export: "data", change_history: "data",
   // Integrations
   outbound_email: "integrations", gmail_reply_threading: "integrations", ai_assistant: "integrations", ai_assistant_web: "integrations", ai_assistant_actions: "integrations", ai_reports: "integrations",
   // Appearance

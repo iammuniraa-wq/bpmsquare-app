@@ -114,6 +114,7 @@ function tabMeta(href: string): { title: string; icon: string; section: string }
   if (p === ROUTES.reports)             return { title: "Analytics",           icon: "◧", section: "Records" };
   if (p.startsWith(ROUTES.admin))       return { title: "Admin",               icon: "◈", section: "System" };
   if (p === ROUTES.dataWorkbench)       return { title: "Data Workbench",      icon: "⇅", section: "Admin" };
+  if (p === ROUTES.migration || p.startsWith(`${ROUTES.migration}/`)) return { title: "Migration", icon: "⇉", section: "Admin" };
   return { title: p.split("/").filter(Boolean).pop() ?? "Page", icon: "◫", section: "" };
 }
 

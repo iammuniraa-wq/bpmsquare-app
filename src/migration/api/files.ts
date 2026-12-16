@@ -1,0 +1,95 @@
+import type { CompanyMap, ProjectRow, SourceRow } from "../contract";
+import { defaultFields, rowKey, rowTitle } from "../engine/check";
+import { controlFromRows } from "../runner/controlFromRows";
+import { gunzipSync } from "node:zlib";
+import { FILE_LIMITS, matchColumns, parseFile, templateFile } from "../sources/files";
+import type { ApiDeps } from "./deps";
+import { ApiError, str } from "./http";
+import { assertEditable, changed, dependents, objectParam, projectOf } from "./guard";
+
+export const MAX_FILE_BYTES = 20 * 1024 * 1024;
+export const MAX_FILE_ROWS = 200_000;
+const CHUNK = 500;
+
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+export async function template(deps: ApiDeps, id: string, objectText: string | undefined): Promise<Response> {
+  await projectOf(deps.store, id);
+  const def = objectParam(objectText);
+  const bytes = await templateFile(def.id);
+  return new Response(bytes as BodyInit, {
+    headers: { "content-type": XLSX, "content-disposition": `attachment; filename="${def.id}-template.xlsx"`, "cache-control": "no-store" },
+  });
+}
+
+export async function upload(deps: ApiDeps, id: string, objectText: string | undefined, request: Request): Promise<{ rows: number; columns: string[] }> {
+  const p: ProjectRow = await projectOf(deps.store, id);
+  const def = objectParam(objectText);
+  await assertEditable(deps.store, p);
+  if (p.access !== "files") throw new ApiError(422, "This migration does not read files");
+  const objectRow = (await deps.store.objects(p.id)).find((o) => o.object === def.id);
+  if (!objectRow?.included) throw new ApiError(422, `Switch ${def.label} on before uploading a file`);
+
+  const type = request.headers.get("content-type") ?? "";
+  if (!type.toLowerCase().startsWith("multipart/form-data")) throw new ApiError(415, "Send the file as a form upload");
+  const length = Number(request.headers.get("content-length") ?? 0);
+  if (length > MAX_FILE_BYTES + 100_000) throw new ApiError(413, "The file is too large (20 MB at most)");
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    throw new ApiError(400, "The upload could not be read");
+  }
+  const file = form.get("file");
+  if (!file || typeof file === "string") throw new ApiError(422, "Choose a file");
+  if (file.size > MAX_FILE_BYTES) throw new ApiError(413, "The file is too large (20 MB at most)");
+  if (!/\.(xlsx|csv|txt)$/i.test(file.name)) throw new ApiError(422, "Upload an Excel or CSV file");
+  const company = str(form.get("company"), "Company", { max: 30, required: true });
+
+  let parsed: { columns: string[]; rows: SourceRow[] };
+  try {
+    let bytes = new Uint8Array(await file.arrayBuffer());
+    if (form.get("packed") === "1") {
+      if (/\.xlsx$/i.test(file.name)) throw new ApiError(422, "Only a CSV file can be packed");
+      try {
+        bytes = new Uint8Array(gunzipSync(bytes, { maxOutputLength: FILE_LIMITS.maxBytes }));
+      } catch {
+        throw new ApiError(400, "The packed file could not be unpacked, or it is larger than 20 MB unpacked");
+      }
+    }
+    parsed = await parseFile(bytes, file.name);
+  } catch (e) {
+    throw new ApiError(400, (e as Error).name === "FileError" ? (e as Error).message : "The file could not be read. Save it as .xlsx or CSV and try again");
+  }
+  if (!parsed.columns.length) throw new ApiError(422, "The file has no columns");
+  if (parsed.rows.length > MAX_FILE_ROWS) throw new ApiError(413, `The file has more than ${MAX_FILE_ROWS.toLocaleString("en")} rows`);
+
+  const companies = await deps.store.companies(p.id);
+  if (!companies.some((c) => c.old_code === company)) {
+    const row: CompanyMap = { old_code: company, old_name: company, old_currency: null, mode: "as_is", new_code: company, new_name: company, new_currency: null, key_prefix: "", restart_numbers: true };
+    await deps.store.saveCompanies(p.id, [...companies.map(({ id: _i, tenant_id: _t, project_id: _p, ...c }) => c), row]);
+  }
+
+  const first = objectRow.columns.length === 0;
+  const fields = first ? defaultFields(def.id, matchColumns(def.id, parsed.columns)) : objectRow.fields;
+  const columns = [...new Set([...objectRow.columns, ...parsed.columns])];
+
+  const seen = new Set<string>();
+  const rows: { old_company: string; old_key: string; title: string; raw: SourceRow }[] = [];
+  for (const raw of parsed.rows) {
+    const old_key = rowKey(def.id, fields, raw);
+    if (!old_key.replace(/\|/g, "").trim()) continue;
+    seen.add(old_key);
+    rows.push({ old_company: company, old_key, title: rowTitle(def.id, fields, raw), raw });
+  }
+  await deps.store.clearRaw(p.id, def.id, company);
+  for (let i = 0; i < rows.length; i += CHUNK) await deps.store.putRaw(p.id, def.id, rows.slice(i, i + CHUNK));
+
+  const counts = await deps.store.countRecords(p.id, def.id);
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  await deps.store.saveObject(p.id, def.id, { fields, columns, total, read_at: deps.now().toISOString() });
+  // A file has no old system to ask, so its control totals are the amounts of its own rows.
+  await controlFromRows(deps.store, p.id, def.id, { companies: [company] });
+  await changed(deps.store, p, [def.id, ...dependents(def.id)]);
+  return { rows: seen.size, columns: parsed.columns };
+}

@@ -243,6 +243,10 @@ export const ROUTES = {
   purchaseOrderNew: "/purchase-orders/new",
   purchaseOrder: (id: string) => `/purchase-orders/${id}`,
   dataWorkbench: "/data-workbench",
+  migration: "/migration",
+  migrationNew: "/migration/new",
+  migrationProject: (id: string) => `/migration/${id}`,
+  migrationObject: (id: string, object: string) => `/migration/${id}/${object}`,
   wfmMe: "/wfm/me",
   // Nested under wfmMe on purpose -- the WFM-only confinement in
   // (app)/layout.tsx allows that prefix, so a sibling route would bounce a
@@ -478,6 +482,7 @@ export const NAV: NavGroup[] = [
     group: "ADMIN",
     items: [
       { label: "Data Workbench", href: ROUTES.dataWorkbench, icon: "⇅", pillar: "teal", featureKey: "data_workbench", workcenterKey: "data_workbench" },
+      { label: "Migration", href: ROUTES.migration, icon: "⇉", pillar: "teal", featureKey: "data_migration", workcenterKey: "migration" },
       { label: "Audit & Users", href: ROUTES.administration, icon: "⛨", pillar: "teal", featureKey: "administration", workcenterKey: "administration" },
       { label: "Settings", href: ROUTES.settings, icon: "◈", pillar: "teal", adminOnly: true },
     ],
@@ -897,6 +902,11 @@ export type TenantFeatures = {
   // from Finance & Operations, with route, BOM and resources. Read-only. Platform-admin-only, default OFF, a missing key reads false; needs
   // `contract_projects` and `erp_insights`.
   production_visualize: boolean;
+  // Migration (docs/design/migration-app.md): moves a company's data from an old Dynamics system (AX 2009/2012/2019, NAV, BC
+  // on-premises, GP or files) into Dynamics 365 Finance & Operations or Business Central, with a test run, totals and a sign-off.
+  // A platform-admin-only flag: default OFF, missing key reads false; with it off there is no menu item, no route, and every
+  // /api/migration address answers 404. Workspace admins only, even with it on.
+  data_migration: boolean;
 };
 
 // WfmConfig — tenant-level WFM (attendance) settings, stored in

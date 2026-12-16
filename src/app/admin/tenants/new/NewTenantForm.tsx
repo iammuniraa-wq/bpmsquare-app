@@ -18,6 +18,7 @@ const FEATURE_LABELS: { key: keyof TenantFeatures; label: string; premium?: bool
   { key: "marketing",    label: "Marketing campaigns" },
   { key: "ai_assistant", label: "AI Assistant", premium: true },
   { key: "db_export",    label: "DB Export",    premium: true },
+  { key: "data_migration", label: "Migration (moves data from an old Dynamics system into Dynamics 365)", premium: true },
   { key: "change_history",         label: "Change History" },
   { key: "outbound_email",         label: "Outbound Emails" },
   { key: "business_roles",         label: "Business Roles" },
@@ -61,7 +62,7 @@ const DEFAULT_FEATURES: TenantFeatures = {
   standard_quotes: false, gmail_reply_threading: false, quote_lines_dw: false,
   wfm: false, wfm_projects: false, pricing_engine: false, pricing_engine_quotes: false, next_experience: false, enterprise_theme: false, spectacular_theme: false,
   coverage_model: false, ai_reports: false, fence_projects: false, rfq: false, estimator: false, marketing_scoring: false, process_studio: false, newsletter_studio: false, buying_signals: false, marketing_forms: false, abm: false, journeys: false, whatsapp_marketing: false, marketing_attribution: false, marketing_events: false, integration_middleware: false, webhooks_library: false, ai_assistant_actions: false, inbox: false, sales_orders: false, einvoicing_ksa: false, gcc_tender: false, deal_room: false, contract_projects: false, contract_buildings: false, site_receipts: false,site_expenses: false, crew: false, crew_tender_watch: false, crew_attendance: false,
-  drawing_register: false,
+  drawing_register: false, data_migration: false,
   // Core modules default ON: a brand-new tenant with these off would open to
   // a workspace containing nothing but a Dashboard. Untick what the client
   // didn't buy -- e.g. a Workforce-only client gets all of these off.

@@ -1,0 +1,51 @@
+import type { ObjectDef, ObjectId, ProjectRow, RunRow, Store } from "../contract";
+import { OBJECT_IDS } from "../contract";
+import { OBJECTS, OBJECT_BY_ID } from "../model/objects";
+import { planCheck } from "../runner/plan";
+import { ApiError, idParam } from "./http";
+
+/** The project of this workspace, looked up by id before anything else. Another workspace's id is simply not found. */
+export async function projectOf(store: Store, id: string | undefined): Promise<ProjectRow> {
+  const p = await store.project(idParam(id));
+  if (!p) throw new ApiError(404, "Migration not found");
+  return p;
+}
+
+export async function runningRun(store: Store, projectId: string): Promise<RunRow | null> {
+  return (await store.runs(projectId)).find((r) => r.status === "running") ?? null;
+}
+
+export function assertOpen(p: ProjectRow): void {
+  if (p.stage === "cleared") throw new ApiError(409, "The data of this migration has been cleared");
+  if (p.stage === "live") throw new ApiError(409, "This migration is live and can no longer be changed");
+}
+
+/** Edits are refused while a run loads, so a run never mixes two states of the settings. */
+export async function assertEditable(store: Store, p: ProjectRow): Promise<void> {
+  assertOpen(p);
+  if (await runningRun(store, p.id)) throw new ApiError(409, "A run is going. Stop it before changing this");
+}
+
+/** A signed-off migration goes back to testing when anything it was signed on changes; the included objects are checked again. */
+export async function changed(store: Store, p: ProjectRow, objects?: ObjectId[]): Promise<void> {
+  if (p.stage === "signed_off") await store.updateProject(p.id, { stage: "testing", signed_off_by: null, signed_off_at: null, signed_off_run: null });
+  await planCheck(store, p, objects);
+}
+
+/** The objects whose new numbers can depend on `object`: what lists it as a need. */
+export function dependents(object: ObjectId): ObjectId[] {
+  const out = new Set<ObjectId>();
+  const walk = (id: ObjectId) => {
+    for (const o of OBJECTS) if (o.needs.includes(id) && !out.has(o.id)) {
+      out.add(o.id);
+      walk(o.id);
+    }
+  };
+  walk(object);
+  return [...out];
+}
+
+export function objectParam(v: string | undefined): ObjectDef {
+  if (!v || !(OBJECT_IDS as readonly string[]).includes(v)) throw new ApiError(404, "Object not found");
+  return OBJECT_BY_ID[v as ObjectId];
+}

@@ -79,7 +79,7 @@ export const MODULE_LABEL: Record<Key, string> = {
   project_dashboards: "Project cost and profitability dashboards",
   erp_insights: "D365 insights (production read-back)",
   production_visualize: "Visualize production orders",
-  crew: "AI automation", crew_tender_watch: "AI automation: Tender Watch", crew_attendance: "AI automation: Attendance Anomalies",
+  crew: "AI automation", crew_tender_watch: "AI automation: Tender Watch", crew_attendance: "AI automation: Attendance Anomalies", data_migration: "Migration",
 };
 
 /** Which module owns each field-registry object type. Record<PilotObjectType,...> keeps it complete. */

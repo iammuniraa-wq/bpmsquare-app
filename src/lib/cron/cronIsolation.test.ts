@@ -17,6 +17,7 @@ const NOT_YET: Record<string, string> = {
   "/api/rfqs/cron/mailbox": "own loop: per-mailbox try and time budget, stamped before the work; no per-mailbox time limit",
   "/api/rfqs/cron/reminders": "no per-workspace turn or time budget",
   "/api/inbox/cron/mailbox": "own loop: per-mailbox try and time budget, stamped before the work; no per-mailbox time limit",
+  "/api/migration/cron": "the Migration router walks the workspaces that have the module and each project in turn with its own time budget; not on runPerTenant",
   "/api/tenders/cron/reminders": "no per-workspace turn",
   "/api/tenders/cron/room-digest": "no per-workspace turn",
 };

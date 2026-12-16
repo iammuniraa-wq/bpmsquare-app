@@ -1,0 +1,257 @@
+"use client";
+
+// The screens' only way to the server: one typed helper per address of the contract, and useProject, which keeps a project on screen up to date.
+import { useCallback, useEffect, useRef, useState } from "react";
+import type {
+  AccessMode, CompanyMap, FieldRule, ListId, ObjectDetail, ObjectId, ProjectKind, ProjectListItem, ProjectView, RecordState, RecordView, SourceType,
+  SystemRole, TargetType, TotalsView,
+} from "../contract";
+
+export const API_BASE = "/api/migration";
+
+/** Where the screens live. The page files (package N) mount the components on these addresses. */
+export const paths = {
+  list: "/migration",
+  create: "/migration/new",
+  project: (id: string, tab?: string): string => `/migration/${id}${tab && tab !== "over" ? `?tab=${tab}` : ""}`,
+  object: (id: string, object: ObjectId, tab?: string): string => `/migration/${id}/${object}${tab && tab !== "fields" ? `?tab=${tab}` : ""}`,
+};
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly needsUpdate = false) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+export const needsUpdate = (e: unknown): boolean => e instanceof ApiError && e.needsUpdate;
+export const errorText = (e: unknown): string => (e instanceof ApiError ? e.message : "The server did not answer. Check the connection and try again.");
+
+const FALLBACK: Record<number, string> = { 403: "Only an administrator can do this.", 404: "Not found.", 409: "Another run is still going." };
+
+export async function request<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    const form = typeof FormData !== "undefined" && body instanceof FormData;
+    res = await fetch(`${API_BASE}/${path}`, {
+      method, credentials: "same-origin", cache: "no-store",
+      headers: body === undefined || form ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : form ? (body as FormData) : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError("The server did not answer. Check the connection and try again.", 0);
+  }
+  const data: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    const d = (data ?? {}) as { error?: unknown; needs_update?: unknown };
+    throw new ApiError(typeof d.error === "string" && d.error ? d.error : FALLBACK[res.status] ?? "Something went wrong. Try again.", res.status, d.needs_update === true);
+  }
+  return data as T;
+}
+
+export type CopyInput = {
+  from_project?: string; old_code: string; new_code: string; new_name: string; currency: string;
+  objects: ("setup" | "master" | "balances")[]; restart_numbers: boolean;
+};
+export type NewProjectInput = { name: string; kind: ProjectKind; source_type: SourceType; target_type: TargetType; access: AccessMode; cutover?: string | null; copy?: CopyInput };
+export type SystemInput = { url: string; directory_id: string; client_id: string; client_secret?: string };
+export type TestAnswer = { ok: boolean; message: string };
+export type ProjectAction = "read" | "check" | "runs" | "stop" | "sign" | "final" | "clear";
+export type ValueInput = { list: ListId; old_value: string; new_value: string | null };
+export type RecordsPage = { rows: RecordView[]; next: string | null };
+export type RecordsQuery = { state?: RecordState | ""; after?: string | null; q?: string };
+
+const p = (id: string): string => `projects/${encodeURIComponent(id)}`;
+
+export const api = {
+  projects: () => request<ProjectListItem[]>("GET", "projects"),
+  createProject: (input: NewProjectInput) => request<{ id: string }>("POST", "projects", input),
+  project: (id: string) => request<ProjectView>("GET", p(id)),
+  patchProject: (id: string, patch: { name?: string; cutover?: string | null }) => request<unknown>("PATCH", p(id), patch),
+  deleteProject: (id: string) => request<unknown>("DELETE", p(id)),
+  /** A blank or missing secret keeps the stored one. */
+  saveSystem: (id: string, role: SystemRole, input: SystemInput) => request<unknown>("PUT", `${p(id)}/systems/${role}`, input),
+  testSystem: (id: string, role: SystemRole) => request<TestAnswer>("POST", `${p(id)}/systems/${role}/test`),
+  /** The token is shown once; asking again revokes the one before. */
+  newBridgeToken: (id: string) => request<{ token: string }>("POST", `${p(id)}/bridge`),
+  bridgeProgramUrl: (id: string): string => `${API_BASE}/${p(id)}/bridge/program`,
+  saveCompanies: (id: string, rows: CompanyMap[]) => request<unknown>("PUT", `${p(id)}/companies`, { rows }),
+  patchObject: (id: string, object: ObjectId, patch: { included?: boolean; fields?: FieldRule[] }) => request<unknown>("PATCH", `${p(id)}/objects/${object}`, patch),
+  object: (id: string, object: ObjectId) => request<ObjectDetail>("GET", `${p(id)}/objects/${object}`),
+  records: (id: string, object: ObjectId, q: RecordsQuery = {}) => {
+    const qs = new URLSearchParams();
+    if (q.state) qs.set("state", q.state);
+    if (q.after) qs.set("after", q.after);
+    if (q.q) qs.set("q", q.q);
+    const tail = qs.toString();
+    return request<RecordsPage>("GET", `${p(id)}/objects/${object}/records${tail ? `?${tail}` : ""}`);
+  },
+  templateUrl: (id: string, object: ObjectId): string => `${API_BASE}/${p(id)}/objects/${object}/template`,
+  uploadFile: (id: string, object: ObjectId, file: File, company: string, packed = false) => {
+    const form = new FormData();
+    form.set("file", file);
+    form.set("company", company);
+    if (packed) form.set("packed", "1");
+    return request<{ rows: number; columns: string[] }>("POST", `${p(id)}/objects/${object}/file`, form);
+  },
+  saveValues: (id: string, rows: ValueInput[]) => request<unknown>("PUT", `${p(id)}/values`, { rows }),
+  /** read | check | runs (a test run) | stop | sign | final | clear. Answers with the project as it is afterwards. */
+  action: (id: string, action: ProjectAction) => request<ProjectView>("POST", `${p(id)}/${action}`),
+  totals: (id: string) => request<TotalsView>("GET", `${p(id)}/totals`),
+  tick: (id: string) => request<ProjectView>("POST", `${p(id)}/tick`),
+};
+
+/** What every tab of the project screen receives (Overview, Companies, DataTab, RunsTab, TotalsTab). */
+export type TabProps = {
+  id: string;
+  view: ProjectView;
+  /** An action of NextAction (tab:<id>, object:<object>:<tab>, connect:<role>, bridge, upload, read, run, sign, final) or check, stop. */
+  act: (action: string) => void;
+  reload: () => Promise<void>;
+  setView: (v: ProjectView) => void;
+};
+
+// ---- the tick loop ---------------------------------------------------------------------------------------------------------------------
+
+export const TICK_GAP_MS = 3000;
+const TICK_RETRY_MS = 10000;
+
+export type TickerDeps = {
+  tick: () => Promise<ProjectView>;
+  onView: (v: ProjectView) => void;
+  onError: (e: unknown) => void;
+  /** false while the browser tab is hidden. */
+  visible: () => boolean;
+  setTimer: (fn: () => void, ms: number) => unknown;
+  clearTimer: (handle: unknown) => void;
+};
+export type Ticker = { wake: () => void; stop: () => void };
+
+/** Calls `tick` one at a time, the next one TICK_GAP_MS after the last answer, for as long as the answer says work is going on. Sleeps while hidden; `wake` continues. */
+export function startTicker(deps: TickerDeps): Ticker {
+  let stopped = false;
+  let busy = false;
+  let timer: unknown = null;
+  const plan = (ms: number) => {
+    if (stopped) return;
+    if (timer !== null) deps.clearTimer(timer);
+    timer = deps.setTimer(() => { timer = null; void step(); }, ms);
+  };
+  const step = async () => {
+    if (stopped || busy || !deps.visible()) return;
+    busy = true;
+    let again = TICK_GAP_MS;
+    try {
+      const v = await deps.tick();
+      if (stopped) return;
+      deps.onView(v);
+      if (!v.activity) again = -1;
+    } catch (e) {
+      if (stopped) return;
+      deps.onError(e);
+      again = e instanceof ApiError && e.status >= 400 && e.status < 500 ? -1 : TICK_RETRY_MS;
+    } finally {
+      busy = false;
+    }
+    if (again >= 0) plan(again);
+  };
+  plan(TICK_GAP_MS);
+  return {
+    wake: () => { if (!stopped && !busy && timer === null) plan(0); },
+    stop: () => { stopped = true; if (timer !== null) deps.clearTimer(timer); timer = null; },
+  };
+}
+
+const SERVER_ACTIONS: Record<string, ProjectAction> = { read: "read", check: "check", run: "runs", runs: "runs", stop: "stop", sign: "sign", final: "final", clear: "clear" };
+export const isServerAction = (action: string): boolean => action in SERVER_ACTIONS;
+
+export type ProjectState = {
+  view: ProjectView | null;
+  loading: boolean;
+  /** Why the project could not be loaded; the screen offers a retry. */
+  error: string | null;
+  /** The module's SQL has not run yet. */
+  needsUpdate: boolean;
+  /** The last action that failed, or a tick that could not reach the server. */
+  problem: string | null;
+  /** The server action going on right now, if any. */
+  busy: string | null;
+  reload: () => Promise<void>;
+  setView: (v: ProjectView) => void;
+  /** read, check, run, stop, sign, final, clear: sent to the server. True when it worked. Anything else: false, the screen handles it. */
+  act: (action: string) => Promise<boolean>;
+  clearProblem: () => void;
+};
+
+export function useProject(id: string): ProjectState {
+  const [view, setViewState] = useState<ProjectView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [update, setUpdate] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const alive = useRef(true);
+  const busyRef = useRef(false);
+
+  const setView = useCallback((v: ProjectView) => { if (alive.current) setViewState(v); }, []);
+
+  const reload = useCallback(async () => {
+    try {
+      const v = await api.project(id);
+      if (!alive.current) return;
+      setViewState(v);
+      setError(null);
+      setUpdate(false);
+    } catch (e) {
+      if (!alive.current) return;
+      setUpdate(needsUpdate(e));
+      setError(errorText(e));
+    } finally {
+      if (alive.current) setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    alive.current = true;
+    setLoading(true);
+    void reload();
+    return () => { alive.current = false; };
+  }, [reload]);
+
+  const active = !!view?.activity;
+  useEffect(() => {
+    if (!active) return;
+    const ticker = startTicker({
+      tick: () => api.tick(id),
+      onView: (v) => { setViewState(v); setProblem(null); },
+      onError: (e) => setProblem(errorText(e)),
+      visible: () => typeof document === "undefined" || document.visibilityState !== "hidden",
+      setTimer: (fn, ms) => window.setTimeout(fn, ms),
+      clearTimer: (h) => window.clearTimeout(h as number),
+    });
+    const onVisible = () => { if (document.visibilityState !== "hidden") ticker.wake(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { document.removeEventListener("visibilitychange", onVisible); ticker.stop(); };
+  }, [active, id]);
+
+  const act = useCallback(async (action: string): Promise<boolean> => {
+    const name = SERVER_ACTIONS[action];
+    if (!name || busyRef.current) return false;
+    busyRef.current = true;
+    setBusy(action);
+    setProblem(null);
+    try {
+      const v = await api.action(id, name);
+      if (alive.current) setViewState(v);
+      return true;
+    } catch (e) {
+      if (alive.current) setProblem(errorText(e));
+      return false;
+    } finally {
+      busyRef.current = false;
+      if (alive.current) setBusy(null);
+    }
+  }, [id]);
+
+  const clearProblem = useCallback(() => setProblem(null), []);
+  return { view, loading, error, needsUpdate: update, problem, busy, reload, setView, act, clearProblem };
+}

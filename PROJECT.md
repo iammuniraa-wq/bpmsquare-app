@@ -338,6 +338,12 @@ the only thing that happens by itself. Every migration is pasted into the
 Supabase SQL editor by hand, staging first (when the feature lands on
 `develop`), production at promotion time. Don't mistake the automatic code
 deploy for an automatic schema change.
+- **0281_data_migration.sql — PENDING on both DBs** (written 2026-12-16, Migration product, `src/migration`, design
+  `docs/design/migration-app.md`). Tables `dm_*` (projects, systems, bridges, companies, objects, values, records, runs, totals, jobs), all RLS on
+  with deliberately NO policy: the service role only, behind admin + the platform-admin flag `features.data_migration` (default off).
+  The app degrades cleanly while it is pending (the module shows "An update is needed"). Then run
+  `scripts/enable-migration-demo.sql` (AFTER 0281) to switch the flag on for the demo workspace only. No client workspace gets it
+  until the owner ticks it in /admin/tenants.
 - Dev DB **and** main/production DB: migrations through **0091** applied
   (owner confirmed 2026-08-19).
 - 0092_wfm_face_punch.sql — applied to both DBs (owner ran it 2026-08-20):
