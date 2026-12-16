@@ -1,5 +1,7 @@
 "use client";
 
+import { useRichUi } from "@/lib/tenant-context";
+import { RICH_ROOM_TAB_LABEL } from "@/lib/tender/richCopy";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { c } from "@/lib/theme";
 import Button from "@/components/ui/Button";
@@ -45,6 +47,7 @@ export default function DealRoom({ opportunityId, currentUserId, isAdmin, onSeen
   initialState?: { payload: RoomPayload; messages: RoomMessageView[] };
 }) {
   const { confirm } = useFeel();
+  const rich = useRichUi();
   const base = `/api/deal-rooms/${opportunityId}`;
   const [payload, setPayload] = useState<RoomPayload | null>(initialState?.payload ?? null);
   const [messages, setMessages] = useState<RoomMessageView[]>(initialState?.messages ?? []);
@@ -216,8 +219,8 @@ export default function DealRoom({ opportunityId, currentUserId, isAdmin, onSeen
   const tabs = [
     { id: "discussion", label: "Discussion" },
     { id: "team", label: "Team" },
-    { id: "decisions", label: "Decisions", count: decisions.length },
-    { id: "documents", label: "Documents", count: allFiles.length },
+    { id: "decisions", label: rich ? RICH_ROOM_TAB_LABEL.decisions : "Decisions", count: decisions.length },
+    { id: "documents", label: rich ? RICH_ROOM_TAB_LABEL.documents : "Documents", count: allFiles.length },
   ];
 
   const renderBody = (body: string) =>
@@ -342,7 +345,7 @@ export default function DealRoom({ opportunityId, currentUserId, isAdmin, onSeen
       {sub === "decisions" && (
         <div role="tabpanel" data-guide="room.decisions" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, fontSize: 13, color: c.ink }}>
-            Decisions <InfoTip label="Decisions">{TENDER_TIPS.roomDecision}</InfoTip>
+            {rich ? RICH_ROOM_TAB_LABEL.decisions : "Decisions"} <InfoTip label="Decisions">{TENDER_TIPS.roomDecision}</InfoTip>
           </div>
           {decisions.length === 0 && <div style={{ fontSize: 13, color: c.hint }}>None pinned yet.</div>}
           {decisions.map((d) => (

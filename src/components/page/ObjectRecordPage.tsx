@@ -4,6 +4,10 @@ import TabTitle from "@/components/TabTitle";
 import Tabs from "@/components/ui/Tabs";
 import RecordFacts, { type RecordFact } from "./RecordFacts";
 import { RecordEditProvider } from "./RecordEditContext";
+import RichRecordHeader, { type RichHeaderField, type RichHeaderStages } from "@/components/rich/RichRecordHeader";
+
+/** What a Rich workspace's record header needs beyond the props every record page already has. Absent, the page renders as it always did. */
+export type RichRecordSpec = { fields?: RichHeaderField[]; stages?: RichHeaderStages; secondary?: React.ReactNode };
 
 export type RecordTab = {
   id: string;
@@ -33,7 +37,7 @@ export type { RecordFact };
  */
 export default function ObjectRecordPage({
   backHref, backLabel, title, tabTitle, reference, meta, status,
-  primaryAction, menu, facts = [], externalLine, tabs, activeTab, basePath, explicitFirstTab = false, rail,
+  primaryAction, menu, facts = [], externalLine, tabs, activeTab, basePath, explicitFirstTab = false, rail, rich,
 }: {
   backHref: string;
   /** "All suppliers" -- the arrow is added here. */
@@ -57,11 +61,33 @@ export default function ObjectRecordPage({
   /** Link the first tab as `?tab=<id>` too -- for a page where the bare URL means something else (the Nova account landing). */
   explicitFirstTab?: boolean;
   rail?: React.ReactNode;
+  /** Set by a page only when the workspace is on the Rich theme (isRichTenant): swaps the header for the Rich record header. */
+  rich?: RichRecordSpec;
 }) {
   const active = tabs.find((t) => t.id === activeTab) ?? tabs[0];
   const subtitle = [reference, meta].filter(Boolean).join(" · ");
   const shownFacts = facts.slice(0, 4);
   const hrefFor = (id: string) => (id === tabs[0].id && !explicitFirstTab ? basePath : `${basePath}?tab=${id}`);
+
+  if (rich) {
+    return (
+      <RecordEditProvider>
+        <TabTitle title={tabTitle ?? title} />
+        <RichRecordHeader
+          backHref={backHref} backLabel={backLabel} title={title} reference={reference} statusNode={status}
+          fields={rich.fields} stages={rich.stages} primary={primaryAction} secondary={rich.secondary} menu={menu} extra={externalLine}
+          tabs={tabs.map(({ id, label, count }) => ({ id, label, count }))} activeTab={active.id} hrefFor={hrefFor}
+        />
+        <div
+          className="hub-grid"
+          style={{ display: "grid", gridTemplateColumns: rail ? "minmax(0, 1fr) 260px" : "minmax(0, 1fr)", gap: 16, alignItems: "start" }}
+        >
+          <div style={{ display: "flex", flexDirection: "column", gap: 14, minWidth: 0 }}>{active.content}</div>
+          {rail && <aside aria-label="Context" style={{ display: "flex", flexDirection: "column", gap: 10, minWidth: 0 }}>{rail}</aside>}
+        </div>
+      </RecordEditProvider>
+    );
+  }
 
   return (
     <RecordEditProvider>

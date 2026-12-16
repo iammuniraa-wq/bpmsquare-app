@@ -26,6 +26,9 @@ import { pricingOnStandardQuotes } from "../formData";
 import ObjectRecordPage from "@/components/page/ObjectRecordPage";
 import ExternalRecordSlot from "@/components/ExternalRecordSlot";
 import DocumentFlowSlot from "@/components/docflow/DocumentFlowSlot";
+import RelatedFlowList from "@/components/docflow/RelatedFlowList";
+import { isRichTenant } from "@/lib/nova/isNovaTenant";
+import { richTabs } from "@/components/rich/richTabs";
 import CreateSalesOrderButton from "@/components/salesOrders/CreateSalesOrderButton";
 import { findOrderForSource } from "@/components/salesOrders/serverData";
 import QuoteProjectAction, { findQuoteProject } from "@/components/contractProjects/QuoteProjectAction";
@@ -155,43 +158,28 @@ export default async function StandardQuoteDetailPage({
     { label: "Mark rejected", endpoint: base, body: { status: "rejected" }, danger: true, hidden: !isSent, errorText: "Failed to update status" },
   ];
 
-  return (
-    <ObjectRecordPage
-      backHref={ROUTES.standardQuotes}
-      backLabel="All standard quotes"
-      title={quote.ref}
-      meta={`Standard Quote${account?.name ? ` · ${account.name}` : ""}${revActive ? ` · ${locked ? `${revLabel(printedRevisionNo(quote))} issued` : `${revLabel(workingRev)} in preparation`}` : ""}`}
-      status={headerStatusKey(quote, revActive) === "issued"
-        ? <StatusPill label="Issued" tone="blue" />
-        : <StatusPill label={STATUS_LABEL[quote.status]} tone={STATUS_TONE[quote.status]} />}
-      primaryAction={(() => {
-        // With revisions on, a working copy is issued before it is sent: Issue replaces the send step until then.
-        if (revActive && !locked) return <RevisionActions quoteId={quote.id} mode="issue" workingRevision={workingRev} pendingReason={quote.pending_revision_reason ?? null} />;
-        const main = isDraft ? <RecordActionButton action={emailAction} /> : isSent ? <RecordActionButton action={accept} /> : invoicesOn && isAccepted && !invoice ? <RecordActionButton action={createInvoice} /> : undefined;
-        const extras = createSalesOrder || projectAction ? <>{createSalesOrder}{projectAction}</> : null;
-        return main && extras ? <>{main}{extras}</> : main ?? extras ?? undefined;
-      })()}
-      menu={
-        <RecordMoreMenu
-          editHref={contentEditable ? ROUTES.standardQuoteEdit(quote.id) : undefined}
-          printHref={`${base}/pdf`}
-          actions={actions}
-          remove={isDraft ? { endpoint: base, recordName: quote.ref, entityLabel: "draft quote", afterHref: ROUTES.standardQuotes } : undefined}
-        />
-      }
-      facts={[
-        { label: "Account", value: account ? <Link href={ROUTES.account(account.id)} style={{ color: c.accent, textDecoration: "none" }}>{account.name}</Link> : "—" },
-        { label: "Total", value: inr(quote.total) },
-        { label: "Valid until", value: fmtDate(quote.valid_until) },
-        ...(salesOrder ? [{ label: "Sales order", value: <Link href={ROUTES.salesOrder(salesOrder.id)} style={{ color: c.accent, textDecoration: "none" }}>{salesOrder.ref}</Link> }] : []),
-        ...(project ? [{ label: "Project", value: <Link href={ROUTES.contractProject(project.id)} style={{ color: c.accent, textDecoration: "none" }}>{project.ref ?? "Open"}</Link> }] : []),
-        ...(contact ? [{ label: "Contact", value: contact.name }] : []),
-        ...(invoice ? [{ label: "Invoice", value: <Link href={ROUTES.invoice(invoice.id)} style={{ color: c.accent, textDecoration: "none" }}>{invoice.ref}</Link> }] : []),
-      ]}
-      externalLine={<><ExternalRecordSlot objectType="standard_quotes" objectId={quote.id} /><DocumentFlowSlot kind="standard_quote" id={quote.id} /></>}
-      basePath={basePath}
-      activeTab={tab}
-      tabs={[
+  // The Rich record header: Lines first, one primary button per stage, the document flow on the Related tab.
+  const rich = isRichTenant(tenant);
+  const afterAccept = [createSalesOrder, projectAction].filter(Boolean);
+  const richPrimary = revActive && !locked
+    ? <RevisionActions quoteId={quote.id} mode="issue" workingRevision={workingRev} pendingReason={quote.pending_revision_reason ?? null} />
+    : isDraft ? <RecordActionButton action={emailAction} />
+    : isSent ? <RecordActionButton action={accept} />
+    : invoicesOn && isAccepted && !invoice ? <RecordActionButton action={createInvoice} />
+    : afterAccept[0] ?? undefined;
+  const richSecondary = isAccepted ? (invoicesOn && !invoice ? <>{afterAccept}</> : <>{afterAccept.slice(1)}</>) : undefined;
+  const richStages = {
+    labels: ["Draft", "Sent", quote.status === "rejected" || quote.status === "expired" ? STATUS_LABEL[quote.status] : "Accepted"],
+    current: quote.status === "draft" ? 0 : quote.status === "sent" ? 1 : 2,
+    allDone: quote.status === "accepted",
+  };
+  const richFields = [
+    { label: "Account", value: account?.name ?? "—", href: account ? ROUTES.account(account.id) : undefined },
+    { label: "Total", value: inr(quote.total) },
+    { label: "Valid until", value: fmtDate(quote.valid_until) },
+    { label: "Contact", value: contact?.name ?? "—" },
+  ];
+  const stdTabs = [
         {
           id: "overview",
           label: "Overview",
@@ -340,7 +328,46 @@ export default async function StandardQuoteDetailPage({
           ),
         },
         { id: "activity", label: "Activity", content: <RecordActivity objectType="standard_quotes" objectId={quote.id} isAdmin={isAdmin} /> },
+  ];
+
+  return (
+    <ObjectRecordPage
+      backHref={ROUTES.standardQuotes}
+      backLabel="All standard quotes"
+      title={quote.ref}
+      meta={`Standard Quote${account?.name ? ` · ${account.name}` : ""}${revActive ? ` · ${locked ? `${revLabel(printedRevisionNo(quote))} issued` : `${revLabel(workingRev)} in preparation`}` : ""}`}
+      status={headerStatusKey(quote, revActive) === "issued"
+        ? <StatusPill label="Issued" tone="blue" />
+        : <StatusPill label={STATUS_LABEL[quote.status]} tone={STATUS_TONE[quote.status]} />}
+      primaryAction={rich ? richPrimary : (() => {
+        // With revisions on, a working copy is issued before it is sent: Issue replaces the send step until then.
+        if (revActive && !locked) return <RevisionActions quoteId={quote.id} mode="issue" workingRevision={workingRev} pendingReason={quote.pending_revision_reason ?? null} />;
+        const main = isDraft ? <RecordActionButton action={emailAction} /> : isSent ? <RecordActionButton action={accept} /> : invoicesOn && isAccepted && !invoice ? <RecordActionButton action={createInvoice} /> : undefined;
+        const extras = createSalesOrder || projectAction ? <>{createSalesOrder}{projectAction}</> : null;
+        return main && extras ? <>{main}{extras}</> : main ?? extras ?? undefined;
+      })()}
+      menu={
+        <RecordMoreMenu
+          editHref={contentEditable ? ROUTES.standardQuoteEdit(quote.id) : undefined}
+          printHref={`${base}/pdf`}
+          actions={actions}
+          remove={isDraft ? { endpoint: base, recordName: quote.ref, entityLabel: "draft quote", afterHref: ROUTES.standardQuotes } : undefined}
+        />
+      }
+      facts={[
+        { label: "Account", value: account ? <Link href={ROUTES.account(account.id)} style={{ color: c.accent, textDecoration: "none" }}>{account.name}</Link> : "—" },
+        { label: "Total", value: inr(quote.total) },
+        { label: "Valid until", value: fmtDate(quote.valid_until) },
+        ...(salesOrder ? [{ label: "Sales order", value: <Link href={ROUTES.salesOrder(salesOrder.id)} style={{ color: c.accent, textDecoration: "none" }}>{salesOrder.ref}</Link> }] : []),
+        ...(project ? [{ label: "Project", value: <Link href={ROUTES.contractProject(project.id)} style={{ color: c.accent, textDecoration: "none" }}>{project.ref ?? "Open"}</Link> }] : []),
+        ...(contact ? [{ label: "Contact", value: contact.name }] : []),
+        ...(invoice ? [{ label: "Invoice", value: <Link href={ROUTES.invoice(invoice.id)} style={{ color: c.accent, textDecoration: "none" }}>{invoice.ref}</Link> }] : []),
       ]}
+      externalLine={rich ? <ExternalRecordSlot objectType="standard_quotes" objectId={quote.id} /> : <><ExternalRecordSlot objectType="standard_quotes" objectId={quote.id} /><DocumentFlowSlot kind="standard_quote" id={quote.id} /></>}
+      rich={rich ? { fields: richFields, stages: richStages, secondary: richSecondary } : undefined}
+      basePath={basePath}
+      activeTab={tab}
+      tabs={rich ? richTabs(stdTabs, { order: ["lines", "document", "revisions", "related", "overview", "activity"], rename: { overview: "Details" }, related: <RelatedFlowList kind="standard_quote" id={quote.id} /> }) : stdTabs}
       rail={
         <>
           <StandardQuoteDatesCard quote={quote} />

@@ -30,6 +30,10 @@ import { shownTabs } from "@/lib/adaptTabs";
 import { loadHiddenTabs } from "@/lib/adaptTabsServer";
 import type { RecordTab } from "@/components/page/ObjectRecordPage";
 import DocumentFlowSlot from "@/components/docflow/DocumentFlowSlot";
+import RelatedFlowList from "@/components/docflow/RelatedFlowList";
+import { isRichTenant } from "@/lib/nova/isNovaTenant";
+import { richTabs } from "@/components/rich/richTabs";
+import { day, money } from "@/lib/contractProjects/format";
 
 /** The record page of a contract project: Overview (the visual summary), Budget, WBS, Buy-out (tender-made projects), Variations, Invoicing, Revisions, Handover, Activity. */
 export default async function ContractProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; revision?: string }> }) {
@@ -47,7 +51,9 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
   }
   if (found.kind !== "ok") notFound();
   // The WBS and the employees who can own an item are read only where they are drawn: Overview (its counts), Budget and WBS.
-  const onBudgetTab = tab === "budget";
+  // In Rich the page opens on Budget, so no ?tab= needs what Budget needs.
+  const rich = isRichTenant(tenant);
+  const onBudgetTab = tab === "budget" || (rich && !tab);
   const onWbsTab = tab === "wbs";
   const withPackages = onBudgetTab || onWbsTab || !tab || tab === "overview";
   const view = await buildProjectView(req, found.project, { revisionId: revision && UUID_RE.test(revision) ? revision : null, withPackages });
@@ -81,7 +87,7 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
   const allTabs: RecordTab[] = [
     {
       id: "overview", label: "Overview",
-      content: <ProjectOverview view={view} buyoutOn={buyoutOn} originLinks={links} editor={view.canEdit && p.status !== "closed" ? <ProjectDetailsForm projectId={p.id} initial={{ name: p.name, contract_value: p.contract_value, planned_start: p.planned_start, planned_end: p.planned_end, manager_id: p.manager_id }} members={members} /> : undefined} />,
+      content: <>{rich ? <ProjectKpiStrip view={view} buyoutOn={buyoutOn} /> : null}<ProjectOverview view={view} buyoutOn={buyoutOn} originLinks={links} editor={view.canEdit && p.status !== "closed" ? <ProjectDetailsForm projectId={p.id} initial={{ name: p.name, contract_value: p.contract_value, planned_start: p.planned_start, planned_end: p.planned_end, manager_id: p.manager_id }} members={members} /> : undefined} /></>,
     },
     {
       id: "budget", label: "Budget", count: view.totals.lineCount,
@@ -111,6 +117,13 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
     { id: "handover", label: "ERP handover", content: <HandoverPanel projectId={p.id} revisionId={rev?.id ?? null} revLabel={revLabel} hasBudget={!!rev && view.lines.length > 0} buyoutOn={buyoutOn} /> },
     { id: "activity", label: "Activity", content: <RecordActivity objectType="contract_projects" objectId={p.id} isAdmin={role === "admin"} /> },
   ];
+  const stepNow = view.path.steps.findIndex((x) => x.state === "current");
+  const richFields = [
+    { label: "Account", value: view.account_name ?? "—", href: p.account_id && canViewWorkcenter(perms, "accounts") ? ROUTES.account(p.account_id) : undefined },
+    { label: "Contract value", value: money(p.contract_value, p.currency ?? "SAR") },
+    { label: "Start", value: day(p.planned_start) },
+    { label: "End", value: day(p.planned_end) },
+  ];
 
   return (
     <ObjectRecordPage
@@ -121,10 +134,13 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
       meta={originMeta || undefined}
       status={<StatusPill label={PROJECT_STATUS_LABEL[p.status]} tone={projectTone(p.status)} />}
       menu={<ProjectMenu projectId={p.id} status={p.status} canEdit={view.canEdit} deletable={deletable} adapt={role === "admin" ? { tabs: allTabs.map(({ id, label }) => ({ id, label })), hidden: hiddenTabs } : undefined} />}
-      externalLine={<><ProjectPathBar path={view.path} /><ProjectKpiStrip view={view} buyoutOn={buyoutOn} /><DocumentFlowSlot kind="contract_project" id={id} /></>}
+      externalLine={rich ? undefined : <><ProjectPathBar path={view.path} /><ProjectKpiStrip view={view} buyoutOn={buyoutOn} /><DocumentFlowSlot kind="contract_project" id={id} /></>}
+      rich={rich ? { fields: richFields, stages: { labels: view.path.steps.map((x) => x.label), current: stepNow, allDone: view.path.current === "closed" } } : undefined}
       basePath={ROUTES.contractProject(p.id)}
       activeTab={tab}
-      tabs={shownTabs(allTabs, hiddenTabs, tab)}
+      tabs={rich ? richTabs(shownTabs(allTabs, hiddenTabs, tab), { order: RICH_TAB_ORDER, rename: { overview: "Details" }, related: <RelatedFlowList kind="contract_project" id={id} /> }) : shownTabs(allTabs, hiddenTabs, tab)}
     />
   );
 }
+
+const RICH_TAB_ORDER = ["budget", "wbs", "buyout", "variations", "invoicing", "revisions", "handover", "related", "overview", "activity"];

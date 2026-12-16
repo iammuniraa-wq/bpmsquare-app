@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useRichUi } from "@/lib/tenant-context";
+import { RICH_TENDER_COPY } from "@/lib/tender/richCopy";
 import Button from "@/components/ui/Button";
 import Field from "@/components/ui/Field";
 import { Input, Select, Textarea } from "@/components/ui/Input";
@@ -27,6 +29,8 @@ export function LogCallButton({ opportunityId, variant = "secondary", onLogged, 
   initialOpen?: boolean;
 }) {
   const router = useRouter();
+  const rich = useRichUi();
+  const logLabel = rich ? RICH_TENDER_COPY.logActivity : "Log activity";
   const [open, setOpen] = useState(initialOpen);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -56,12 +60,12 @@ export function LogCallButton({ opportunityId, variant = "secondary", onLogged, 
   return (
     <>
       <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-        <Button variant={variant} size="sm" data-guide="tender.call.log" style={{ minHeight: 44 }} onClick={() => setOpen(true)}>Log activity</Button>
-        <InfoTip label="Log activity">{TENDER_TIPS.callLog}</InfoTip>
+        <Button variant={variant} size="sm" data-guide="tender.call.log" style={{ minHeight: 44 }} onClick={() => setOpen(true)}>{logLabel}</Button>
+        <InfoTip label={logLabel}>{TENDER_TIPS.callLog}</InfoTip>
       </span>
       {open && (
         <SidePanel
-          title="Log activity" label="Log activity" onClose={() => setOpen(false)}
+          title={logLabel} label={logLabel} onClose={() => setOpen(false)}
           footer={<Button variant="primary" loading={busy} data-guide="tender.call.save" style={{ minHeight: 44 }} onClick={save}>Save</Button>}
         >
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>

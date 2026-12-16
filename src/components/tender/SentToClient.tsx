@@ -1,5 +1,7 @@
 "use client";
 
+import { useRichUi } from "@/lib/tenant-context";
+import { RICH_TENDER_COPY } from "@/lib/tender/richCopy";
 import { useState } from "react";
 import { c } from "@/lib/theme";
 import Button from "@/components/ui/Button";
@@ -39,19 +41,20 @@ export default function SentToClient({ opportunityId, sends, versions, canEdit, 
   technicalOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const rich = useRichUi();
 
   return (
     <div data-guide="tender.bid.sent" style={{ background: "var(--panel)", border: `1px solid ${c.line}`, borderRadius: 12, padding: "10px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
       {sends.pending && <div role="alert" data-guide="tender.bid.sent_pending" style={{ fontSize: 13, color: "var(--amberink)" }}>Sent-to-client records need a database update (migration 0237). Ask your administrator to apply it.</div>}
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13.5, fontWeight: 700, color: c.ink }}>Sent to client<InfoTip label="Sent to client">{TENDER_TIPS.sentToClient}</InfoTip></span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13.5, fontWeight: 700, color: c.ink }}>{rich ? "Sent" : "Sent to client"}<InfoTip label="Sent to client">{TENDER_TIPS.sentToClient}</InfoTip></span>
         {!sends.pending && <span data-guide="tender.bid.sent_summary" style={{ fontSize: 13, color: c.muted }}>{sendsSummary(sends.rows)}</span>}
         <span style={{ flex: "1 1 0" }} />
         {onOpenInteractions && !sends.pending && sends.rows.length > 0 && (
-          <Button variant="quiet" size="sm" style={{ minHeight: 44 }} data-guide="tender.bid.sent_open" onClick={onOpenInteractions}>See in Interactions</Button>
+          <Button variant="quiet" size="sm" style={{ minHeight: 44 }} data-guide="tender.bid.sent_open" onClick={onOpenInteractions}>{rich ? "See in Activity" : "See in Interactions"}</Button>
         )}
         {canEdit && !sends.pending && (
-          <Button variant="secondary" size="sm" style={{ minHeight: 44 }} data-guide="tender.bid.record_send" onClick={() => setOpen(true)}>+ Record a send</Button>
+          <Button variant="secondary" size="sm" style={{ minHeight: 44 }} data-guide="tender.bid.record_send" onClick={() => setOpen(true)}>{rich ? RICH_TENDER_COPY.markAsSent : "+ Record a send"}</Button>
         )}
       </div>
       {open && <RecordSend technicalOnly={technicalOnly} opportunityId={opportunityId} versions={versions} onClose={() => setOpen(false)} onDone={() => { setOpen(false); onNotice("Recorded. It is listed on the Interactions tab"); onRecorded(); }} onError={onError} />}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRichUi } from "@/lib/tenant-context";
 import { ROUTES } from "@/lib/constants";
 import Button from "@/components/ui/Button";
 import InfoTip from "@/components/ui/InfoTip";
@@ -26,6 +27,7 @@ export default function InteractionsTab({ opportunityId, canEdit, initial = null
   onNotice: (message: string) => void;
   onChanged?: () => void;
 }) {
+  const rich = useRichUi();
   const [data, setData] = useState<InteractionsData | null>(initial);
   const [loading, setLoading] = useState(initial === null);
   const [showAll, setShowAll] = useState(false);
@@ -50,7 +52,9 @@ export default function InteractionsTab({ opportunityId, canEdit, initial = null
   return (
     <div data-guide="tender.interactions" style={{ display: "flex", flexDirection: "column" }}>
       <div className={s.head}>
-        <h2 className={`bpm-t-section ${s.title}`}>Interactions<InfoTip label="Interactions">{TENDER_TIPS.interactions}</InfoTip></h2>
+        {rich
+          ? <span className={s.title}><InfoTip label="Emails">{TENDER_TIPS.interactions}</InfoTip></span>
+          : <h2 className={`bpm-t-section ${s.title}`}>Interactions<InfoTip label="Interactions">{TENDER_TIPS.interactions}</InfoTip></h2>}
         <span className={s.spacer} />
         {canEdit && data && data.mailReady && data.bid && (
           <Button variant="primary" style={{ minHeight: 44 }} data-guide="tender.interactions.email_bid" onClick={() => setComposing("bid")}>Email the bid</Button>

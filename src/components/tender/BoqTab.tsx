@@ -8,7 +8,8 @@ import InfoTip from "@/components/ui/InfoTip";
 import Card from "@/components/ui/Card";
 import StatTile, { StatStrip } from "@/components/ui/StatTile";
 import { useUrlTab } from "@/components/ui/useUrlTab";
-import { useCurrency } from "@/lib/tenant-context";
+import { useCurrency, useRichUi } from "@/lib/tenant-context";
+import { RICH_TENDER_COPY } from "@/lib/tender/richCopy";
 import { formatMoney } from "@/lib/currency";
 import { TENDER_TIPS } from "@/lib/tender/tips";
 import { BOQ_TABLE_TIPS } from "@/lib/tender/boq/tips";
@@ -67,6 +68,7 @@ type EstimatesWithRfq = EstimatesState & { rfq_enabled?: boolean };
 
 const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "");
 const FILTER_LABEL: Record<BoqFilter, string> = { all: "All", unpriced: "Unpriced", stale: "Stale" };
+const RICH_FILTER_LABEL: Record<BoqFilter, string> = { all: "All", unpriced: "Unpriced", stale: RICH_TENDER_COPY.outOfDate };
 const markupKey = (opportunityId: string) => `boq-markup:${opportunityId}`;
 const VIEWS = ["boq", "wbs"] as const;
 const VIEW_LABEL = { boq: "BOQ", wbs: "WBS" } as const;
@@ -145,6 +147,9 @@ export default function BoqTab({ opportunityId, canEdit, onError, onNotice, onLi
   // The estimate tools have their own folder (they are gated by the estimator as well as the tender BOQ).
   const estimatesBase = `/api/opportunities/${opportunityId}/tender/estimates`;
   const cur = useCurrency();
+  // Rich theme: one summary line instead of three tiles, plain labels (docs/design/tender-revamp-rich-plan.md 5.4, 5.5). Anything else renders as before.
+  const rich = useRichUi();
+  const filterLabel = rich ? RICH_FILTER_LABEL : FILTER_LABEL;
   const [data, setData] = useState<State | null>(initialData ?? null);
   const [busy, setBusy] = useState(false);
   const [filterRaw, setFilter] = useUrlTab(BOQ_FILTERS, "boqfilter", "all");
@@ -307,12 +312,12 @@ export default function BoqTab({ opportunityId, canEdit, onError, onNotice, onLi
         {canEdit && hasBoq && (
           <>
             <label data-guide="boq.markup" style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 44, fontSize: 13, color: c.ink }}>
-              Markup on cost
+              {rich ? RICH_TENDER_COPY.markup : "Markup on cost"}
               <Input type="number" min={0} step="0.5" inputMode="decimal" value={markup} disabled={!!locked} onChange={(e) => changeMarkup(e.target.value)} style={{ width: 72, minHeight: 44 }} />
               %
               <InfoTip label="Markup">{BOQ_TABLE_TIPS.markup}</InfoTip>
             </label>
-            <Button variant="primary" loading={busy} disabled={!!locked || total.unpriced === 0} onClick={() => void priceAll()} style={{ minHeight: 44 }} data-guide="boq.price_all">Price all lines</Button>
+            <Button variant="primary" loading={busy} disabled={!!locked || total.unpriced === 0} onClick={() => void priceAll()} style={{ minHeight: 44 }} data-guide="boq.price_all">{rich ? RICH_TENDER_COPY.priceMissing : "Price all lines"}</Button>
             <InfoTip label="Price all">{TENDER_TIPS.boqPriceAll}</InfoTip>
           </>
         )}
@@ -337,11 +342,11 @@ export default function BoqTab({ opportunityId, canEdit, onError, onNotice, onLi
 
       {hasBoq && (
         <>
-          <StatStrip guide="boq.summary">
+          {!rich && <StatStrip guide="boq.summary">
             <StatTile tone="context" label="Lines" value={String(total.lines)} sub={view === "wbs" ? `${wbsItems.length} WBS item${wbsItems.length === 1 ? "" : "s"} · ${unassignedCount} unassigned` : data.source ? `${data.source.file_name} · v${data.source.version}` : undefined} />
             <StatTile tone={total.unpriced > 0 ? "warn" : "good"} label="Priced" value={`${pct}%`} info={BOQ_TABLE_TIPS.priced} sub={`${total.unpriced > 0 ? `${total.priced} of ${total.lines} · ${total.unpriced} to price` : "all lines priced"}${total.priced > 0 ? ` · ${costed} with a known cost` : ""}`} />
             <StatTile tone="info" label="Total" info={BOQ_TABLE_TIPS.total} value={formatMoney(total.amount, cur, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} sub={costed === total.priced ? "at cost + markup" : costed === 0 ? "at selling rates (no known cost)" : `${costed} of ${total.priced} lines at cost + markup`} />
-          </StatStrip>
+          </StatStrip>}
 
           {view === "boq" && (
             <SourceBar lines={data.lines} active={sourceFilter} onPick={(g) => { setSourceRaw(g ?? "none"); if (g) setFilter("all"); setShown(0); }} />
@@ -363,7 +368,7 @@ export default function BoqTab({ opportunityId, canEdit, onError, onNotice, onLi
             )}
             {view === "boq" && BOQ_FILTERS.map((f) => (
               <Button key={f} variant={!sourceFilter && filter === f ? "primary" : "secondary"} aria-pressed={!sourceFilter && filter === f} onClick={() => { setFilter(f); setSourceRaw("none"); setShown(0); }} style={{ minHeight: 44 }} data-guide={`boq.filter.${f}`}>
-                {FILTER_LABEL[f]} {counts[f]}
+                {filterLabel[f]} {counts[f]}
               </Button>
             ))}
             {view === "boq" && <InfoTip label="Filters">{BOQ_TABLE_TIPS.filters}</InfoTip>}
@@ -388,7 +393,7 @@ export default function BoqTab({ opportunityId, canEdit, onError, onNotice, onLi
               onSplit={setSplitFor} onOpenLine={setOpenId}
             />
           ) : rows.length === 0 ? (
-            <Card><div data-guide="boq.no_rows" style={{ fontSize: 13, color: c.ink }}>{sourceFilter ? `No ${SOURCE_GROUP_LABEL[sourceFilter].toLowerCase()} rows.` : filter === "all" ? "There are no rows." : `No ${FILTER_LABEL[filter].toLowerCase()} rows.`}</div></Card>
+            <Card><div data-guide="boq.no_rows" style={{ fontSize: 13, color: c.ink }}>{sourceFilter ? `No ${SOURCE_GROUP_LABEL[sourceFilter].toLowerCase()} rows.` : filter === "all" ? "There are no rows." : `No ${filterLabel[filter].toLowerCase()} rows.`}</div></Card>
           ) : cards ? (
             <BoqCards rows={page.rows} links={links} openId={openId} onOpen={setOpenId} wbs={wbsCol} />
           ) : (
@@ -397,6 +402,12 @@ export default function BoqTab({ opportunityId, canEdit, onError, onNotice, onLi
           {view === "boq" && page.hidden > 0 && (
             <div>
               <Button variant="quiet" onClick={() => setShown(page.rows.length + page.more)} style={{ minHeight: 44 }} data-guide="boq.show_more">Show {page.more} more ({page.hidden} not shown)</Button>
+            </div>
+          )}
+          {rich && (
+            <div data-guide="boq.summary" className="rich-tender-foot">
+              <span>{total.lines} lines · {total.priced} priced ({pct}%) · Total <b>{formatMoney(total.amount, cur, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></span>
+              <InfoTip label="Priced and total">{BOQ_TABLE_TIPS.total}</InfoTip>
             </div>
           )}
           {flagged.length > 0 && (

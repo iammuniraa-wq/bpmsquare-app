@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { c } from "@/lib/theme";
-import { useCurrency, useTenantFeature } from "@/lib/tenant-context";
+import { useCurrency, useRichUi, useTenantFeature } from "@/lib/tenant-context";
+import RichRecordHeader from "@/components/rich/RichRecordHeader";
 import { formatMoney } from "@/lib/currency";
 import { useFeel } from "@/components/FeelProvider";
 import { ROUTES, LOSS_REASONS, LOSS_REASON_LABEL, type OpportunityStageDef } from "@/lib/constants";
@@ -73,6 +74,13 @@ import BreakdownTab from "@/components/tender/technical/BreakdownTab";
 import TechnicalBidTab from "@/components/tender/technical/TechnicalBidTab";
 import SubmissionPanel from "@/components/tender/technical/SubmissionPanel";
 import { bidTabLabel, type BidFocus } from "@/components/tender/technical/view";
+import RichSection from "@/components/rich/RichSection";
+import OutcomeSection from "@/components/tender/OutcomeSection";
+import { RichTenderChecks, RichTenderDetails, RichBidGuarantee } from "./RichTenderParts";
+import { richTenderBar, richTenderClient, richTenderPrimary, richTenderReference, richTenderTone } from "@/lib/tender/richHeader";
+import { RICH_OUTCOME_LABEL, RICH_TENDER_COPY } from "@/lib/tender/richCopy";
+import { resolveRichTenderTab, type RichTenderTabId } from "@/lib/tender/tabs";
+import "@/styles/rich-tender.css";
 
 // The deal page (§4.5): the record-page look (header with one primary step and
 // the "..." menu, facts, tabs) built client-side, because the Lines editor and
@@ -83,7 +91,7 @@ import { bidTabLabel, type BidFocus } from "@/components/tender/technical/view";
 // primary header button that follows the stage, and History in the "..." menu (a side panel, a bottom sheet on a phone).
 
 type Member = { user_id: string; name: string | null; email: string | null };
-type Tab = "overview" | "breakdown" | "room" | "competitors" | "boq" | "costing" | "technical" | "lines" | "bid" | "interactions" | "quotes" | "related" | "activity";
+type Tab = "overview" | "details" | "breakdown" | "room" | "competitors" | "boq" | "costing" | "technical" | "lines" | "bid" | "interactions" | "quotes" | "related" | "activity";
 
 /** A tender deal's extras (GCC tender deals): its tender block and what the countdown needs. Absent for every other deal. */
 export type TenderTabData = {
@@ -173,6 +181,11 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
   canStartContractProject?: boolean;
 }) {
   const cur = useCurrency();
+  // The Rich record header applies to a plain deal only; a tender deal keeps its own header (the tender revamp owns it).
+  const richOn = useRichUi();
+  const richDeal = richOn && !tender;
+  // The Rich tender record (docs/design/tender-revamp-rich-plan.md): the compact header, eight tabs, the work first. Any other theme keeps today's page.
+  const richTender = richOn && !!tender;
   const inr = (n: number) => formatMoney(Math.round(n), cur, {});
   const rate2 = (n: number) => formatMoney(n, cur, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const router = useRouter();
@@ -195,12 +208,18 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
   const kindShows = (id: string) => !technical || bidShowsTab(id, bidSetup);
   const tenderTabs = possibleTabs.filter(kindShows);
   const resolved = tender ? resolveTenderTab(initialTab, tenderTabs) : null;
-  const startTab: Tab | undefined = tender ? resolved!.tab : (initialTab as string | undefined) === "tender" ? "overview" : (initialTab as Tab | undefined);
-  const [tab, setTabState] = useState<Tab>(startTab ?? (tender ? "overview" : initialLines.length === 0 && quotes.length === 0 ? "overview" : "lines"));
+  const richTabIds: RichTenderTabId[] = tender
+    ? [...(technical ? ["overview" as const, "breakdown" as const] : []), "boq" as const, ...(tender.costing ? ["costing" as const] : []), ...(technical ? ["technical" as const] : []), ...(tender.bids ? ["bid" as const] : []), ...(tender.room ? ["room" as const] : []), "competitors" as const, "related" as const, "activity" as const, "details" as const].filter(kindShows)
+    : [];
+  // With the technical bid module a tender starts on its bid plan until a commercial-only bid is chosen: what to prepare comes before the prices.
+  const richFirst: RichTenderTabId = technical && bidSetup?.ask !== "commercial" ? "overview" : "boq";
+  const closedAtStart = isClosedStage(stages, opp.stage) || opp.outcome !== "open";
+  const startTab: Tab | undefined = richTender ? resolveRichTenderTab(initialTab, richTabIds, closedAtStart, richFirst) : tender ? resolved!.tab : (initialTab as string | undefined) === "tender" ? "overview" : (initialTab as Tab | undefined);
+  const [tab, setTabState] = useState<Tab>(startTab ?? (tender ? (richTender ? "boq" : "overview") : richDeal || initialLines.length > 0 || quotes.length > 0 ? "lines" : "overview"));
   // A link to this same deal with another ?tab= (the assistant's "Bill of quantities" button) re-renders the server page with a new
   // initialTab while this component stays mounted; follow it.
   useEffect(() => { if (startTab && startTab !== tab) setTab(startTab); }, [initialTab]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [historyOpen, setHistoryOpen] = useState(!!resolved?.history);
+  const [historyOpen, setHistoryOpen] = useState(!richTender && !!resolved?.history);
   const [adaptOpen, setAdaptOpen] = useState(false);
   const [decisionOpen, setDecisionOpen] = useState(false);
   // The bid decision as the page last knew it. A proposal, an approval or a withdrawal re-reads it at once (the marker and the primary button
@@ -220,7 +239,9 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
     setTabState(next);
     try { window.history.replaceState(null, "", tabHref(window.location.href, next)); } catch { /* the URL is a convenience; the tab still switches */ }
   }
-  function openTab(next: Tab) {
+  function openTab(asked: Tab) {
+    // A Rich tender has no Interactions tab: the emails are in Activity.
+    const next: Tab = richTender && asked === "interactions" ? "activity" : asked;
     setTab(next);
     setBidFocus(null);
     if (next !== "boq") setBoqRequest(undefined);
@@ -417,7 +438,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
   }
 
   async function remove() {
-    if (!(await confirm({ title: `Delete ${opp.ref ?? "this deal"}?`, body: "Linked quotes stay; only the deal goes.", tone: "danger" }))) return;
+    if (!(await confirm(richTender ? { title: RICH_TENDER_COPY.deleteTitle, body: RICH_TENDER_COPY.deleteBody, tone: "danger" } : { title: `Delete ${opp.ref ?? "this deal"}?`, body: "Linked quotes stay; only the deal goes.", tone: "danger" }))) return;
     startTransition(async () => {
       const res = await fetch(`/api/opportunities/${opp.id}`, { method: "DELETE" });
       if (res.ok) router.push(ROUTES.pipeline);
@@ -433,7 +454,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
   // Won on a tender: the dialog offers the contract project, never a Standard Quote (a quote is made from a bid version on the Bid tab).
   const offerProject = !!tender && !!contractProject && !contractProject.existing && canStartContractProject && closing?.outcome === "won";
   // The button says what it does: with the project offered beside it, the plain one closes the tender and nothing more.
-  const closeLabel = !closing ? "" : closing.outcome === "won" ? (offerProject ? "Mark won only" : "Mark won") : closing.outcome === "lost" ? "Mark lost" : "Mark dropped";
+  const closeLabel = !closing ? "" : richTender ? RICH_TENDER_COPY.saveOutcome : closing.outcome === "won" ? (offerProject ? "Mark won only" : "Mark won") : closing.outcome === "lost" ? "Mark lost" : "Mark dropped";
 
   // A tender's one primary step follows its stage (lib/tender/headerAction.ts); "Convert to Standard Quote" is not in its header: it is
   // "Make a Standard Quote from this version" on the Bid tab. A standard deal: convert to a quote when that module is on, else close the
@@ -564,6 +585,71 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
     ? `${stageDefNow?.label ?? opp.stage} · ${inr(Number(opp.amount || 0))}${tender.view.closing_at ? ` · bid ends ${fmtDate(tender.view.closing_at)}` : ""} · guarantee ${bondLabel.toLowerCase()}`
     : "";
 
+  const moreItems = [
+    { label: "Change estimation request", onSelect: () => setEstimationEdit(true), hidden: !(!tender && estimation?.canSend && estimation.state === "open") },
+    { label: "Withdraw estimation request", onSelect: () => { void withdrawEstimation(opp.id).then((err) => flash("Estimation request withdrawn.", err ?? undefined)); }, hidden: !(!tender && estimation?.canCancel) },
+    { label: "History", onSelect: () => setHistoryOpen(true), hidden: !tender },
+    { label: "Adapt tabs", onSelect: () => setAdaptOpen(true), hidden: !tender?.adapt?.canAdapt },
+    { label: "Mark won", onSelect: markWon, hidden: tender ? closed : closed || !canConvert },
+    { label: "Mark lost", onSelect: markLost, hidden: closed },
+    { label: "Reopen", onSelect: reopen, hidden: !closed },
+    { label: "Delete", danger: true, onSelect: () => { void remove(); } },
+  ];
+
+  const stageIdx = stages.findIndex((x) => x.value === opp.stage);
+
+  // ---- Rich tender: the one primary button, the four key facts, the "..." menu and the eight tabs (lib/tender/richHeader.ts) ----
+  const jumpTo = (to: { tab: string; filter?: BoqFilter }) => {
+    if (to.tab === "boq" && to.filter) { boqAsks.current += 1; setBoqRequest({ filter: to.filter, n: boqAsks.current }); setTab("boq"); }
+    else { openTab(to.tab as Tab); if (to.tab === "bid") setBidStart((n) => n + 1); }
+  };
+  const rp = richTender && stepsNow ? richTenderPrimary({ tenderButton, next: stepsNow.next, unpriced: boqNow.unpriced, bidTab: bidTabLabel(bidSetup) }) : null;
+  const richPrimaryNode = !rp ? null : rp.kind === "header"
+    ? rp.key === "open_project" && contractProject?.existing
+      ? <Button variant="primary" href={ROUTES.contractProject(contractProject.existing.id)} data-guide={rp.guide} style={{ minHeight: 44 }}>{rp.label}</Button>
+      : <Button variant="primary" onClick={() => runPrimary(rp.key)} loading={rp.key === "create_project" && pending} data-guide={rp.guide} style={{ minHeight: 44 }}>{rp.label}</Button>
+    : <Button variant="primary" onClick={() => jumpTo(rp)} data-guide={rp.guide} style={{ minHeight: 44 }}>{rp.label}</Button>;
+  const factOf = (label: string) => tenderFacts?.find((f) => f.label === label)?.value ?? null;
+  const issuerAccountId = tender?.view.issuer_account_id ?? null;
+  const richClient = richTenderClient({ issuerAccount: issuerAccountId ? tender?.accounts.find((a) => a.id === issuerAccountId) ?? null : null, issuerName: tender?.view.issuer_name ?? null, accountName });
+  const valueTip = quotes.length > 0 ? "The total of the latest quote on this tender." : lines.length === 0 && Number(opp.amount) > 0 ? "Your expected value, until the BOQ has priced lines." : "The total of the BOQ lines.";
+  const richFacts = tender ? [
+    { label: "Bid ends", value: factOf("Bid end date") },
+    { label: "Bid decision", value: factOf("Bid decision") },
+    { label: "Client", value: richClient.name, href: richClient.accountId ? ROUTES.account(richClient.accountId) : undefined },
+    { label: "Value", value: <>{inr(Number(opp.amount || 0))}<InfoTip label="Value">{valueTip}</InfoTip></> },
+  ] : [];
+  const outcomeIsPrimary = rp?.kind === "header" && rp.key === "record_outcome";
+  const richMoreItems = [
+    { label: RICH_TENDER_COPY.logActivity, onSelect: () => openTab("activity"), hidden: !(tender?.calls?.canEdit && !tender.calls.pending) },
+    { label: RICH_TENDER_COPY.changeStage, onSelect: () => openTab("details"), hidden: !(tender?.boqEdit !== false) },
+    { label: RICH_TENDER_COPY.recordOutcome, onSelect: markWon, hidden: closed || outcomeIsPrimary },
+    { label: "Adapt tabs", onSelect: () => setAdaptOpen(true), hidden: !tender?.adapt?.canAdapt },
+    { label: "Reopen", onSelect: reopen, hidden: !closed },
+    { label: "Delete tender", danger: true, onSelect: () => { void remove(); } },
+  ];
+  const allRichTenderTabs: { id: Tab; label: string; count?: number }[] = tender ? [
+    ...(technical ? [{ id: "overview" as Tab, label: RICH_TENDER_COPY.bidPlan }, { id: "breakdown" as Tab, label: "Bid breakdown" }] : []),
+    { id: "boq", label: "Bill of quantities", count: boqNow.unpriced },
+    ...(tender.costing ? [{ id: "costing" as Tab, label: "Costing" }] : []),
+    ...(technical ? [{ id: "technical" as Tab, label: "Technical bid" }] : []),
+    ...(tender.bids ? [{ id: "bid" as Tab, label: bidTabLabel(bidSetup), count: tender.bids.versions.length }] : []),
+    ...(tender.room ? [{ id: "room" as Tab, label: RICH_TENDER_COPY.roomTitle, count: tab === "room" ? 0 : roomUnread }] : []),
+    { id: "competitors", label: "Competitors" },
+    { id: "related", label: RICH_TENDER_COPY.related },
+    { id: "activity", label: RICH_TENDER_COPY.activity, count: overdue?.count ?? 0 },
+    { id: "details", label: RICH_TENDER_COPY.details },
+  ] : [];
+  // The kind of bid and the workspace's own "Adapt tabs" choice hide tabs here as on the plain page; the open one always shows.
+  const richTenderTabs = shownTabs(allRichTenderTabs.filter((t) => t.id === tab || kindShows(t.id)), tender?.adapt?.hidden ?? [], tab);
+  const richTabs = [
+    { id: "lines", label: linesDirty ? "Lines •" : "Lines", count: lineCount },
+    { id: "quotes", label: "Quotes", count: quotes.length },
+    { id: "related", label: "Related" },
+    { id: "activity", label: "Activity" },
+    { id: "overview", label: "Details" },
+  ];
+
   const factsRow = (
     <RecordFacts
       facts={[
@@ -598,6 +684,40 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
     <div className={tender ? "bpm-tender-page" : undefined}>
       <TabTitle title={opp.title} />
       {/* Back link and header stay at the top while the page scrolls; Save lands in the header's slot (HeaderSave). */}
+      {richTender && tender && stepsNow ? (
+        <RichRecordHeader
+          backHref={`${ROUTES.pipeline}?tab=tenders`} backLabel={RICH_TENDER_COPY.back} title={opp.title} reference={richTenderReference(opp.ref, tender.view.tender_no)}
+          statusNode={<><StatusPill label={stageDefNow?.label ?? opp.stage} tone={richTenderTone(opp.stage)} />{tender.watch && <WatchPill href={tender.watch.href} count={tender.watch.count} />}</>}
+          fields={richFacts}
+          stages={richTenderBar(opp.stage, stageDefNow?.label)}
+          primary={richPrimaryNode}
+          moreItems={richMoreItems}
+          extra={<RichTenderChecks checklist={stepsNow.checklist} />}
+          tabs={richTenderTabs} activeTab={tab} onTabChange={(id) => openTab(id as Tab)}
+        />
+      ) : richDeal ? (
+        <RichRecordHeader
+          backHref={ROUTES.pipeline} backLabel="Pipeline" title={opp.title} reference={opp.ref}
+          statusNode={<><StatusPill label={stageDefNow?.label ?? opp.stage} tone="blue" />{outcomeLabel && <StatusPill label={outcomeLabel} tone={opp.outcome === "won" ? "green" : "red"} />}</>}
+          fields={[
+            { label: "Account", value: accountName, href: opp.account_id ? ROUTES.account(opp.account_id) : undefined },
+            { label: "Value", value: inr(Number(opp.amount || 0)) },
+            { label: "Margin", value: savedMargin?.pct != null ? `${savedMargin.pct.toLocaleString("en-US", { maximumFractionDigits: 1 })}%` : "—" },
+            { label: "Close", value: opp.expected_close ? fmtDate(opp.expected_close) : "—" },
+          ]}
+          stages={{ labels: stages.map((x) => x.label), current: stageIdx, allDone: closed && opp.outcome === "won" }}
+          primary={primary}
+          secondary={<>
+            {calls?.canEdit && !calls.pending && <LogCallButton scope="deal" opportunityId={opp.id} onLogged={() => router.refresh()} />}
+            {estimation?.canReady && <EstimateReadyButton opportunityId={opp.id} onDone={flash} />}
+            {estimation?.canSend && estimation.state !== "open" && <SendToEstimationButton opportunityId={opp.id} view={estimation} members={members} onDone={(m) => flash(m)} />}
+            {headerExtra}
+          </>}
+          moreItems={moreItems}
+          extra={externalLine}
+          tabs={richTabs} activeTab={tab} onTabChange={(id) => openTab(id as Tab)}
+        />
+      ) : (
       <div className="bpm-record-head" data-record-head="">
       <div className="bpm-record-back" style={{ marginBottom: 8 }}>
         <Link href={tender ? `${ROUTES.pipeline}?tab=tenders` : ROUTES.pipeline} className="bpm-backlink" data-guide="record.back" aria-label="Back to Pipeline">
@@ -621,24 +741,14 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
             {!tender && estimation?.canSend && estimation.state !== "open" && <SendToEstimationButton opportunityId={opp.id} view={estimation} members={members} onDone={(m) => flash(m)} />}
             {headerExtra}
             {tender ? null : primary}
-            <MoreMenu
-              items={[
-                { label: "Change estimation request", onSelect: () => setEstimationEdit(true), hidden: !(!tender && estimation?.canSend && estimation.state === "open") },
-                { label: "Withdraw estimation request", onSelect: () => { void withdrawEstimation(opp.id).then((err) => flash("Estimation request withdrawn.", err ?? undefined)); }, hidden: !(!tender && estimation?.canCancel) },
-                { label: "History", onSelect: () => setHistoryOpen(true), hidden: !tender },
-                { label: "Adapt tabs", onSelect: () => setAdaptOpen(true), hidden: !tender?.adapt?.canAdapt },
-                { label: "Mark won", onSelect: markWon, hidden: tender ? closed : closed || !canConvert },
-                { label: "Mark lost", onSelect: markLost, hidden: closed },
-                { label: "Reopen", onSelect: reopen, hidden: !closed },
-                { label: "Delete", danger: true, onSelect: () => { void remove(); } },
-              ]}
-            />
+            <MoreMenu items={moreItems} />
           </>
         }
       />
       </div>
+      )}
 
-      {tender && stepsNow && (
+      {tender && stepsNow && !richTender && (
         <>
           <TenderStepper
             steps={stepsNow.steps} current={stepsNow.current} next={stepsNow.next} checklist={stepsNow.checklist} primaryButton={primary}
@@ -649,18 +759,21 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
           </div>
         </>
       )}
-      {!tender && factsRow}
+      {!tender && !richDeal && factsRow}
 
-      {externalLine}
+      {richDeal || richTender ? null : externalLine}
+      {richDeal && tab === "overview" && factsRow}
 
       {error && <div ref={errorRef} role="alert" style={{ background: "var(--err-bg)", border: "1px solid var(--err-line)", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, color: "var(--err-ink)", marginBottom: 10 }}>{error}</div>}
       {notice && <div role="status" style={{ background: "var(--tealbg)", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, color: "var(--tealink)", marginBottom: 10 }}>{notice}</div>}
 
       {adaptOpen && tender?.adapt?.canAdapt && <AdaptTabsPanel object="tender_tabs" tabs={tabs} hidden={tender.adapt.hidden} onClose={() => setAdaptOpen(false)} />}
 
-      <div ref={tabsRef} style={{ marginBottom: 14 }}>
-        <Tabs tabs={tender ? shownTabs(tabs, tender.adapt?.hidden ?? [], tab) : tabs} value={tab} onChange={(id) => openTab(id as Tab)} />
-      </div>
+      {!richDeal && !richTender && (
+        <div ref={tabsRef} style={{ marginBottom: 14 }}>
+          <Tabs tabs={tender ? shownTabs(tabs, tender.adapt?.hidden ?? [], tab) : tabs} value={tab} onChange={(id) => openTab(id as Tab)} />
+        </div>
+      )}
       {tab === "room" && tender?.room && (
         tender.room.pending ? (
           <div role="alert" data-guide="room.pending_migration" style={{ fontSize: 13, color: "var(--amberink)" }}>The Deal Room needs a database update (migration 0222). Ask your administrator to apply it.</div>
@@ -710,7 +823,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
         />
       )}
 
-      {tab === "overview" && tender && (
+      {tab === "overview" && tender && !richTender && (
         <TenderOverview
           opportunityId={opp.id} tender={tender.view} approval={approvalNow} accounts={tender.accounts} members={members} contacts={contacts}
           currentUserId={currentUserId} nowIso={tender.nowIso} timezone={tender.timezone} finished={!tenderLive} sourceEmail={sourceEmail}
@@ -790,7 +903,10 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
         </Card>
       )}
 
-      {tab === "bid" && tender?.bids && (
+      {tab === "bid" && tender?.bids && (<>
+        {richTender && tender.outcome && (
+          <div style={{ marginBottom: 12 }}><OutcomeSection opportunityId={opp.id} data={tender.outcome} fmt={inr} onError={setError} onNotice={setNotice} onChanged={() => router.refresh()} /></div>
+        )}
         <BidsTab technicalOnly={bidSetup?.ask === "technical"} opportunityId={opp.id} data={{ ...tender.bids, working_total: linesTotal }} stage={opp.stage} outcome={opp.outcome} fmt={inr} fmtRate={rate2} onError={setError} onNotice={setNotice} onChanged={() => router.refresh()}
           onOpenInteractions={tender.interactions ? () => openTab("interactions") : undefined}
           quotes={quotes} canMakeQuote={standardQuotesEnabled && tender.boqEdit !== false} startSignal={bidStart}
@@ -799,6 +915,31 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
             approvedGo: approvalNow ? approvalNow.standing?.decision === "go" : null,
             guarantee: { amount: tender.view.bid_bond_amount ?? null, expiry: tender.view.bid_bond_expiry ?? null, status: tender.view.bond_status ?? "held" },
           }} />
+        {richTender && (
+          <div style={{ marginTop: 12 }}>
+            <RichBidGuarantee opportunityId={opp.id} tender={tender.view} canEdit={tender.boqEdit !== false} nowIso={tender.nowIso} timezone={tender.timezone} onError={setError} onNotice={setNotice} />
+          </div>
+        )}
+      </>)}
+
+      {tab === "details" && richTender && tender && (
+        <RichTenderDetails
+          opportunityId={opp.id} tender={tender.view} accounts={tender.accounts} members={members} contacts={contacts} currentUserId={currentUserId} canEdit={tender.boqEdit !== false}
+          deal={{ title: opp.title, description: opp.description ?? "", contact_id: opp.contact_id ?? "", owner_id: opp.owner_id ?? "", source: opp.source ?? "direct", team: (opp.team ?? []) as { user_id: string; role: string }[], created_at: opp.created_at, closed_at: opp.closed_at ?? null }}
+          status={factsRow} onError={setError} onNotice={setNotice}
+        />
+      )}
+      {tab === "related" && richTender && <div className="rich-tender-stack">{related}</div>}
+      {tab === "activity" && richTender && tender && (
+        <div className="rich-tender-stack" data-guide="tender.activity">
+          {tender.interactions && (
+            <RichSection id="tender.act.emails" title={RICH_TENDER_COPY.emails} defaultOpen>
+              <InteractionsTab opportunityId={opp.id} canEdit={tender.interactions.canEdit} onError={setError} onNotice={setNotice} onChanged={() => router.refresh()} />
+            </RichSection>
+          )}
+          {tender.calls && <CallsPanel opportunityId={opp.id} data={tender.calls} todayKey={todayKey} onChanged={() => router.refresh()} />}
+          <RichSection id="tender.act.changes" title="Changes" info={TENDER_TIPS.history} defaultOpen>{activity}</RichSection>
+        </div>
       )}
 
       {tab === "interactions" && tender?.interactions && (
@@ -841,7 +982,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
         <SendToEstimationPanel opportunityId={opp.id} view={estimation} members={members} onClose={() => setEstimationEdit(false)} onDone={(m) => { setEstimationEdit(false); flash(m); }} />
       )}
 
-      {tender && historyOpen && (
+      {tender && historyOpen && !richTender && (
         <SidePanel title="History" label="History" subtitle={<InfoTip label="History">{TENDER_TIPS.history}</InfoTip>} onClose={() => setHistoryOpen(false)}>
           <div data-guide="tender.history" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             {tender.calls && <CallsPanel opportunityId={opp.id} data={tender.calls} todayKey={todayKey} onChanged={() => router.refresh()} />}
@@ -857,11 +998,11 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.35)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50 }} onClick={() => setClosing(null)}>
           <div style={{ width: 560, maxWidth: "calc(100vw - 32px)" }} onClick={(e) => e.stopPropagation()}>
             <Card padding={18}>
-              <div style={{ fontSize: 14, fontWeight: 700, color: c.ink, marginBottom: 10 }}>Close this deal as…</div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: c.ink, marginBottom: 10 }}>{richTender ? RICH_TENDER_COPY.closeTitle : "Close this deal as…"}</div>
               <div role="group" aria-label="Outcome" data-guide="deal.close.outcome" style={{ display: "flex", gap: 8, marginBottom: 12 }}>
                 {(["won", "lost", "dropped"] as const).map((o) => (
                   <Button key={o} variant={closing.outcome === o ? "primary" : "secondary"} size="sm" aria-pressed={closing.outcome === o} style={{ flex: "1 1 0", minHeight: 44, textTransform: "capitalize" }}
-                    onClick={() => setClosing({ ...closing, outcome: o, price: undefined, stage: closedStageFor(o, closing.stage) })}>{o}</Button>
+                    onClick={() => setClosing({ ...closing, outcome: o, price: undefined, stage: closedStageFor(o, closing.stage) })}>{richTender ? RICH_OUTCOME_LABEL[o] : o}</Button>
                 ))}
               </div>
               {tender && closing.outcome === "won" && (
@@ -898,7 +1039,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
                 <Button variant="secondary" data-guide="deal.close.cancel" style={{ flex: "1 1 160px", minHeight: 44 }} onClick={() => setClosing(null)}>Cancel</Button>
                 <Button variant={offerProject ? "secondary" : "primary"} loading={pending} data-guide="tender.close.confirm" style={{ flex: "1 1 160px", minHeight: 44 }} onClick={() => confirmClose(false)}>{closeLabel}</Button>
                 {offerProject && (
-                  <Button variant="primary" loading={pending} data-guide="tender.close.create_project" style={{ flex: "1 1 160px", minHeight: 44 }} onClick={() => confirmClose(true)}>Mark won and create contract project</Button>
+                  <Button variant="primary" loading={pending} data-guide="tender.close.create_project" style={{ flex: "1 1 160px", minHeight: 44 }} onClick={() => confirmClose(true)}>{richTender ? RICH_TENDER_COPY.saveOutcomeProject : "Mark won and create contract project"}</Button>
                 )}
               </div>
             </Card>

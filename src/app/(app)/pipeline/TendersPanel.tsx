@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useRichUi } from "@/lib/tenant-context";
 import { c } from "@/lib/theme";
 import Card from "@/components/ui/Card";
 import SidePanel from "@/components/ui/SidePanel";
@@ -82,6 +83,7 @@ export default function TendersPanel({ rows, stages, pending, members, accounts,
   nowIso: string;
   timezone: string;
 }) {
+  const rich = useRichUi();
   const [soonOpen, setSoonOpen] = useState(false);
   const params = useSearchParams();
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
@@ -127,8 +129,8 @@ export default function TendersPanel({ rows, stages, pending, members, accounts,
         key={chips.join("|")}
         rows={filtered} stages={boardStages} members={members} accounts={accounts} todayKey={todayKey} currentUserId={currentUserId} closeLabel="Bid ends" accountLabel="Every client" showClosedInitially={!!filter.outcome}
         toolbarExtra={
-          <button type="button" className={css.soonBtn} data-none={soon.length === 0 || undefined} onClick={() => setSoonOpen(true)} data-guide="tender.closing_soon.open" aria-haspopup="dialog">
-            {soon.length === 0 ? `No bid ends in the next ${TENDER_CLOSING_SOON_DAYS} days` : "Bids ending soon"}
+          <button type="button" className={css.soonBtn} data-none={soon.length === 0 || undefined} disabled={rich && soon.length === 0} onClick={() => setSoonOpen(true)} data-guide="tender.closing_soon.open" aria-haspopup="dialog">
+            {soon.length === 0 && !rich ? `No bid ends in the next ${TENDER_CLOSING_SOON_DAYS} days` : "Bids ending soon"}
             {soon.length > 0 && <span className={css.soonCount} data-urgent={urgent || undefined}>{soon.length}</span>}
           </button>
         }
