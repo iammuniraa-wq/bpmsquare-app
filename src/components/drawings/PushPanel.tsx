@@ -12,6 +12,8 @@ import { useFeel } from "@/components/FeelProvider";
 import { tickedLines } from "@/lib/cad/proposal";
 import type { ProductAnswer, ProposalAnswer } from "@/lib/cad/view";
 import { bomChip, listStatus, LOCK_TEXT, routeChip, type FoStateRow } from "@/lib/drawings/foState";
+import { useRichUi } from "@/lib/tenant-context";
+import RichPushView, { pushSteps } from "./RichPushView";
 import { call } from "./api";
 import { ApprovalStrip, FlowResults, useSendFlow } from "./sendFlow";
 import { fmtDate, pickRevision, type RevisionView } from "./view";
@@ -88,6 +90,7 @@ function InD365({ state, row, pending }: { state: ProductAnswer | null; row: FoS
 }
 
 export default function PushPanel({ drawingId, revisions, extractHref }: { drawingId: string; revisions: RevisionView[]; extractHref: string }) {
+  const rich = useRichUi();
   const rev = pickRevision(revisions);
   const base = rev ? `/api/drawings/${drawingId}/revisions/${rev.id}` : "";
   const [answer, setAnswer] = useState<ProposalAnswer | null>(null);
@@ -129,6 +132,15 @@ export default function PushPanel({ drawingId, revisions, extractHref }: { drawi
     const ok = await flow.checkFlow();
     if (ok) await flow.send();
     setRunning(false);
+  }
+
+  if (rich) {
+    return (
+      <RichPushView
+        flow={flow} row={row} state={flow.state} steps={pushSteps([stages[0], stages[1], stages[2], stages[3]])} rev={rev.rev_label} final={final} approved={approved}
+        sentNow={sentNow} canSend={canSend} canWrite={!!canWrite} why={why} ticked={ticked} running={running} push={push} extractHref={extractHref} error={error}
+      />
+    );
   }
 
   return (

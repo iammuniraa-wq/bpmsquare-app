@@ -38,6 +38,11 @@ import { ProjectBoq, ProjectCosting, ProjectDrawings } from "@/components/contra
 import { getExtension } from "@/extensions/registry";
 import { resolveConfig } from "@/lib/elementItems/config";
 import DocumentFlowSlot from "@/components/docflow/DocumentFlowSlot";
+import RelatedFlowList from "@/components/docflow/RelatedFlowList";
+import Button from "@/components/ui/Button";
+import { isRichTenant } from "@/lib/nova/isNovaTenant";
+import { richTabs } from "@/components/rich/richTabs";
+import { day, money } from "@/lib/contractProjects/format";
 
 /** The record page of a contract project: Overview (the visual summary), Budget, WBS, Buy-out (tender-made projects), Variations, Invoicing, Revisions, Handover, Activity. */
 export default async function ContractProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; revision?: string }> }) {
@@ -106,19 +111,8 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
     : { href: ROUTES.contractProjects, label: "All contract projects" };
   const originMeta = [view.account_name, qo ? projectSourceNote(sourceType, qo.ref) : null, origin?.bid ? `from bid v${origin.bid.version_no}` : null, origin?.boq?.file_name, wbsLine].filter(Boolean).join(" · ");
 
-  return (
-    <ObjectRecordPage
-      backHref={back.href}
-      backLabel={back.label}
-      title={p.name}
-      reference={p.ref}
-      meta={originMeta || undefined}
-      status={<StatusPill label={PROJECT_STATUS_LABEL[p.status]} tone={projectTone(p.status)} />}
-      menu={<ProjectMenu projectId={p.id} status={p.status} canEdit={view.canEdit} deletable={deletable} />}
-      externalLine={<><ProjectPathBar path={view.path} /><ProjectKpiStrip view={view} buyoutOn={buyoutOn} /><DocumentFlowSlot kind="contract_project" id={id} /></>}
-      basePath={ROUTES.contractProject(p.id)}
-      activeTab={tab}
-      tabs={pickTabs(tenant?.config?.contract_project_tabs, tenant?.config?.contract_project_tab_labels, [
+  const rich = isRichTenant(tenant);
+  const allTabs = pickTabs(tenant?.config?.contract_project_tabs, tenant?.config?.contract_project_tab_labels, [
         ...(tenant?.config?.contract_project_tabs?.includes("boq") ? [{
           id: "boq", label: "BOQ",
           content: (
@@ -129,7 +123,7 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
         }] : []),
         {
           id: "overview", label: "Overview",
-          content: <ProjectOverview view={view} buyoutOn={buyoutOn} originLinks={links} health={health ? <HealthCard finance={health.finance} isAdmin={role === "admin"} floor={financeAccess?.settings.marginFloor ?? null} forecastTab /> : undefined} editor={view.canEdit && p.status !== "closed" ? <><ProjectDetailsForm projectId={p.id} initial={{ name: p.name, contract_value: p.contract_value, planned_start: p.planned_start, planned_end: p.planned_end, manager_id: p.manager_id }} members={members} />{role === "admin" || p.manager_id === userId ? <D365ProjectLink projectId={p.id} /> : null}</> : undefined} />,
+          content: <>{rich ? <ProjectKpiStrip view={view} buyoutOn={buyoutOn} /> : null}<ProjectOverview view={view} buyoutOn={buyoutOn} originLinks={links} health={health ? <HealthCard finance={health.finance} isAdmin={role === "admin"} floor={financeAccess?.settings.marginFloor ?? null} forecastTab /> : undefined} editor={view.canEdit && p.status !== "closed" ? <><ProjectDetailsForm projectId={p.id} initial={{ name: p.name, contract_value: p.contract_value, planned_start: p.planned_start, planned_end: p.planned_end, manager_id: p.manager_id }} members={members} />{role === "admin" || p.manager_id === userId ? <D365ProjectLink projectId={p.id} /> : null}</> : undefined} /></>,
         },
         {
           id: "budget", label: "Budget", count: view.totals.lineCount,
@@ -167,10 +161,36 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
         { id: "revisions", label: "Revisions", count: view.revisions.length, content: <RevisionsPanel view={view} /> },
         { id: "handover", label: "ERP handover", content: <HandoverPanel projectId={p.id} revisionId={rev?.id ?? null} revLabel={revLabel} hasBudget={!!rev && view.lines.length > 0} buyoutOn={buyoutOn} /> },
         { id: "activity", label: "Activity", content: <RecordActivity objectType="contract_projects" objectId={p.id} isAdmin={role === "admin"} /> },
-      ])}
+      ]);
+  const richCanDraw = drawingsTab && canEditWorkcenter(perms, "drawing_register") && p.status !== "closed";
+  const stepNow = view.path.steps.findIndex((x) => x.state === "current");
+  const richFields = [
+    { label: "Account", value: view.account_name ?? "—", href: p.account_id && canViewWorkcenter(perms, "accounts") ? ROUTES.account(p.account_id) : undefined },
+    ...(view.hideBudget ? [] : [{ label: "Contract value", value: money(p.contract_value, p.currency ?? "SAR") }]),
+    { label: "Start", value: day(p.planned_start) },
+    { label: "End", value: day(p.planned_end) },
+  ];
+
+  return (
+    <ObjectRecordPage
+      backHref={back.href}
+      backLabel={back.label}
+      title={p.name}
+      reference={p.ref}
+      meta={originMeta || undefined}
+      status={<StatusPill label={PROJECT_STATUS_LABEL[p.status]} tone={projectTone(p.status)} />}
+      menu={<ProjectMenu projectId={p.id} status={p.status} canEdit={view.canEdit} deletable={deletable} />}
+      externalLine={rich ? undefined : <><ProjectPathBar path={view.path} /><ProjectKpiStrip view={view} buyoutOn={buyoutOn} /><DocumentFlowSlot kind="contract_project" id={id} /></>}
+      primaryAction={rich && richCanDraw ? <Button variant="primary" href={`${ROUTES.drawingNew}?project=${p.id}`} data-guide="project.drawing.new">New drawing</Button> : undefined}
+      rich={rich ? { fields: richFields, stages: { labels: view.path.steps.map((x) => x.label), current: stepNow, allDone: view.path.current === "closed" } } : undefined}
+      basePath={ROUTES.contractProject(p.id)}
+      activeTab={tab}
+      tabs={rich ? richTabs(allTabs, { order: RICH_TAB_ORDER, rename: { overview: "Details" }, related: <RelatedFlowList kind="contract_project" id={id} /> }) : allTabs}
     />
   );
 }
+
+const RICH_TAB_ORDER = ["drawings", "items", "requirements", "budget", "wbs", "costing", "boq", "buyout", "site-receipts", "site-expenses", "variations", "invoicing", "forecast", "revisions", "handover", "related", "overview", "activity"];
 
 type TabDef = { id: string; label: string; content: React.ReactNode; count?: number };
 // A workspace's own tab list (config.contract_project_tabs): only the listed tabs, in that order, with its own labels. No list = all tabs.

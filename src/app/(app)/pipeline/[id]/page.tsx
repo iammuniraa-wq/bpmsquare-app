@@ -19,6 +19,8 @@ import { standardQuoteProducts, pricingOnStandardQuotes } from "../../standard-q
 import OpportunityDetailClient, { type TenderTabData } from "./OpportunityDetailClient";
 import ExternalRecordSlot from "@/components/ExternalRecordSlot";
 import DocumentFlowSlot from "@/components/docflow/DocumentFlowSlot";
+import RelatedFlowList from "@/components/docflow/RelatedFlowList";
+import { isRichTenant } from "@/lib/nova/isNovaTenant";
 import RecordRfqsCard from "@/components/rfq/RecordRfqsCard";
 import RecordActivity from "@/components/page/RecordActivity";
 import SourceEmailSlot from "@/components/inbox/SourceEmailSlot";
@@ -148,6 +150,18 @@ export default async function OpportunityDetailPage({ params, searchParams }: { 
     ? await rfqLineStatuses(admin, tenantId, lines.map((l) => (l as { rfq_line_id?: string | null }).rfq_line_id ?? "").filter(Boolean))
     : {};
 
+  // Rich record header: a plain deal only. The document flow is its Related tab, not a strip above the work.
+  const rich = isRichTenant(tenant) && !tender;
+  const rfqCard = rfqOn && !tender ? (
+    <RecordRfqsCard
+      origin={{ type: "opportunity", id }}
+      originLabel={`Deal ${opp.ref ?? opp.title}${account?.name ? ` for ${account.name}` : ""}`}
+      title={`Prices for ${opp.title}`}
+      lines={rfqPrefill(lines as unknown as Parameters<typeof rfqPrefill>[0], (rl) => rfqStatus[rl]?.ref ?? null)}
+      compactTop
+    />
+  ) : undefined;
+
   return (
     <OpportunityDetailClient
       opp={{ ...opp, stage_since: since.get(opp.id) ?? opp.created_at }}
@@ -167,19 +181,11 @@ export default async function OpportunityDetailPage({ params, searchParams }: { 
       externalLine={
         <>
           <ExternalRecordSlot objectType="opportunities" objectId={id} />
-          <DocumentFlowSlot kind="opportunity" id={id} />
+          {rich ? null : <DocumentFlowSlot kind="opportunity" id={id} />}
           {acceptedQuotes.map((q) => <QuoteProjectAction key={q.id} sourceType="standard_quote" sourceId={q.id} ready strip />)}
         </>
       }
-      related={rfqOn && !tender ? (
-        <RecordRfqsCard
-          origin={{ type: "opportunity", id }}
-          originLabel={`Deal ${opp.ref ?? opp.title}${account?.name ? ` for ${account.name}` : ""}`}
-          title={`Prices for ${opp.title}`}
-          lines={rfqPrefill(lines as unknown as Parameters<typeof rfqPrefill>[0], (rl) => rfqStatus[rl]?.ref ?? null)}
-          compactTop
-        />
-      ) : undefined}
+      related={rich ? <><RelatedFlowList kind="opportunity" id={id} />{rfqCard}</> : rfqCard}
       activity={<RecordActivity objectType="opportunities" objectId={id} extraChangeLogTypes={tender ? ["opportunity_tenders", "opportunity_competitors"] : undefined} isAdmin={role === "admin"} />}
       tender={tenderTab}
       calls={dealCalls}

@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { c } from "@/lib/theme";
-import { useCurrency, useTenantFeature } from "@/lib/tenant-context";
+import { useCurrency, useRichUi, useTenantFeature } from "@/lib/tenant-context";
+import RichRecordHeader from "@/components/rich/RichRecordHeader";
 import { formatMoney } from "@/lib/currency";
 import { useFeel } from "@/components/FeelProvider";
 import { ROUTES, LOSS_REASONS, LOSS_REASON_LABEL, type OpportunityStageDef } from "@/lib/constants";
@@ -154,6 +155,8 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
   canStartContractProject?: boolean;
 }) {
   const cur = useCurrency();
+  // The Rich record header applies to a plain deal only; a tender deal keeps its own header (the tender revamp owns it).
+  const richDeal = useRichUi() && !tender;
   const inr = (n: number) => formatMoney(Math.round(n), cur, {});
   const rate2 = (n: number) => formatMoney(n, cur, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const router = useRouter();
@@ -167,7 +170,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
     : [];
   const resolved = tender ? resolveTenderTab(initialTab, tenderTabs) : null;
   const startTab: Tab | undefined = tender ? resolved!.tab : (initialTab as string | undefined) === "tender" ? "overview" : (initialTab as Tab | undefined);
-  const [tab, setTabState] = useState<Tab>(startTab ?? (tender ? "overview" : initialLines.length === 0 && quotes.length === 0 ? "overview" : "lines"));
+  const [tab, setTabState] = useState<Tab>(startTab ?? (tender ? "overview" : richDeal || initialLines.length > 0 || quotes.length > 0 ? "lines" : "overview"));
   // A link to this same deal with another ?tab= (the assistant's "Bill of quantities" button) re-renders the server page with a new
   // initialTab while this component stays mounted; follow it.
   useEffect(() => { if (startTab && startTab !== tab) setTab(startTab); }, [initialTab]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -495,6 +498,26 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
     ? `${stageDefNow?.label ?? opp.stage} · ${inr(Number(opp.amount || 0))}${tender.view.closing_at ? ` · bid ends ${fmtDate(tender.view.closing_at)}` : ""} · guarantee ${bondLabel.toLowerCase()}`
     : "";
 
+  const moreItems = {[
+                { label: "Change estimation request", onSelect: () => setEstimationEdit(true), hidden: !(!tender && estimation?.canSend && estimation.state === "open") },
+                { label: "Withdraw estimation request", onSelect: () => { void withdrawEstimation(opp.id).then((err) => flash("Estimation request withdrawn.", err ?? undefined)); }, hidden: !(!tender && estimation?.canCancel) },
+                { label: "History", onSelect: () => setHistoryOpen(true), hidden: !tender },
+                { label: "Mark won", onSelect: markWon, hidden: tender ? closed : closed || !canConvert },
+                { label: "Mark lost", onSelect: markLost, hidden: closed },
+                { label: "Reopen", onSelect: reopen, hidden: !closed },
+                { label: "Delete", danger: true, onSelect: () => { void remove(); } },
+              ];
+
+  const stageIdx = stages.findIndex((x) => x.value === opp.stage);
+  const richPrimary = primary;
+  const richTabs = [
+    { id: "lines", label: linesDirty ? "Lines •" : "Lines", count: lineCount },
+    { id: "quotes", label: "Quotes", count: quotes.length },
+    { id: "related", label: "Related" },
+    { id: "activity", label: "Activity" },
+    { id: "overview", label: "Details" },
+  ];
+
   const factsRow = (
     <RecordFacts
       stack
@@ -530,6 +553,29 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
     <div className={tender ? "bpm-tender-page" : undefined}>
       <TabTitle title={opp.title} />
       {/* Back link and header stay at the top while the page scrolls; Save lands in the header's slot (HeaderSave). */}
+      {richDeal ? (
+        <RichRecordHeader
+          backHref={ROUTES.pipeline} backLabel="Pipeline" title={opp.title} reference={opp.ref}
+          statusNode={<><StatusPill label={stageDefNow?.label ?? opp.stage} tone="blue" />{outcomeLabel && <StatusPill label={outcomeLabel} tone={opp.outcome === "won" ? "green" : "red"} />}</>}
+          fields={[
+            { label: "Account", value: accountName, href: opp.account_id ? ROUTES.account(opp.account_id) : undefined },
+            { label: "Value", value: inr(Number(opp.amount || 0)) },
+            { label: "Margin", value: savedMargin?.pct != null ? `${savedMargin.pct.toLocaleString("en-US", { maximumFractionDigits: 1 })}%` : "—" },
+            { label: "Close", value: opp.expected_close ? fmtDate(opp.expected_close) : "—" },
+          ]}
+          stages={{ labels: stages.map((x) => x.label), current: stageIdx, allDone: closed && opp.outcome === "won" }}
+          primary={richPrimary}
+          secondary={<>
+            {calls?.canEdit && !calls.pending && <LogCallButton scope="deal" opportunityId={opp.id} onLogged={() => router.refresh()} />}
+            {estimation?.canReady && <EstimateReadyButton opportunityId={opp.id} onDone={flash} />}
+            {estimation?.canSend && estimation.state !== "open" && <SendToEstimationButton opportunityId={opp.id} view={estimation} members={members} onDone={(m) => flash(m)} />}
+            {headerExtra}
+          </>}
+          moreItems={moreItems}
+          extra={externalLine}
+          tabs={richTabs} activeTab={tab} onTabChange={(id) => openTab(id as Tab)}
+        />
+      ) : (
       <div className="bpm-record-head" data-record-head="">
       <div className="bpm-record-back" style={{ marginBottom: 8 }}>
         <Link href={tender ? `${ROUTES.pipeline}?tab=tenders` : ROUTES.pipeline} className="bpm-backlink" data-guide="record.back" aria-label="Back to Pipeline">
@@ -553,21 +599,12 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
             {!tender && estimation?.canSend && estimation.state !== "open" && <SendToEstimationButton opportunityId={opp.id} view={estimation} members={members} onDone={(m) => flash(m)} />}
             {headerExtra}
             {tender ? null : primary}
-            <MoreMenu
-              items={[
-                { label: "Change estimation request", onSelect: () => setEstimationEdit(true), hidden: !(!tender && estimation?.canSend && estimation.state === "open") },
-                { label: "Withdraw estimation request", onSelect: () => { void withdrawEstimation(opp.id).then((err) => flash("Estimation request withdrawn.", err ?? undefined)); }, hidden: !(!tender && estimation?.canCancel) },
-                { label: "History", onSelect: () => setHistoryOpen(true), hidden: !tender },
-                { label: "Mark won", onSelect: markWon, hidden: tender ? closed : closed || !canConvert },
-                { label: "Mark lost", onSelect: markLost, hidden: closed },
-                { label: "Reopen", onSelect: reopen, hidden: !closed },
-                { label: "Delete", danger: true, onSelect: () => { void remove(); } },
-              ]}
-            />
+            <MoreMenu items={moreItems} />
           </>
         }
       />
       </div>
+      )}
 
       {tender && stepsNow && (
         <>
@@ -580,16 +617,18 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
           </div>
         </>
       )}
-      {!tender && factsRow}
+      {!tender && !richDeal && factsRow}
 
-      {externalLine}
+      {richDeal ? null : externalLine}
 
       {error && <div role="alert" style={{ background: "var(--err-bg)", border: "1px solid var(--err-line)", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, color: "var(--err-ink)", marginBottom: 10 }}>{error}</div>}
       {notice && <div role="status" style={{ background: "var(--tealbg)", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, color: "var(--tealink)", marginBottom: 10 }}>{notice}</div>}
 
-      <div ref={tabsRef} style={{ marginBottom: 14 }}>
-        <Tabs tabs={tabs} value={tab} onChange={(id) => openTab(id as Tab)} />
-      </div>
+      {!richDeal && (
+        <div ref={tabsRef} style={{ marginBottom: 14 }}>
+          <Tabs tabs={tabs} value={tab} onChange={(id) => openTab(id as Tab)} />
+        </div>
+      )}
       {tab === "room" && tender?.room && (
         tender.room.pending ? (
           <div role="alert" data-guide="room.pending_migration" style={{ fontSize: 13, color: "var(--amberink)" }}>The Deal Room needs a database update (migration 0222). Ask your administrator to apply it.</div>

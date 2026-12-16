@@ -13,6 +13,9 @@ import EmptyState from "@/components/ui/EmptyState";
 import ObjectRecordPage from "@/components/page/ObjectRecordPage";
 import ExternalRecordSlot from "@/components/ExternalRecordSlot";
 import DocumentFlowSlot from "@/components/docflow/DocumentFlowSlot";
+import RelatedFlowList from "@/components/docflow/RelatedFlowList";
+import { isRichTenant } from "@/lib/nova/isNovaTenant";
+import { formatMoney, resolveCurrency } from "@/lib/currency";
 import RecordMoreMenu from "@/components/page/RecordMoreMenu";
 import EstimateStatusPill from "../EstimateStatusPill";
 import { quoteAbility } from "../quoteAbility";
@@ -70,8 +73,23 @@ export default async function EstimatePage({
     : null;
   const { canQuote, quoteUnavailable } = quoteAbility(perms, tenant, canEdit, !!quote, tenderCtx !== null);
 
+  // Rich record header: the page-level pieces only (key fields, stage bar, the document flow as the Related tab); the working screen is untouched.
+  const rich = isRichTenant(tenant);
+  const totals = estimate.totals;
+  const closedStage = estimate.status === "lost" ? "Lost" : "Won";
+  const richSpec = rich ? {
+    stages: { labels: ["Draft", "Quoted", closedStage], current: estimate.status === "draft" ? 0 : estimate.status === "quoted" ? 1 : 2, allDone: estimate.status === "won" },
+    fields: [
+      { label: "Account", value: account?.name ?? "—", href: account ? ROUTES.account(account.id) : undefined },
+      { label: "Deal", value: tenderCtx ? (tenderCtx.deal.ref ?? tenderCtx.deal.title) : "—", href: tenderCtx ? ROUTES.pipelineDetail(tenderCtx.deal.id) : undefined },
+      { label: "Price", value: totals ? formatMoney(totals.price, resolveCurrency(tenant?.config), {}) : "—" },
+      { label: "Margin", value: totals ? `${totals.margin_pct.toLocaleString("en-US", { maximumFractionDigits: 1 })}%` : "—" },
+    ],
+  } : undefined;
+
   return (
     <ObjectRecordPage
+      rich={richSpec}
       backHref={tenderCtx ? `${ROUTES.pipelineDetail(tenderCtx.deal.id)}?tab=costing` : ROUTES.estimates}
       backLabel={tenderCtx ? "Back to the tender" : "All estimates"}
       title={estimate.name}
@@ -92,7 +110,7 @@ export default async function EstimatePage({
           } : undefined}
         />
       }
-      externalLine={<><ExternalRecordSlot objectType="estimates" objectId={id} /><DocumentFlowSlot kind="estimate" id={id} /></>}
+      externalLine={rich ? <ExternalRecordSlot objectType="estimates" objectId={id} /> : <><ExternalRecordSlot objectType="estimates" objectId={id} /><DocumentFlowSlot kind="estimate" id={id} /></>}
       basePath={basePath}
       tabs={[{
         id: "estimate",
@@ -114,7 +132,7 @@ export default async function EstimatePage({
           />
           </>
         ),
-      }]}
+      }, ...(rich ? [{ id: "related", label: "Related", content: <RelatedFlowList kind="estimate" id={id} /> }] : [])]}
     />
   );
 }

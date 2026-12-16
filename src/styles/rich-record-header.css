@@ -1,0 +1,86 @@
+/* ============================================================================
+   RICH record header (docs/design/pcbs-record-header-mockup.html).
+   Imported by src/components/rich/RichRecordHeader.tsx, which a page mounts only
+   for a Rich workspace. Every selector still sits under [data-rich="true"], so
+   nothing here can match for any other workspace. Colours come only from the
+   --rich-* tokens (light and dark); nothing is smaller than 14px.
+   Phone: title, status, primary + menu, two key fields, the stage bar full
+   width, the tabs scroll sideways; every target at least 44px.
+   ========================================================================== */
+
+[data-rich="true"] .rich-rh { display: flex; flex-direction: column; gap: 10px; padding: 12px 0 0; min-width: 0; margin-bottom: 16px; background: var(--rich-canvas); }
+[data-rich="true"] .rich-rh__top { display: flex; align-items: center; gap: 10px; min-height: 44px; flex-wrap: wrap; min-width: 0; }
+[data-rich="true"] .rich-rh__back {
+  flex: none; width: 44px; height: 44px; display: inline-grid; place-items: center; border-radius: 12px; color: var(--rich-ink-3);
+  text-decoration: none; font-size: 1.25rem; line-height: 1;
+}
+[data-rich="true"] .rich-rh__back:hover { background: var(--rich-surface-2); color: var(--rich-ink); }
+[data-rich="true"] .rich-rh__title {
+  margin: 0; min-width: 0; font: 600 1.375rem/1.25 var(--rich-font-head); letter-spacing: -.01em; color: var(--rich-ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
+}
+[data-rich="true"] .rich-rh__ref { font: .875rem ui-monospace, Consolas, monospace; color: var(--rich-ink-3); white-space: nowrap; }
+[data-rich="true"] .rich-rh__acts { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+[data-rich="true"] .rich-rh__slot { display: flex; align-items: center; gap: 8px; }
+[data-rich="true"] .rich-rh__secondary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+[data-rich="true"] .rich-rh__primary { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+[data-rich="true"] .rich-rh__acts :is(.bpm-btn, button, a.bpm-btn) { min-height: 44px; }
+
+[data-rich="true"] .rich-rh__mid { display: flex; align-items: flex-end; gap: 28px; margin-left: 54px; flex-wrap: wrap; min-width: 0; }
+[data-rich="true"] .rich-rh__fields { display: flex; gap: 28px; margin: 0; padding: 0; flex-wrap: wrap; min-width: 0; }
+[data-rich="true"] .rich-rh__field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+[data-rich="true"] .rich-rh__field dt { font-size: .875rem; color: var(--rich-ink-3); }
+[data-rich="true"] .rich-rh__field dd { margin: 0; font-weight: 600; font-size: 1rem; font-variant-numeric: tabular-nums; color: var(--rich-ink); overflow-wrap: anywhere; }
+[data-rich="true"] .rich-rh__field dd a { color: var(--rich-violet-ink); text-decoration: none; font-weight: 600; }
+[data-rich="true"] .rich-rh__field dd a:hover { text-decoration: underline; }
+
+[data-rich="true"] .rich-rh__prog { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 260px; }
+[data-rich="true"] .rich-rh__progtext { font-size: .875rem; color: var(--rich-ink-3); }
+[data-rich="true"] .rich-rh__progtext b { color: var(--rich-ink); font-weight: 600; }
+[data-rich="true"] .rich-rh__segs { display: flex; gap: 3px; width: 260px; max-width: 100%; margin: 0; padding: 0; list-style: none; }
+[data-rich="true"] .rich-rh__segs li { flex: 1; height: 6px; border-radius: 3px; background: var(--rich-hair); }
+[data-rich="true"] .rich-rh__segs li[data-state="done"] { background: var(--rich-good); }
+[data-rich="true"] .rich-rh__segs li[data-state="current"] { background: var(--rich-violet); }
+
+[data-rich="true"] .rich-rh__extra { margin-left: 54px; }
+[data-rich="true"] .rich-rh__tabs { overflow-x: auto; max-width: 100%; }
+
+/* ---- Phone ---------------------------------------------------------------- */
+@media (max-width: 900px) {
+  [data-rich="true"] .rich-rh__mid { margin-left: 0; gap: 14px; }
+  [data-rich="true"] .rich-rh__extra { margin-left: 0; }
+  [data-rich="true"] .rich-rh__prog { margin-left: 0; width: 100%; align-items: flex-start; min-width: 0; }
+  [data-rich="true"] .rich-rh__segs { width: 100%; }
+}
+@media (max-width: 600px) {
+  [data-rich="true"] .rich-rh__title { font-size: 1.125rem; white-space: normal; }
+  [data-rich="true"] .rich-rh__ref { display: none; }
+  [data-rich="true"] .rich-rh__field[data-n="3"], [data-rich="true"] .rich-rh__field[data-n="4"] { display: none; }
+  [data-rich="true"] .rich-rh__fields { gap: 18px; }
+}
+@media (max-width: 600px) {
+  [data-rich="true"] .rich-rh__acts { margin-left: 0; width: 100%; justify-content: flex-start; }
+}
+
+/* ---- Related tab: the document flow as a list ------------------------------ */
+[data-rich="true"] .rich-rel { background: var(--rich-surface); border-radius: 16px; box-shadow: var(--rich-shadow-1); overflow: hidden; }
+[data-rich="true"] .rich-rel__row {
+  display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; padding: 8px 18px;
+  border-bottom: 1px solid var(--rich-hair); color: var(--rich-ink); text-decoration: none; font-size: 1rem;
+}
+[data-rich="true"] .rich-rel__row:last-child { border-bottom: 0; }
+[data-rich="true"] a.rich-rel__row:hover { background: var(--rich-surface-2); }
+[data-rich="true"] .rich-rel__row[aria-current="page"] { background: var(--rich-violet-soft); }
+[data-rich="true"] .rich-rel__kind { color: var(--rich-ink-3); font-size: .875rem; }
+[data-rich="true"] .rich-rel__ref { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+[data-rich="true"] .rich-rel__ref small { font-weight: 400; color: var(--rich-ink-3); margin-left: 8px; font-size: .875rem; }
+[data-rich="true"] .rich-rel__status { display: inline-flex; align-items: center; gap: 8px; font-size: .875rem; color: var(--rich-ink-2); white-space: nowrap; }
+[data-rich="true"] .rich-rel__dot { width: 9px; height: 9px; border-radius: 50%; background: var(--rich-hair); flex: none; }
+[data-rich="true"] .rich-rel__dot[data-tone="done"] { background: var(--rich-good); }
+[data-rich="true"] .rich-rel__dot[data-tone="open"] { background: var(--rich-warm); }
+[data-rich="true"] .rich-rel__dot[data-tone="bad"] { background: var(--rich-warm-ink); }
+[data-rich="true"] .rich-rel__empty { padding: 18px; color: var(--rich-ink-2); }
+@media (max-width: 600px) {
+  [data-rich="true"] .rich-rel__row { grid-template-columns: minmax(0, 1fr) auto; }
+  [data-rich="true"] .rich-rel__kind { display: none; }
+}

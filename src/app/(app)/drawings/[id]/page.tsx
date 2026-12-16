@@ -1,7 +1,11 @@
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { requireTenantUser, createAdminSupabase } from "@/lib/supabase-server";
-import { requireFeature } from "@/lib/tenant";
+import { requireFeature, getTenant } from "@/lib/tenant";
+import { isRichTenant } from "@/lib/nova/isNovaTenant";
+import Button from "@/components/ui/Button";
+import { RelatedRows } from "@/components/docflow/RelatedFlowList";
+import { toneFor } from "@/lib/docflow/flow";
 import { canEditWorkcenter, canViewWorkcenter, requireWorkcenterView, resolvePermissions } from "@/lib/permissions";
 import { ROUTES } from "@/lib/constants";
 import { c } from "@/lib/theme";
@@ -72,11 +76,25 @@ export default async function DrawingPage({ params, searchParams }: { params: Pr
   const foText = !fo || listStatus(fo) === "none" ? null : fo.locked_at ? LOCK_TEXT : (bomChip(fo)?.waiting ? bomChip(fo)?.text : routeChip(fo)?.waiting ? routeChip(fo)?.text : null) ?? LIST_STATUS_LABEL[listStatus(fo)];
 
   const [{ data: opp }, { data: prj }] = await Promise.all([
-    drawing.opportunity_id ? admin.from("opportunities").select("id, ref, title").eq("id", drawing.opportunity_id).eq("tenant_id", tenantId).maybeSingle() : Promise.resolve({ data: null }),
-    drawing.project_id ? admin.from("contract_projects").select("id, ref, name").eq("id", drawing.project_id).eq("tenant_id", tenantId).maybeSingle() : Promise.resolve({ data: null }),
+    drawing.opportunity_id ? admin.from("opportunities").select("id, ref, title, stage, outcome").eq("id", drawing.opportunity_id).eq("tenant_id", tenantId).maybeSingle() : Promise.resolve({ data: null }),
+    drawing.project_id ? admin.from("contract_projects").select("id, ref, name, status").eq("id", drawing.project_id).eq("tenant_id", tenantId).maybeSingle() : Promise.resolve({ data: null }),
   ]);
-  const o = opp as { id: string; ref: string | null; title: string } | null;
-  const p = prj as { id: string; ref: string | null; name: string } | null;
+  const o = opp as { id: string; ref: string | null; title: string; stage?: string; outcome?: string } | null;
+  const p = prj as { id: string; ref: string | null; name: string; status?: string } | null;
+
+  // The Rich record header: Lines first, one stage bar from what is already known (a revision, its read lines, the D365 state), the filed-under
+  // records as the Related tab. A workspace not on Rich renders the page exactly as before.
+  const rich = isRichTenant(await getTenant());
+  const headRev = at ?? null;
+  const readLines = headRev ? counts.get(headRev.id) ?? 0 : 0;
+  const foList = fo ? listStatus(fo) : "none";
+  const stageNow = foList === "final" || fo?.locked_at ? 3 : foList !== "none" ? 2 : readLines > 0 ? 1 : 0;
+  const cap = (x: string | undefined) => (x ? x.charAt(0).toUpperCase() + x.slice(1).replace(/_/g, " ") : null);
+  const relatedRows = [
+    ...(o ? [{ key: `o${o.id}`, kind: "Deal", ref: o.ref ?? o.title, sub: o.ref ? o.title : null, status: o.outcome && o.outcome !== "open" ? cap(o.outcome) : cap(o.stage), tone: toneFor(o.outcome && o.outcome !== "open" ? o.outcome : o.stage), href: `/pipeline/${o.id}` }] : []),
+    ...(p ? [{ key: `p${p.id}`, kind: "Project", ref: p.ref ?? p.name, sub: p.ref ? p.name : null, status: cap(p.status), tone: toneFor(p.status), href: ROUTES.contractProject(p.id) }] : []),
+    ...(fo?.item_number ? [{ key: "d365", kind: "D365 item", ref: fo.item_number, sub: null, status: foText ?? "Sent", tone: foList === "final" ? "done" as const : "open" as const, href: null }] : []),
+  ];
 
   return (
     <ObjectRecordPage
@@ -94,6 +112,16 @@ export default async function DrawingPage({ params, searchParams }: { params: Pr
           remove={{ endpoint: `/api/drawings/${id}`, recordName: drawing.drawing_no, entityLabel: "drawing", afterHref: ROUTES.drawings, confirmBody: "Only a drawing that was never submitted can be deleted; otherwise archive it." }}
         />
       ) : undefined}
+      rich={rich ? {
+        stages: { labels: ["Uploaded", "Read", "Sent to D365", "Final in D365"], current: stageNow, allDone: stageNow === 3 },
+        fields: [
+          { label: "Filed under", value: o ? (o.ref ?? o.title) : p ? (p.ref ?? p.name) : "—", href: o ? `/pipeline/${o.id}` : p ? ROUTES.contractProject(p.id) : undefined },
+          { label: "Type", value: type?.name ?? "—" },
+          { label: "Lines", value: readLines > 0 ? String(readLines) : "None read" },
+          { label: "Released", value: released ? `${released.rev_label}, ${fmtDate(released.released_at)}` : "Not yet" },
+        ],
+      } : undefined}
+      primaryAction={rich && hasRules && canEdit && tab !== "push" ? <Button variant="primary" href={`${basePath}?tab=push`} data-guide="drawings.push">Push to D365</Button> : undefined}
       facts={[
         { label: "Type", value: type?.name ?? "—" },
         { label: "Released", value: released ? `${released.rev_label}, ${fmtDate(released.released_at)}` : "Not yet" },
@@ -105,7 +133,7 @@ export default async function DrawingPage({ params, searchParams }: { params: Pr
       basePath={basePath}
       activeTab={LEGACY_TAB[tab ?? ""] ?? tab}
       tabs={[
-        { id: "extract", label: "Extract", content: <ExtractTab drawingId={id} revisions={views} canEdit={canEdit} hasRules={hasRules} hasOpen={hasOpen} pushHref={`${basePath}?tab=push`} /> },
+        { id: "extract", label: rich ? "Lines" : "Extract", content: <ExtractTab drawingId={id} revisions={views} canEdit={canEdit} hasRules={hasRules} hasOpen={hasOpen} pushHref={`${basePath}?tab=push`} /> },
         ...(hasRules ? [{ id: "push", label: "Push to D365", content: <PushPanel drawingId={id} revisions={views} extractHref={basePath} /> }] : []),
         {
           id: "revisions", label: "Revisions", count: revisions.length,
@@ -127,9 +155,10 @@ export default async function DrawingPage({ params, searchParams }: { params: Pr
             </div>
           ),
         },
+        ...(rich ? [{ id: "related", label: "Related", content: <RelatedRows rows={relatedRows} /> }] : []),
         { id: "activity", label: "Activity", content: <RecordActivity objectType="drawings" objectId={id} isAdmin={role === "admin"} /> },
       ]}
-      rail={(o || p) ? (
+      rail={(o || p) && !rich ? (
         <div style={{ fontSize: 13, color: c.muted, display: "grid", gap: 6 }}>
           {o && <div>Tender: <Link href={`/pipeline/${o.id}`}>{o.ref ?? o.title}</Link></div>}
           {p && <div>Project: <Link href={ROUTES.contractProject(p.id)}>{p.ref ?? p.name}</Link></div>}
