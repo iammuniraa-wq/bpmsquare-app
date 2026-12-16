@@ -1,6 +1,8 @@
 // The explanations behind the "i" on the project flow's screens. Two short sentences at most (flow.test.ts holds them to it).
 export const FLOW_TIPS = {
-  boq: "The lines of the awarded quote. Quantities only: prices stay on the quote.",
+  boq: "The lines of the awarded quote, and what their drawings cover.",
+  quotedCost: "The cost the line was quoted at, from the awarded quote. Only people who may open estimates or RFQs see it.",
+  quotedMargin: "Of the quoted price, on the lines that have a cost.",
   drawn: "Size per piece × pieces, from the drawings of this line.",
   approval: "Optional. Empty means nobody asked for one.",
   dealDrawings: "Drawings made while estimating. They move into the project when it is created.",
