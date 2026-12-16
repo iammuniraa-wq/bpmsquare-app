@@ -99,13 +99,14 @@ export default function EstimateScreen(p: EstimateScreenProps) {
       renderInternal={(shown) => (
         <>
           {active === "estimate" && (
-            <PriceBuiltFold shown={shown} fold={{ open: priceOpen, onToggle: setPriceOpen }} estimateId={e.id} canReview={p.canEdit} />
+            <PriceBuiltFold shown={shown} fold={{ open: priceOpen, onToggle: setPriceOpen }} estimateId={e.id} canReview={p.canEdit}
+              rules={template?.rules ?? []} rates={template?.rates ?? []} products={p.lineProducts} />
           )}
           {active === "materials" && (
             <>
               {shown.live && <div className="est-warn">You have unsaved changes. Save them on the Estimate tab to bring the bill of materials up to date.</div>}
               <BomTab
-                estimateId={e.id} groups={toBomGroups(p.lines, template?.rules ?? [], p.lineProducts)} locked={locked} canEdit={p.canEdit}
+                estimateId={e.id} groups={toBomGroups(p.lines, template?.rules ?? [], p.lineProducts, template?.rates ?? [], e.totals?.pricing ?? {})} locked={locked} canEdit={p.canEdit}
                 hasSchedule={p.lines.some((l) => l.source === "schedule")} hasTemplate={!!template}
               />
               <Collapsible id="erp" title="Send to your ERP" hint="item list and work breakdown" open={erpOpen} onToggle={setErpOpen}>

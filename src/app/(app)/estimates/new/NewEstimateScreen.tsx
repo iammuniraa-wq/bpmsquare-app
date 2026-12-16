@@ -33,7 +33,7 @@ export default function NewEstimateScreen(props: Omit<WorkspaceProps, "renderInt
         if (!tpl) return null;
         const active = newEstimateTab(tab, hasScheduleRiskTab(tpl));
         if (active === "schedule") return <ScheduleRiskPanel shown={shown} rules={tpl.rules} rates={tpl.rates} geometry={tpl.geometry} />;
-        return shown.totals ? <PriceBuiltFold shown={shown} fold={{ open: priceOpen, onToggle: setPriceOpen }} /> : null;
+        return shown.totals ? <PriceBuiltFold shown={shown} fold={{ open: priceOpen, onToggle: setPriceOpen }} rules={tpl.rules} rates={tpl.rates} /> : null;
       }}
     />
   );

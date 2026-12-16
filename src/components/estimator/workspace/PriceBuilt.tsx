@@ -4,6 +4,9 @@ import EmptyState from "@/components/ui/EmptyState";
 import { ESTIMATE_COMPONENTS, ESTIMATE_COMPONENT_LABEL, type EstimateComponent } from "@/lib/estimator/types";
 import type { EstimateTotals } from "@/lib/types";
 import { quotedPrice } from "@/lib/estimator/quoteLines";
+import StatusPill from "@/components/ui/StatusPill";
+import type { CostSourceGroup } from "@/lib/estimator/priceSource";
+import { ESTIMATE_TIPS } from "@/lib/estimator/tips";
 import AiReviewCard from "../AiReviewCard";
 
 const TONE: Record<EstimateComponent, PillarKey> = {
@@ -21,8 +24,49 @@ function Row({ label, value, strong = false }: { label: string; value: string; s
   );
 }
 
+const fmtQty = (n: number): string => n.toLocaleString("en-GB", { maximumFractionDigits: 3 });
+
+/** One row per kind of price (supplier, product cost, template rate, by hand), each opening to its lines: quantity, unit cost and the price it was taken from. */
+function CostSources({ groups, money }: { groups: readonly CostSourceGroup[]; money: (n: number) => string }) {
+  const sum = groups.reduce((a, g) => a + g.amount, 0);
+  if (groups.length === 0) return null;
+  return (
+    <Card title="Where the costs come from" info={ESTIMATE_TIPS.costSources} padding={18}>
+      <div data-guide="estimates.cost_sources">
+        {groups.map((g) => (
+          <details key={g.id} style={{ borderTop: `1px solid ${c.line}` }}>
+            <summary style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 10px", minHeight: 44, fontSize: 13, cursor: "pointer" }}>
+              <span aria-hidden="true" style={{ color: c.hint }}>{"\u25B8"}</span>
+              <span style={{ flex: "1 1 160px", color: c.ink, fontWeight: 600 }}>
+                {g.label} <span style={{ color: c.hint, fontWeight: 400 }}>{g.lines.length} {g.lines.length === 1 ? "line" : "lines"}</span>
+              </span>
+              {g.unconfirmed && <StatusPill label="Check these" tone="amber" />}
+              <span style={{ color: c.hint }}>{sum > 0 ? Math.round((g.amount / sum) * 1000) / 10 : 0}%</span>
+              <span style={{ minWidth: 90, textAlign: "right", fontWeight: 600, color: c.ink }}>{money(g.amount)}</span>
+            </summary>
+            <ul style={{ listStyle: "none", margin: 0, padding: "0 0 8px 18px" }}>
+              {g.lines.map((l, i) => (
+                <li key={i} style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "2px 12px", padding: "6px 0", borderTop: `1px solid ${c.line}`, fontSize: 13 }}>
+                  <span style={{ flex: "1 1 220px", minWidth: 0 }}>
+                    <span style={{ color: c.ink }}>{l.description}</span>
+                    <span style={{ display: "block", fontSize: 12, color: c.muted }}>{l.source.text}</span>
+                  </span>
+                  <span style={{ textAlign: "right", color: c.ink }}>
+                    {money(l.cost_total ?? 0)}
+                    {l.unit_cost !== null && <span style={{ display: "block", fontSize: 12, color: c.hint }}>{fmtQty(l.qty)} {l.uom ?? ""}{l.waste_pct > 0 ? ` + ${fmtQty(l.waste_pct)}% waste` : ""} at {l.unit_cost.toLocaleString("en-GB", { maximumFractionDigits: 4 })}</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
 /** "How the price is built": what the Price card does not show. Cost by component (stacked bar), then cost, margin and the price before VAT, and the AI review. The price by section, VAT and the total are on the Price card only; the cost of each group is the heading of its bill-of-materials table. Internal: it shows costs. */
-export default function PriceBuilt({ totals, money, estimateId, canReview = false }: { totals: EstimateTotals | null; money: (n: number) => string; estimateId?: string; canReview?: boolean }) {
+export default function PriceBuilt({ totals, sources = [], money, estimateId, canReview = false }: { totals: EstimateTotals | null; sources?: readonly CostSourceGroup[]; money: (n: number) => string; estimateId?: string; canReview?: boolean }) {
   if (!totals) {
     return <Card padding={0}><EmptyState title="Not priced yet" text="Fill in the details above to see how the price is built." /></Card>;
   }
@@ -75,6 +119,8 @@ export default function PriceBuilt({ totals, money, estimateId, canReview = fals
           <Row label="Price before VAT" value={money(quotedPrice(totals.price))} strong />
         </div>
       </Card>
+
+      <CostSources groups={sources} money={money} />
 
       {canReview && estimateId && <AiReviewCard estimateId={estimateId} />}
 

@@ -20,8 +20,8 @@ export type WorkspaceTemplate = {
   customer_visible?: boolean;
 };
 
-/** A slim cost line: what the viewer, the schedule and the risk run read. */
-export type WorkspaceLine = SimLine & AllocLine;
+/** A slim cost line: what the viewer, the schedule and the risk run read, and what says where its price came from. */
+export type WorkspaceLine = SimLine & AllocLine & { unit_cost?: number | null; waste_pct?: number; product_id?: string | null; custom_data?: Record<string, unknown> | null };
 
 /** What the page is showing right now (the saved estimate, or the live preview of an edit). */
 export type ShownData = {

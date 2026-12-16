@@ -92,6 +92,10 @@ export default function BomRow({
               )}
             </div>
           )}
+          <div style={{ fontSize: 12, color: c.muted, marginTop: 3 }}>
+            {line.price_source.text}
+            {line.price_source.placeholder && <> <StatusPill label="Not confirmed" tone="amber" /></>}
+          </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 3, alignItems: "center" }}>
             {line.code && <span style={{ fontFamily: "ui-monospace, Menlo, monospace", fontSize: 11, color: c.hint }}>{line.code}</span>}
             <StatusPill label={SOURCE_LABEL[line.source]} tone={SOURCE_TONE[line.source]} />

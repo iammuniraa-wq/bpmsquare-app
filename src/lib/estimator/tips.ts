@@ -10,6 +10,7 @@ export const ESTIMATE_TIPS = {
   name: "Names the estimate, so it can be found later.",
   margin: "Added to the cost to give the price. The customer only sees the price.",
   price: "Each bar is one line of the quote as a share of the price before VAT. Costs and margin are under How the price is built.",
+  costSources: "Every cost line under the price it uses. Not confirmed means the template holds a starting figure nobody has checked yet.",
   createQuote: "Creates a quote for the customer with one line per section. Unit costs and margin are never shown to the customer.",
   needsSave: "Available once the estimate is saved.",
   exportScope: "Physical items only, or every line including labour, transport and overhead.",
