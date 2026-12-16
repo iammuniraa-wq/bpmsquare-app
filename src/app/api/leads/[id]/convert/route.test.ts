@@ -110,13 +110,26 @@ describe("POST /api/leads/[id]/convert -- a lead made from an e-mail", () => {
     expect(current.tables.opportunities[0].contact_id).toBe(CONTACT);
   });
 
-  it("does not guess when two contacts share the name, or the name belongs to another account", async () => {
+  it("does not guess when two contacts share the name, and adds nobody", async () => {
     seed(fromEmail("Majed"), [contact({ name: "Majed" }), contact({ id: "22222222-2222-4222-8222-222222222222", name: "Majed" })]);
     await post();
     expect(current.tables.opportunities[0].contact_id).toBeNull();
+    expect(current.tables.contacts).toHaveLength(2);
+  });
+
+  it("adds a sender the account does not have yet, on the lead's own account, and uses them on the deal", async () => {
     seed(fromEmail("Majed"), [contact({ name: "Majed", account_id: "a2" })]);
     await post();
-    expect(current.tables.opportunities[0].contact_id).toBeNull();
+    const made = current.tables.contacts.find((c) => c.account_id === "a1");
+    expect(made).toMatchObject({ tenant_id: "t1", name: "Majed" });
+    expect(current.tables.opportunities[0].contact_id).toBe(made!.id);
+    expect(current.tables.opportunities[0].contact_id).not.toBe(CONTACT);
+  });
+
+  it("converting twice adds the sender once", async () => {
+    seed(fromEmail("Majed"), []);
+    await post(); await post();
+    expect(current.tables.contacts).toHaveLength(1);
   });
 
   it("when the database refuses 'converted' the lead still leaves New", async () => {

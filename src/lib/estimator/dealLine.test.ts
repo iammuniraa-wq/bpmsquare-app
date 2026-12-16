@@ -39,6 +39,16 @@ describe("dealLinesPutBody", () => {
     expect(b.lines[0]).toMatchObject({ local_id: "l0", qty: "10", rate: "5" });
     expect(Math.round(Number(b.lines[1].qty) * Number(b.lines[1].rate))).toBe(2090632);
   });
+  it("a line with no cost yet takes the estimate's unit cost, so the deal margin counts it", () => {
+    const costed = rows.map((r) => ({ ...r, unit_cost: null }));
+    const b = dealLinesPutBody(costed, "l1", { ref: "EST-8", name: "n", price: 2090632, cost: 1866636 })!;
+    expect(Number(b.lines[1].unit_cost)).toBeCloseTo(1866636 / 9360, 1);
+    expect("unit_cost" in b.lines[0]).toBe(false);
+  });
+  it("sends no cost where the deal lines carry no cost column", () => {
+    const b = dealLinesPutBody(rows, "l1", { ref: "EST-8", name: "n", price: 2090632, cost: 1866636 })!;
+    expect("unit_cost" in b.lines[1]).toBe(false);
+  });
   it("a line that is not on the deal changes nothing", () => {
     expect(dealLinesPutBody(rows, "zz", { ref: null, name: "n", price: 10 })).toBeNull();
   });

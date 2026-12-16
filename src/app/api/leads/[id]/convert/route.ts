@@ -6,7 +6,8 @@ import { logChange, diffForLog } from "@/lib/changeLog";
 import { opportunityStages, initialStage, probabilityFor } from "@/lib/sales/opportunity";
 import { isSchemaPending } from "@/lib/marketing/pending";
 import { emitOpportunityCreated } from "@/lib/events/emitters";
-import { decrypt } from "@/lib/encryption";
+import { decrypt, encrypt } from "@/lib/encryption";
+import { stampContactEmailHash } from "@/lib/marketing/contactEmailHash";
 import { findContactByEmail } from "@/lib/marketing/contactLookup";
 
 // Lead -> deal (§4.3). Creates the opportunity from the lead (title,
@@ -36,6 +37,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
 
   // The lead's contact becomes the deal's contact, but only when that contact is this tenant's and belongs to the lead's own account.
   let contactId: string | null = null;
+  let newPerson: { name: string; email: string | null } | null = null;
   if (lead.contact_id) {
     const { data: contact } = await admin.from("contacts").select("id").eq("id", lead.contact_id).eq("tenant_id", tenantId).eq("account_id", lead.account_id).maybeSingle();
     contactId = contact?.id ?? null;
@@ -52,11 +54,29 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
       const { data: people } = await admin.from("contacts").select("id, name").eq("tenant_id", tenantId).eq("account_id", lead.account_id).limit(500);
       const named = ((people ?? []) as { id: string; name: string | null }[]).filter((p) => (p.name ?? "").trim().toLowerCase() === want);
       if (named.length === 1) contactId = named[0].id;
+      // Nobody by that name here and the address is not someone else's: the sender is new, and joins the account below.
+      else if (named.length === 0 && !byEmail) newPerson = { name: enquiry.contact_name.trim(), email };
     }
   }
 
   const { data: existing } = await admin.from("opportunities").select("id, ref").eq("lead_id", id).eq("tenant_id", tenantId).maybeSingle();
   if (existing) return NextResponse.json({ id: existing.id, ref: existing.ref, already: true });
+
+  const user = await getAuthUser();
+  if (newPerson) {
+    const { data: made } = await insertWithMasterRef<{ id: string }>(admin, "contacts", tenantId, {
+      tenant_id: tenantId, account_id: lead.account_id, name: newPerson.name, email: encrypt(newPerson.email),
+    }, "id");
+    // The deal matters more than the contact: if the contact cannot be saved the conversion goes on without it.
+    if (made) {
+      contactId = made.id;
+      if (newPerson.email) await stampContactEmailHash(admin, tenantId, made.id, newPerson.email);
+      await logChange(supabase, {
+        tenantId, objectType: "contacts", objectId: made.id, objectLabel: newPerson.name, action: "create", actorId: user?.id, actorEmail: user?.email,
+        changes: [{ field: "Created from lead", from: null, to: lead.title }],
+      });
+    }
+  }
 
   const tenant = await getTenant();
   const stages = opportunityStages(tenant?.config);
@@ -75,7 +95,6 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
   const marked = await admin.from("leads").update({ status: "converted" }).eq("id", id).eq("tenant_id", tenantId);
   if (marked.error) await admin.from("leads").update({ status: "quoted" }).eq("id", id).eq("tenant_id", tenantId);
 
-  const user = await getAuthUser();
   await logChange(supabase, {
     tenantId, objectType: "opportunities", objectId: data.id, objectLabel: `${data.ref ?? ""} ${lead.title}`.trim(),
     action: "create", actorId: user?.id, actorEmail: user?.email,

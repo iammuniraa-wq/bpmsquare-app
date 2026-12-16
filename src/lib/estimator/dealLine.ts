@@ -40,7 +40,8 @@ type DealLineRow = {
 export function dealLinesPutBody(rows: DealLineRow[], lineId: string, e: PickedForLine): { lines: Record<string, unknown>[] } | null {
   const target = rows.find((r) => r.id === lineId);
   if (!target) return null;
-  const withCost = target.unit_cost != null;
+  // A line with no cost yet reads null and still takes the estimate's cost; the key is only missing where the column does not exist.
+  const withCost = target.unit_cost !== undefined;
   const fields = estimateLineFields({ qty: String(target.qty), description: target.description }, e, withCost);
   if (!fields) return null;
   return {
