@@ -1,0 +1,37 @@
+/* ============================================================================
+   RICH tender record (docs/design/tender-revamp-rich-plan.md). Every rule sits
+   under [data-rich="true"], so nothing here can match for a workspace that is
+   not on Rich. Colours come only from the --rich-* tokens. Targets are 44px.
+   ========================================================================== */
+
+[data-rich="true"] .rich-tender-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+/* One summary line under a table (replaces the tile strips). */
+[data-rich="true"] .rich-tender-foot {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0;
+  padding: 10px 4px; font-size: .9375rem; color: var(--rich-ink-2); font-variant-numeric: tabular-nums;
+}
+[data-rich="true"] .rich-tender-foot b { color: var(--rich-ink); font-weight: 600; }
+
+/* "1 of 2 checks" chip under the header, with its list. */
+[data-rich="true"] .rich-tender-checks { position: relative; display: inline-flex; }
+[data-rich="true"] .rich-tender-checks__chip {
+  min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--rich-hair); background: var(--rich-surface);
+  color: var(--rich-ink-2); font: 500 .875rem/1 var(--rich-font-body); cursor: pointer;
+}
+[data-rich="true"] .rich-tender-checks__chip:hover { background: var(--rich-surface-2); color: var(--rich-ink); }
+[data-rich="true"] .rich-tender-checks__chip:focus-visible { outline: 2px solid var(--rich-focus); outline-offset: 2px; }
+[data-rich="true"] .rich-tender-checks__list {
+  position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; margin: 0; padding: 10px 14px; list-style: none; min-width: 240px; max-width: min(360px, 90vw);
+  background: var(--rich-surface); border-radius: 14px; box-shadow: var(--rich-shadow-2); display: flex; flex-direction: column; gap: 6px;
+  font-size: .9375rem; color: var(--rich-ink);
+}
+[data-rich="true"] .rich-tender-checks__list li[data-done="true"] { color: var(--rich-good-ink); }
+
+/* A card of the Bid tab: the same surface as a section. */
+[data-rich="true"] .rich-tender-card { background: var(--rich-surface); border-radius: 24px; box-shadow: var(--rich-shadow-1); padding: 12px 20px; min-width: 0; }
+
+@media (max-width: 600px) {
+  [data-rich="true"] .rich-tender-foot { font-size: .875rem; }
+  [data-rich="true"] .rich-tender-checks__list { left: auto; right: 0; }
+}

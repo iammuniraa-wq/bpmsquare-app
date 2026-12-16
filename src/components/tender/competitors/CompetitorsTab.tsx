@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useRichUi } from "@/lib/tenant-context";
 import { c } from "@/lib/theme";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
@@ -63,6 +64,7 @@ export default function CompetitorsTab({ opportunityId, canEdit, onError, onNoti
 }) {
   const router = useRouter();
   const { confirm } = useFeel();
+  const rich = useRichUi();
   const [data, setData] = useState<CompetitorsData | null>(initialData ?? null);
   const [loadError, setLoadError] = useState("");
   const [showAll, setShowAll] = useState(false);
@@ -221,9 +223,9 @@ export default function CompetitorsTab({ opportunityId, canEdit, onError, onNoti
       {asking && <ResearchQuestions questions={asking.questions} answers={asking.answers} disabled={searching} onAnswer={answerQuestion} onCancel={() => setAsking(null)} />}
       {data?.research && !asking && !searching && (
         <div data-guide="competitor.research.assumes" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: 12.5, color: c.hint }}>
-          <span>Research assumes: {assumesLine(data.research, null)}</span>
-          <InfoTip label="Research assumes">{COMPETITOR_TIPS.assumes}</InfoTip>
-          {canEdit && <Button variant="quiet" size="sm" data-guide="competitor.research.change" style={{ minHeight: 44 }} onClick={() => void suggest({}, true)}>Change</Button>}
+          {!rich && <span>Research assumes: {assumesLine(data.research, null)}</span>}
+          <InfoTip label="Research assumes">{rich ? `Research assumes: ${assumesLine(data.research, null)}. ${COMPETITOR_TIPS.assumes}` : COMPETITOR_TIPS.assumes}</InfoTip>
+          {canEdit && <Button variant="quiet" size="sm" data-guide="competitor.research.change" style={{ minHeight: 44 }} onClick={() => void suggest({}, true)}>{rich ? "Edit assumptions" : "Change"}</Button>}
         </div>
       )}
 
@@ -234,7 +236,7 @@ export default function CompetitorsTab({ opportunityId, canEdit, onError, onNoti
           <EmptyState
             title="No competitors yet"
             text={canEdit ? "Add the companies you expect to bid against, or ask market research to suggest some. Their price position and strengths help the team price." : "No competitors have been added to this tender."}
-            action={canEdit ? <Button variant="primary" style={{ minHeight: 44 }} onClick={() => setPanel({})}>Add competitor</Button> : undefined}
+            action={canEdit && !rich ? <Button variant="primary" style={{ minHeight: 44 }} onClick={() => setPanel({})}>Add competitor</Button> : undefined}
           />
         </Card>
       )}

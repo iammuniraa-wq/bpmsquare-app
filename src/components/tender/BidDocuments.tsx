@@ -11,6 +11,8 @@ import { Select } from "@/components/ui/Input";
 import InfoTip from "@/components/ui/InfoTip";
 import SettingsSection from "@/components/settings/SettingsSection";
 import { TENDER_TIPS } from "@/lib/tender/tips";
+import { useRichUi } from "@/lib/tenant-context";
+import { RICH_TENDER_COPY } from "@/lib/tender/richCopy";
 import { EMAIL_DOCUMENTS, defaultQuoteVersion, type BidVersionSummary } from "@/lib/tender/bids/rules";
 import type { LinkedQuote } from "@/lib/sales/opportunityServer";
 import BoqDownloads from "./BoqDownloads";
@@ -40,6 +42,7 @@ export default function BidDocuments({ opportunityId, versions, quotes, canMakeQ
   onSent?: () => void;
 }) {
   const router = useRouter();
+  const rich = useRichUi();
   // The latest version unless the person picked one: a state set once at mount stayed on the old latest after a new version was submitted.
   const [picked, setVersion] = useState<string | null>(null);
   const version = defaultQuoteVersion(versions, picked);
@@ -63,7 +66,7 @@ export default function BidDocuments({ opportunityId, versions, quotes, canMakeQ
   }
 
   return (
-    <SettingsSection id="tender.bids.documents" title="Documents we send" info={TENDER_TIPS.bidDocuments} summary={quotes.length === 0 ? "Priced BOQ, answer sheet" : `Priced BOQ, answer sheet, ${quotes.length} quote${quotes.length === 1 ? "" : "s"}`} defaultOpen>
+    <SettingsSection id="tender.bids.documents" title={rich ? RICH_TENDER_COPY.filesForClient : "Documents we send"} info={TENDER_TIPS.bidDocuments} summary={quotes.length === 0 ? "Priced BOQ, answer sheet" : `Priced BOQ, answer sheet, ${quotes.length} quote${quotes.length === 1 ? "" : "s"}`} defaultOpen>
       <div data-guide="tender.bid.documents" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         <BoqDownloads
           opportunityId={opportunityId}

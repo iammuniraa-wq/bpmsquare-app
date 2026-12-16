@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRichUi } from "@/lib/tenant-context";
+import { RICH_TENDER_COPY } from "@/lib/tender/richCopy";
 import { c } from "@/lib/theme";
 import Button from "@/components/ui/Button";
 import SettingsSection from "@/components/settings/SettingsSection";
@@ -24,6 +26,7 @@ export default function CallsPanel({ opportunityId, data: serverData, todayKey, 
   /** Called after a change is saved and the list reloaded, so the page's other facts (header, overdue chip) refresh. */
   onChanged?: () => void;
 }) {
+  const rich = useRichUi();
   const [data, setData] = useState(serverData);
   useEffect(() => { setData(serverData); }, [serverData]);
   const [showAll, setShowAll] = useState(initialShowAll);
@@ -47,7 +50,7 @@ export default function CallsPanel({ opportunityId, data: serverData, todayKey, 
   const summary = data.pending ? "Needs a database update" : data.calls.length === 0 ? "Nothing logged yet" : `${data.calls.length} logged · latest ${fmtStamp(data.calls[0].occurred_at)}`;
 
   return (
-    <SettingsSection id="tender.calls" title="Calls and visits" summary={summary} defaultOpen>
+    <SettingsSection id="tender.calls" title={rich ? RICH_TENDER_COPY.callsHeading : "Calls and visits"} summary={summary} defaultOpen>
       <div data-guide="tender.calls" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {data.pending && <div role="alert" data-guide="tender.calls.pending" style={{ fontSize: 13, color: "var(--amberink)" }}>Logged calls need a database update (migration 0225). Ask your administrator to apply it.</div>}
         {error && <div role="alert" style={{ background: "var(--err-bg)", border: "1px solid var(--err-line)", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, color: "var(--err-ink)" }}>{error}</div>}
