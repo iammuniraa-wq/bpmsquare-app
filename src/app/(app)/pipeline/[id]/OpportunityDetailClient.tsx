@@ -498,18 +498,17 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
     ? `${stageDefNow?.label ?? opp.stage} · ${inr(Number(opp.amount || 0))}${tender.view.closing_at ? ` · bid ends ${fmtDate(tender.view.closing_at)}` : ""} · guarantee ${bondLabel.toLowerCase()}`
     : "";
 
-  const moreItems = {[
-                { label: "Change estimation request", onSelect: () => setEstimationEdit(true), hidden: !(!tender && estimation?.canSend && estimation.state === "open") },
-                { label: "Withdraw estimation request", onSelect: () => { void withdrawEstimation(opp.id).then((err) => flash("Estimation request withdrawn.", err ?? undefined)); }, hidden: !(!tender && estimation?.canCancel) },
-                { label: "History", onSelect: () => setHistoryOpen(true), hidden: !tender },
-                { label: "Mark won", onSelect: markWon, hidden: tender ? closed : closed || !canConvert },
-                { label: "Mark lost", onSelect: markLost, hidden: closed },
-                { label: "Reopen", onSelect: reopen, hidden: !closed },
-                { label: "Delete", danger: true, onSelect: () => { void remove(); } },
-              ];
+  const moreItems = [
+    { label: "Change estimation request", onSelect: () => setEstimationEdit(true), hidden: !(!tender && estimation?.canSend && estimation.state === "open") },
+    { label: "Withdraw estimation request", onSelect: () => { void withdrawEstimation(opp.id).then((err) => flash("Estimation request withdrawn.", err ?? undefined)); }, hidden: !(!tender && estimation?.canCancel) },
+    { label: "History", onSelect: () => setHistoryOpen(true), hidden: !tender },
+    { label: "Mark won", onSelect: markWon, hidden: tender ? closed : closed || !canConvert },
+    { label: "Mark lost", onSelect: markLost, hidden: closed },
+    { label: "Reopen", onSelect: reopen, hidden: !closed },
+    { label: "Delete", danger: true, onSelect: () => { void remove(); } },
+  ];
 
   const stageIdx = stages.findIndex((x) => x.value === opp.stage);
-  const richPrimary = primary;
   const richTabs = [
     { id: "lines", label: linesDirty ? "Lines •" : "Lines", count: lineCount },
     { id: "quotes", label: "Quotes", count: quotes.length },
@@ -564,7 +563,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
             { label: "Close", value: opp.expected_close ? fmtDate(opp.expected_close) : "—" },
           ]}
           stages={{ labels: stages.map((x) => x.label), current: stageIdx, allDone: closed && opp.outcome === "won" }}
-          primary={richPrimary}
+          primary={primary}
           secondary={<>
             {calls?.canEdit && !calls.pending && <LogCallButton scope="deal" opportunityId={opp.id} onLogged={() => router.refresh()} />}
             {estimation?.canReady && <EstimateReadyButton opportunityId={opp.id} onDone={flash} />}
@@ -620,6 +619,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
       {!tender && !richDeal && factsRow}
 
       {richDeal ? null : externalLine}
+      {richDeal && tab === "overview" && factsRow}
 
       {error && <div role="alert" style={{ background: "var(--err-bg)", border: "1px solid var(--err-line)", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, color: "var(--err-ink)", marginBottom: 10 }}>{error}</div>}
       {notice && <div role="status" style={{ background: "var(--tealbg)", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, color: "var(--tealink)", marginBottom: 10 }}>{notice}</div>}
