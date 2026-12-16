@@ -48,7 +48,7 @@ export const CAD_TIPS = {
   approval: "D365 needs a named person to approve a BOM and make it active. With an approver set on the connection it can be done here; otherwise do it in D365.",
   lock: "Once the BOM is approved and active in D365 and the item requirement is sent, this revision is final. A change needs a new revision.",
   sendErp: "Creates the item and its bill of materials in D365 as a draft. Something already there is left as it is; approve the BOM in D365.",
-  evidence: "The page and the words the value was read from. A value read by the model that is not in the sheet text is marked low confidence.",
+  evidence: "The drawing, the page and the words each line was read from. When nothing was recorded it says so; a page is never guessed.",
 } as const;
 
 export type CadTipKey = keyof typeof CAD_TIPS;

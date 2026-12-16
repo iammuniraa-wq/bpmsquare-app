@@ -16,6 +16,7 @@ export function storedLines(lines: readonly EstimateLine[]): WorkspaceLine[] {
   return lines.map((l) => ({
     code: l.code, group_key: l.group_key, component: l.component, uom: l.uom, qty: l.qty,
     cost_total: l.cost_total, source: l.source, description: l.description, element_ref: l.element_ref,
+    unit_cost: l.unit_cost, waste_pct: l.waste_pct, product_id: l.product_id, custom_data: l.custom_data,
   }));
 }
 

@@ -92,17 +92,16 @@ export default function BomRow({
               )}
             </div>
           )}
+          <div style={{ fontSize: 12, color: c.muted, marginTop: 3 }}>
+            {line.price_source.text}
+            {line.price_source.placeholder && <> <StatusPill label="Not confirmed" tone="amber" /></>}
+          </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 3, alignItems: "center" }}>
             {line.code && <span style={{ fontFamily: "ui-monospace, Menlo, monospace", fontSize: 11, color: c.hint }}>{line.code}</span>}
             <StatusPill label={SOURCE_LABEL[line.source]} tone={SOURCE_TONE[line.source]} />
             {line.overridden && <StatusPill label="Edited by hand" tone="purple" />}
             {line.flags.map((f) => <span key={f} title={LINE_FLAG_HELP[f]}><StatusPill label={LINE_FLAG_LABEL[f]} tone="red" /></span>)}
             {line.flags.includes("unresolved") && line.sku && <span style={{ fontSize: 11, color: c.hint }}>Looking for {itemKeyLabel(line.sku)}</span>}
-            {line.price_source.kind !== "none" && (
-              <span style={{ fontSize: 11, color: c.hint }} title={line.price_source.placeholder ? "Nobody has supplied this price yet. Edit the rate or ask suppliers." : undefined}>
-                {line.price_source.text}
-              </span>
-            )}
             {line.element_ref && <span style={{ fontSize: 11, color: c.hint }}>{line.element_ref}</span>}
             {line.element_ref && line.code && focus && (
               <button type="button" onClick={() => focus.show(line.code as string)}

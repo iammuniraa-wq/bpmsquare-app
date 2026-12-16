@@ -10,6 +10,7 @@ import { CAD_TIPS } from "@/lib/cad/tips";
 import { EDITABLE_SPEC, tickProblem, tickableKeys, type BomProposalLine, type Check, type ProductProposal } from "@/lib/cad/proposal";
 import { filterCounts, filterLines, uniqueNotes, visibleRows, type LineFilter } from "@/lib/cad/reviewSteps";
 import { SPEC_LABEL, SPEC_UNIT, type Evidence } from "@/lib/cad/sheetTypes";
+import { lineNotes, placeOf, whereRead, whereValueRead, type WhereRead } from "@/lib/cad/whereRead";
 import ConversionsBlock from "./ConversionsBlock";
 import r from "./ExtractionReview.module.css";
 
@@ -22,8 +23,8 @@ type Save = (path: string, value: number | string | null) => Promise<boolean>;
 
 const fmt = (n: number | null | undefined, dp = 2): string => (n == null ? "-" : n.toLocaleString("en-GB", { maximumFractionDigits: dp }));
 const FILTER_LABEL: Record<LineFilter, string> = { all: "All", ready: "Ready", code: "Needs code", qty: "Needs quantity" };
+const MAX_QUOTES = 3;
 const FILTERS: LineFilter[] = ["all", "ready", "code", "qty"];
-const where = (e: Evidence): string => `${e.sheet ?? `Page ${e.page}`}`;
 const CHECK_NOTE: Record<Check["status"], string> = { pass: r.noteOk, warn: r.noteWarn, fail: r.noteBad, open: r.noteOpen };
 
 function NoteIcon({ status }: { status: Check["status"] }) {
@@ -43,7 +44,7 @@ function Paper({ evidence, all }: { evidence: Evidence; all: Evidence[] }) {
   const x = reg[0] - minX, y = maxY - reg[3];
   return (
     <div className={r.paper}>
-      <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`Where the line sits on ${where(evidence)}`} preserveAspectRatio="xMidYMid meet" style={{ maxHeight: 220 }}>
+      <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`Where the line sits on ${placeOf(evidence)}`} preserveAspectRatio="xMidYMid meet" style={{ maxHeight: 220 }}>
         <rect className={r.paperBox} x="0" y="0" width={w} height={h} />
         <rect className={r.paperHit} x={x} y={y} width={Math.max(reg[2] - reg[0], w * 0.02)} height={Math.max(reg[3] - reg[1], h * 0.02)} rx={w * 0.004} />
       </svg>
@@ -56,6 +57,8 @@ function SourcePanel({ p, line, editable, busy, onSave, onTick }: { p: ProductPr
   const ticks = new Set(p.ticks ?? []);
   const specs = EDITABLE_SPEC.map((f) => ({ f, v: p.spec[f] })).filter((x) => x.v);
   const all = p.lines.flatMap((l) => l.evidence);
+  const from = line ? whereRead(p, line) : null;
+  const quotes = (line?.evidence ?? []).filter((e) => e.origin !== "user");
   const weight = p.checks.find((c) => c.id === "weight");
   const others = p.checks.filter((c) => c.id !== "weight" && c.status !== "pass");
   return (
@@ -65,9 +68,11 @@ function SourcePanel({ p, line, editable, busy, onSave, onTick }: { p: ProductPr
         {line ? (
           <>
             {line.evidence[0]?.region && <Paper evidence={line.evidence[0]} all={all} />}
-            {line.evidence.length > 0
-              ? line.evidence.slice(0, 3).map((e, i) => <p key={i} className={r.quote}><span className={r.quoteMeta}>{where(e)}{e.origin === "ai" ? ", read by the model" : ""}</span>&ldquo;{e.quote}&rdquo;</p>)
-              : <p className={r.quote}><span className={r.quoteMeta}>{line.label}</span>Entered by a person.</p>}
+            <p className={r.from}><strong>{line.label}</strong><br />{from!.text}</p>
+            {from!.check && <div className={`${r.note} ${r.noteWarn}`} role="status"><NoteIcon status="warn" /><div>{from!.check}</div></div>}
+            {quotes.slice(0, MAX_QUOTES).map((e, i) => <p key={i} className={r.quote}><span className={r.quoteMeta}>{placeOf(e)}{e.origin === "ai" ? ", read by AI" : ""}</span>{e.quote}</p>)}
+            {quotes.length > MAX_QUOTES && <p className={r.from}>and {quotes.length - MAX_QUOTES} more rows</p>}
+            {lineNotes(p, line).map((n) => <p key={n} className={r.from}>{n}</p>)}
             {line.note && <p className={r.quote}>{line.note}</p>}
           </>
         ) : <p className={r.quote}>Pick a line to see the words it was read from.</p>}
@@ -76,7 +81,7 @@ function SourcePanel({ p, line, editable, busy, onSave, onTick }: { p: ProductPr
           {specs.map(({ f, v }) => (
             <li key={f} className={r.figure}>
               {editable && <label className={r.tickBox} style={{ margin: 0 }}><input type="checkbox" checked={ticks.has(`spec.${f}`)} disabled={busy} onChange={(e) => onTick(`spec.${f}`, e.target.checked)} aria-label={`Carry ${SPEC_LABEL[f]} to the product`} data-guide="drawings.review_tick_value" /></label>}
-              <span className={r.fLabel}>{SPEC_LABEL[f]}</span>
+              <span className={r.fLabel}>{SPEC_LABEL[f]}<span className={r.src} title={whereValueRead(p, v!.evidence).check ?? undefined}>{whereValueRead(p, v!.evidence).text}</span></span>
               {edit?.path === `spec.${f}` ? (
                 <span className={r.edit}>
                   <Input value={edit.value} onChange={(e) => setEdit({ ...edit, value: e.target.value })} inputMode="decimal" aria-label={SPEC_LABEL[f]} style={{ maxWidth: 110 }} data-guide="drawings.review_value" />
@@ -86,7 +91,6 @@ function SourcePanel({ p, line, editable, busy, onSave, onTick }: { p: ProductPr
               ) : (
                 <>
                   <strong>{fmt(v!.value, 4)}{SPEC_UNIT[f] ? ` ${SPEC_UNIT[f]}` : ""}</strong>
-                  {v!.evidence.origin === "user" && <span className={r.quiet}>edited</span>}
                   {editable && <Button size="sm" variant="quiet" onClick={() => setEdit({ path: `spec.${f}`, value: String(v!.value) })} aria-label={`Edit ${SPEC_LABEL[f]}`} data-guide="drawings.review_value_edit">Edit</Button>}
                 </>
               )}
@@ -140,7 +144,7 @@ function ItemPicker({ line, busy, findItems, onPick }: { line: BomProposalLine; 
   );
 }
 
-function LineRow({ line, name, selected, editable, busy, ticked, why, findItems, onSelect, onSave, onTick }: { line: BomProposalLine; name: string | undefined; selected: boolean; editable: boolean; busy: boolean; ticked: boolean; why: string | null; findItems: (q: string) => Promise<ItemOpt[]>; onSelect: () => void; onSave: Save; onTick: (on: boolean) => void }) {
+function LineRow({ line, from, name, selected, editable, busy, ticked, why, findItems, onSelect, onSave, onTick }: { line: BomProposalLine; from: WhereRead; name: string | undefined; selected: boolean; editable: boolean; busy: boolean; ticked: boolean; why: string | null; findItems: (q: string) => Promise<ItemOpt[]>; onSelect: () => void; onSave: Save; onTick: (on: boolean) => void }) {
   const [qty, setQty] = useState<string | null>(null);
   const [changing, setChanging] = useState(false);
   const mapped = line.status === "mapped" && !!line.sku;
@@ -162,7 +166,8 @@ function LineRow({ line, name, selected, editable, busy, ticked, why, findItems,
       <td className={r.cLine}>
         <button type="button" className={r.lineBtn} onClick={onSelect} aria-pressed={selected} aria-label={`Show where ${line.label} was read`} data-guide="drawings.review_show">
           <strong>{line.label}</strong>
-          <span className={r.src}>{line.source}{tags ? ` (${tags})` : ""}</span>
+          {line.evidence.length > 0 && <span className={r.src}>{line.source}{tags ? ` (${tags})` : ""}</span>}
+          <span className={r.place} data-check={from.check ? true : undefined} data-guide="drawings.review_where">{from.text}{from.check ? ". Look at the page" : ""}</span>
         </button>
       </td>
       <td className={`${r.cQty} ${r.qty}`}>
@@ -277,7 +282,7 @@ export default function ReviewBoard({ p, editable, busy, names, findItems, onSav
               </thead>
               <tbody>
                 {shown.map((l) => (
-                  <LineRow key={`${l.id}:${l.sku}:${l.qty}`} line={l} name={l.sku ? names.get(l.sku) : undefined} selected={selected?.id === l.id} editable={editable} busy={busy}
+                  <LineRow key={`${l.id}:${l.sku}:${l.qty}`} line={l} from={whereRead(p, l)} name={l.sku ? names.get(l.sku) : undefined} selected={selected?.id === l.id} editable={editable} busy={busy}
                     ticked={ticks.has(`line.${l.id}`)} why={tickProblem(p, `line.${l.id}`)} findItems={findItems} onSelect={() => setSelId(l.id)} onSave={onSave} onTick={(on) => onTick(`line.${l.id}`, on)} />
                 ))}
                 {lines.length === 0 && <tr><td colSpan={5} className={r.quiet}>No line here.</td></tr>}

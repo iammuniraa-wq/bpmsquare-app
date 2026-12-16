@@ -34,7 +34,7 @@ export type BomGroupView = { key: string; name: string; cost: number; lines: Bom
 export function toBomGroups(
   lines: readonly EstimateLine[], templateRules: readonly (Pick<TemplateRule, "group"> & Partial<Pick<TemplateRule, "code" | "cost">>)[],
   products: Readonly<Record<string, LineProductView>> = {}, templateRates: readonly Pick<TemplateRate, "key" | "label">[] = [],
-  rateSources: Readonly<Record<string, { sku: string; name: string; as_of: string | null }>> = {}
+  rateSources: Readonly<Record<string, { sku: string; name: string; as_of: string | null }>> = {}, pricing: Readonly<Record<string, string>> = {}
 ): BomGroupView[] {
   const costRules = templateRules.filter((r): r is Pick<TemplateRule, "code" | "cost"> & { group: string } => typeof r.code === "string" && !!r.cost);
   const names = templateGroupNames(templateRules);
@@ -55,7 +55,7 @@ export function toBomGroups(
       source: l.source, element_ref: l.element_ref, sku: skuOf(l), overridden: readOverride(l.custom_data) !== null,
       product: l.product_id ? (products[l.product_id] ?? null) : null,
       flags: lineFlags({ source: l.source, qty: l.qty, cost_total: l.cost_total, product_id: l.product_id, custom_data: l.custom_data }),
-      price_source: priceSourceOf({ code: l.code, group_key: key, source: l.source, unit_cost: l.unit_cost, custom_data: l.custom_data, product: l.product_id ? (products[l.product_id] ?? null) : null }, costRules, templateRates, rateSources),
+      price_source: priceSourceOf({ code: l.code, group_key: key, source: l.source, unit_cost: l.unit_cost, custom_data: l.custom_data, product: l.product_id ? (products[l.product_id] ?? null) : null }, costRules, templateRates, rateSources, pricing),
     });
   }
   return order.map((k) => map.get(k)!);

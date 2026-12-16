@@ -54,6 +54,6 @@ describe("shownFromPreview", () => {
     expect(s.model?.pieces).toHaveLength(137);
     expect(s.totals?.price_incl_vat).toBe(236466.2);
     expect(s.live).toBe(true);
-    expect(Object.keys(s.lines[0]).sort()).toEqual(["code", "component", "cost_total", "description", "element_ref", "group_key", "qty", "source", "uom"]);
+    expect(Object.keys(s.lines[0]).sort()).toEqual(["code", "component", "cost_total", "description", "element_ref", "group_key", "qty", "source", "unit_cost", "uom", "waste_pct"]);
   });
 });

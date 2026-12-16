@@ -29,6 +29,8 @@ export type BomProposalLine = {
   origin: Origin;
   note?: string;
   evidence: Evidence[];
+  /** Which drawing the evidence is on: the product's own sheet or its rebar drawing. A line stored before this was recorded has none. */
+  read_from?: "main" | "rebar";
   edited?: boolean;
 };
 
@@ -159,7 +161,7 @@ function concreteLines(spec: Spec, cfg: CadMappingConfig, origin: Origin): BomPr
     const label = `Concrete${fc !== null ? ` ${fc} MPa` : ""}${p.colour && parts.length > 1 ? `, ${p.colour.toLowerCase()}` : ""}`;
     const line = mapped({
       id: parts.length > 1 ? `concrete-${i + 1}` : "concrete", kind: "concrete", label, source: p.ev.quote, qty: p.volume, unit: "m3", origin: p.ev.origin === "text" ? origin : p.ev.origin,
-      evidence: [p.ev, ...(spec.fc_mpa ? [spec.fc_mpa.evidence] : [])], qtyForBom: p.volume,
+      evidence: [p.ev, ...(spec.fc_mpa ? [spec.fc_mpa.evidence] : [])], read_from: "main", qtyForBom: p.volume,
     }, map, { status: "mix_needed", confidence: "low" });
     return line.status === "code_needed" ? { ...line, status: "mix_needed" } : line;
   });
@@ -172,13 +174,13 @@ function rebarLines(rows: RebarRow[], cfg: CadMappingConfig, origin: Origin): Bo
     const kg = round(list.reduce((t, r) => t + r.weight_kg, 0), 2);
     return mapped({
       id: `rebar-${dia}`, kind: "rebar", label: `Rebar Ø${dia} mm`, source: `${list.length} schedule row${list.length === 1 ? "" : "s"}, ${kg} kg`, qty: kg, unit: "kg",
-      origin: list.some((r) => r.evidence.origin === "ai") ? "ai" : origin, evidence: list.map((r) => r.evidence), qtyForBom: kg,
+      origin: list.some((r) => r.evidence.origin === "ai") ? "ai" : origin, evidence: list.map((r) => r.evidence), read_from: "rebar", qtyForBom: kg,
     }, cfg.rebarByDia[String(dia)], { status: "code_needed", confidence: "low" });
   });
 }
 
 function meshLines(page: PageRead | null, specPage: PageRead | null, cfg: CadMappingConfig, hasRebarDrawing: boolean, origin: Origin): BomProposalLine[] {
-  const notes = [...(page?.mesh ?? []), ...(specPage?.mesh ?? [])];
+  const notes = [...(page?.mesh ?? []).map((m) => ({ ...m, read_from: "rebar" as const })), ...(specPage?.mesh ?? []).map((m) => ({ ...m, read_from: "main" as const }))];
   const seen = new Set<string>();
   const out: BomProposalLine[] = [];
   for (const m of notes) {
@@ -187,7 +189,7 @@ function meshLines(page: PageRead | null, specPage: PageRead | null, cfg: CadMap
     seen.add(key);
     out.push(mapped({
       id: `mesh-${key.replace(/[^A-Za-z0-9]+/g, "x")}`, kind: "mesh", label: `Mesh ${m.dia_mm !== null ? `Ø${m.dia_mm}` : ""}${m.spacing_mm !== null ? `@${m.spacing_mm}` : ""} ${m.ref ?? ""}`.replace(/\s+/g, " ").trim(),
-      source: m.evidence.quote, qty: null, unit: "sheet", origin: m.evidence.origin === "text" ? origin : m.evidence.origin, evidence: [m.evidence], qtyForBom: null,
+      source: m.evidence.quote, qty: null, unit: "sheet", origin: m.evidence.origin === "text" ? origin : m.evidence.origin, evidence: [m.evidence], read_from: m.read_from, qtyForBom: null,
       note: "The mesh is not in the schedule weight: its quantity is needed",
     }, cfg.meshBy[key], { status: "qty_needed", confidence: "low" }));
   }
@@ -195,7 +197,7 @@ function meshLines(page: PageRead | null, specPage: PageRead | null, cfg: CadMap
     out.push({
       id: "mesh-unknown", kind: "mesh", label: "Mesh (sizes not read)", source: specPage.spec.mesh_spec.evidence.quote, qty: null, unit: "sheet", sku: null, bom_qty: null, bom_uom: null,
       status: "qty_needed", confidence: "low", origin: origin, note: "The sheet names a mesh standard but no mesh size was found in its text. Read the sheet with the model, or enter the quantity",
-      evidence: [specPage.spec.mesh_spec.evidence],
+      evidence: [specPage.spec.mesh_spec.evidence], read_from: "main",
     });
   }
   return out;
@@ -206,7 +208,7 @@ function accessoryLines(rows: CatalogueLine[], cfg: CadMappingConfig, origin: Or
     const rule = cfg.accessories.find((a) => { try { return new RegExp(a.match, "i").test(r.text); } catch { return false; } });
     return mapped({
       id: `acc-${r.no ?? i + 1}`, kind: "accessory", label: r.text, source: r.evidence.quote, qty: r.qty, unit: r.unit, origin: r.evidence.origin === "text" ? origin : r.evidence.origin,
-      evidence: [r.evidence], qtyForBom: r.qty > 0 ? r.qty : null,
+      evidence: [r.evidence], read_from: "main", qtyForBom: r.qty > 0 ? r.qty : null,
     }, rule, { status: "code_needed", confidence: "low" });
   });
 }
