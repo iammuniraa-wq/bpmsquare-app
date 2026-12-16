@@ -5,6 +5,7 @@ import { failResponse, jsonBody } from "@/lib/drawings/http";
 import { openDrawing } from "@/lib/drawings/open";
 import { DRAWING_COLS, loadRevisions, loadType, namesFor, verifyLinks } from "@/lib/drawings/server";
 import { deleteDrawing } from "@/lib/drawings/writes";
+import { setBoqLine } from "@/lib/contractProjects/flowServer";
 import { drawingNoProblem, normaliseDrawingNo, numberingProblem } from "@/lib/drawings/rules";
 
 // GET    /api/drawings/[id]   the drawing, its type and its revisions (every one stays readable, superseded included), with names.
@@ -79,6 +80,16 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
   if ("drawing_no" in patch || "type_id" in patch) {
     const problem = numberingProblem(nextType?.numbering_pattern, String(patch.drawing_no ?? before.drawing_no));
     if (problem) return NextResponse.json({ error: problem }, { status: 422 });
+  }
+  // The BOQ line is stored on its own (the column arrives with 0280). Moving the drawing to another project drops the line of the old one.
+  const nextProject = "project_id" in patch ? (patch.project_id as string | null) : before.project_id;
+  if ("boq_line_id" in body || nextProject !== before.project_id) {
+    const set = await setBoqLine(admin, tenantId, id, nextProject, typeof body.boq_line_id === "string" && body.boq_line_id ? body.boq_line_id : null);
+    if (!set.ok && "boq_line_id" in body) return NextResponse.json({ error: set.error }, { status: set.status });
+    if (set.ok && "boq_line_id" in body) {
+      const who = await getAuthUser();
+      await logChange(supabase, { tenantId, objectType: "drawings", objectId: id, objectLabel: `${before.drawing_no} ${before.title}`, action: "update", actorId: who?.id ?? userId, actorEmail: who?.email, changes: [{ field: "BOQ line", from: null, to: set.text ?? "None" }] });
+    }
   }
   if (Object.keys(patch).length === 0) return NextResponse.json(before);
 

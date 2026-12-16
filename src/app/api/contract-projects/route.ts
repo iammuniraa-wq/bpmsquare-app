@@ -7,6 +7,8 @@ import type { ProjectRow } from "@/lib/contractProjects/types";
 import { canUseQuoteSource, loadQuoteSource, type QuoteSourceRequest } from "@/lib/contractProjects/fromQuote";
 import { getTenant, tenantHasFeature } from "@/lib/tenant";
 import { resolveCurrency } from "@/lib/currency";
+import { isDrawingsFlow } from "@/lib/contractProjects/flow";
+import { finishFlowProject } from "@/lib/contractProjects/afterCreate";
 
 // Contract projects (docs/design/gcc-tender-deals.md section 15, migration 0226). Behind the platform-admin flag `contract_projects`:
 // a workspace without it gets a 404 and nothing is read. Making one from a tender also needs `gcc_tender`; from a quote, the module of that quote.
@@ -19,6 +21,7 @@ import { resolveCurrency } from "@/lib/currency";
 //        { opportunity_id }                                  from an AWARDED tender of this workspace: one project per tender (409 otherwise)
 //        { standard_quote_id | quotation_id | estimate_id, name?, manager_id?, planned_start? }   from an ACCEPTED standard quote, a WON quotation, or
 //                                                            the standard quote made from an estimate: one project per quote (409 { already_exists, project_id }).
+//                                                            On the drawings flow also d365_project_id: the answer then carries { drawings, d365_error }.
 //                                                            503 { needsDatabaseUpdate } while migration 0248 is pending (nothing is made).
 //        { name, account_id?, contract_value?, currency?, planned_start?, planned_end?, manager_id? }   by hand
 //      Every foreign id is verified against this workspace. -> 201 { id, ref, revision_id, unmapped_codes?, skipped?, budget_note?, filled?: { lines, total }, wbs?: { items, lines, split, unassigned, pending, text } }
@@ -84,7 +87,10 @@ export async function POST(request: NextRequest) {
       planned_start: cleanDate(body.planned_start), planned_end: cleanDate(body.planned_end), manager_id: manager, lines: s.lines, budget_note: s.budgetNote, buildingLabels: s.buildingLabels,
     });
     if (!made.ok) return NextResponse.json({ error: made.error, ...(made.extra ?? {}) }, { status: made.status });
-    return NextResponse.json({ id: made.project.id, ref: made.project.ref, revision_id: made.revisionId, source_type: s.source.type, lines: s.lines.length, skipped: s.skipped, budget_note: s.budgetNote }, { status: 201 });
+    const flow = isDrawingsFlow((await getTenant())?.config)
+      ? await finishFlowProject(req, made.project, { opportunityId: s.opportunityId, d365ProjectId: typeof body.d365_project_id === "string" && body.d365_project_id ? body.d365_project_id : null })
+      : null;
+    return NextResponse.json({ ...(flow ?? {}), id: made.project.id, ref: made.project.ref, revision_id: made.revisionId, source_type: s.source.type, lines: s.lines.length, skipped: s.skipped, budget_note: s.budgetNote }, { status: 201 });
   }
 
   if (typeof body.opportunity_id === "string" && body.opportunity_id) {

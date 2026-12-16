@@ -6,6 +6,9 @@ import { listMembersForPicker } from "@/lib/sales/opportunityServer";
 import { loadQuoteSource } from "@/lib/contractProjects/fromQuote";
 import { loadProjectBySource } from "@/lib/contractProjects/server";
 import Button from "@/components/ui/Button";
+import { isDrawingsFlow } from "@/lib/contractProjects/flow";
+import { countDealDrawings } from "@/lib/contractProjects/flowServer";
+import { loadD365 } from "@/lib/connectors/d365/server";
 import CreateContractProjectButton, { type QuoteProjectSource } from "./CreateContractProjectButton";
 
 /** The project made from this quote, for a "Project" fact on the quote's page; null when the module is off, the caller may not open projects, or none exists. */
@@ -61,10 +64,12 @@ export default async function QuoteProjectAction({ sourceType, sourceId, ready, 
     const src = await loadQuoteSource(admin, tenantId, { type: sourceType, id: sourceId });
     if (!src.ok) return null;
     const members = await listMembersForPicker(admin, tenantId);
+    // The D365 project is picked by a workspace admin here; a manager links it on the project afterwards.
+    const flow = isDrawingsFlow(tenant.config) ? { drawings: await countDealDrawings(admin, tenantId, src.source.opportunityId), d365: role === "admin" && !!(await loadD365(admin, tenantId)) } : null;
     return place(
       <CreateContractProjectButton
         sourceType={sourceType} sourceId={sourceId} defaultName={src.source.title} lineCount={src.source.lines.length}
-        contractValue={src.source.contractValue} currency={src.source.currency} members={members} variant={variant}
+        contractValue={src.source.contractValue} currency={src.source.currency} members={members} variant={variant} flow={flow}
       />,
     );
   } catch {

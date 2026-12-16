@@ -13,6 +13,7 @@ import Field from "@/components/ui/Field";
 import { Input, Select, Textarea } from "@/components/ui/Input";
 import { ACCEPT_ATTR, MAX_FILE_BYTES, extensionOf } from "@/lib/drawings/files";
 import { DRAWING_TIPS } from "@/lib/drawings/tips";
+import { FLOW_TIPS } from "@/lib/contractProjects/flowTips";
 import { pairSheets, titleFor, withRoleOverrides } from "@/lib/cad/pairing";
 import { parseDrawingNumber } from "@/lib/cad/drawingNumbers";
 import type { CadMappingConfig } from "@/lib/cad/config";
@@ -20,7 +21,7 @@ import { attachFile, call } from "./api";
 import TopAlert from "./TopAlert";
 import s from "./NewDrawing.module.css";
 
-type Options = { types: { id: string; name: string; numbering_pattern: string | null }[]; tenders: { id: string; label: string }[]; projects: { id: string; label: string }[]; buildings: { id: string; label: string }[]; sheetNumbers?: CadMappingConfig["numbers"] | null };
+type Options = { types: { id: string; name: string; numbering_pattern: string | null }[]; tenders: { id: string; label: string }[]; projects: { id: string; label: string }[]; buildings: { id: string; label: string }[]; flow?: boolean; boq_lines?: { id: string; label: string }[]; sheetNumbers?: CadMappingConfig["numbers"] | null };
 
 const fileKey = (f: File) => `${f.name}|${f.size}|${f.lastModified}`;
 const LAST_PROJECT = "bpm.drawings.lastProject";
@@ -30,27 +31,30 @@ const kindOf = (f: File) => (extensionOf(f.name) || "file").toUpperCase();
 // the same way it does for every later revision, so a failed upload never loses the drawing. The file comes first on screen: its name fills
 // the number and title, and several files are paired into drawings by the number in their names.
 
-export default function NewDrawingForm({ projectId = null }: { projectId?: string | null } = {}) {
+export default function NewDrawingForm({ projectId = null, dealId = null, boqLineId = null }: { projectId?: string | null; dealId?: string | null; boqLineId?: string | null } = {}) {
   const router = useRouter();
   const [opts, setOpts] = useState<Options | null>(null);
+  // The project is only offered on the first load: a person who cleared it is not given it back.
+  const first = useRef(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [made, setMade] = useState<Set<string>>(new Set());
   const [roles, setRoles] = useState<Record<string, "main" | "rebar">>({});
-  const [more, setMore] = useState(false);
+  const [more, setMore] = useState(!!dealId);
   // Number and title that came from the file name: replaced when the file is, left alone once the person typed over them.
   const auto = useRef({ no: false, title: false });
   const [filled, setFilled] = useState(false);
-  const [form, setForm] = useState({ drawing_no: "", title: "", type_id: "", external_no: "", opportunity_id: "", project_id: "", wbs_item_id: "", notes: "" });
+  const [form, setForm] = useState({ drawing_no: "", title: "", type_id: "", external_no: "", opportunity_id: dealId ?? "", project_id: projectId ?? "", wbs_item_id: "", boq_line_id: boqLineId ?? "", notes: "" });
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     if (k === "drawing_no" || k === "title") { auto.current[k === "drawing_no" ? "no" : "title"] = false; setFilled(auto.current.no || auto.current.title); }
     setForm((f) => ({ ...f, [k]: e.target.value }));
   };
 
+  const optionsQuery = form.opportunity_id || form.project_id ? `?${new URLSearchParams({ ...(form.opportunity_id ? { opportunity_id: form.opportunity_id } : {}), ...(form.project_id ? { project_id: form.project_id } : {}) })}` : "";
   useEffect(() => {
     let live = true;
-    call<Options>(`/api/drawings/options${form.opportunity_id ? `?opportunity_id=${form.opportunity_id}` : ""}`, "GET").then((r) => {
+    call<Options>(`/api/drawings/options${optionsQuery}`, "GET").then((r) => {
       if (!live) return;
       if (!r.ok) { setError(r.error); return; }
       setOpts(r.data);
@@ -59,12 +63,13 @@ export default function NewDrawingForm({ projectId = null }: { projectId?: strin
       // The project last used is offered again, so a batch of drawings is not filed under nothing by forgetting it.
       let last = "";
       try { last = localStorage.getItem(LAST_PROJECT) ?? ""; } catch { /* storage may be unavailable */ }
-      const want = projectId && r.data.projects.some((p) => p.id === projectId) ? projectId : last;
+      const want = projectId && r.data.projects.some((p) => p.id === projectId) ? projectId : dealId ? "" : last;
       const proj = r.data.projects.some((p) => p.id === want) ? want : "";
-      setForm((f) => ({ ...f, type_id: f.type_id || def?.id || "", project_id: f.project_id || proj }));
+      setForm((f) => ({ ...f, type_id: f.type_id || def?.id || "", project_id: first.current ? (r.data.projects.some((p) => p.id === f.project_id) ? f.project_id : proj) : f.project_id, boq_line_id: (r.data.boq_lines ?? []).some((l) => l.id === f.boq_line_id) || (first.current && !f.project_id) ? f.boq_line_id : "" }));
+      first.current = false;
     });
     return () => { live = false; };
-  }, [form.opportunity_id]);
+  }, [optionsQuery]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Several files dropped at once are paired by the drawing number in their names; each becomes one drawing, shown before anything is saved.
   const pairing = useMemo(() => {
@@ -81,6 +86,8 @@ export default function NewDrawingForm({ projectId = null }: { projectId?: strin
   const paired = roleCount("main") > 0 && roleCount("rebar") > 0;
   const single = opts?.sheetNumbers && files.length === 1 ? parseDrawingNumber(files[0].name, opts.sheetNumbers, null) : null;
 
+  // On the project flow a drawing may belong to a deal that has no project yet, so either one is enough.
+  const needsProject = (opts?.projects.length ?? 0) > 0 && !(opts?.flow && form.opportunity_id);
   const pattern = opts?.types.find((t) => t.id === (form.type_id || opts.types[0]?.id))?.numbering_pattern ?? null;
 
   function changeFiles(next: File[]) {
@@ -113,7 +120,7 @@ export default function NewDrawingForm({ projectId = null }: { projectId?: strin
     e.preventDefault();
     if (pending.length === 0) { setError("Every file in the list is already saved. Open the drawings from the register, or add another file."); return; }
     setSaving(true); setError("");
-    let first: string | null = null;
+    let firstId: string | null = null;
     let firstMain: string | null = null;
     let problem = "";
     const done = new Set(made);
@@ -123,11 +130,11 @@ export default function NewDrawingForm({ projectId = null }: { projectId?: strin
     for (const entry of pending) {
       const r = await call<{ id: string; revision: { id: string } }>("/api/drawings", "POST", {
         drawing_no: entry.drawing_no, title: form.title.trim() || titleFor(entry), type_id: form.type_id || undefined, opportunity_id: form.opportunity_id || undefined,
-        project_id: form.project_id || undefined, wbs_item_id: form.wbs_item_id || undefined, external_no: undefined, notes: form.notes,
+        project_id: form.project_id || undefined, wbs_item_id: form.wbs_item_id || undefined, boq_line_id: (form.project_id && form.boq_line_id) || undefined, external_no: undefined, notes: form.notes,
       });
       if (!r.ok) { problem = `${entry.drawing_no} could not be saved: ${r.error}. Fix it and press Save again; the other drawings are kept.`; break; }
       done.add(entry.drawing_no);
-      first ??= r.data.id;
+      firstId ??= r.data.id;
       if (entry.role === "main") firstMain ??= r.data.id;
       created.push({ entry, id: r.data.id, revId: r.data.revision.id });
     }
@@ -136,7 +143,7 @@ export default function NewDrawingForm({ projectId = null }: { projectId?: strin
       if (!up.ok && !problem) problem = `${c.entry.drawing_no} was saved but its file could not be sent (${up.error}). Open the drawing and upload the file again on its Extract tab.`;
     }
     if (problem) { setMade(done); setSaving(false); setError(problem); return; }
-    const open = firstMain ?? first;
+    const open = firstMain ?? firstId;
     rememberProject();
     router.push(open ? ROUTES.drawing(open) : ROUTES.drawings);
   }
@@ -148,7 +155,7 @@ export default function NewDrawingForm({ projectId = null }: { projectId?: strin
     if (!form.title.trim()) { setError("A title is needed. Type it under Drawing."); return; }
     setSaving(true); setError("");
     const made = await call<{ id: string; revision: { id: string } }>("/api/drawings", "POST", {
-      ...form, type_id: form.type_id || undefined, opportunity_id: form.opportunity_id || undefined, project_id: form.project_id || undefined, wbs_item_id: form.wbs_item_id || undefined,
+      ...form, type_id: form.type_id || undefined, opportunity_id: form.opportunity_id || undefined, project_id: form.project_id || undefined, wbs_item_id: form.wbs_item_id || undefined, boq_line_id: (form.project_id && form.boq_line_id) || undefined,
     });
     if (!made.ok) { setSaving(false); setError(made.error); return; }
     const file = files[0];
@@ -233,27 +240,36 @@ export default function NewDrawingForm({ projectId = null }: { projectId?: strin
                 <Input value={form.title} onChange={set("title")} required={!pairing} placeholder={pairing ? "From each file name" : "e.g. Ground floor slab layout"} />
               </Field>
               <div className={s.fg2}>
-                <Field label="Project" required={(opts?.projects.length ?? 0) > 0} info={`${DRAWING_TIPS.filedUnder} Sheets are only paired with a rebar drawing of the same project.`} guide="drawings.field.project">
-                  <Select value={form.project_id} onChange={set("project_id")} aria-invalid={!form.project_id && (opts?.projects.length ?? 0) > 0 ? true : undefined}>
-                    <option value="">{(opts?.projects.length ?? 0) > 0 ? "Choose a project" : "None"}</option>
+                <Field label="Project" required={needsProject} info={`${DRAWING_TIPS.filedUnder} Sheets are only paired with a rebar drawing of the same project.`} guide="drawings.field.project">
+                  <Select value={form.project_id} onChange={set("project_id")} aria-invalid={!form.project_id && needsProject ? true : undefined}>
+                    <option value="">{needsProject ? "Choose a project" : "None"}</option>
                     {opts?.projects.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
                   </Select>
                 </Field>
+                {opts?.flow ? (
+                  <Field label="BOQ line" info={FLOW_TIPS.boqLine} guide="drawings.field.boq_line">
+                    <Select value={form.boq_line_id} onChange={set("boq_line_id")} disabled={!form.project_id}>
+                      <option value="">{form.project_id ? "None" : "Pick a project first"}</option>
+                      {opts.boq_lines?.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+                    </Select>
+                  </Field>
+                ) : (
                 <Field label="Building" info="A building comes from the tender's work breakdown, so pick the tender first (under More).">
                   <Select value={form.wbs_item_id} onChange={set("wbs_item_id")} disabled={!form.opportunity_id}>
                     <option value="">{form.opportunity_id ? "None" : "Pick a tender first"}</option>
                     {opts?.buildings.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
                   </Select>
                 </Field>
+                )}
               </div>
               <button type="button" className={s.more} aria-expanded={more} aria-controls="newdrawing-more" onClick={() => setMore((m) => !m)}>
-                {more ? "Fewer options" : "More: external number, tender, note"}
+                {more ? "Fewer options" : opts?.flow ? "More: external number, deal, note" : "More: external number, tender, note"}
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
               </button>
               {more && (
                 <div id="newdrawing-more" style={{ marginTop: 8 }}>
                   <div className={s.fg2}>
-                    <Field label="Tender" info={DRAWING_TIPS.filedUnder}>
+                    <Field label={opts?.flow ? "Deal" : "Tender"} info={DRAWING_TIPS.filedUnder}>
                       <Select value={form.opportunity_id} onChange={(e) => setForm((f) => ({ ...f, opportunity_id: e.target.value, wbs_item_id: "" }))}>
                         <option value="">None</option>
                         {opts?.tenders.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}

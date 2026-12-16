@@ -20,7 +20,11 @@ export default function RichMobileTables() {
       root.querySelectorAll<HTMLTableElement>("table").forEach((table) => {
         const heads = Array.from(table.querySelectorAll<HTMLTableCellElement>("thead th"));
         if (heads.length === 0) return;
-        const labels = heads.map((h) => (h.textContent ?? "").replace(/[↕⌕]/g, "").replace(/\s+/g, " ").trim());
+        const labels = heads.map((h) => {
+          const words = h.cloneNode(true) as HTMLElement;
+          words.querySelectorAll(".bpm-tip").forEach((tip) => tip.remove());
+          return (words.textContent ?? "").replace(/[↕⌕]/g, "").replace(/\s+/g, " ").trim();
+        });
         table.classList.add("rich-mt");
         table.querySelectorAll<HTMLTableRowElement>("tbody tr").forEach((tr) => {
           Array.from(tr.children).forEach((cell, i) => {
@@ -28,7 +32,9 @@ export default function RichMobileTables() {
             const text = (cell.textContent ?? "").replace(/\s+/g, " ").trim();
             const label = labels[i] ?? "";
             if (cell.dataset.label !== label) cell.dataset.label = label;
-            const empty = text === "" || text === "—" || text === "-";
+            // A cell a person types or picks in is never empty, whatever its text says.
+            const field = cell.querySelector("input:not([type=checkbox]):not([type=hidden]), select, textarea") !== null;
+            const empty = !field && (text === "" || text === "—" || text === "-");
             const bare = !label && cell.querySelector("input[type=checkbox]") !== null;
             if (empty && !bare) { if (cell.dataset.empty !== "1") cell.dataset.empty = "1"; } else if (cell.dataset.empty) delete cell.dataset.empty;
             if (bare) { if (cell.dataset.bare !== "1") cell.dataset.bare = "1"; }

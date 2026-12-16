@@ -15,6 +15,8 @@ import { STATUS_LABEL } from "@/lib/drawings/types";
 import { summaryText } from "@/lib/drawings/compare";
 import { DRAWING_TIPS } from "@/lib/drawings/tips";
 import { attachFile, call } from "./api";
+import { NewRevisionButton } from "@/components/projectFlow/NewRevisionPanel";
+import { FLOW_REVISION_LABEL } from "@/lib/drawings/flowStatus";
 import AutoReadLine from "./AutoReadLine";
 import { STATUS_TONE, fmtBytes, fmtDate, type RevisionView } from "./view";
 import s from "./Drawings.module.css";
@@ -22,8 +24,9 @@ import s from "./Drawings.module.css";
 // The Revisions tab: a rail of every revision (A, B, C with state, who and when), then one card per revision with the actions it allows.
 // The server decides what each person may do (canRelease, canReturn, canEdit) and decides again when a button is pressed.
 
-export default function RevisionsPanel({ drawingId, revisions, canEdit, hasOpen }: { drawingId: string; revisions: RevisionView[]; canEdit: boolean; hasOpen: boolean }) {
+export default function RevisionsPanel({ drawingId, revisions, canEdit, hasOpen, flow = false, fileFixed = false }: { drawingId: string; revisions: RevisionView[]; canEdit: boolean; hasOpen: boolean; /** The project flow: no submit or release; a new revision replaces the open one. */ flow?: boolean; /** An approval was asked or given for this file, so it stays (the server refuses a change too). */ fileFixed?: boolean }) {
   const router = useRouter();
+  const label = (x: RevisionView["status"]) => (flow ? FLOW_REVISION_LABEL : STATUS_LABEL)[x];
   const feel = useFeel();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -70,21 +73,21 @@ export default function RevisionsPanel({ drawingId, revisions, canEdit, hasOpen 
       )}
 
       <Card title="Revision" info={DRAWING_TIPS.rail} padding={14}
-        action={canEdit ? (
+        action={canEdit && flow ? <NewRevisionButton drawingId={drawingId} current={ordered[0]?.rev_label ?? null} variant="secondary" size="sm" /> : canEdit ? (
           <span title={hasOpen ? "Release or delete the open revision first" : undefined}>
             <Button size="sm" disabled={hasOpen || busy !== null} loading={busy === "new"} data-guide="drawings.new_revision"
               onClick={() => run("new", () => call(`/api/drawings/${drawingId}/revisions`, "POST", {}), "Revision started")}>New revision</Button>
           </span>
         ) : undefined}>
-        {ordered.length === 0 || !r ? <EmptyState title="No revisions yet" text="Start the first revision, attach its file, then submit it." /> : (
+        {ordered.length === 0 || !r ? <EmptyState title="No revisions yet" text={flow ? "Start the first revision, then upload its file." : "Start the first revision, attach its file, then submit it."} /> : (
           <>
             <div className={s.revPills} role="group" aria-label="Revisions" data-guide="drawings.rail">
               {[...ordered].reverse().map((x) => (
                 <button key={x.id} type="button" className={s.revPill} data-status={x.status} aria-pressed={x.id === r.id} onClick={() => { setPicked(x.id); setReturning(null); }}
-                  aria-label={`Revision ${x.rev_label}, ${STATUS_LABEL[x.status]}`}>
+                  aria-label={`Revision ${x.rev_label}, ${label(x.status)}`}>
                   <span className={s.revDot} aria-hidden="true" />
                   <b>{x.rev_label}</b>
-                  <span className={s.revPillState}>{STATUS_LABEL[x.status]}</span>
+                  <span className={s.revPillState}>{label(x.status)}</span>
                 </button>
               ))}
             </div>
@@ -92,16 +95,16 @@ export default function RevisionsPanel({ drawingId, revisions, canEdit, hasOpen 
             <div className={s.revHead} style={{ marginTop: 12 }}>
               <div>
                 <span className={s.revTitle}>Revision {r.rev_label}</span>{" "}
-                <StatusPill label={STATUS_LABEL[r.status]} tone={STATUS_TONE[r.status]} />
-                <InfoTip label={STATUS_LABEL[r.status]}>{DRAWING_TIPS[r.status === "in_review" ? "inReview" : r.status]}</InfoTip>
+                <StatusPill label={label(r.status)} tone={STATUS_TONE[r.status]} />
+                {!flow && <InfoTip label={STATUS_LABEL[r.status]}>{DRAWING_TIPS[r.status === "in_review" ? "inReview" : r.status]}</InfoTip>}
                 <span className={s.railWho} style={{ marginLeft: 8 }}>{r.status === "released" ? `${r.released_by_name ?? ""} ${fmtDate(r.released_at)}` : r.status === "in_review" ? `${r.submitted_by_name ?? ""} ${fmtDate(r.submitted_at)}` : fmtDate(r.created_at)}</span>
               </div>
               <div className={s.actions}>
                 {r.file_path && <Button size="sm" variant="quiet" href={`/api/drawings/${drawingId}/revisions/${r.id}/file`} data-guide="drawings.download">Download</Button>}
-                {r.status === "draft" && r.canEdit && <Button size="sm" variant="primary" loading={busy === `submit:${r.id}`} onClick={() => run(`submit:${r.id}`, () => call(`/api/drawings/${drawingId}/revisions/${r.id}/submit`, "POST", {}), "Submitted for review")} data-guide="drawings.submit">Submit for review</Button>}
-                {r.status === "draft" && r.canEdit && !r.submitted_at && ordered.length > 1 && <Button size="sm" variant="quiet" onClick={() => remove(r)}>Delete draft</Button>}
-                {r.status === "in_review" && r.canRelease && <Button size="sm" variant="primary" loading={busy === `release:${r.id}`} onClick={() => release(r)} data-guide="drawings.release">Release</Button>}
-                {r.status === "in_review" && !r.canRelease && <span className={s.quiet} role="status" data-guide="drawings.release_blocked" style={{ fontSize: 12.5 }}>Waiting for another approver</span>}
+                {!flow && r.status === "draft" && r.canEdit && <Button size="sm" variant="primary" loading={busy === `submit:${r.id}`} onClick={() => run(`submit:${r.id}`, () => call(`/api/drawings/${drawingId}/revisions/${r.id}/submit`, "POST", {}), "Submitted for review")} data-guide="drawings.submit">Submit for review</Button>}
+                {!fileFixed && r.status === "draft" && r.canEdit && !r.submitted_at && ordered.length > 1 && <Button size="sm" variant="quiet" onClick={() => remove(r)}>Delete draft</Button>}
+                {!flow && r.status === "in_review" && r.canRelease && <Button size="sm" variant="primary" loading={busy === `release:${r.id}`} onClick={() => release(r)} data-guide="drawings.release">Release</Button>}
+                {!flow && r.status === "in_review" && !r.canRelease && <span className={s.quiet} role="status" data-guide="drawings.release_blocked" style={{ fontSize: 12.5 }}>Waiting for another approver</span>}
                 {r.status === "in_review" && r.canReturn && <Button size="sm" onClick={() => { setReturning(returning === r.id ? null : r.id); setReason(""); }} data-guide="drawings.return">Return to draft</Button>}
               </div>
             </div>
@@ -118,7 +121,7 @@ export default function RevisionsPanel({ drawingId, revisions, canEdit, hasOpen 
           {r.status === "draft" && r.return_reason && <p className={s.returned} role="status">Returned: {r.return_reason}</p>}
           {r.status === "released" && <p className={s.quiet} style={{ margin: "8px 0 0", fontSize: 12 }}>A released revision is a record. <InfoTip label="Released revision">{DRAWING_TIPS.immutable}</InfoTip></p>}
 
-          {r.status === "draft" && r.canEdit && (
+          {r.status === "draft" && r.canEdit && !(fileFixed && r.file_path) && (
             <div style={{ marginTop: 10 }}>
               <FileDrop compact accept={ACCEPT_ATTR} maxBytes={MAX_FILE_BYTES} disabled={busy === `file:${r.id}`} guide="drawings.attach"
                 title={r.file_path ? "Replace the file" : "Attach a file"} prompt="drop it here or choose a file" ariaLabel={`${r.file_path ? "Replace" : "Attach"} the file of revision ${r.rev_label}`}

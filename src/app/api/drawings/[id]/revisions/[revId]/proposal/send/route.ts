@@ -8,6 +8,9 @@ import { checkItemPush, sendItemPush } from "@/lib/connectors/d365/itemPush/serv
 import { erpNumbersOf } from "@/lib/connectors/d365/itemPush/compare";
 import { flagOn } from "@/lib/middleware/ops";
 import { refreshFoState } from "@/lib/drawings/foStateServer";
+import { isDrawingsFlow } from "@/lib/contractProjects/flow";
+import { requirementAfterPush } from "@/lib/contractProjects/itemRequirementsServer";
+import { getTenant } from "@/lib/tenant";
 
 // Check and Send of ONE product to Finance & Operations, through the existing item push (docs/design/pcbs-cad-extraction.md section 12, slice 4).
 // POST { mode: "check" | "send" }
@@ -47,5 +50,10 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   if (!r.ok) return NextResponse.json(r, { status: r.status });
   // What D365 says about the new draft BOM: waiting for approval, normally. A failed read does not undo the send; the Send tab has Refresh.
   const fo = await refreshFoState(admin, tenantId, { drawingId: opened.drawing.id, revisionId: opened.revision.id, productId: sel.productId, sku: proposal.base }).catch(() => null);
-  return NextResponse.json({ ...r, ...erpNumbersOf(r.result.steps, proposal.base), fo: fo && fo.ok ? fo.row : null });
+  // The project flow: a pushed item is at once a line of the project's item requirements. A failure here does not undo the push.
+  const projectId = opened.drawing.project_id;
+  const requirement = r.result.ok && projectId && isDrawingsFlow((await getTenant())?.config)
+    ? await requirementAfterPush(admin, tenantId, projectId, userId, { sku: proposal.base, drawingId: opened.drawing.id, revisionId: opened.revision.id }).catch(() => "none" as const)
+    : null;
+  return NextResponse.json({ requirement, ...r, ...erpNumbersOf(r.result.steps, proposal.base), fo: fo && fo.ok ? fo.row : null });
 }

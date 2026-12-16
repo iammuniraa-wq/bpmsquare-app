@@ -34,6 +34,8 @@ export type EstimateScreenProps = {
   canEdit: boolean;
   canQuote: boolean;
   quoteUnavailable: string | null;
+  /** An approval somebody was asked for holds the price: why, in plain words. */
+  approvalHold?: string | null;
   /** The estimate belongs to a tender deal (no Create quote; the email source starts closed). */
   fromTender?: boolean;
   /** The deal line this estimate was opened from (verified on the server). */
@@ -102,6 +104,7 @@ export default function EstimateScreen(p: EstimateScreenProps) {
       canEdit={p.canEdit}
       canQuote={p.canQuote}
       quoteUnavailable={p.quoteUnavailable}
+      approvalHold={p.approvalHold}
       fromTender={p.fromTender}
       dealLine={p.dealLine}
       saved={saved}

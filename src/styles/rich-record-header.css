@@ -96,3 +96,11 @@
   [data-rich="true"] .rich-rel__row { grid-template-columns: minmax(0, 1fr) auto; }
   [data-rich="true"] .rich-rel__kind { display: none; }
 }
+/* The open tabs and the controls stay on screen while the page scrolls (64px): the record header stops under them, not behind them. */
+@media (min-width: 781px) {
+  [data-rich="true"] .bpm-record-head { top: 60px; }
+}
+/* On a phone the header runs to both edges, in line with the cards under it, so nothing shows beside it while the page scrolls. */
+@media (max-width: 780px) {
+  [data-rich="true"] .rich-rh.bpm-record-head { margin-inline: -16px; padding-inline: 16px; }
+}

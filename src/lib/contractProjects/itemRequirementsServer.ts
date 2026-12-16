@@ -29,9 +29,9 @@ export async function listRequirements(admin: SupabaseClient, tenantId: string, 
 /** One draft line per released element item of the project that has none yet: quantity = its pieces, unit = the product's. Returns how many were added. */
 export async function addItemLines(admin: SupabaseClient, tenantId: string, projectId: string, userId: string): Promise<{ ok: true; added: number } | Failure> {
   const { data: made, error } = await admin.from("element_items").select("product_id, sku, pieces, drawing_id, revision_id").eq("tenant_id", tenantId).eq("project_id", projectId).limit(1000);
-  if (error) return isMissingSchema(error) ? fail(409, "No item was made from this project's drawings yet (Items and BOM tab).") : fail(500, "The items could not be read.");
+  if (error) return isMissingSchema(error) ? fail(409, "No item was made from this project's drawings yet.") : fail(500, "The items could not be read.");
   const items = (made ?? []) as { product_id: string; sku: string; pieces: number | null; drawing_id: string | null; revision_id: string | null }[];
-  if (!items.length) return fail(409, "No item was made from this project's drawings yet (Items and BOM tab).");
+  if (!items.length) return fail(409, "No item was made from this project's drawings yet.");
   const have = new Set((await listRequirements(admin, tenantId, projectId)).lines.map((l) => l.sku));
   const fresh = items.filter((i) => !have.has(i.sku));
   if (!fresh.length) return { ok: true, added: 0 };
@@ -44,6 +44,30 @@ export async function addItemLines(admin: SupabaseClient, tenantId: string, proj
   })));
   if (insErr) return isMissingSchema(insErr) ? fail(503, "Item requirements need a database update (migration 0273).") : fail(500, "The lines could not be added.");
   return { ok: true, added: fresh.length };
+}
+
+/**
+ * The item that was just pushed becomes a requirement line of the project by itself (the project flow). A line that is still here takes the new
+ * piece count; one that reached D365 is left alone, and so is an item a person split over several lines. Returns what happened, in a word.
+ */
+export async function requirementAfterPush(admin: SupabaseClient, tenantId: string, projectId: string, userId: string, i: { sku: string; drawingId: string; revisionId: string }): Promise<"added" | "updated" | "kept" | "none"> {
+  const { data: made } = await admin.from("element_items").select("product_id, pieces").eq("tenant_id", tenantId).eq("sku", i.sku).eq("drawing_id", i.drawingId).maybeSingle();
+  const item = made as { product_id: string; pieces: number | null } | null;
+  if (!item) return "none";
+  const { pending, lines } = await listRequirements(admin, tenantId, projectId);
+  if (pending) return "none";
+  const have = lines.filter((l) => l.sku === i.sku);
+  const qty = Number(item.pieces) > 0 ? Number(item.pieces) : 1;
+  if (have.length > 1 || have[0]?.status === "sent") return "kept";
+  if (have.length === 1) {
+    const { error } = await admin.from("project_item_requirements").update({ qty, drawing_id: i.drawingId, revision_id: i.revisionId, status: "draft", message: null, updated_at: new Date().toISOString() }).eq("id", have[0].id).eq("tenant_id", tenantId).eq("project_id", projectId).neq("status", "sent");
+    return error ? "none" : "updated";
+  }
+  const { data: prod } = await admin.from("products").select("uom").eq("id", item.product_id).eq("tenant_id", tenantId).maybeSingle();
+  const { error } = await admin.from("project_item_requirements").insert({
+    tenant_id: tenantId, project_id: projectId, product_id: item.product_id, drawing_id: i.drawingId, revision_id: i.revisionId, sku: i.sku, qty, unit: (prod as { uom: string | null } | null)?.uom ?? null, created_by: userId,
+  });
+  return error ? "none" : "added";
 }
 
 async function lineOf(admin: SupabaseClient, tenantId: string, projectId: string, id: string): Promise<RequirementLine | null> {
@@ -76,7 +100,7 @@ async function connection(admin: SupabaseClient, tenantId: string, projectId: st
   const { data: p } = await admin.from("contract_projects").select("id, ref, name, erp_id").eq("id", projectId).eq("tenant_id", tenantId).maybeSingle();
   const proj = p as { id: string; ref: string | null; name: string; erp_id: string | null } | null;
   if (!proj) return fail(404, "Project not found.");
-  if (!proj.erp_id?.trim()) return fail(409, "Link this project to its D365 project first (Overview tab).");
+  if (!proj.erp_id?.trim()) return fail(409, "Link this project to its D365 project first.");
   const settings = await readItemPushSettings(admin, tenantId);
   if (!settings.ok) return fail(settings.status, settings.headline);
   const loaded = await loadD365(admin, tenantId);

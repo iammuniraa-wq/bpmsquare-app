@@ -12,6 +12,7 @@ import { D365DeadlineError } from "../odata";
 import type { D365Config } from "../types";
 import { cleanItemPushOverride, itemPrefix, resolveItemPushConfig } from "./config";
 import { allowLines, bomWarehouseSet, conversionLookupFields, keyPath, planProduct, stepBody, WAREHOUSE_NOT_SET, type PlannedConversion, type ProductPlan } from "./bodies";
+import { pushApprovalBlock } from "@/lib/recordApprovals/server";
 import type {
   BomLineForPush, BomLineView, CheckResult, CheckRow, ItemPushConfig, ItemPushOverride, ItemPushSelection, PartState, ProductForPush, PushStep, SendResult, StepName,
 } from "./types";
@@ -607,6 +608,9 @@ export async function sendItemPush(
   if (!prep.ok) return prep;
   const p = prep.prep;
   if (p.demo) return fail(409, "This is a demo workspace: nothing is sent to the ERP.", "Press Check to see what would be sent.");
+  // An approval somebody was asked for holds the push, whichever screen started it. No approval asked = nothing to wait for.
+  const held = await pushApprovalBlock(admin, tenantId, p.plans.map((x) => x.productId));
+  if (held) return fail(409, held, null);
   const started = Date.now();
   const deadline = opts.deadline ?? started + RUN_BUDGET_MS;
   const run = await startRun(admin, tenantId, ITEM_PUSH_ENTITY, "push", opts.trigger ?? "manual", userId);

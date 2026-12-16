@@ -17,6 +17,12 @@ import RelatedFlowList from "@/components/docflow/RelatedFlowList";
 import { isRichTenant } from "@/lib/nova/isNovaTenant";
 import { formatMoney, resolveCurrency } from "@/lib/currency";
 import RecordMoreMenu from "@/components/page/RecordMoreMenu";
+import ApprovalBanner from "@/components/approvals/ApprovalBanner";
+import ApprovalMenu from "@/components/approvals/ApprovalMenu";
+import StatusPill from "@/components/ui/StatusPill";
+import { isDrawingsFlow } from "@/lib/contractProjects/flow";
+import { approvalBlock, approvalChip, priceKey } from "@/lib/recordApprovals/rules";
+import { loadApprovals } from "@/lib/recordApprovals/server";
 import EstimateStatusPill from "../EstimateStatusPill";
 import { quoteAbility } from "../quoteAbility";
 import EstimateScreen from "./EstimateScreen";
@@ -95,6 +101,24 @@ export default async function EstimatePage({
     ],
   } : undefined;
 
+  // The optional approval of the price (the project flow): asked for or written down from the "..." menu, shown above the work.
+  const flow = isDrawingsFlow(tenant?.config);
+  const approval = flow ? (await loadApprovals(createAdminSupabase(), tenantId, "estimates", new Map([[estimate.id, priceKey(totals?.price)]]), userId)).views.get(estimate.id) ?? null : null;
+  const chip = approvalChip(approval);
+  const approvalRecord = { type: "estimates" as const, id: estimate.id, name: estimate.ref ?? estimate.name };
+  const menuProps: React.ComponentProps<typeof RecordMoreMenu> = {
+    duplicateHref: canCreate ? `${ROUTES.estimateNew}?from=${estimate.id}` : undefined,
+    extraItems: [
+      { label: "Download bill of materials", href: `/api/estimates/${estimate.id}/export?format=bom&type=xlsx`, hidden: lines.length === 0 },
+      { label: "Download work breakdown", href: `/api/estimates/${estimate.id}/export?format=wbs&type=xlsx`, hidden: lines.length === 0 },
+    ],
+    adapt: { objectType: "estimate", objectLabel: "Estimate", isAdmin },
+    remove: canDelete ? {
+      endpoint: `/api/estimates/${estimate.id}`, recordName: estimate.name, entityLabel: "estimate", afterHref: ROUTES.estimates,
+      confirmBody: estimate.standard_quote_id ? "The quote made from this estimate is kept. You'll have a few seconds to undo." : undefined,
+    } : undefined,
+  };
+
   return (
     <ObjectRecordPage
       rich={richSpec}
@@ -103,21 +127,8 @@ export default async function EstimatePage({
       title={estimate.name}
       reference={estimate.ref}
       meta={[account?.name, contact?.name, template?.name].filter(Boolean).join(" · ") || undefined}
-      status={<EstimateStatusPill status={estimate.status} />}
-      menu={
-        <RecordMoreMenu
-          duplicateHref={canCreate ? `${ROUTES.estimateNew}?from=${estimate.id}` : undefined}
-          extraItems={[
-            { label: "Download bill of materials", href: `/api/estimates/${estimate.id}/export?format=bom&type=xlsx`, hidden: lines.length === 0 },
-            { label: "Download work breakdown", href: `/api/estimates/${estimate.id}/export?format=wbs&type=xlsx`, hidden: lines.length === 0 },
-          ]}
-          adapt={{ objectType: "estimate", objectLabel: "Estimate", isAdmin }}
-          remove={canDelete ? {
-            endpoint: `/api/estimates/${estimate.id}`, recordName: estimate.name, entityLabel: "estimate", afterHref: ROUTES.estimates,
-            confirmBody: estimate.standard_quote_id ? "The quote made from this estimate is kept. You'll have a few seconds to undo." : undefined,
-          } : undefined}
-        />
-      }
+      status={chip ? <><EstimateStatusPill status={estimate.status} /> <StatusPill label={chip.label} tone={chip.tone} /></> : <EstimateStatusPill status={estimate.status} />}
+      menu={flow && canEdit && !quote ? <ApprovalMenu record={approvalRecord} view={approval} ready={priceKey(totals?.price) !== null} {...menuProps} /> : <RecordMoreMenu {...menuProps} />}
       externalLine={rich ? <ExternalRecordSlot objectType="estimates" objectId={id} /> : <><ExternalRecordSlot objectType="estimates" objectId={id} /><DocumentFlowSlot kind="estimate" id={id} /></>}
       basePath={basePath}
       tabs={[{
@@ -125,6 +136,7 @@ export default async function EstimatePage({
         label: "Estimate",
         content: (
           <>
+          {approval && <div style={{ marginBottom: 12 }}><ApprovalBanner record={approvalRecord} view={approval} canEdit={canEdit && !quote} change="ask" /></div>}
           <QuoteProjectAction sourceType="estimate" sourceId={estimate.id} ready={!!estimate.standard_quote_id && (estimate.status === "won" || estimate.status === "quoted")} strip />
           {tenderCtx && <TenderEstimateStrip ctx={tenderCtx} estimateId={estimate.id} canEdit={canEditWorkcenter(perms, "pipeline")} />}
           <SourceEmailSlot objectType="estimates" objectId={estimate.id} />
@@ -132,7 +144,7 @@ export default async function EstimatePage({
             estimate={estimate} lines={lines} template={template} templateOutdated={template_outdated}
             account={account} contact={contact} quote={quote}
             vatPct={estimate.totals?.vat_pct ?? meta.vat_pct} createdLabel={fmtDate(estimate.created_at)}
-            canEdit={canEdit} canQuote={canQuote} quoteUnavailable={quoteUnavailable} fromTender={tenderCtx !== null} dealLine={dealLine} isAdmin={isAdmin}
+            canEdit={canEdit} canQuote={canQuote} quoteUnavailable={quoteUnavailable} approvalHold={approvalBlock(approval)} fromTender={tenderCtx !== null} dealLine={dealLine} isAdmin={isAdmin}
             accounts={(accountsRes.data ?? []) as { id: string; name: string }[]}
             contacts={(contactsRes.data ?? []) as { id: string; name: string; account_id: string | null }[]}
             lineProducts={lineProducts}

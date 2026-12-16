@@ -6,6 +6,8 @@ import { PROJECT_APPROVAL_KIND, PROJECT_APPROVAL_OBJECT } from "@/lib/contractPr
 import { cleanCurrency, cleanDate, cleanMoney, cleanName } from "@/lib/contractProjects/create";
 import { loadProject, loadRevisions, memberInTenant, needsUpdate, openProjectRequest, UUID_RE } from "@/lib/contractProjects/server";
 import { buildProjectView } from "@/lib/contractProjects/view";
+import { isDrawingsFlow } from "@/lib/contractProjects/flow";
+import { getTenant } from "@/lib/tenant";
 
 // GET    /api/contract-projects/[id]?revision=<id>  the project, its revisions, the lines of one revision (default: the one being worked
 //                                                   on, else the approved one), totals, planned margin, approval state and the change
@@ -83,11 +85,14 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     else patch.manager_id = m;
   }
   if ("status" in body) {
-    if (body.status === "closed" && project.status === "active") patch.status = "closed";
+    // The drawings flow has no budget approval, so its projects close from draft and reopen to whatever they were.
+    const flow = isDrawingsFlow((await getTenant())?.config);
+    if (body.status === "closed" && (project.status === "active" || (flow && project.status === "draft"))) patch.status = "closed";
     else if (body.status === "active" && project.status === "closed") {
       const revs = await loadRevisions(admin, tenantId, id);
-      if (!revs.rows.some((r) => r.status === "approved")) return NextResponse.json({ error: "There is no approved budget to return to" }, { status: 409 });
-      patch.status = "active";
+      if (flow && !revs.rows.some((r) => r.status === "approved")) patch.status = "draft";
+      else if (!revs.rows.some((r) => r.status === "approved")) return NextResponse.json({ error: "There is no approved budget to return to" }, { status: 409 });
+      else patch.status = "active";
     } else return NextResponse.json({ error: "A project can be closed while it is active, and a closed one reopened" }, { status: 409 });
   }
   if (Object.keys(patch).length === 0) return NextResponse.json({ error: "Nothing to change" }, { status: 400 });

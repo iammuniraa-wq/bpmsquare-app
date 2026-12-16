@@ -39,6 +39,8 @@ import { getExtension } from "@/extensions/registry";
 import { resolveConfig } from "@/lib/elementItems/config";
 import DocumentFlowSlot from "@/components/docflow/DocumentFlowSlot";
 import RelatedFlowList from "@/components/docflow/RelatedFlowList";
+import ProjectFlowPage from "@/components/projectFlow/ProjectFlowPage";
+import { isDrawingsFlow } from "@/lib/contractProjects/flow";
 import Button from "@/components/ui/Button";
 import { isRichTenant } from "@/lib/nova/isNovaTenant";
 import { richTabs } from "@/components/rich/richTabs";
@@ -112,6 +114,18 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
     : qo && links.quote ? { href: qo.type === "standard_quote" ? ROUTES.standardQuote(qo.id) : ROUTES.quotation(qo.id), label: `${qo.type === "standard_quote" ? "Standard quote" : "Quotation"} ${qo.ref ?? ""}`.trim() }
     : { href: ROUTES.contractProjects, label: "All contract projects" };
   const originMeta = [view.account_name, qo ? projectSourceNote(sourceType, qo.ref) : null, origin?.bid ? `from bid v${origin.bid.version_no}` : null, origin?.boq?.file_name, wbsLine].filter(Boolean).join(" · ");
+
+  // The drawings flow (config.contract_project_flow): its own short record, with none of the budget tabs.
+  if (isDrawingsFlow(tenant?.config)) {
+    return (
+      <ProjectFlowPage
+        req={req} view={view} back={back} tab={tab} deletable={deletable} rich={rich} members={members} estimates={estAccess} rfqs={rfqAccess}
+        can={{ drawings: drawingsTab, draw: drawingsTab && canEditWorkcenter(perms, "drawing_register"), requirements: itemsTab }}
+        quoteHref={qo && links.quote ? (qo.type === "standard_quote" ? ROUTES.standardQuote(qo.id) : ROUTES.quotation(qo.id)) : null}
+        accountHref={p.account_id && canViewWorkcenter(perms, "accounts") ? ROUTES.account(p.account_id) : undefined}
+      />
+    );
+  }
 
   const allTabs = pickTabs(tenant?.config?.contract_project_tabs, tenant?.config?.contract_project_tab_labels, [
         ...(tenant?.config?.contract_project_tabs?.includes("boq") ? [{

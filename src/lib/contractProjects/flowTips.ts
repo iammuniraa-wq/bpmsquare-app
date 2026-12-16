@@ -1,0 +1,11 @@
+// The explanations behind the "i" on the project flow's screens. Two short sentences at most (flow.test.ts holds them to it).
+export const FLOW_TIPS = {
+  boq: "The lines of the awarded quote. Quantities only: prices stay on the quote.",
+  drawn: "Size per piece × pieces, from the drawings of this line.",
+  approval: "Optional. Empty means nobody asked for one.",
+  dealDrawings: "Drawings made while estimating. They move into the project when it is created.",
+  requirements: "What production has to make and when. A line appears by itself when a drawing is pushed to D365.",
+  d365: "The project in D365 that this project is. Item requirements are sent to it.",
+  boqLine: "The line of the sold BOQ this drawing is for. It counts the drawing on the project's BOQ.",
+  newRevision: "The old revision is kept and can still be opened. The approval starts empty.",
+} as const;

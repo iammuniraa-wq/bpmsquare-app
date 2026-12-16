@@ -14,6 +14,7 @@ import { cadKindOfName, EXPORT_INSTRUCTION } from "@/lib/cad/sniff";
 import { ACCEPT_ATTR, MAX_FILE_BYTES } from "@/lib/drawings/files";
 import { STATUS_LABEL } from "@/lib/drawings/types";
 import { attachFile, call } from "./api";
+import { FLOW_REVISION_LABEL } from "@/lib/drawings/flowStatus";
 import AutoReadLine from "./AutoReadLine";
 import TopAlert from "./TopAlert";
 import { autoReadProblem, type AutoReadView } from "@/lib/cad/autoRead";
@@ -59,9 +60,10 @@ function ExplorerValidate({ drawingId, revId, reloadKey, onLoaded }: { drawingId
   );
 }
 
-export default function ExtractTab({ drawingId, revisions, canEdit, hasRules, hasOpen, pushHref }: { drawingId: string; revisions: RevisionView[]; canEdit: boolean; hasRules: boolean; hasOpen: boolean; pushHref: string }) {
+export default function ExtractTab({ drawingId, revisions, canEdit, hasRules, hasOpen, pushHref, flow = false, fileFixed = false }: { drawingId: string; revisions: RevisionView[]; canEdit: boolean; hasRules: boolean; hasOpen: boolean; pushHref: string; /** The project flow: revisions are not released, and New revision sits in the header. */ flow?: boolean; /** An approval was asked or given for this file, so it stays (the server refuses a change too). */ fileFixed?: boolean }) {
   const router = useRouter();
   const feel = useFeel();
+  const names = flow ? FLOW_REVISION_LABEL : STATUS_LABEL;
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [busy, setBusy] = useState<"" | "new" | "file" | "extract">("");
@@ -124,13 +126,13 @@ export default function ExtractTab({ drawingId, revisions, canEdit, hasRules, ha
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }} data-guide="drawings.extract_tab">
       <div className={s.toolbar}>
-        <StatusPill label={`${rev.rev_label} ${STATUS_LABEL[rev.status]}`} tone={STATUS_TONE[rev.status]} />
+        <StatusPill label={`${rev.rev_label} ${names[rev.status]}`} tone={STATUS_TONE[rev.status]} />
         {withFiles.length > 1 && (
           <Select aria-label="Revision" value={rev.id} onChange={(e) => { setPickedId(e.target.value); setExtracted(false); }} style={{ maxWidth: 240 }}>
-            {[...withFiles].sort((a, b) => b.rev_no - a.rev_no).map((r) => <option key={r.id} value={r.id}>{r.rev_label} ({STATUS_LABEL[r.status]}) {r.file_name ?? ""}</option>)}
+            {[...withFiles].sort((a, b) => b.rev_no - a.rev_no).map((r) => <option key={r.id} value={r.id}>{r.rev_label} ({names[r.status]}) {r.file_name ?? ""}</option>)}
           </Select>
         )}
-        {!hasOpen && canEdit && <Button size="sm" loading={busy === "new"} onClick={newRevision} data-guide="drawings.new_revision">New revision</Button>}
+        {!flow && !hasOpen && canEdit && <Button size="sm" loading={busy === "new"} onClick={newRevision} data-guide="drawings.new_revision">New revision</Button>}
       </div>
       <div className={s.approval} style={{ padding: "4px 18px" }}><div style={{ flex: "1 1 auto", minWidth: 0 }}><StepBar steps={steps} label="Extract steps" /></div></div>
 
@@ -157,12 +159,12 @@ export default function ExtractTab({ drawingId, revisions, canEdit, hasRules, ha
         </div>
       </div>
 
-      {editable && (
+      {editable && !(fileFixed && hasFile) && (
         <FileDrop compact accept={ACCEPT_ATTR} maxBytes={MAX_FILE_BYTES} disabled={busy === "file"} guide="drawings.attach"
           title={hasFile ? "Replace the file" : "Upload the drawing"} prompt="drop it here or choose a file" ariaLabel={`${hasFile ? "Replace" : "Upload"} the file of revision ${rev.rev_label}`}
           onFiles={(f) => { void onFile(f[0]); }} />
       )}
-      {!editable && !hasFile && <EmptyState title="No file on this revision" text={rev.status === "draft" ? "You can view drawings but not change them." : "A revision that left draft takes no new file. Start a new revision."} />}
+      {!editable && !hasFile && <EmptyState title="No file on this revision" text={rev.status === "draft" ? "You can view drawings but not change them." : flow ? "This revision was replaced. Open the current one." : "A revision that left draft takes no new file. Start a new revision."} />}
 
       {hasFile && mode === "kept" && <EmptyState title={`${rev.file_name} is kept as it is`} text={/\.pdf$/i.test(rev.file_name ?? "") ? "Reading PDF sheets is not set up for this workspace." : EXPORT_INSTRUCTION} />}
       {hasFile && mode === "rules" && <SheetReview key={rev.id} drawingId={drawingId} revId={rev.id} reloadKey={reloadKey} pushHref={pushHref} onLoaded={setExtracted} />}

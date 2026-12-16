@@ -20,6 +20,7 @@ const CALLS: Record<string, { calls: number; how: string }> = {
   "app/api/estimates/ai/intake/route.ts": { calls: 1, how: "checked" },
   "app/api/wfm/presence/route.ts": { calls: 1, how: "checked" },
   "lib/estimator/drawing/server.ts": { calls: 1, how: "checked" },
+  "lib/recordApprovals/server.ts": { calls: 3, how: "checked" },
   "lib/inbox/files.ts": { calls: 1, how: "checked" },
   "lib/inbox/convert.ts": { calls: 5, how: "checked" },
   "lib/rfq/extract.ts": { calls: 1, how: "checked" },

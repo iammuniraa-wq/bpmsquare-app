@@ -154,6 +154,7 @@ export const ROUTES = {
   productionOrders: "/production-orders",
   drawing: (id: string) => `/drawings/${id}`,
   drawingNew: "/drawings/new",
+  approval: (id: string) => `/approvals/${id}`,
   settingsDrawingTypes: "/settings/drawing-types",
   employees: "/employees",
   configPricing: "/settings/pricing",
@@ -1472,6 +1473,10 @@ export type TenantConfig = {
   contract_project_hide_budget?: boolean;
   // The workspace does not approve project budgets: no "Ask for approval" or approval status on a project.
   contract_project_no_approval?: boolean;
+  // "drawings": what happens after the award, on one short path (src/lib/contractProjects/flow.ts): the BOQ comes from the quote, drawings hang on
+  // its lines, a push to the ERP adds the item requirement, approvals are optional, and the project has three stages. Budget, costing and item
+  // tabs are not shown. Needs migration 0280. Missing = the full project record.
+  contract_project_flow?: "drawings";
   // The home screen a workspace gets instead of the classic dashboard (platform-admin only, set in the database, never by a workspace admin).
   // "drawing_to_site": the drawing-to-site desk (src/lib/home/preset.ts); it also needs contract_projects, drawing_register and erp_insights on.
   home?: { preset?: "drawing_to_site" };

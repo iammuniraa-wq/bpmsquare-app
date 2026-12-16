@@ -113,7 +113,7 @@ export function useSendFlow({ base, proposal, onChanged }: { base: string; propo
     setSent({ result: body.result as SendResult, item_number: (body.item_number as string | null) ?? null, bom_id: (body.bom_id as string | null) ?? null });
     if (body.fo) setFoRow(body.fo as FoStateRow);
     await load();
-    feel.toast({ text: "Sent to D365", tone: "success" });
+    feel.toast({ text: body.requirement === "added" ? "Sent to D365 and added to the project's item requirements" : "Sent to D365", tone: "success" });
     return true;
   }
 

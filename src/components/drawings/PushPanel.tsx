@@ -89,7 +89,7 @@ function InD365({ state, row, pending }: { state: ProductAnswer | null; row: FoS
   );
 }
 
-export default function PushPanel({ drawingId, revisions, extractHref }: { drawingId: string; revisions: RevisionView[]; extractHref: string }) {
+export default function PushPanel({ drawingId, revisions, extractHref, blocked = null }: { drawingId: string; revisions: RevisionView[]; extractHref: string; /** An approval somebody was asked for holds the push: why. The server refuses it too. */ blocked?: string | null }) {
   const rich = useRichUi();
   const rev = pickRevision(revisions);
   const base = rev ? `/api/drawings/${drawingId}/revisions/${rev.id}` : "";
@@ -124,8 +124,8 @@ export default function PushPanel({ drawingId, revisions, extractHref }: { drawi
   const steps: StepDef[] = ["Checked", "Sent", "Approved", "Final"].map((label, i) => ({ id: label, label, status: stages[i] ? "done" : i === firstOpen ? "current" : "todo" }));
   const ticked = tickedLines(mine).length;
   const canSend = flow.state?.canSend === true;
-  const canWrite = answer.canRun && answer.draft && !answer.locked && !flow.locked;
-  const why = !canSend ? "Only a workspace admin can push to D365." : !answer.draft ? "Only a draft revision can be pushed." : final ? LOCK_TEXT : null;
+  const canWrite = answer.canRun && answer.draft && !answer.locked && !flow.locked && !blocked;
+  const why = blocked && !final ? blocked : !canSend ? "Only a workspace admin can push to D365." : !answer.draft ? "Only a draft revision can be pushed." : final ? LOCK_TEXT : null;
 
   async function push() {
     setRunning(true);

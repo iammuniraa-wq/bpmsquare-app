@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { logChange } from "@/lib/changeLog";
 import { tenantHasFeature } from "@/lib/tenant";
 import { resolvePermissions, canCreateWorkcenter } from "@/lib/permissions";
+import { createAdminSupabase } from "@/lib/supabase-server";
+import { estimateApprovalBlock } from "@/lib/recordApprovals/server";
 import { isUuid } from "@/lib/estimator/requests";
 import { estimatorAccess, errorResponse, pendingResponse, loadEstimate, assembleEstimateQuote, EstimateQuoteError } from "@/lib/estimator/server";
 
@@ -31,6 +33,9 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
     if (before.data.standard_quote_id) {
       return NextResponse.json({ error: "This estimate already has a quote.", quoteId: before.data.standard_quote_id }, { status: 409 });
     }
+
+    const held = await estimateApprovalBlock(createAdminSupabase(), tenantId, id, before.data.totals?.price ?? null);
+    if (held) return NextResponse.json({ error: held }, { status: 409 });
 
     try {
       const result = await assembleEstimateQuote(tenantId, id, { userId });

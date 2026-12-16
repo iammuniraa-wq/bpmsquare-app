@@ -38,10 +38,14 @@ import { linesVersion } from "@/lib/sales/dealLines";
 import { rfqLineStatuses } from "@/lib/rfq/server";
 import { loadProjectBySource } from "@/lib/contractProjects/server";
 import { buildBoqState } from "@/lib/tender/boq/server";
+import FlowDrawings from "@/components/projectFlow/FlowDrawings";
+import { ROUTES } from "@/lib/constants";
+import { isDrawingsFlow } from "@/lib/contractProjects/flow";
+import { loadFlowDrawings } from "@/lib/contractProjects/flowServer";
 import QuoteProjectAction from "@/components/contractProjects/QuoteProjectAction";
 
 /** The tabs a plain deal has in the Rich theme: a link may open any of them. */
-const RICH_DEAL_TABS = ["lines", "quotes", "related", "activity", "overview"];
+const RICH_DEAL_TABS = ["lines", "drawings", "quotes", "related", "activity", "overview"];
 
 export default async function OpportunityDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ tab?: string; boqfilter?: string; row?: string }> }) {
   await requireWorkcenterView("pipeline");
@@ -167,8 +171,20 @@ export default async function OpportunityDetailPage({ params, searchParams }: { 
     />
   ) : undefined;
 
+  // The drawings made while estimating (the project flow): a tab of a plain deal, for a person who may open the register.
+  let dealDrawings: { count: number; content: React.ReactNode } | null = null;
+  if (rich && isDrawingsFlow(tenant?.config) && tenant?.features?.drawing_register === true) {
+    const perms = await resolvePermissions(supabase, tenantId, userId, role === "admin" ? "admin" : "member");
+    if (canViewWorkcenter(perms, "drawing_register")) {
+      const made = await loadFlowDrawings(admin, tenantId, { opportunityId: id }, userId);
+      const canDraw = canEditWorkcenter(perms, "drawing_register") && opp.outcome === "open";
+      dealDrawings = { count: made.length, content: <FlowDrawings drawings={made} newHref={canDraw ? `${ROUTES.drawingNew}?deal=${id}` : undefined} empty={canDraw ? "Add a drawing to price from. It moves into the project when the deal is won." : "This deal has no drawings."} /> };
+    }
+  }
+
   return (
     <OpportunityDetailClient
+      drawings={dealDrawings}
       opp={{ ...opp, stage_since: since.get(opp.id) ?? opp.created_at }}
       accountName={account?.name ?? "—"}
       contacts={(contacts ?? []) as { id: string; name: string }[]}

@@ -79,7 +79,7 @@ import "@/styles/rich-tender.css";
 // primary header button that follows the stage, and History in the "..." menu (a side panel, a bottom sheet on a phone).
 
 type Member = { user_id: string; name: string | null; email: string | null };
-type Tab = "overview" | "details" | "room" | "competitors" | "boq" | "costing" | "lines" | "bid" | "interactions" | "quotes" | "related" | "activity";
+type Tab = "overview" | "details" | "room" | "competitors" | "boq" | "costing" | "lines" | "drawings" | "bid" | "interactions" | "quotes" | "related" | "activity";
 
 /** A tender deal's extras (GCC tender deals): its tender block and what the countdown needs. Absent for every other deal. */
 export type TenderTabData = {
@@ -116,7 +116,7 @@ function toEditorLines(rows: OpportunityLine[]): Line[] {
   }));
 }
 
-export default function OpportunityDetailClient({ opp, accountName, contacts, initialLines, linesVersion, quotes, stages, members, products, pricingEnabled, standardQuotesEnabled, todayKey, currentUserId, related, activity, externalLine, tender, sourceEmail, priceValidityDays, contractProject, canStartContractProject = false, initialTab, initialOpenRow, calls = null, estimation = null, headerExtra = null }: {
+export default function OpportunityDetailClient({ drawings = null, opp, accountName, contacts, initialLines, linesVersion, quotes, stages, members, products, pricingEnabled, standardQuotesEnabled, todayKey, currentUserId, related, activity, externalLine, tender, sourceEmail, priceValidityDays, contractProject, canStartContractProject = false, initialTab, initialOpenRow, calls = null, estimation = null, headerExtra = null }: {
   /** Server-rendered header actions (the Customer PO button), placed before the primary step. */
   headerExtra?: React.ReactNode;
   /** A standard deal's logged calls (0225, on every deal since 0278); a tender deal has its own in `tender.calls`. */
@@ -144,6 +144,8 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
   standardQuotesEnabled: boolean;
   todayKey: string;
   currentUserId: string;
+  /** The Drawings tab of a plain deal (the project flow). Absent = no tab. */
+  drawings?: { count: number; content: React.ReactNode } | null;
   /** The deal's RFQ card, when the RFQ module is on. */
   related?: React.ReactNode;
   /** Read-only link line to the connected system's record (ExternalRecordSlot), drawn under the facts. */
@@ -568,6 +570,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
   ] : [];
   const richTabs = [
     { id: "lines", label: linesDirty ? "Lines •" : "Lines", count: lineCount },
+    ...(drawings ? [{ id: "drawings", label: "Drawings", count: drawings.count }] : []),
     { id: "quotes", label: "Quotes", count: quotes.length },
     { id: "related", label: "Related" },
     { id: "activity", label: "Activity" },
@@ -775,6 +778,7 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
         </Card>
       )}
 
+      {tab === "drawings" && richDeal && drawings?.content}
       {tab === "lines" && !tender && (
         <Card padding={16}>
           {serverMoved && (

@@ -7,6 +7,8 @@ import { DRAWING_BUCKET_NAME, hashOfObject, readHead } from "./storage";
 import { ensureDefaultType, isMissingSchema, loadElements, loadRevision, loadRevisions, loadType, needsUpdate, normaliseRevision, REVISION_COLS, DRAWING_COLS, verifyLinks, type DrawingCtx, type Failure } from "./server";
 import { drawingNoProblem, mayReturn, normaliseDrawingNo, numberingProblem, nextRevNo, releaseDecision, revLabelFor, revLabelProblem, submitProblems } from "./rules";
 import { filePath, pathBelongsTo, sniffFile, uploadRequestProblem } from "./files";
+import { FLOW_UPDATE_NEEDED, loadLinesOfProject, setBoqLine } from "@/lib/contractProjects/flowServer";
+import { approvalFreezesFile } from "@/lib/recordApprovals/server";
 import type { DrawingRow, ElementRow, NewElement, RevisionRow } from "./types";
 
 // Every write of the register, in one place so a route stays a few lines and a test can drive each rule. All writes use the ADMIN client
@@ -31,7 +33,7 @@ const cleanText = (v: unknown, max: number): string | null => (typeof v === "str
 
 // ── Create ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export type CreateBody = { drawing_no?: unknown; title?: unknown; external_no?: unknown; type_id?: unknown; opportunity_id?: unknown; project_id?: unknown; wbs_item_id?: unknown; notes?: unknown; custom_data?: unknown };
+export type CreateBody = { drawing_no?: unknown; title?: unknown; external_no?: unknown; type_id?: unknown; opportunity_id?: unknown; project_id?: unknown; wbs_item_id?: unknown; boq_line_id?: unknown; notes?: unknown; custom_data?: unknown };
 
 /** A new drawing and its first revision (a draft, number 0). The file is attached afterwards, as for every later revision. */
 export async function createDrawing(ctx: DrawingCtx, body: CreateBody): Promise<Out<{ drawing: DrawingRow; revision: RevisionRow }>> {
@@ -50,6 +52,9 @@ export async function createDrawing(ctx: DrawingCtx, body: CreateBody): Promise<
   };
   const linkProblem = await verifyLinks(ctx.admin, ctx.tenantId, links);
   if (linkProblem) return fail(422, linkProblem);
+  // The BOQ line the drawing is for (the project flow): it must be a line of that project's own quote.
+  const lineId = typeof body.boq_line_id === "string" && body.boq_line_id ? body.boq_line_id : null;
+  if (lineId && !(links.project_id && (await loadLinesOfProject(ctx.admin, ctx.tenantId, links.project_id)).some((l) => l.id === lineId))) return fail(422, "That BOQ line is not on this project's quote");
 
   const type = links.type_id ? await loadType(ctx.admin, ctx.tenantId, links.type_id) : await ensureDefaultType(ctx.admin, ctx.tenantId);
   if (!type) return pending();
@@ -66,7 +71,7 @@ export async function createDrawing(ctx: DrawingCtx, body: CreateBody): Promise<
   }, DRAWING_COLS);
   if (error || !data) {
     if (error && isMissingSchema(error)) return pending();
-    if (error?.code === "23505") return fail(409, "That drawing number is already used in this workspace");
+    if (error?.code === "23505") return fail(409, "That drawing number is already used in this workspace. Open that drawing and make a new revision");
     return fail(500, error?.message ?? "Could not create the drawing");
   }
 
@@ -79,18 +84,23 @@ export async function createDrawing(ctx: DrawingCtx, body: CreateBody): Promise<
     await ctx.admin.from("drawings").delete().eq("id", data.id).eq("tenant_id", ctx.tenantId);
     return fail(500, revError?.message ?? "Could not create the first revision");
   }
+  if (lineId) {
+    const set = await setBoqLine(ctx.admin, ctx.tenantId, data.id, links.project_id, lineId);
+    if (!set.ok) console.error("[drawings] BOQ line not stored on a new drawing:", set.error);
+  }
   await logDrawing(ctx, data, "create", [{ field: "Drawing", from: null, to: `${data.drawing_no} ${title}` }, { field: "Type", from: null, to: type.name }]);
   return { ok: true, drawing: data, revision: normaliseRevision(rev as unknown as Record<string, unknown>) };
 }
 
 // ── A new revision ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-export async function startRevision(ctx: DrawingCtx, drawing: DrawingRow, body: { rev_label?: unknown; notes?: unknown; source?: unknown; source_ref?: unknown }): Promise<Out<{ revision: RevisionRow }>> {
+export async function startRevision(ctx: DrawingCtx, drawing: DrawingRow, body: { rev_label?: unknown; notes?: unknown; source?: unknown; source_ref?: unknown }, opts: { replaceOpen?: boolean } = {}): Promise<Out<{ revision: RevisionRow }>> {
   const type = await loadType(ctx.admin, ctx.tenantId, drawing.type_id);
   const { rows, pending: isPending } = await loadRevisions(ctx.admin, ctx.tenantId, drawing.id);
   if (isPending) return pending();
   const open = rows.find((r) => r.status === "draft" || r.status === "in_review");
-  if (open) return fail(409, `Revision ${open.rev_label} is still ${open.status === "draft" ? "a draft" : "in review"}. Release or delete it before starting another`);
+  if (open && opts.replaceOpen && !open.file_path) return fail(409, `Revision ${open.rev_label} has no file yet. Upload the new file there`);
+  if (open && !opts.replaceOpen) return fail(409, `Revision ${open.rev_label} is still ${open.status === "draft" ? "a draft" : "in review"}. Release or delete it before starting another`);
   const revNo = nextRevNo(rows);
   let revLabel = revLabelFor(type?.rev_scheme ?? "letters", revNo);
   if (typeof body.rev_label === "string" && body.rev_label.trim()) {
@@ -101,6 +111,21 @@ export async function startRevision(ctx: DrawingCtx, drawing: DrawingRow, body: 
   if (rows.some((r) => r.rev_label.toLowerCase() === revLabel.toLowerCase())) return fail(409, `Revision ${revLabel} already exists`);
   const sourceRef = cleanText(body.source_ref, 200);
   if (sourceRef && rows.some((r) => r.source_ref === sourceRef)) return fail(409, "That version has already been added to this drawing");
+  if (open) {
+    // The project flow has no release step: the new revision takes the place of the open one, in one transaction (0280), and the old one is kept.
+    const { data: newId, error: swapError } = await ctx.admin.rpc("replace_drawing_revision", {
+      p_tenant: ctx.tenantId, p_drawing: drawing.id, p_old: open.id, p_rev_no: revNo, p_rev_label: revLabel, p_notes: cleanText(body.notes, 2000), p_user: ctx.userId,
+    });
+    if (swapError || typeof newId !== "string") {
+      if (swapError && (swapError.code === "42883" || swapError.code === "PGRST202" || isMissingSchema(swapError))) return fail(503, FLOW_UPDATE_NEEDED, { needsDatabaseUpdate: true });
+      return /not open any more/i.test(swapError?.message ?? "") || swapError?.code === "23505" ? fail(409, "Another revision was started at the same moment. Reload and look again") : fail(500, "The new revision could not be started");
+    }
+    // An approval that was still waiting was about the old revision: it is withdrawn, never carried over.
+    await ctx.admin.from("approval_requests").update({ status: "cancelled" }).eq("tenant_id", ctx.tenantId).eq("object_type", "drawings").eq("object_id", drawing.id).eq("kind", "drawing_revision").eq("status", "pending");
+    await logDrawing(ctx, drawing, "update", [{ field: "New revision", from: `Revision ${open.rev_label}`, to: `Revision ${revLabel}` }]);
+    const made = await loadRevision(ctx.admin, ctx.tenantId, drawing.id, newId);
+    return made ? { ok: true, revision: made } : fail(500, "The new revision could not be read. Reload the page");
+  }
   const source = ["upload", "email", "ifc", "schedule", "acc", "import"].includes(String(body.source)) ? String(body.source) : "upload";
   const { data, error } = await ctx.admin.from("drawing_revisions").insert({
     tenant_id: ctx.tenantId, drawing_id: drawing.id, rev_no: revNo, rev_label: revLabel, status: "draft", source, source_ref: sourceRef,
@@ -119,6 +144,8 @@ export async function startRevision(ctx: DrawingCtx, drawing: DrawingRow, body: 
 /** Step 1: validate the request and hand back a signed upload target. The bytes then go browser to storage, not through this function. */
 export async function requestUpload(ctx: DrawingCtx, drawing: DrawingRow, rev: RevisionRow, body: { name?: unknown; size?: unknown }): Promise<Out<{ path: string; token: string; signedUrl: string }>> {
   if (rev.status !== "draft") return fail(409, "Only a draft revision can take a file");
+  const frozen = await approvalFreezesFile(ctx.admin, ctx.tenantId, drawing.id, rev.id);
+  if (frozen) return fail(409, frozen);
   const name = typeof body.name === "string" ? body.name : "";
   const problem = uploadRequestProblem(name, Number(body.size));
   if (problem) return fail(422, problem);
@@ -134,6 +161,8 @@ export async function requestUpload(ctx: DrawingCtx, drawing: DrawingRow, rev: R
  */
 export async function finalizeUpload(ctx: DrawingCtx, drawing: DrawingRow, rev: RevisionRow, body: { name?: unknown; sha256?: unknown }): Promise<Out<{ revision: RevisionRow }>> {
   if (rev.status !== "draft") return fail(409, "Only a draft revision can take a file");
+  const frozen = await approvalFreezesFile(ctx.admin, ctx.tenantId, drawing.id, rev.id);
+  if (frozen) return fail(409, frozen);
   const name = typeof body.name === "string" ? body.name : "";
   const sha = typeof body.sha256 === "string" ? body.sha256.toLowerCase() : "";
   if (!/^[0-9a-f]{64}$/.test(sha)) return fail(422, "The file fingerprint is missing");

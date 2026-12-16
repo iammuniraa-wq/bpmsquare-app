@@ -4,6 +4,8 @@ import { requireTenantUser, createAdminSupabase } from "@/lib/supabase-server";
 import { requireFeature, getTenant } from "@/lib/tenant";
 import { isRichTenant } from "@/lib/nova/isNovaTenant";
 import Button from "@/components/ui/Button";
+import DrawingFlowPage from "@/components/projectFlow/DrawingFlowPage";
+import { isDrawingsFlow } from "@/lib/contractProjects/flow";
 import { RelatedRows } from "@/components/docflow/RelatedFlowList";
 import { toneFor } from "@/lib/docflow/flow";
 import { canEditWorkcenter, canViewWorkcenter, requireWorkcenterView, resolvePermissions } from "@/lib/permissions";
@@ -84,7 +86,8 @@ export default async function DrawingPage({ params, searchParams }: { params: Pr
 
   // The Rich record header: Lines first, one stage bar from what is already known (a revision, its read lines, the D365 state), the filed-under
   // records as the Related tab. A workspace not on Rich renders the page exactly as before.
-  const rich = isRichTenant(await getTenant());
+  const tenant = await getTenant();
+  const rich = isRichTenant(tenant);
   const headRev = at ?? null;
   const readLines = headRev ? counts.get(headRev.id) ?? 0 : 0;
   const foList = fo ? listStatus(fo) : "none";
@@ -95,6 +98,18 @@ export default async function DrawingPage({ params, searchParams }: { params: Pr
     ...(p ? [{ key: `p${p.id}`, kind: "Project", ref: p.ref ?? p.name, sub: p.ref ? p.name : null, status: cap(p.status), tone: toneFor(p.status), href: ROUTES.contractProject(p.id) }] : []),
     ...(fo?.item_number ? [{ key: "d365", kind: "D365 item", ref: fo.item_number, sub: null, status: foText ?? "Sent", tone: foList === "final" ? "done" as const : "open" as const, href: null }] : []),
   ];
+
+  // The project flow (config.contract_project_flow): no release step, an optional approval, and the drawing's line of the project's BOQ.
+  if (isDrawingsFlow(tenant?.config)) {
+    return (
+      <DrawingFlowPage
+        drawing={drawing} views={views} deal={o} project={p} canEdit={canEdit} isAdmin={role === "admin"} hasRules={hasRules} hasOpen={hasOpen} rich={rich}
+        tab={LEGACY_TAB[tab ?? ""] ?? tab} admin={admin} tenantId={tenantId} userId={userId} foRows={foRows} releasedLabel={released?.rev_label ?? null}
+        related={<RelatedRows rows={relatedRows} />}
+        usedBy={pins.length > 0 ? <UsedByPanel drawingId={id} opportunityId={drawing.opportunity_id} pins={pins} canEdit={canEdit} hasRelease={!!drawing.current_rev_id} /> : null}
+      />
+    );
+  }
 
   return (
     <ObjectRecordPage

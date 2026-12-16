@@ -69,6 +69,8 @@ export type WorkspaceProps = {
   canEdit: boolean;
   canQuote: boolean;
   quoteUnavailable: string | null;
+  /** An approval somebody was asked for holds the price: why, in plain words. */
+  approvalHold?: string | null;
   /** The estimate belongs to a tender deal: no Create quote (the BOQ is the end of the road) and the email source starts closed. */
   fromTender?: boolean;
   /** Opened from a deal line (checked against this workspace on the server): the main action prices that line. Never set for a tender estimate. */
@@ -263,7 +265,7 @@ export default function EstimateWorkspace(p: WorkspaceProps) {
                     onContinue={(id) => { draft.setAccountId(id); void act.createQuote(id); }} onCancel={() => act.setNeedAccount(false)} />
                 </div>
               )}
-              <QuoteActions quote={saved?.quote ?? null} canQuote={p.canQuote && p.canEdit} quoteUnavailable={p.quoteUnavailable} forTender={!!p.fromTender} dealLine={p.dealLine ?? null} canUseOnLine={p.canEdit && !locked} onUseOnLine={() => void act.useOnDealLine()} blocked={blocked} blockedShown={!view}
+              <QuoteActions quote={saved?.quote ?? null} canQuote={p.canQuote && p.canEdit} quoteUnavailable={p.quoteUnavailable} forTender={!!p.fromTender} dealLine={p.dealLine ?? null} canUseOnLine={p.canEdit && !locked} onUseOnLine={() => void act.useOnDealLine()} blocked={blocked ?? p.approvalHold ?? null} blockedShown={!view}
                 busy={act.busy} isNew={!saved} error={act.error} onCreate={() => void act.createQuote()} onSaveDraft={() => void act.saveDraft()} />
             </PriceCard>
             </div>
