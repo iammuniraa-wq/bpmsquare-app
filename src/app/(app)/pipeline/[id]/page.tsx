@@ -152,6 +152,8 @@ export default async function OpportunityDetailPage({ params, searchParams }: { 
 
   // Rich record header: a plain deal only. The document flow is its Related tab, not a strip above the work.
   const rich = isRichTenant(tenant) && !tender;
+  // Rich tender: the Related tab holds everything that used to sit above the work (document flow, ERP id, source email, customer PO, project strips).
+  const richTender = isRichTenant(tenant) && !!tender;
   const rfqCard = rfqOn && !tender ? (
     <RecordRfqsCard
       origin={{ type: "opportunity", id }}
@@ -177,15 +179,24 @@ export default async function OpportunityDetailPage({ params, searchParams }: { 
       standardQuotesEnabled={tenant?.features?.standard_quotes === true}
       todayKey={todayKey}
       currentUserId={userId}
-      headerExtra={<CustomerPoSlot opportunityId={id} layout="header" />}
-      externalLine={
+      headerExtra={richTender ? null : <CustomerPoSlot opportunityId={id} layout="header" />}
+      externalLine={richTender ? null : (
         <>
           <ExternalRecordSlot objectType="opportunities" objectId={id} />
           {rich ? null : <DocumentFlowSlot kind="opportunity" id={id} />}
           {acceptedQuotes.map((q) => <QuoteProjectAction key={q.id} sourceType="standard_quote" sourceId={q.id} ready strip />)}
         </>
-      }
-      related={rich ? <><RelatedFlowList kind="opportunity" id={id} />{rfqCard}</> : rfqCard}
+      )}
+      related={richTender
+        ? (
+          <>
+            <RelatedFlowList kind="opportunity" id={id} />
+            <ExternalRecordSlot objectType="opportunities" objectId={id} />
+            <SourceEmailSlot objectType="opportunities" objectId={id} bare />
+            {opp.stage === "awarded" ? <CustomerPoSlot opportunityId={id} layout="card" /> : null}
+          </>
+        )
+        : rich ? <><RelatedFlowList kind="opportunity" id={id} />{rfqCard}</> : rfqCard}
       activity={<RecordActivity objectType="opportunities" objectId={id} extraChangeLogTypes={tender ? ["opportunity_tenders", "opportunity_competitors"] : undefined} isAdmin={role === "admin"} />}
       tender={tenderTab}
       calls={dealCalls}
