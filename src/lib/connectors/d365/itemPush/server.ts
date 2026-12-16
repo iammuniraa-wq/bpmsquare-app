@@ -12,6 +12,7 @@ import { D365DeadlineError } from "../odata";
 import type { D365Config } from "../types";
 import { cleanItemPushOverride, itemPrefix, resolveItemPushConfig } from "./config";
 import { allowLines, bomWarehouseSet, conversionLookupFields, keyPath, planProduct, stepBody, WAREHOUSE_NOT_SET, type PlannedConversion, type ProductPlan } from "./bodies";
+import { loadListMap } from "@/lib/middleware/mapping/valueListStore";
 import { pushApprovalBlock } from "@/lib/recordApprovals/server";
 import type {
   BomLineForPush, BomLineView, CheckResult, CheckRow, ItemPushConfig, ItemPushOverride, ItemPushSelection, PartState, ProductForPush, PushStep, SendResult, StepName,
@@ -132,12 +133,13 @@ async function prepare(admin: Admin, tenantId: string, sel: ItemPushSelection): 
   }
   const sentSkus = new Set(picked.products.map((p) => (p.sku ?? "").trim()).filter(Boolean));
   const prefix = itemPrefix(conf, cfg.environment_url);
+  const units = (await loadListMap(admin, tenantId, CONNECTOR_ID)).get("unit")?.rows;
   const plans = picked.products.map((p) => {
     const lines: BomLineForPush[] = lineRows.filter((l) => l.parent_product_id === p.id).map((l) => ({
       component_id: l.component_product_id, component_sku: comp.get(l.component_product_id)?.sku ?? null, component_uom: comp.get(l.component_product_id)?.uom ?? null,
       qty: Number(l.qty), uom: l.uom, scrap_pct: Number(l.scrap_pct) || 0, sort_order: l.sort_order,
     }));
-    return planProduct({ product: p, lines, cfg: conf, prefix, area: cfg.company!, sentSkus });
+    return planProduct({ product: p, lines, cfg: conf, prefix, area: cfg.company!, sentSkus, units });
   });
   const planNums = new Set(plans.map((x) => x.itemNumber));
   const outside = [...new Set(plans.flatMap((pl) => (pl.bom?.lines ?? []).map((l) => String(l.vars.component))).filter((c) => !planNums.has(c)))];
@@ -157,7 +159,7 @@ type FoState = { items: Set<string>; boms: Map<string, string[]>; routes: Map<st
 
 async function readFo(client: ErpHttp, p: Prepared): Promise<FoState> {
   const extra = { "cross-company": "true" };
-  const where = (values: string[], field: string) => `dataAreaId eq ${odataString(p.area)} and (${values.map((v) => `${field} eq ${odataString(v)}`).join(" or ")})`;
+  const where = (values: string[], field: string, shared = false) => `${shared ? "" : `dataAreaId eq ${odataString(p.area)} and `}(${values.map((v) => `${field} eq ${odataString(v)}`).join(" or ")})`;
   const list = async (set: string, select: string[], filter: string): Promise<Record<string, unknown>[]> => {
     const rows: Record<string, unknown>[] = [];
     let page = (await client.get(set, { $select: select.join(","), $filter: filter, ...extra })) as { value?: Record<string, unknown>[]; "@odata.nextLink"?: string };
@@ -206,7 +208,7 @@ async function readFo(client: ErpHttp, p: Prepared): Promise<FoState> {
     else {
       try {
         for (const c of chunks(convItems, CHUNK)) {
-          for (const r of await list(p.conf.entities.unit_conversion.entity_set, [look.item, look.from, look.to], where(c, look.item))) {
+          for (const r of await list(p.conf.entities.unit_conversion.entity_set, [look.item, look.from, look.to], where(c, look.item, p.conf.entities.unit_conversion.shared))) {
             const item = String(r[look.item] ?? "");
             if (item) (conversions.get(item) ?? conversions.set(item, new Set()).get(item)!).add(`${String(r[look.from] ?? "")}>${String(r[look.to] ?? "")}`);
           }
@@ -450,7 +452,7 @@ async function sendConversions(c: Ctx, pl: ProductPlan): Promise<void> {
       await c.client.create(E.unit_conversion.entity_set, cv.body);
     } catch (e) {
       if (e instanceof D365DeadlineError) throw e;
-      note(c, pl, "unit_conversion", key, "failed", plainError(e), (e as { status?: number }).status ?? null);
+      note(c, pl, "unit_conversion", key, "failed", `The unit ${cv.from} to ${cv.to} was refused by D365 (${plainError(e)}). Check the Unit list in the middleware mapping.`, (e as { status?: number }).status ?? null);
       c.counts.failed++;
       continue;
     }

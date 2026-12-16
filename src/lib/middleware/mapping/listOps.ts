@@ -62,6 +62,8 @@ export async function listsView(ctx: OpsCtx, connRaw: unknown): Promise<Out> {
   if (all.pending) return needsUpdate();
   const docs = await usage(ctx, r.conn.id);
   const used = new Set(docs.flatMap((d) => [...listKindsUsed(d.doc).keys()]));
+  // The item push reads the Unit list itself (unit conversions), without a mapping field that names it.
+  if (r.conn.id === "dynamics365") used.add("unit");
   const outValues = await unmappedOut(ctx.admin, ctx.tenantId);
   const orgKinds = orgKindsFor(r.conn.id);
   // SAP S/4HANA reads what it maps, so the ordinary unit/currency lists are not offered there; only its organisation list.

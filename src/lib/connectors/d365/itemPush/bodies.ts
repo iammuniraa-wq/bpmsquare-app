@@ -38,7 +38,7 @@ export function renderBody(entity: ItemPushEntity, vars: Vars, area: string | nu
     const v = renderValue(template, vars);
     if (v !== null) body[field] = v;
   }
-  if (area && !("dataAreaId" in body)) body.dataAreaId = area.toLowerCase();
+  if (area && !entity.shared && !("dataAreaId" in body)) body.dataAreaId = area.toLowerCase();
   return body;
 }
 
@@ -129,14 +129,22 @@ export function readConversions(customData: Record<string, unknown> | null | und
 
 export type PlannedConversion = { kind: ConversionKind; from: string; to: string; factor: number; vars: Vars; body: Body };
 
-/** The conversions this workspace has switched on, with their units, ready to send. A kind that is off or has no unit is not planned. */
-export function planConversions(cfg: Pick<ItemPushConfig, "entities" | "conversions">, items: readonly ConversionForPush[], itemNumber: string, area: string | null): PlannedConversion[] {
+/** One of our unit symbols as the ERP spells it: the connection's own Unit list (Integration middleware > Mapping). Not in the list = sent as it is. */
+export function erpUnit(rows: readonly { bpm: string; erp: string }[] | undefined, unit: string): string {
+  const u = unit.trim();
+  const hit = rows?.find((r) => r.bpm === u) ?? rows?.find((r) => r.bpm.toLowerCase() === u.toLowerCase());
+  return hit?.erp.trim() || u;
+}
+
+/** The conversions this workspace has switched on, in the ERP's own units, ready to send. A kind that is off or has no unit is not planned. */
+export function planConversions(cfg: Pick<ItemPushConfig, "entities" | "conversions">, items: readonly ConversionForPush[], itemNumber: string, area: string | null, units?: readonly { bpm: string; erp: string }[]): PlannedConversion[] {
   const out: PlannedConversion[] = [];
   for (const c of items) {
     const set = cfg.conversions[c.kind];
     if (!set?.enabled || !set.from_unit.trim() || !set.to_unit.trim()) continue;
-    const vars: Vars = { item_number: itemNumber, from_unit: set.from_unit.trim(), to_unit: set.to_unit.trim(), factor: c.factor };
-    out.push({ kind: c.kind, from: set.from_unit.trim(), to: set.to_unit.trim(), factor: c.factor, vars, body: renderBody(cfg.entities.unit_conversion, vars, area) });
+    const from = erpUnit(units, set.from_unit), to = erpUnit(units, set.to_unit);
+    const vars: Vars = { item_number: itemNumber, from_unit: from, to_unit: to, factor: c.factor };
+    out.push({ kind: c.kind, from, to, factor: c.factor, vars, body: renderBody(cfg.entities.unit_conversion, vars, area) });
   }
   return out;
 }
@@ -184,6 +192,8 @@ export function planProduct(a: {
   product: ProductForPush; lines: BomLineForPush[]; cfg: ItemPushConfig; prefix: string; area: string | null;
   /** SKUs sent together with this one: their F&O number carries the prefix too. */
   sentSkus: ReadonlySet<string>;
+  /** The connection's Unit list: our symbol -> the ERP's. */
+  units?: readonly { bpm: string; erp: string }[];
 }): ProductPlan {
   const { product: p, cfg, prefix, area } = a;
   const sku = (p.sku ?? "").trim();
@@ -257,7 +267,7 @@ export function planProduct(a: {
       }
     }
   }
-  const conversions = planConversions(cfg, readConversions(p.custom_data), itemNumber, area);
+  const conversions = planConversions(cfg, readConversions(p.custom_data), itemNumber, area, a.units);
 
   return {
     productId: p.id, sku, itemNumber, name: itemVars.name as string,

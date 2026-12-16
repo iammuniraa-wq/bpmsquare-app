@@ -23,10 +23,12 @@ export const ITEM_PUSH_DEFAULTS: ItemPushConfig = {
     },
     // Fields only the released product holds and the creation entity does not take: a PATCH right after the create. Empty = no PATCH.
     item_update: { entity_set: "ReleasedProductsV2", field_map: {} },
-    // Product-specific unit conversion, from the PCBS UAT metadata (not yet written live): 1 {from_unit} = {factor} {to_unit} for this item only.
+    // Product-specific unit conversion: 1 {from_unit} = {factor} {to_unit} for this item only. Numerator and Denominator take whole numbers only
+    // (written live on UAT 2026-12-16), so the value goes in Factor.
     unit_conversion: {
       entity_set: "ProductUnitOfMeasureConversions",
-      field_map: { ProductNumber: "{item_number}", FromUnitSymbol: "{from_unit}", ToUnitSymbol: "{to_unit}", Numerator: "{factor}", Denominator: "1", Factor: "{factor}" },
+      shared: true,
+      field_map: { ProductNumber: "{item_number}", FromUnitSymbol: "{from_unit}", ToUnitSymbol: "{to_unit}", Numerator: "1", Denominator: "1", Factor: "{factor}" },
     },
     // The BOM number comes from F&O's own number sequence (not sent); the name carries our item number so a lost answer can be found again.
     bom_header: { entity_set: "BillOfMaterialsHeaders", field_map: { BOMName: "{bom_name}", ProductGroupId: "{category}" } },
@@ -213,7 +215,7 @@ export function cleanItemPushOverride(raw: unknown): ItemPushOverride {
       if (!c || typeof c !== "object") continue;
       const unit = (v: unknown, what: string): string | undefined => {
         if (v === undefined) return undefined;
-        if (typeof v !== "string" || v.length > 20 || /[^A-Za-z0-9_\-./²³ ]/.test(v)) throw new ItemPushConfigError(`conversions.${k}.${what} must be a unit symbol of at most 20 characters.`);
+        if (typeof v !== "string" || v.length > 20 || /[^A-Za-z0-9_\-./²³() ]/.test(v)) throw new ItemPushConfigError(`conversions.${k}.${what} must be a unit symbol of at most 20 characters.`);
         return v.trim();
       };
       if (c.enabled !== undefined && typeof c.enabled !== "boolean") throw new ItemPushConfigError(`conversions.${k}.enabled must be true or false.`);

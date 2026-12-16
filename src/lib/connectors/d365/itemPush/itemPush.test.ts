@@ -10,7 +10,7 @@ vi.mock("@/lib/middleware/messages", () => ({ recordMessage: async (_a: unknown,
 
 import type { ErpHttp } from "@/lib/middleware/erp";
 import { checkItemPush, sendItemPush, plainError, erpNumberOfSteps } from "./server";
-import { allowLines, conversionLookupFields, itemNumberOf, keyPath, missingFields, planConversions, planProduct, readConversions, readRoute, renderBody, renderValue, routeHours } from "./bodies";
+import { allowLines, conversionLookupFields, itemNumberOf, keyPath, missingFields, planConversions, erpUnit, planProduct, readConversions, readRoute, renderBody, renderValue, routeHours } from "./bodies";
 import { diffBomLines, erpNumbersOf } from "./compare";
 import { cleanItemPushOverride, itemPrefix, resolveItemPushConfig, ITEM_PUSH_DEFAULTS } from "./config";
 import { PCBS_ITEM_PUSH } from "@/extensions/pcbs/erpItemPush";
@@ -41,12 +41,15 @@ function fakeFo(seed: Record<string, Row[]> = {}): Fo {
   let bom = 100, route = 200;
   fo.http = {
     async get(path, query) {
+      if (path === "ProductUnitOfMeasureConversions" && /dataAreaId/.test(String(query?.$filter))) throw Object.assign(new Error("Could not find a property named 'dataAreaId'"), { status: 400 });
       const want = parseFilter(query?.$filter);
       const rows = (sets[path] ?? []).filter((r) => Object.entries(want).every(([f, vs]) => f === "dataAreaId" || vs.includes(String(r[f]))));
       return { value: rows.map((r) => ({ ...r })) };
     },
     async create(set, body) {
-      const bad = fo.failOn?.(set, body as Row);
+      const bad = fo.failOn?.(set, body as Row)
+        // As D365 answers: the conversion table has no company, and its Numerator takes whole numbers only.
+        ?? (set === "ProductUnitOfMeasureConversions" && ("dataAreaId" in body || !Number.isInteger((body as Row).Numerator)) ? { status: 400, message: "Exception has been thrown by the target of an invocation." } : null);
       if (bad) throw Object.assign(new Error(bad.message), { status: bad.status });
       const row: Row = { ...body };
       if (set === "BillOfMaterialsHeaders") row.BOMId = `PCBS-${++bom}`;
@@ -71,7 +74,7 @@ const P_RM1 = "00000000-0000-4000-8000-000000000002";
 const P_RM2 = "00000000-0000-4000-8000-000000000003";
 const PROJ = "00000000-0000-4000-8000-0000000000aa";
 
-function workspace(over: { demo?: boolean; routes?: boolean; item_push?: unknown; products?: Row[]; lines?: Row[]; url?: string } = {}) {
+function workspace(over: { demo?: boolean; routes?: boolean; item_push?: unknown; products?: Row[]; lines?: Row[]; url?: string; units?: { bpm: string; erp: string }[] } = {}) {
   const seed = seedConnector({ product: "fo", company: "pcbs" });
   const conn = seed.tenant_connectors[0] as Row;
   const cfg = conn.config as Row;
@@ -92,6 +95,7 @@ function workspace(over: { demo?: boolean; routes?: boolean; item_push?: unknown
     tenants: [{ id: TENANT, slug: "pcbs", is_demo: over.demo === true, features: {}, config: {} }],
     contract_projects: [{ id: PROJ, tenant_id: TENANT, ref: "PRJ-1", name: "Test project", erp_id: null, custom_data: null }],
     products, product_bom_lines: lines,
+    integration_value_lists: over.units ? [{ tenant_id: TENANT, connection_id: "dynamics365", kind: "unit", label: "Unit", rows: over.units, default_in: null, unknown_in: [] }] : [],
   });
   return db;
 }
@@ -169,7 +173,11 @@ describe("route time and conversions (pure)", () => {
     const cfg = resolveItemPushConfig(null, { conversions: { area: { enabled: true, from_unit: "Pcs", to_unit: "m2" }, volume: { enabled: true, from_unit: "Pcs" } } });
     const planned = planConversions(cfg, [{ kind: "area", factor: 3.33 }, { kind: "volume", factor: 0.33 }, { kind: "weight", factor: 1 }], "ZZ-X", "pcbs");
     expect(planned.map((c) => c.kind)).toEqual(["area"]);
-    expect(planned[0].body).toMatchObject({ ProductNumber: "ZZ-X", FromUnitSymbol: "Pcs", ToUnitSymbol: "m2", Factor: 3.33, dataAreaId: "pcbs" });
+    // What D365 took live on 2026-12-16: whole-number Numerator and Denominator, the value in Factor, and no company (the table is shared).
+    expect(planned[0].body).toEqual({ ProductNumber: "ZZ-X", FromUnitSymbol: "Pcs", ToUnitSymbol: "m2", Numerator: 1, Denominator: 1, Factor: 3.33 });
+    const units = [{ bpm: "m2", erp: "SM" }, { bpm: "M3", erp: "CM(M3)" }, { bpm: "t", erp: "" }];
+    expect(planConversions(cfg, [{ kind: "area", factor: 3.33 }], "ZZ-X", "pcbs", units)[0]).toMatchObject({ from: "Pcs", to: "SM", body: { ToUnitSymbol: "SM" } });
+    expect([erpUnit(units, "m3"), erpUnit(units, "t"), erpUnit(units, "kg"), erpUnit(undefined, "m2")]).toEqual(["CM(M3)", "t", "kg", "m2"]);
     expect(conversionLookupFields(cfg.entities.unit_conversion)).toEqual({ item: "ProductNumber", from: "FromUnitSymbol", to: "ToUnitSymbol" });
   });
   it("keeps the new settings through a save and refuses a bad one", () => {
@@ -178,6 +186,7 @@ describe("route time and conversions (pure)", () => {
     expect(resolveItemPushConfig(null, ok).approval.approver).toBe("000123");
     expect(() => cleanItemPushOverride({ route_rule: { operation_id: "x", hours_per_m3: 0 } })).toThrow();
     expect(() => cleanItemPushOverride({ conversions: { area: { enabled: "yes" } } })).toThrow();
+    expect(cleanItemPushOverride({ conversions: { volume: { to_unit: "CM(M3)" } } }).conversions?.volume?.to_unit).toBe("CM(M3)");
     expect(() => cleanItemPushOverride({ approval: { bom: { key_fields: ["bad field"] } } })).toThrow();
   });
 });
@@ -523,6 +532,26 @@ describe("send", () => {
     const again = await sendItemPush(db.client, TENANT, null, sel, { http: fo.http });
     if (!again.ok) throw new Error("send failed");
     expect(fo.sets.ProductUnitOfMeasureConversions.map((x) => x.ToUnitSymbol)).toEqual(["m2", "m3"]);
+  });
+
+  it("spells the units as the connection's Unit list says, and finds them again on the next send", async () => {
+    const custom = { project_id: PROJ, fo_conversions: [{ kind: "area", factor: 22.66 }, { kind: "volume", factor: 3.92 }, { kind: "weight", factor: 9.8 }] };
+    const products: Row[] = [
+      { id: P_TEST, tenant_id: TENANT, name: "Wall", sku: "BPM-TEST-01", category: "Precast", uom: "Pcs", description: null, custom_data: custom },
+      { id: P_RM1, tenant_id: TENANT, name: "Rebar", sku: "0101020001", category: "Raw", uom: "t", description: null, custom_data: null },
+    ];
+    const lines: Row[] = [{ tenant_id: TENANT, parent_product_id: P_TEST, component_product_id: P_RM1, qty: 0.5, uom: "t", scrap_pct: 0, sort_order: 1 }];
+    const on = (to_unit: string) => ({ enabled: true, from_unit: "Pcs", to_unit });
+    const db = workspace({ products, lines, item_push: { conversions: { area: on("m2"), volume: on("m3"), weight: on("t") } }, units: [{ bpm: "m2", erp: "SM" }, { bpm: "m3", erp: "CM(M3)" }] });
+    const fo = fakeFo(FO_WITH_COMPONENTS);
+    const r = await sendItemPush(db.client, TENANT, null, sel, { http: fo.http });
+    if (!r.ok) throw new Error("send failed");
+    expect(r.result.ok).toBe(true);
+    expect(fo.sets.ProductUnitOfMeasureConversions.map((x) => [x.ToUnitSymbol, x.Factor])).toEqual([["SM", 22.66], ["CM(M3)", 3.92], ["t", 9.8]]);
+    const again = await sendItemPush(db.client, TENANT, null, sel, { http: fo.http });
+    if (!again.ok) throw new Error("send failed");
+    expect(again.result.ok).toBe(true);
+    expect(fo.sets.ProductUnitOfMeasureConversions).toHaveLength(3);
   });
 
   it("writes one Monitor message that Restart can recognise", async () => {

@@ -9,7 +9,8 @@ export const ITEM_PUSH_ENTITY_KEYS = [
 export type ItemPushEntityKey = (typeof ITEM_PUSH_ENTITY_KEYS)[number];
 
 /** One F&O entity: its OData set and how its body is built. `field_map` is ERP field -> template ("{item_number}", "Pcs", "{qty}"). */
-export type ItemPushEntity = { entity_set: string; field_map: Record<string, string> };
+/** `shared`: a table F&O keeps for all companies. It has no dataAreaId, so none is sent and none is filtered on (F&O refuses both). */
+export type ItemPushEntity = { entity_set: string; field_map: Record<string, string>; shared?: boolean };
 
 /** What a route operation needs from the operations master, when the product's route list does not say. */
 export type RouteOperationDefaults = { resource?: string; route_group?: string; cost_category?: string };
