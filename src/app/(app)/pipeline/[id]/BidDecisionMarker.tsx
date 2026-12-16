@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRichUi } from "@/lib/tenant-context";
 import SidePanel from "@/components/ui/SidePanel";
 import InfoTip from "@/components/ui/InfoTip";
 import { toneTokens } from "@/lib/ui/tone";
@@ -42,6 +43,7 @@ export default function BidDecisionMarker({ opportunityId, tender, approval, onE
   /** The page keeps the open state and draws the panel itself (so the header button can open it while this chip is folded away on a phone). */
   controlled?: { open: boolean; setOpen: (open: boolean) => void };
 }) {
+  const rich = useRichUi(); // the Rich header labels the field "Bid decision" already
   const [ownOpen, setOwnOpen] = useState(initialOpen);
   const open = controlled ? controlled.open : ownOpen;
   const setOpen = controlled ? controlled.setOpen : setOwnOpen;
@@ -58,7 +60,7 @@ export default function BidDecisionMarker({ opportunityId, tender, approval, onE
             background: t.bg, color: t.ink, border: `1px solid ${t.edge}`, cursor: "pointer", font: "inherit", textAlign: "left", maxWidth: "100%", minWidth: 150, overflow: "hidden",
           }}
         >
-          <span style={{ fontSize: 13, fontWeight: 700, flex: "0 1 auto", minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Bid decision: {m.label}</span>
+          <span style={{ fontSize: 13, fontWeight: 700, flex: "0 1 auto", minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{rich ? m.label : `Bid decision: ${m.label}`}</span>
           <span style={{ fontSize: 11, fontWeight: 500, color: t.quiet, opacity: 0.9, flex: "0 1 auto", minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.sub}</span>
         </button>
         <InfoTip label="Bid decision">{TENDER_TIPS.decisionMarker}</InfoTip>

@@ -596,7 +596,8 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
     { label: "Delete", danger: true, onSelect: () => { void remove(); } },
   ];
 
-  const stageIdx = stages.findIndex((x) => x.value === opp.stage);
+  // The stage bar is the way to Won: a closed stage the deal is not in ("Lost" on an open or won deal) is not a step on it.
+  const barStages = stages.filter((x) => x.value === opp.stage || !x.is_closed || (!closed && outcomeForStage(stages, x.value) === "won"));
 
   // ---- Rich tender: the one primary button, the four key facts, the "..." menu and the eight tabs (lib/tender/richHeader.ts) ----
   const jumpTo = (to: { tab: string; filter?: BoqFilter }) => {
@@ -698,14 +699,14 @@ export default function OpportunityDetailClient({ opp, accountName, contacts, in
       ) : richDeal ? (
         <RichRecordHeader
           backHref={ROUTES.pipeline} backLabel="Pipeline" title={opp.title} reference={opp.ref}
-          statusNode={<><StatusPill label={stageDefNow?.label ?? opp.stage} tone="blue" />{outcomeLabel && <StatusPill label={outcomeLabel} tone={opp.outcome === "won" ? "green" : "red"} />}</>}
+          statusNode={<><StatusPill label={stageDefNow?.label ?? opp.stage} tone="blue" />{outcomeLabel && outcomeLabel.toLowerCase() !== (stageDefNow?.label ?? "").toLowerCase() && <StatusPill label={outcomeLabel} tone={opp.outcome === "won" ? "green" : "red"} />}</>}
           fields={[
             { label: "Account", value: accountName, href: opp.account_id ? ROUTES.account(opp.account_id) : undefined },
             { label: "Value", value: inr(Number(opp.amount || 0)) },
             { label: "Margin", value: savedMargin?.pct != null ? `${savedMargin.pct.toLocaleString("en-US", { maximumFractionDigits: 1 })}%` : "—" },
             { label: "Close", value: opp.expected_close ? fmtDate(opp.expected_close) : "—" },
           ]}
-          stages={{ labels: stages.map((x) => x.label), current: stageIdx, allDone: closed && opp.outcome === "won" }}
+          stages={{ labels: barStages.map((x) => x.label), current: barStages.findIndex((x) => x.value === opp.stage), allDone: closed && opp.outcome === "won" }}
           primary={primary}
           secondary={<>
             {calls?.canEdit && !calls.pending && <LogCallButton scope="deal" opportunityId={opp.id} onLogged={() => router.refresh()} />}

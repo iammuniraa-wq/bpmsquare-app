@@ -83,7 +83,7 @@ export default function RichRecordHeader({
         <Link href={backHref} className="rich-rh__back" data-guide="record.back" aria-label={`Back to ${backLabel}`} title={backLabel}>
           <span aria-hidden="true">←</span>
         </Link>
-        <h1 className="rich-rh__title">{title}</h1>
+        <h1 className="rich-rh__title" title={title}>{title}</h1>
         {reference ? <span className="rich-rh__ref">{reference}</span> : null}
         {statusNode ?? (status ? <StatusPill label={status.label} tone={status.tone} /> : null)}
         <div className="rich-rh__acts">
