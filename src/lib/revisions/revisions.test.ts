@@ -254,7 +254,7 @@ describe("headerStatusKey", () => {
     const { headerStatusKey } = await import("./state");
     expect(headerStatusKey({ status: "draft", revision_state: "issued" }, true)).toBe("issued");
     expect(headerStatusKey({ status: "draft", revision_state: "issued" }, false)).toBe("draft");
-    expect(headerStatusKey({ status: "draft", revision_state: "working" }, true)).toBe("draft");
+    expect(headerStatusKey({ status: "draft", revision_state: "draft" }, true)).toBe("draft");
     expect(headerStatusKey({ status: "sent", revision_state: "issued" }, true)).toBe("sent");
   });
 });
