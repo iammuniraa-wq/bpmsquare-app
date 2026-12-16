@@ -37,3 +37,29 @@ export function tabHref(href: string, tab: string): string {
   if (tab !== "boq") { url.searchParams.delete("boqfilter"); url.searchParams.delete("row"); }
   return url.pathname + url.search + url.hash;
 }
+
+// ---- Rich theme: eight tabs, the work first (docs/design/tender-revamp-rich-plan.md section 5.4). The functions above are untouched. ----
+
+export type RichTenderTabId = "boq" | "costing" | "bid" | "room" | "competitors" | "related" | "activity" | "details";
+export const RICH_TENDER_TAB_ORDER: readonly RichTenderTabId[] = ["boq", "costing", "bid", "room", "competitors", "related", "activity", "details"];
+
+const RICH_OLD: Record<string, RichTenderTabId> = {
+  overview: "details", tender: "details",
+  interactions: "activity", history: "activity",
+  lines: "boq", estimates: "costing", bids: "bid", quotes: "bid",
+};
+
+/**
+ * Where `raw` lands on a Rich tender, given the tabs this tender has. No tab asked for: Bill of quantities, or Bid once the tender is
+ * closed. An old name (overview, interactions, history ...) lands on its new home; a tab this tender does not have falls back to the BOQ.
+ */
+export function resolveRichTenderTab(raw: string | null | undefined, available: readonly RichTenderTabId[], closed = false): RichTenderTabId {
+  const has = (t: RichTenderTabId) => available.includes(t);
+  const key = (raw ?? "").trim();
+  let want: RichTenderTabId | null = null;
+  if ((RICH_TENDER_TAB_ORDER as readonly string[]).includes(key)) want = key as RichTenderTabId;
+  else if (RICH_OLD[key]) want = RICH_OLD[key];
+  if (want === null) want = closed && has("bid") ? "bid" : "boq";
+  if (has(want)) return want;
+  return want === "costing" ? "boq" : "boq";
+}
