@@ -230,13 +230,13 @@ async function tell(admin: SupabaseClient, tenantId: string, actor: Actor, t: Ta
     if (!tenant || !person) return false;
     const { error: noteError } = await admin.from("record_comments").insert({ tenant_id: tenantId, object_type: t.type, object_id: t.id, author_id: actor.id, author_email: actor.email, body: m.text.split("\n\n").slice(0, -1).join(" ").slice(0, 2000), mentions: [person.email.toLowerCase()] });
     if (noteError && !isMissingSchema(noteError)) console.error("[approvals] inbox note failed", noteError.message);
-    const record = (status: "sent" | "failed", addr: string[], error?: string) => logEmail(admin, { tenantId, kind: "tender", toEmail: addr.join(", "), subject: m.subject, status, error: error ?? null, relatedObjectType: t.type, relatedObjectId: t.id, relatedObjectLabel: t.label, actorId: actor.id, actorEmail: actor.email });
+    const record = (status: "sent" | "failed", addr: string[], error?: string, subject = m.subject) => logEmail(admin, { tenantId, kind: "tender", toEmail: addr.join(", "), subject, status, error: error ?? null, relatedObjectType: t.type, relatedObjectId: t.id, relatedObjectLabel: t.label, actorId: actor.id, actorEmail: actor.email });
     const routed = resolveOutbound(emailOutputFor({ is_demo: tenant.is_demo, config: tenant.config }), { to: [person.email], subject: m.subject, text: `${m.text}\n${tenantOrigin(tenant.custom_domain)}${m.path}` });
     if (!routed.ok) { await record("failed", [person.email], routed.error); return false; }
     if (!mailer) { await record("failed", routed.email.to, "Email sending isn't configured (missing RESEND_API_KEY)."); return false; }
     const from = `${displayName(tenant.name)} <${(tenant.slug || "projects").toLowerCase().replace(/[^a-z0-9._-]/g, "") || "projects"}@${process.env.RESEND_SENDING_DOMAIN || "bpmsquare.com"}>`;
     const sent = await mailer.send({ from, to: routed.email.to, subject: routed.email.subject, text: routed.email.text });
-    await record(sent.error ? "failed" : "sent", routed.email.to, sent.error ?? undefined);
+    await record(sent.error ? "failed" : "sent", routed.email.to, sent.error ?? undefined, routed.email.subject);
     return !sent.error;
   } catch (e) {
     console.error("[approvals] notification failed", (e as Error).message);

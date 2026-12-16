@@ -183,6 +183,15 @@ export function odataString(v: string): string {
   return `'${v.replace(/'/g, "''")}'`;
 }
 
+/** "One of these text fields contains `term`", or null when nothing is left to look for. Finance and Operations has no contains(): it reads
+ *  asterisks in an equals as "anything", so the person's own * and ? are taken out there. */
+export function odataContainsAny(fields: string[], term: string, product: string | undefined): string | null {
+  const fo = product === "fo";
+  const t = (fo ? term.replace(/[*?]/g, " ") : term).trim();
+  if (!t) return null;
+  return `(${[...new Set(fields)].map((f) => (fo ? `${f} eq ${odataString(`*${t}*`)}` : `contains(${f},${odataString(t)})`)).join(" or ")})`;
+}
+
 /** Incremental filter: rows modified at or after the last run's watermark.
  *  `ge`, not `gt`: the watermark is held at the first row a run could not
  *  apply (so it is read again), and a run that stops at a cap in the middle of

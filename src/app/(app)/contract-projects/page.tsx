@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireFeature } from "@/lib/tenant";
+import { getTenant, requireFeature } from "@/lib/tenant";
 import { requireTenantUser, createAdminSupabase } from "@/lib/supabase-server";
 import { requireWorkcenterView } from "@/lib/permissions";
 import { c } from "@/lib/theme";
@@ -10,7 +10,9 @@ import ObjectListPage, { type ListColumn } from "@/components/page/ObjectListPag
 import { DEFAULT_PAGE_SIZE } from "@/lib/paginate";
 import { listProjects, type ProjectListRow } from "@/lib/contractProjects/list";
 import { money, pct, projectTone, day } from "@/lib/contractProjects/format";
-import { PROJECT_STATUS_LABEL, PROJECT_STATUSES } from "@/lib/contractProjects/types";
+import { flowStageLabel, isDrawingsFlow } from "@/lib/contractProjects/flow";
+import { projectsWithRequirementSent } from "@/lib/contractProjects/flowServer";
+import { PROJECT_STATUS_LABEL, PROJECT_STATUSES, type ProjectStatus } from "@/lib/contractProjects/types";
 
 const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
@@ -35,19 +37,29 @@ const COLUMNS: ListColumn<ProjectListRow>[] = [
   { id: "planned_end", label: "Ends", sortKey: "planned_end", cellStyle: { color: c.muted, fontSize: 13, whiteSpace: "nowrap" }, render: (p) => day(p.planned_end) },
 ];
 
+/** The short path after the award keeps no budget here, so the list shows the stage the project's own page shows. */
+const flowColumns = (sent: Set<string>): ListColumn<ProjectListRow>[] => COLUMNS.filter((x) => x.id !== "budget_total" && x.id !== "margin_pct").map((x) => x.id !== "status" ? x : {
+  ...x, label: "Stage",
+  render: (p) => { const stage = flowStageLabel({ closed: p.status === "closed", requirementSent: sent.has(p.id) }); return <StatusPill label={stage} tone={stage === "Closed" ? "green" : stage === "Engineering" ? "blue" : "amber"} />; },
+});
+
 export default async function ContractProjectsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await requireWorkcenterView("contract_projects");
   await requireFeature("contract_projects");
   const { tenantId } = await requireTenantUser();
   const params = await searchParams;
-  const status = params.status && (PROJECT_STATUSES as readonly string[]).includes(params.status) ? params.status : "all";
+  const flow = isDrawingsFlow((await getTenant())?.config);
+  const statuses: readonly string[] = flow ? ["open", "closed"] : PROJECT_STATUSES;
+  const status = params.status && statuses.includes(params.status) ? params.status : "all";
   const dir = params.dir === "asc" ? "asc" : "desc";
   const page = Math.max(1, Number(params.page) || 1);
-  const out = await listProjects(createAdminSupabase(), tenantId, { status, q: params.q, sort: params.sort, dir, page, pageSize: DEFAULT_PAGE_SIZE });
+  const admin = createAdminSupabase();
+  const out = await listProjects(admin, tenantId, { status, q: params.q, sort: params.sort, dir, page, pageSize: DEFAULT_PAGE_SIZE });
 
+  const columns = flow ? flowColumns(await projectsWithRequirementSent(admin, tenantId, out.rows.map((r) => r.id))) : COLUMNS;
   const s = out.summary;
   const href = (st: string) => `${ROUTES.contractProjects}?status=${st}${params.q ? `&q=${encodeURIComponent(params.q)}` : ""}`;
-  const chips = [{ id: "all", label: `All (${out.counts.all ?? 0})` }, ...PROJECT_STATUSES.map((s) => ({ id: s, label: `${PROJECT_STATUS_LABEL[s]} (${out.counts[s] ?? 0})` }))]
+  const chips = [{ id: "all", label: `All (${out.counts.all ?? 0})` }, ...statuses.map((s) => ({ id: s, label: `${s === "open" ? "Open" : PROJECT_STATUS_LABEL[s as ProjectStatus]} (${out.counts[s] ?? 0})` }))]
     .map((ch) => ({ ...ch, href: href(ch.id), active: status === ch.id }));
 
   return (
@@ -58,7 +70,7 @@ export default async function ContractProjectsPage({ searchParams }: { searchPar
       newHref={ROUTES.contractProjectNew}
       chips={chips}
       search={{ value: params.q, placeholder: "Search by name, ID or customer…", hiddenParams: { status: status === "all" ? undefined : status } }}
-      columns={COLUMNS}
+      columns={columns}
       rows={out.rows}
       rowKey={(p) => p.id}
       rowHref={(p) => ROUTES.contractProject(p.id)}
@@ -74,7 +86,7 @@ export default async function ContractProjectsPage({ searchParams }: { searchPar
         <div role="alert" data-guide="cp.pending_migration" style={{ fontSize: 13, color: "var(--amberink)", marginBottom: 10 }}>
           Contract projects need a database update (migration 0226). Ask your administrator to apply it.
         </div>
-      ) : (out.counts.all ?? 0) > 0 ? (
+      ) : !flow && (out.counts.all ?? 0) > 0 ? (
         <div style={{ marginBottom: 14 }}>
           <StatStrip guide="cp.list_summary">
             <StatTile tone="good" label="Active projects" value={String(s.active)} sub={`${out.counts.all ?? 0} in total`} />
@@ -86,7 +98,7 @@ export default async function ContractProjectsPage({ searchParams }: { searchPar
       ) : undefined}
       empty={{
         title: "No contract projects yet",
-        text: "Open an awarded tender and choose Create contract project, or start one by hand.",
+        text: flow ? "Open an awarded quote and choose Create contract project, or start one by hand." : "Open an awarded tender and choose Create contract project, or start one by hand.",
         filteredTitle: params.q ? `No contract projects match "${params.q}".` : "No contract projects have this status.",
       }}
     />

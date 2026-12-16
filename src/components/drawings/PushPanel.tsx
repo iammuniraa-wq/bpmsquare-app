@@ -89,7 +89,7 @@ function InD365({ state, row, pending }: { state: ProductAnswer | null; row: FoS
   );
 }
 
-export default function PushPanel({ drawingId, revisions, extractHref, blocked = null }: { drawingId: string; revisions: RevisionView[]; extractHref: string; /** An approval somebody was asked for holds the push: why. The server refuses it too. */ blocked?: string | null }) {
+export default function PushPanel({ drawingId, revisions, extractHref, extractLabel = "Extract", blocked = null }: { drawingId: string; revisions: RevisionView[]; extractHref: string; /** What the tab with the read lines is called on this record. */ extractLabel?: string; /** An approval somebody was asked for holds the push: why. The server refuses it too. */ blocked?: string | null }) {
   const rich = useRichUi();
   const rev = pickRevision(revisions);
   const base = rev ? `/api/drawings/${drawingId}/revisions/${rev.id}` : "";
@@ -109,11 +109,11 @@ export default function PushPanel({ drawingId, revisions, extractHref, blocked =
   const mine = answer?.proposal ?? null;
   const flow = useSendFlow({ base, proposal: mine, onChanged: load });
 
-  if (!rev) return <EmptyState title="Nothing to push yet" text="Start a revision and extract its file first." action={<Button href={extractHref} variant="primary">Go to Extract</Button>} />;
+  if (!rev) return <EmptyState title="Nothing to push yet" text="Start a revision and extract its file first." action={<Button href={extractHref} variant="primary">Go to {extractLabel}</Button>} />;
   if (gone) return <EmptyState title="Push to D365 is not set up for this workspace" text="The reading rules for shop drawings have not been added to this workspace." />;
   if (!answer) return <div className={s.quiet}>{error ? <span role="alert" className={s.alert}>{error}</span> : "Loading"}</div>;
   if (!answer.available) return <EmptyState title="Not available yet" text="A database update is needed first. Ask your administrator to apply migration 0269." />;
-  if (!mine) return <EmptyState title="Nothing to push yet" text="Extract the drawing and check its lines first." action={<Button href={extractHref} variant="primary">Go to Extract</Button>} />;
+  if (!mine) return <EmptyState title="Nothing to push yet" text="Read the drawing and check its lines first." action={<Button href={extractHref} variant="primary">Go to {extractLabel}</Button>} />;
 
   const row = flow.foRow;
   const sentNow = !!flow.sent || !!flow.state?.sent;
@@ -159,7 +159,7 @@ export default function PushPanel({ drawingId, revisions, extractHref, blocked =
           <InfoTip label="Push to D365">Checks what D365 holds, then creates the item and its BOM there. Nothing is sent until the check passes.</InfoTip>
         </div>
       </div>
-      {canSend && canWrite && ticked === 0 && <div className={s.warn} role="status">No line is ticked. Go back to Extract, check the lines and press Looks right. <Link href={extractHref}>Go to Extract</Link></div>}
+      {canSend && canWrite && ticked === 0 && <div className={s.warn} role="status">No line is ticked. Go back to {extractLabel}, check the lines and press Looks right. <Link href={extractHref}>Go to {extractLabel}</Link></div>}
 
       <div className={s.approval}><div style={{ flex: "1 1 auto", minWidth: 0 }}><StepBar steps={steps} label="Push stages" /></div></div>
 

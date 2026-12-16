@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { entityConfig } from "@/lib/connectors/d365/catalog";
 import { clientFor, loadD365 } from "@/lib/connectors/d365/server";
-import { odataString } from "@/lib/connectors/d365/mapping";
+import { odataContainsAny, odataString } from "@/lib/connectors/d365/mapping";
 import { SAFE_PROJECT_ID } from "@/lib/erpInsights/pure";
 
 // Linking a contract project to an existing Dynamics 365 project: a live, searchable lookup through the workspace's own connection, and a check
@@ -23,7 +23,7 @@ async function connection(admin: SupabaseClient, tenantId: string) {
   return { ok: true as const, cfg, creds, ec };
 }
 
-/** The D365 projects whose number or name contains `q` (the first few when `q` is empty). */
+/** The D365 projects whose number or name contains `q` (the highest numbers when `q` is empty). */
 export async function lookupD365Projects(admin: SupabaseClient, tenantId: string, q: string): Promise<D365Lookup> {
   const c = await connection(admin, tenantId);
   if (!c.ok) return { ok: true, available: false, reason: c.reason };
@@ -31,11 +31,12 @@ export async function lookupD365Projects(admin: SupabaseClient, tenantId: string
   const term = q.trim().slice(0, 40);
   const parts: string[] = [];
   if (c.cfg.product === "fo" && c.cfg.company) parts.push(`dataAreaId eq ${odataString(c.cfg.company.toLowerCase())}`);
-  if (term) parts.push(`(contains(${c.ec.id_field},${odataString(term)}) or contains(${nameField},${odataString(term)}))`);
+  const match = odataContainsAny([c.ec.id_field, nameField], term, c.cfg.product);
+  if (match) parts.push(match);
   try {
     const client = await clientFor(admin, tenantId, c.cfg, c.creds, Date.now() + 25_000);
     const res = (await client.get(c.ec.entity_set, {
-      $select: [...new Set([c.ec.id_field, nameField])].join(","), ...(parts.length ? { $filter: parts.join(" and ") } : {}), $top: String(LIMIT + 1),
+      $select: [...new Set([c.ec.id_field, nameField])].join(","), ...(parts.length ? { $filter: parts.join(" and ") } : {}), $orderby: `${c.ec.id_field} desc`, $top: String(LIMIT + 1),
       ...(c.cfg.product === "fo" ? { "cross-company": "true" } : {}),
     })) as { value?: Record<string, unknown>[] };
     const rows = res.value ?? [];

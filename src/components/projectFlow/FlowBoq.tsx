@@ -71,7 +71,7 @@ export default function FlowBoq({ projectId, lines, drawings, quote, canDraw }: 
                           {mine.length === 0 && <div className={s.dr}><span className={s.quiet}>No drawing for this line yet.</span></div>}
                           {mine.map((d) => (
                             <div key={d.id} className={s.dr}>
-                              <Link href={ROUTES.drawing(d.id)} className={`${s.rowLink} ${s.drText}`}><b>{d.no}</b><span>{d.title}{d.size.pieces ? `, ${n(d.size.pieces)} pieces${sizeText(d.size) ? ` × ${sizeText(d.size)}` : ""}` : ""}</span></Link>
+                              <Link href={ROUTES.drawing(d.id)} className={`${s.rowLink} ${s.drText}`}><b>{d.no}</b><span>{d.title}{d.size.pieces ? `, ${n(d.size.pieces)} ${d.size.pieces === 1 ? "piece" : "pieces"}${sizeText(d.size) ? ` × ${sizeText(d.size)}` : ""}` : ""}</span></Link>
                               <StatusPill label={FLOW_FO_LABEL[d.fo]} tone={FLOW_FO_TONE[d.fo]} />
                             </div>
                           ))}

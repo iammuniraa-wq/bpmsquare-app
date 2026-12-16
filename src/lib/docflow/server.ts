@@ -1,6 +1,8 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ROUTES, type TenantFeatures } from "@/lib/constants";
+import { ROUTES, type TenantConfig, type TenantFeatures } from "@/lib/constants";
+import { flowStageLabel, isDrawingsFlow } from "@/lib/contractProjects/flow";
+import { projectsWithRequirementSent } from "@/lib/contractProjects/flowServer";
 import { DOC_FEATURE, DOC_RANK, flowColumns, plannedNext, statusText, toneFor, type DocKind, type FlowColumn, type FlowDoc, type FlowTone } from "./flow";
 
 // Walks the links between documents from one record and returns the chain the strip draws. Every query runs on the admin
@@ -271,10 +273,15 @@ export async function walkDocumentFlow(admin: Admin, tenantId: string, start: { 
 export type DocumentFlowData = { columns: FlowColumn[]; count: number };
 
 /** The strip for one record: only kinds whose module this workspace has, and nothing at all when the record stands alone. */
-export async function buildDocumentFlow(admin: Admin, tenantId: string, features: Partial<TenantFeatures> | null | undefined, start: { kind: DocKind; id: string }): Promise<DocumentFlowData | null> {
+export async function buildDocumentFlow(admin: Admin, tenantId: string, features: Partial<TenantFeatures> | null | undefined, start: { kind: DocKind; id: string }, config?: TenantConfig | null): Promise<DocumentFlowData | null> {
   const f = (features ?? {}) as Partial<Record<keyof TenantFeatures, unknown>>;
   const docs = (await walkDocumentFlow(admin, tenantId, start)).filter((d) => d.current || f[DOC_FEATURE[d.kind]] === true);
   if (!docs.some((d) => d.current)) return null;
+  const projects = isDrawingsFlow(config) ? docs.filter((d) => d.kind === "contract_project") : [];
+  if (projects.length > 0) {
+    const sent = await projectsWithRequirementSent(admin, tenantId, projects.map((p) => p.id));
+    for (const p of projects) p.status = flowStageLabel({ closed: p.status === statusText("closed"), requirementSent: sent.has(p.id) });
+  }
   const planned = plannedNext(docs, f);
   if (docs.length < 2 && !planned) return null;
   return { columns: flowColumns(docs, planned), count: docs.length };

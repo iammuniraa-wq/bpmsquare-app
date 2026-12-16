@@ -63,7 +63,7 @@ export default async function DrawingFlowPage({ drawing, views, deal, project, c
   else if (!rev) primary = <NewRevisionButton drawingId={id} current={null} />;
   else if (fo === "final") primary = <NewRevisionButton drawingId={id} current={rev.rev_label} />;
   else if (fo === "approved" && project) primary = <Button variant="primary" href={`${ROUTES.contractProject(project.id)}?tab=requirements`} data-guide="drawings.requirement">Item requirement</Button>;
-  else if (fo !== "none" && isAdmin && tab !== "push") primary = <RefreshFoButton drawingId={id} revisionId={rev.id} />;
+  else if (fo !== "none" && isAdmin && tab !== "push") primary = <RefreshFoButton drawingId={id} revisionId={rev.id} quiet={tab === "extract"} />;
   else if (fo === "none" && hasRules && tab !== "push") primary = block ? <Button variant="primary" disabled data-guide="drawings.push">Push to D365</Button> : <Button variant="primary" href={`${basePath}?tab=push`} data-guide="drawings.push">Push to D365</Button>;
 
   const fields = [
@@ -112,7 +112,7 @@ export default async function DrawingFlowPage({ drawing, views, deal, project, c
             </div>
           ),
         },
-        ...(hasRules ? [{ id: "push", label: "Push to D365", content: <PushPanel drawingId={id} revisions={views} extractHref={basePath} blocked={block} /> }] : []),
+        ...(hasRules ? [{ id: "push", label: "Push to D365", content: <PushPanel drawingId={id} revisions={views} extractHref={basePath} extractLabel="Lines" blocked={block} /> }] : []),
         {
           id: "revisions", label: "Revisions", count: views.length,
           content: <div style={{ display: "grid", gap: 12 }}><RevisionsPanel drawingId={id} revisions={views} canEdit={act} hasOpen={hasOpen} flow fileFixed={!!approval} /><CompareSection drawingId={id} revisions={views} /></div>,

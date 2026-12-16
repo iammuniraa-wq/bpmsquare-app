@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { tipTextProblems } from "@/lib/infoTip";
 import { flowDrawingStage } from "@/lib/drawings/flowStatus";
-import { flowStage, isDrawingsFlow, lineProgress, measureOf, perPiece, sizeText, type DrawingSize } from "./flow";
+import { odataContainsAny } from "@/lib/connectors/d365/mapping";
+import { flowStage, flowStageLabel, isDrawingsFlow, lineProgress, measureOf, perPiece, sizeText, type DrawingSize } from "./flow";
 import { FLOW_TIPS } from "./flowTips";
 
 const size = (p: Partial<DrawingSize>): DrawingSize => ({ pieces: null, area_m2: null, volume_m3: null, weight_t: null, ...p });
@@ -21,6 +22,11 @@ describe("stages", () => {
     expect(flowStage({ closed: false, requirementSent: false })).toMatchObject({ current: 0, allDone: false });
     expect(flowStage({ closed: false, requirementSent: true }).current).toBe(1);
     expect(flowStage({ closed: true, requirementSent: false })).toMatchObject({ current: 2, allDone: true });
+  });
+  it("says the stage in the same word everywhere", () => {
+    expect(flowStageLabel({ closed: false, requirementSent: false })).toBe("Engineering");
+    expect(flowStageLabel({ closed: false, requirementSent: true })).toBe("Sent to D365");
+    expect(flowStageLabel({ closed: true, requirementSent: true })).toBe("Closed");
   });
   it("drawing: uploaded, checked, in D365", () => {
     expect(flowDrawingStage({ checked: false, fo: "none" }).current).toBe(0);
@@ -64,5 +70,17 @@ describe("wiring", () => {
     expect(src("lib/connectors/d365/itemPush/server.ts")).toContain("pushApprovalBlock(");
     expect(src("lib/drawings/writes.ts").match(/approvalFreezesFile\(ctx/g)).toHaveLength(2);
     expect(src("app/api/estimates/[id]/quote/route.ts")).toContain("estimateApprovalBlock(");
+  });
+});
+
+describe("finding a D365 project by text", () => {
+  it("uses asterisks on Finance and Operations, which has no contains()", () => {
+    expect(odataContainsAny(["ProjectID", "ProjectName"], "Alfa", "fo")).toBe("(ProjectID eq '*Alfa*' or ProjectName eq '*Alfa*')");
+    expect(odataContainsAny(["ProjectID"], " a*b? ", "fo")).toBe("(ProjectID eq '*a b*')");
+  });
+  it("keeps contains() elsewhere, escapes quotes and asks nothing for an empty text", () => {
+    expect(odataContainsAny(["name", "name"], "O'Brien", "sales")).toBe("(contains(name,'O''Brien'))");
+    expect(odataContainsAny(["name"], "**", "fo")).toBeNull();
+    expect(odataContainsAny(["name"], "  ", "sales")).toBeNull();
   });
 });

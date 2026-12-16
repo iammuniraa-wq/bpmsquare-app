@@ -67,9 +67,10 @@ export async function listProjects(admin: SupabaseClient, tenantId: string, para
 
   const counts: Record<string, number> = { all: all.length };
   for (const s of PROJECT_STATUSES) counts[s] = all.filter((r) => r.status === s).length;
+  counts.open = all.length - counts.closed;
 
   const term = (params.q ?? "").trim().toLowerCase();
-  let rows = all.filter((r) => (!params.status || params.status === "all" || r.status === params.status)
+  let rows = all.filter((r) => (!params.status || params.status === "all" || (params.status === "open" ? r.status !== "closed" : r.status === params.status))
     && (!term || [r.name, r.ref, r.account_name].some((v) => (v ?? "").toLowerCase().includes(term))));
   const sort = (SORTS as readonly string[]).includes(params.sort ?? "") ? (params.sort as SortKey) : "updated_at";
   const dir = params.dir === "asc" ? 1 : -1;

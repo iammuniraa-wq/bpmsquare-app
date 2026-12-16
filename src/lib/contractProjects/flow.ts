@@ -14,6 +14,9 @@ export function flowStage(p: { closed: boolean; requirementSent: boolean }): { l
   return { labels: [...FLOW_STAGES], current: p.closed ? 2 : p.requirementSent ? 1 : 0, allDone: p.closed };
 }
 
+/** The stage as one word, for a list and for the Related tab: the same word the project's own page shows. */
+export const flowStageLabel = (p: { closed: boolean; requirementSent: boolean }): (typeof FLOW_STAGES)[number] => FLOW_STAGES[flowStage(p).current];
+
 // ── BOQ: sold, drawn, left ───────────────────────────────────────────────────────────────────────────────────────
 
 export type BoqMeasure = "area" | "volume" | "weight" | "pieces";

@@ -118,6 +118,13 @@ export async function countDealDrawings(admin: SupabaseClient, tenantId: string,
 }
 
 /** True once one item requirement of the project reached D365. */
+/** Which of these projects have an item requirement in D365. A database without the table yet reads as none. */
+export async function projectsWithRequirementSent(admin: SupabaseClient, tenantId: string, projectIds: string[]): Promise<Set<string>> {
+  if (projectIds.length === 0) return new Set();
+  const { data } = await admin.from("project_item_requirements").select("project_id").eq("tenant_id", tenantId).in("project_id", projectIds).eq("status", "sent").limit(1000);
+  return new Set(((data ?? []) as { project_id: string }[]).map((r) => r.project_id));
+}
+
 export async function requirementSent(admin: SupabaseClient, tenantId: string, projectId: string): Promise<{ lines: number; sent: boolean }> {
   const { data } = await admin.from("project_item_requirements").select("status").eq("tenant_id", tenantId).eq("project_id", projectId).limit(1000);
   const rows = (data ?? []) as { status: string }[];

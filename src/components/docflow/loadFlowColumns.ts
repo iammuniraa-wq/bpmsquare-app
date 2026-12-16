@@ -22,7 +22,7 @@ export async function loadFlowColumns(kind: DocKind, id: string): Promise<FlowCo
   }
   let data;
   try {
-    data = await buildDocumentFlow(createAdminSupabase(), tenantId, tenant.features, { kind, id });
+    data = await buildDocumentFlow(createAdminSupabase(), tenantId, tenant.features, { kind, id }, tenant.config);
   } catch (e) {
     console.error("document flow", e);
     return null;
