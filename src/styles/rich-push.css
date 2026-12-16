@@ -1,0 +1,36 @@
+/* Rich "Push to D365" view (src/components/drawings/RichPushView.tsx). Rendered only for a Rich workspace; every rule is under the Rich
+   attribute and uses the --rich-* tokens. Three boxes become one column on a phone; targets are at least 44px. */
+[data-rich="true"] .rich-push { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+[data-rich="true"] .rich-push__alert { border-radius: 12px; padding: 12px 16px; background: var(--rich-warm-soft); color: var(--rich-warm-ink); font-size: 1rem; }
+[data-rich="true"] .rich-push__alert ul { margin: 0; padding-left: 18px; }
+[data-rich="true"] .rich-push__boxes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+[data-rich="true"] .rich-push__box { background: var(--rich-surface); border-radius: 16px; box-shadow: var(--rich-shadow-1); padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+[data-rich="true"] .rich-push__label { color: var(--rich-ink-3); font-size: .875rem; }
+[data-rich="true"] .rich-push__none { color: var(--rich-ink-3); }
+[data-rich="true"] .rich-push__copy { all: unset; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; cursor: pointer; border-radius: 10px; }
+[data-rich="true"] .rich-push__copy:focus-visible { outline: 2px solid var(--rich-focus); outline-offset: 2px; }
+[data-rich="true"] .rich-push__copy code { font: 600 1rem ui-monospace, Consolas, monospace; overflow-wrap: anywhere; color: var(--rich-ink); }
+[data-rich="true"] .rich-push__copy span { color: var(--rich-violet-ink); font-size: .875rem; }
+[data-rich="true"] .rich-push__status { display: inline-flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 600; color: var(--rich-ink-2); }
+[data-rich="true"] .rich-push__status i { width: 9px; height: 9px; border-radius: 50%; background: var(--rich-hair); }
+[data-rich="true"] .rich-push__status[data-tone="ok"] i { background: var(--rich-good); }
+[data-rich="true"] .rich-push__status[data-tone="wait"] i { background: var(--rich-warm); }
+[data-rich="true"] .rich-push__next { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-radius: 14px; background: var(--rich-violet-soft); color: var(--rich-violet-ink); font-size: 1rem; }
+[data-rich="true"] .rich-push__next > span:first-child { flex: 1 1 260px; min-width: 0; }
+[data-rich="true"] .rich-push__next .bpm-btn { min-height: 44px; margin-left: auto; }
+[data-rich="true"] .rich-push__why { color: var(--rich-warm-ink); }
+[data-rich="true"] .rich-push__final { color: var(--rich-good-ink); font-weight: 600; }
+[data-rich="true"] .rich-push__more { background: var(--rich-surface); border-radius: 14px; box-shadow: var(--rich-shadow-1); padding: 0 16px; }
+[data-rich="true"] .rich-push__more summary { cursor: pointer; min-height: 48px; display: flex; align-items: center; color: var(--rich-ink-2); font-size: 1rem; }
+[data-rich="true"] .rich-push__more[open] { padding-bottom: 14px; }
+[data-rich="true"] .rich-push__table { width: 100%; border-collapse: collapse; font-size: 1rem; }
+[data-rich="true"] .rich-push__table th { text-align: left; color: var(--rich-ink-3); font-weight: 500; font-size: .875rem; padding: 8px 6px; border-bottom: 1px solid var(--rich-hair); }
+[data-rich="true"] .rich-push__table td { padding: 10px 6px; border-bottom: 1px solid var(--rich-hair); }
+[data-rich="true"] .rich-push__table .n { text-align: right; font-variant-numeric: tabular-nums; }
+[data-rich="true"] .rich-push__dl { display: grid; gap: 8px; margin: 0 0 10px; }
+[data-rich="true"] .rich-push__dl div { display: flex; gap: 10px; flex-wrap: wrap; }
+[data-rich="true"] .rich-push__dl dt { color: var(--rich-ink-3); min-width: 110px; }
+[data-rich="true"] .rich-push__dl dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  [data-rich="true"] .rich-push__boxes { grid-template-columns: 1fr; }
+}

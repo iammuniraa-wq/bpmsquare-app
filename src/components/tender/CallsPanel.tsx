@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRichUi } from "@/lib/tenant-context";
+import { RICH_TENDER_COPY } from "@/lib/tender/richCopy";
 import { c } from "@/lib/theme";
 import Button from "@/components/ui/Button";
 import SettingsSection from "@/components/settings/SettingsSection";
+import RichSection from "@/components/rich/RichSection";
 import { CALL_KIND_LABEL, CALL_LIMITS, isOverdue, type CallsData, type CallView } from "@/lib/tender/calls";
 import { LogCallButton } from "./LogCall";
 import { callsUrl, mergeCalls, reloadAfterSave, type CallsScope } from "./refreshAfterSave";
@@ -24,6 +27,7 @@ export default function CallsPanel({ opportunityId, data: serverData, todayKey, 
   /** Called after a change is saved and the list reloaded, so the page's other facts (header, overdue chip) refresh. */
   onChanged?: () => void;
 }) {
+  const rich = useRichUi();
   const [data, setData] = useState(serverData);
   useEffect(() => { setData(serverData); }, [serverData]);
   const [showAll, setShowAll] = useState(initialShowAll);
@@ -46,8 +50,7 @@ export default function CallsPanel({ opportunityId, data: serverData, todayKey, 
 
   const summary = data.pending ? "Needs a database update" : data.calls.length === 0 ? "Nothing logged yet" : `${data.calls.length} logged · latest ${fmtStamp(data.calls[0].occurred_at)}`;
 
-  return (
-    <SettingsSection id="tender.calls" title="Calls and visits" summary={summary} defaultOpen>
+  const body = (
       <div data-guide="tender.calls" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {data.pending && <div role="alert" data-guide="tender.calls.pending" style={{ fontSize: 13, color: "var(--amberink)" }}>Logged calls need a database update (migration 0225). Ask your administrator to apply it.</div>}
         {error && <div role="alert" style={{ background: "var(--err-bg)", border: "1px solid var(--err-line)", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, color: "var(--err-ink)" }}>{error}</div>}
@@ -102,6 +105,8 @@ export default function CallsPanel({ opportunityId, data: serverData, todayKey, 
           <div><Button variant="quiet" size="sm" data-guide="tender.calls.show_all" style={{ minHeight: 44 }} onClick={() => setShowAll(true)}>Show all {data.calls.length}</Button></div>
         )}
       </div>
-    </SettingsSection>
   );
+  return rich
+    ? <RichSection id="tender.calls" title={RICH_TENDER_COPY.callsHeading} hint={summary} defaultOpen>{body}</RichSection>
+    : <SettingsSection id="tender.calls" title="Calls and visits" summary={summary} defaultOpen>{body}</SettingsSection>;
 }

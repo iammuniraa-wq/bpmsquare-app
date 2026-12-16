@@ -11,6 +11,7 @@ import PageHeader from "@/components/PageHeader";
 import TabTitle from "@/components/TabTitle";
 import DealRoom from "@/components/tender/DealRoom";
 import { LogCallButton } from "@/components/tender/LogCall";
+import { isRichTenant } from "@/lib/nova/isNovaTenant";
 
 /**
  * The Deal Room as a page of its own (the way into it on a phone; also a shareable address for colleagues). Same gates as the
@@ -37,7 +38,7 @@ export default async function DealRoomPage({ params }: { params: Promise<{ id: s
       <div style={{ marginBottom: 8 }}>
         <Link href={ROUTES.pipelineDetail(id)} style={{ fontSize: 11.5, color: c.muted, textDecoration: "none" }}>← {opp.title}</Link>
       </div>
-      <PageHeader title="Deal Room" subtitle={[opp.ref, opp.title].filter(Boolean).join(" · ")} />
+      <PageHeader title={isRichTenant(tenant) ? "Room" : "Deal Room"} subtitle={[opp.ref, opp.title].filter(Boolean).join(" · ")} />
       <DealRoom opportunityId={id} currentUserId={userId} isAdmin={role === "admin"} headerExtra={canLogCall ? <LogCallButton opportunityId={id} /> : undefined} />
     </div>
   );

@@ -24,6 +24,7 @@ import { useCards } from "./useCards";
 import CompareAward from "./costing/CompareAward";
 import PriceRowsPanel from "./costing/PriceRowsPanel";
 import { postReprice } from "./quantityGuard";
+import { useRichUi } from "@/lib/tenant-context";
 
 // The Costing tab of a tender deal (docs/design/gcc-tender-deals.md section 25): everything that gives a BOQ row its cost, in one list.
 // Estimates and RFQs together, each with the BOQ rows it prices, its state, its total and its age; one "New RFQ" form; the compare-and-
@@ -64,6 +65,7 @@ export default function CostingTab({ opportunityId, canEdit, onError, onNotice, 
   const compareRef = useRef<HTMLDivElement>(null);
   const doneRef = useRef<HTMLDivElement>(null);
   const cards = useCards(layout);
+  const rich = useRichUi();
 
   const load = useCallback(async () => {
     try {
@@ -137,6 +139,8 @@ export default function CostingTab({ opportunityId, canEdit, onError, onNotice, 
   }
 
   const empty = data.items.length === 0;
+  // Rich theme: one summary line instead of five tiles, one pair of creation buttons, chips that say what they open (plan 5.4, 5.5).
+  const needCost = costed == null ? t.unpriced : noCost;
   return (
     <div className="bpm-tap" data-guide="costing.tab" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       {data.pending_estimates && <div role="alert" data-guide="costing.pending_estimates" style={{ fontSize: 13, color: "var(--amberink)" }}>{PENDING_EST}</div>}
@@ -144,7 +148,13 @@ export default function CostingTab({ opportunityId, canEdit, onError, onNotice, 
       {loadError && <div role="alert" style={{ fontSize: 13, color: "var(--redink)" }}>{loadError}</div>}
       {data.prices_locked && <div role="note" data-guide="costing.locked" style={{ fontSize: 13, color: "var(--amberink)" }}>{data.prices_locked}</div>}
 
-      <StatStrip guide="costing.strip">
+      {rich && (
+        <div data-guide="costing.strip" className="rich-tender-foot">
+          <span>{t.priced} of {data.boq.rows} priced · {needCost} need a cost · {t.rfqs_out} {t.rfqs_out === 1 ? "RFQ" : "RFQs"} out · {t.replies_in} {t.replies_in === 1 ? "reply" : "replies"} in</span>
+          <InfoTip label="Costing summary">{COSTING_TIPS.needCost}</InfoTip>
+        </div>
+      )}
+      {!rich && <StatStrip guide="costing.strip">
         <StatTile tone={t.unpriced === 0 && data.boq.rows > 0 && rateOnly === 0 ? "good" : "info"} label="Rows priced" info={COSTING_TIPS.rowsPriced} value={String(t.priced)}
           sub={`of ${data.boq.rows} BOQ row${data.boq.rows === 1 ? "" : "s"}${costed == null ? "" : ` · ${costed} with a known cost`}`} />
         {costed == null ? (
@@ -155,15 +165,15 @@ export default function CostingTab({ opportunityId, canEdit, onError, onNotice, 
         )}
         <StatTile tone="info" label="RFQs out" info={COSTING_TIPS.rfqsOut} value={String(t.rfqs_out)} sub={t.rfqs_out > 0 ? "with suppliers" : "none open"} />
         <StatTile tone={t.replies_in > 0 ? "good" : "neutral"} label="Replies in" info={COSTING_TIPS.repliesIn} value={String(t.replies_in)} sub={t.replies_in > 0 ? "from suppliers" : "none to compare"} />
-      </StatStrip>
+      </StatStrip>}
 
       {(t.unpriced > 0 || data.boq.stale > 0 || rateOnly > 0) && (
         <div data-guide="costing.unpriced" style={{ display: "flex", flexWrap: "wrap", gap: "2px 12px", alignItems: "center", fontSize: 13, color: c.ink }}>
           {rateOnly > 0 && <span data-guide="costing.rate_only" style={{ color: "var(--amberink)", fontWeight: 600 }}>{rateOnly} priced row{rateOnly === 1 ? " has" : "s have"} a selling rate only, no known cost</span>}
-          {t.unpriced > 0 && <b>{t.unpriced} row{t.unpriced === 1 ? "" : "s"} still need a cost</b>}
-          {t.unpriced > 0 && onOpenBoq && <Button variant="secondary" size="sm" onClick={() => onOpenBoq("unpriced")} style={{ minHeight: 44 }} data-guide="costing.unpriced.open">Show them in the Bill of quantities</Button>}
-          {data.boq.stale > 0 && <span style={{ color: "var(--amberink)" }}>{data.boq.stale} price{data.boq.stale === 1 ? " is" : "s are"} out of date</span>}
-          {data.boq.stale > 0 && onOpenBoq && <Button variant="quiet" size="sm" onClick={() => onOpenBoq("stale")} style={{ minHeight: 44 }} data-guide="costing.stale.open">Show them</Button>}
+          {t.unpriced > 0 && !rich && <b>{t.unpriced} row{t.unpriced === 1 ? "" : "s"} still need a cost</b>}
+          {t.unpriced > 0 && onOpenBoq && <Button variant="secondary" size="sm" onClick={() => onOpenBoq("unpriced")} style={{ minHeight: 44 }} data-guide="costing.unpriced.open">{rich ? `${t.unpriced} unpriced` : "Show them in the Bill of quantities"}</Button>}
+          {data.boq.stale > 0 && !rich && <span style={{ color: "var(--amberink)" }}>{data.boq.stale} price{data.boq.stale === 1 ? " is" : "s are"} out of date</span>}
+          {data.boq.stale > 0 && onOpenBoq && <Button variant="quiet" size="sm" onClick={() => onOpenBoq("stale")} style={{ minHeight: 44 }} data-guide="costing.stale.open">{rich ? `${data.boq.stale} out of date` : "Show them"}</Button>}
         </div>
       )}
 
@@ -192,7 +202,7 @@ export default function CostingTab({ opportunityId, canEdit, onError, onNotice, 
           <EmptyState
             title="Nothing costed yet"
             text={t.unpriced > 0 ? "Build an estimate from a template or ask suppliers for prices, then they show here with the rows they price." : "Estimates and RFQs for this tender show here."}
-            action={canEdit && data.can_edit ? (
+            action={canEdit && data.can_edit && !rich ? (
               <span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
                 {data.estimates_on && !data.pending_estimates && data.can_create_estimate && <Button variant="secondary" style={{ minHeight: 44 }} onClick={() => setNewEstimate(true)} data-guide="costing.empty.estimate">New estimate</Button>}
                 {showNewRfq && newRfq("New RFQ", "costing.empty.rfq")}

@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { ROUTES } from "@/lib/constants";
 import { OPPORTUNITY_SOURCES, OPPORTUNITY_SOURCE_LABEL } from "@/lib/sales/opportunity";
 import { TENDER_PORTALS, TENDER_PORTAL_LABEL, suggestedTenderTitle } from "@/lib/tender/rules";
-import { useCurrency } from "@/lib/tenant-context";
+import { useCurrency, useRichUi } from "@/lib/tenant-context";
+import Button from "@/components/ui/Button";
 import { TENDER_TIPS } from "@/lib/tender/tips";
 import { READ_TIPS } from "@/lib/tender/read/tips";
 import ObjectFormPage from "@/components/page/ObjectFormPage";
@@ -36,6 +37,11 @@ function localInput(iso: string): string {
 export default function NewTenderForm({ accounts: initialAccounts, contacts = [] }: { accounts: { id: string; name: string }[]; contacts?: { id: string; name: string; account_id: string }[] }) {
   const router = useRouter();
   const cur = useCurrency();
+  // Rich theme: one card title each, the reader folded away, four rarely needed fields behind "More" (same fields, same POST).
+  const rich = useRichUi();
+  const [readOpen, setReadOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const showMore = !rich || moreOpen;
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [form, setForm] = useState({ account_id: "", title: "", contact_id: "", amount: "", tender_no: "", issuer_name: "", portal: "", closing_at: "", source: "direct" });
@@ -142,7 +148,10 @@ export default function NewTenderForm({ accounts: initialAccounts, contacts = []
       maxWidth={720}
     >
       <TopAlert message={error} guide="tender.new.alert" />
-      <Card padding={18} title={read ? "Read from the tender package" : "Read tender package"} info={READ_TIPS.reader}>
+      {rich && !read && !readOpen && (
+        <div><Button variant="secondary" style={{ minHeight: 44 }} data-guide="tender.read.open" onClick={() => setReadOpen(true)}>Read the tender package (optional)</Button></div>
+      )}
+      {(!rich || read || readOpen) && <Card padding={18} title={rich ? "Read the tender package" : read ? "Read from the tender package" : "Read tender package"} info={READ_TIPS.reader}>
         {read
           ? <>
               <TenderReadReview result={read} kept={kept} language={language} onLanguage={setLanguage}
@@ -150,8 +159,8 @@ export default function NewTenderForm({ accounts: initialAccounts, contacts = []
               {!createdId && <button type="button" onClick={() => setRead(null)} style={{ marginTop: 10, minHeight: 44, background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--blueink)", fontSize: 12.5 }} data-guide="tender.read.again">Read other documents</button>}
             </>
           : <TenderPackageReader onRead={onRead} onError={setError} />}
-      </Card>
-      <Card padding={18} title="New tender" info={TENDER_TIPS.newTender}>
+      </Card>}
+      <Card padding={18} title={rich ? "Tender" : "New tender"} info={TENDER_TIPS.newTender}>
         <div className="fg2">
           <Field label="Account" required guide="tender.field.account">
             <Select value={form.account_id} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, account_id: v, contact_id: "" })); }} autoFocus>
@@ -171,36 +180,37 @@ export default function NewTenderForm({ accounts: initialAccounts, contacts = []
           <Field label="Title" required info={TENDER_TIPS.title} guide="tender.field.title">
             <Input value={title} onChange={(e) => { setTitleEdited(true); setForm((f) => ({ ...f, title: e.target.value })); }} maxLength={200} placeholder="e.g. Saudi Aramco tender" />
           </Field>
-          <Field label="Contact" info={TENDER_TIPS.contact} guide="tender.field.contact">
+          {showMore && <Field label="Contact" info={TENDER_TIPS.contact} guide="tender.field.contact">
             <Select value={form.contact_id} onChange={set("contact_id")} disabled={!form.account_id}>
               <option value="">{!form.account_id ? "— Pick the account first —" : accountContacts.length ? "— Not set —" : "— No contacts on this account —"}</option>
               {accountContacts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </Select>
-          </Field>
+          </Field>}
           <Field label={`Expected value (${cur.code})`} info={TENDER_TIPS.expectedValue} guide="tender.field.amount">
             <Input type="number" inputMode="decimal" min={0} step="any" value={form.amount} onChange={set("amount")} placeholder="Optional" />
           </Field>
           <Field label="Tender number" info={TENDER_TIPS.tenderNo} guide="tender.field.tender_no">
             <Input value={form.tender_no} onChange={set("tender_no")} maxLength={60} placeholder="e.g. ARB-4400123" />
           </Field>
-          <Field label="Issuer" info={TENDER_TIPS.issuer} guide="tender.field.issuer">
+          {showMore && <Field label="Issuer" info={TENDER_TIPS.issuer} guide="tender.field.issuer">
             <Input value={form.issuer_name} onChange={set("issuer_name")} maxLength={200} placeholder="e.g. Saudi Aramco" />
-          </Field>
-          <Field label="Portal" info={TENDER_TIPS.portal} guide="tender.field.portal">
+          </Field>}
+          {showMore && <Field label="Portal" info={TENDER_TIPS.portal} guide="tender.field.portal">
             <Select value={form.portal} onChange={set("portal")}>
               <option value="">— Not set —</option>
               {TENDER_PORTALS.map((p) => <option key={p} value={p}>{TENDER_PORTAL_LABEL[p]}</option>)}
             </Select>
-          </Field>
+          </Field>}
           <Field label="Bid end date" info={TENDER_TIPS.closing} guide="tender.field.closing">
             <Input type="datetime-local" value={form.closing_at} onChange={set("closing_at")} />
           </Field>
-          <Field label="Source" info={TENDER_TIPS.source} guide="tender.field.source">
+          {showMore && <Field label="Source" info={TENDER_TIPS.source} guide="tender.field.source">
             <Select value={form.source} onChange={set("source")}>
               {OPPORTUNITY_SOURCES.map((s) => <option key={s} value={s}>{OPPORTUNITY_SOURCE_LABEL[s]}</option>)}
             </Select>
-          </Field>
+          </Field>}
         </div>
+        {rich && !moreOpen && <div style={{ marginTop: 8 }}><Button variant="quiet" style={{ minHeight: 44 }} data-guide="tender.new.more" onClick={() => setMoreOpen(true)}>More: contact, issuer, portal, source</Button></div>}
       </Card>
     </ObjectFormPage>
   );

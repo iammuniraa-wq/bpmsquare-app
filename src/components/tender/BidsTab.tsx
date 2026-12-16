@@ -18,6 +18,7 @@ import { toneTokens } from "@/lib/ui/tone";
 import { bidsUrl, mergeBids, reloadAfterSave } from "./refreshAfterSave";
 import BidDocuments from "./BidDocuments";
 import SentToClient from "./SentToClient";
+import { useRichUi } from "@/lib/tenant-context";
 import PaymentTermsPicker from "@/components/contractProjects/PaymentTermsPicker";
 
 // The Bid tab of a tender deal (docs/design/gcc-tender-deals.md sections 15 and 26): a readiness line that warns and never blocks,
@@ -60,6 +61,8 @@ export default function BidsTab({ opportunityId, data: pageData, stage, outcome,
   initialCompare?: { from: number; to: number; diff: BidDiff } | null;
   initialSubmitOpen?: boolean;
 }) {
+  // Rich theme: one line instead of four tiles, no running text under the buttons (plan 5.4, 5.5).
+  const rich = useRichUi();
   // The versions follow a submit at once (reloaded from the bids endpoint); the working total is always the page's own.
   const [loaded, setLoaded] = useState({ versions: pageData.versions, pending: pageData.pending });
   useEffect(() => { setLoaded({ versions: pageData.versions, pending: pageData.pending }); }, [pageData.versions, pageData.pending]);
@@ -201,12 +204,18 @@ export default function BidsTab({ opportunityId, data: pageData, stage, outcome,
         {data.pending && <div role="alert" data-guide="tender.bids.pending" style={{ fontSize: 13, color: "var(--amberink)" }}>Bid versions need a database update (migration 0225). Ask your administrator to apply it.</div>}
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         {checks && open && !data.pending && !askSubmit && (toSubmit ? <ReadinessLine warnings={readiness} /> : latest && <SubmittedLine versionNo={latest.version_no} />)}
-        <StatStrip guide="tender.bids.summary">
+        {rich && (
+          <div data-guide="tender.bids.summary" className="rich-tender-foot">
+            <span>Lines total now <b>{fmt(data.working_total)}</b>{latest ? ` · Last submitted ${fmt(latest.total)} (version ${latest.version_no})` : " · Nothing submitted"}{vsPrevious !== null ? ` · Vs previous ${deltaText(vsPrevious, null, fmt)}` : ""}</span>
+            <InfoTip label="Lines total now">{TENDER_TIPS.bidWorking}</InfoTip>
+          </div>
+        )}
+        {!rich && <StatStrip guide="tender.bids.summary">
           <StatTile tone="info" label="Lines total now" info={TENDER_TIPS.bidWorking} value={fmt(data.working_total)} sub={workingVsLast === null ? null : workingVsLast === 0 ? "same as the last version" : `${workingVsLast > 0 ? "+" : "-"}${fmt(Math.abs(workingVsLast))} since version ${latest?.version_no}`} />
           <StatTile tone="info" label="Last submitted" value={latest ? fmt(latest.total) : "—"} sub={latest ? `Version ${latest.version_no} · ${latest.line_count} line${latest.line_count === 1 ? "" : "s"}` : "Nothing submitted"} />
           <StatTile tone="context" label="Bids submitted" value={String(versions.length)} sub={latest ? `latest is version ${latest.version_no}` : "none yet"} />
           {versions.length >= 2 && <StatTile tone={toneForDelta(vsPrevious, "warn")} label="Vs previous bid" value={deltaText(vsPrevious ?? 0, null, fmt)} sub={vsPrevious === 0 ? "unchanged" : (vsPrevious ?? 0) > 0 ? "higher than version " + versions[1].version_no : "lower than version " + versions[1].version_no} />}
-        </StatStrip>
+        </StatStrip>}
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
           {canSubmit && !canRevise && !askSubmit && (
             <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
@@ -220,9 +229,9 @@ export default function BidsTab({ opportunityId, data: pageData, stage, outcome,
               <InfoTip label="Revise bid">{TENDER_TIPS.bidRevise}</InfoTip>
             </span>
           )}
-          {!canOpenForm && !data.pending && data.canEdit && open && (
-            <span style={{ fontSize: 12.5, color: c.hint }}>A bid is submitted from Estimating or Clarifications.</span>
-          )}
+          {!canOpenForm && !data.pending && data.canEdit && open && (rich
+            ? <InfoTip label="Submit bid">A bid is submitted from Estimating or Clarifications.</InfoTip>
+            : <span style={{ fontSize: 12.5, color: c.hint }}>A bid is submitted from Estimating or Clarifications.</span>)}
         </div>
         {canOpenForm && askSubmit && (
           <div role="group" aria-label={`Submit version ${nextNo}`} data-guide="tender.bid.form" style={{ display: "flex", flexDirection: "column", gap: 10, border: `1px solid ${c.line}`, borderRadius: 10, padding: 12 }}>
