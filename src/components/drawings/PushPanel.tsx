@@ -135,6 +135,8 @@ export default function PushPanel({ drawingId, revisions, extractHref, extractLa
   }
 
   if (rich) {
+    // Until D365's answer is in, "Not sent" would be a guess: a drawing that was sent showed it for a second.
+    if (!flow.state && !flow.error) return <div className={s.quiet} role="status">Loading</div>;
     return (
       <RichPushView
         flow={flow} row={row} state={flow.state} steps={pushSteps([stages[0], stages[1], stages[2], stages[3]])} rev={rev.rev_label} final={final} approved={approved}

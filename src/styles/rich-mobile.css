@@ -47,6 +47,8 @@
   [data-rich="true"] .bpm-main table.rich-mt tbody tr:hover td { background: transparent !important; border-radius: 0 !important; }
   [data-rich="true"] .bpm-main table.rich-mt tbody td::before { content: attr(data-label); flex: none; color: var(--rich-ink-3); font-size: .8125rem; text-align: left; }
   [data-rich="true"] .bpm-main table.rich-mt tbody td[data-label=""]::before { display: none; }
+  [data-rich="true"] .bpm-main table.rich-mt tbody td[data-span="1"]:not([data-bare]) { display: block !important; text-align: left; font: inherit !important; font-size: .9375rem !important; letter-spacing: 0; }
+  [data-rich="true"] .bpm-main table.rich-mt tbody td[data-span="1"]::before { display: none; }
   [data-rich="true"] .bpm-main table.rich-mt tbody td[data-empty="1"], [data-rich="true"] .bpm-main table.rich-mt tbody td[data-bare="1"] { display: none !important; }
   /* The first value is the card's headline. */
   [data-rich="true"] .bpm-main table.rich-mt tbody td:first-child:not([data-bare]), [data-rich="true"] .bpm-main table.rich-mt tbody td[data-bare] + td {

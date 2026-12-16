@@ -78,9 +78,15 @@ describe("rich-record-header.css (phone)", () => {
     for (const l of rules) expect(l.trimStart().startsWith('[data-rich="true"]')).toBe(true);
   });
   it("shows two key fields on a phone, makes the stage bar full width and keeps targets at 44px", () => {
-    expect(css).toMatch(/@media \(max-width: 600px\)[\s\S]*data-n="3"[\s\S]*display: none/);
+    expect(css).toMatch(/@media \(max-width: 780px\)[\s\S]*data-n="3"[\s\S]*display: none/);
     expect(css).toMatch(/\.rich-rh__segs \{ width: 100%; \}/);
     expect(css).toContain("min-height: 44px");
+  });
+  it("lets the header scroll away on a phone: only the tabs and the slim row stay", () => {
+    const phone = css.slice(css.indexOf("@media (max-width: 780px)"));
+    expect(phone).toMatch(/\.rich-rh\.bpm-record-head \{ display: contents; \}/);
+    expect(phone).toMatch(/\.rich-rh__tabs \{ position: sticky;/);
+    expect(phone).toMatch(/\[data-compact="true"\] \.rich-rh__top \{\s*position: sticky;/);
   });
   it("uses tokens, not hex colours", () => {
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,6}\b/);

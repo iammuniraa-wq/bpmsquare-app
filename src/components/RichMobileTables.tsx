@@ -22,20 +22,24 @@ export default function RichMobileTables() {
         if (heads.length === 0) return;
         const labels = heads.map((h) => {
           const words = h.cloneNode(true) as HTMLElement;
-          words.querySelectorAll(".bpm-tip").forEach((tip) => tip.remove());
+          // The "i" and a heading written only for a screen reader are not words to print beside a value.
+          words.querySelectorAll('.bpm-tip, .bpm-sr-only, [class*="srOnly"]').forEach((tip) => tip.remove());
           return (words.textContent ?? "").replace(/[↕⌕]/g, "").replace(/\s+/g, " ").trim();
         });
+        const named = heads.map((h) => (h.textContent ?? "").trim() !== "");
         table.classList.add("rich-mt");
         table.querySelectorAll<HTMLTableRowElement>("tbody tr").forEach((tr) => {
           Array.from(tr.children).forEach((cell, i) => {
             if (!(cell instanceof HTMLElement)) return;
+            // A cell across the whole row (an opened line, "nothing here") is a block of its own, not one value with a label.
+            if (cell instanceof HTMLTableCellElement && cell.colSpan > 1) { if (cell.dataset.span !== "1") cell.dataset.span = "1"; return; }
             const text = (cell.textContent ?? "").replace(/\s+/g, " ").trim();
             const label = labels[i] ?? "";
             if (cell.dataset.label !== label) cell.dataset.label = label;
             // A cell a person types or picks in is never empty, whatever its text says.
             const field = cell.querySelector("input:not([type=checkbox]):not([type=hidden]), select, textarea") !== null;
             const empty = !field && (text === "" || text === "—" || text === "-");
-            const bare = !label && cell.querySelector("input[type=checkbox]") !== null;
+            const bare = !label && !named[i] && cell.querySelector("input[type=checkbox]") !== null;
             if (empty && !bare) { if (cell.dataset.empty !== "1") cell.dataset.empty = "1"; } else if (cell.dataset.empty) delete cell.dataset.empty;
             if (bare) { if (cell.dataset.bare !== "1") cell.dataset.bare = "1"; }
           });

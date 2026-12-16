@@ -57,21 +57,83 @@
 [data-rich="true"] .bpm-dle input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
 [data-rich="true"] .bpm-dle input[type="number"]::-webkit-inner-spin-button, [data-rich="true"] .bpm-dle input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
 
-/* ---- Phone ---------------------------------------------------------------- */
+/* ---- Tablet ---------------------------------------------------------------- */
 @media (max-width: 900px) {
   [data-rich="true"] .rich-rh__mid { margin-left: 0; gap: 14px; }
   [data-rich="true"] .rich-rh__extra { margin-left: 0; }
   [data-rich="true"] .rich-rh__prog { margin-left: 0; width: 100%; align-items: flex-start; min-width: 0; }
   [data-rich="true"] .rich-rh__segs { width: 100%; }
 }
-@media (max-width: 600px) {
-  [data-rich="true"] .rich-rh__title { font-size: 1.125rem; white-space: normal; }
+
+/* ---- Phone: the data gets the screen (owner, 2026-12-16) ---------------------
+   The header is no longer one pinned block. It dissolves into its rows (display: contents), so the key fields, the stage and the buttons
+   scroll away with the page. What stays is the tabs, and once the title row has gone (useRecordHeadCompact) a slim row above them with the
+   title, the one primary button and the menu. --rh-gone keeps the page from jumping when the title row shrinks to the slim one. */
+@media (max-width: 780px) {
+  [data-rich="true"] .rich-rh.bpm-record-head { display: contents; }
+  [data-rich="true"] .rich-rh__top { margin: 0 -16px; padding: 0 16px; gap: 8px; background: var(--rich-canvas); }
+  [data-rich="true"] .rich-rh__top > * { order: 4; }
+  [data-rich="true"] .rich-rh__back { order: 0; width: 36px; margin-left: -8px; }
+  [data-rich="true"] .rich-rh__title { order: 1; flex: 1 1 calc(100% - 96px); white-space: normal; font-size: 1.125rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   [data-rich="true"] .rich-rh__ref { display: none; }
+  [data-rich="true"] .rich-rh__acts { display: contents; }
+  [data-rich="true"] .rich-rh__acts > * { order: 2; }
+  [data-rich="true"] .rich-rh__acts > .rich-rh__primary { order: 5; }
+  [data-rich="true"] .rich-rh__acts > .rich-rh__slot { order: 6; }
+  [data-rich="true"] .rich-rh__acts > .rich-rh__slot:empty { display: none; }
+  [data-rich="true"] .rich-rh__acts > .rich-rh__secondary { order: 7; flex: 1 1 120px; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  [data-rich="true"] .rich-rh__acts > .rich-rh__secondary > * { flex: none; }
+  [data-rich="true"] .rich-rh__secondary > :is(.bpm-btn-primary, :has(.bpm-btn-primary)) { order: -1; }
+  [data-rich="true"] .rich-rh__top .bpm-menu { z-index: 60; }
+
+  [data-rich="true"] .rich-rh__mid { margin: 10px 0 0; gap: 8px; }
+  [data-rich="true"] .rich-rh__fields { gap: 4px 16px; }
+  [data-rich="true"] .rich-rh__field dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  [data-rich="true"] .rich-rh__field dd { font-size: .9375rem; }
   [data-rich="true"] .rich-rh__field[data-n="3"], [data-rich="true"] .rich-rh__field[data-n="4"] { display: none; }
-  [data-rich="true"] .rich-rh__fields { gap: 18px; }
-}
-@media (max-width: 600px) {
-  [data-rich="true"] .rich-rh__acts { margin-left: 0; width: 100%; justify-content: flex-start; }
+  [data-rich="true"] .rich-rh__prog { flex-direction: row; align-items: center; gap: 12px; }
+  [data-rich="true"] .rich-rh__progtext { flex: none; }
+  [data-rich="true"] .rich-rh__segs { width: auto; flex: 1; }
+  [data-rich="true"] .rich-rh__extra { margin-top: 8px; }
+
+  [data-rich="true"] .rich-rh__tabs { position: sticky; top: calc(64px + env(safe-area-inset-top, 0px)); z-index: 20; margin: 6px -16px 12px; padding: 0 16px; max-width: none; background: var(--rich-canvas); }
+
+  [data-rich="true"] .rich-rh[data-compact="true"] .rich-rh__top {
+    position: sticky; top: calc(64px + env(safe-area-inset-top, 0px)); z-index: 22; flex-wrap: nowrap; margin-bottom: var(--rh-gone, 0px);
+  }
+  [data-rich="true"] .rich-rh[data-compact="true"] .rich-rh__top > :not(.rich-rh__back, .rich-rh__title, .rich-rh__acts) { display: none !important; }
+  [data-rich="true"] .rich-rh[data-compact="true"] .rich-rh__title { flex: 1 1 0; display: block; white-space: nowrap; font-size: 1rem; }
+  [data-rich="true"] .rich-rh[data-compact="true"] .rich-rh__secondary { display: none; }
+  [data-rich="true"] .rich-rh[data-compact="true"] .rich-rh__acts > :is(.rich-rh__primary, .rich-rh__slot) { order: 2; flex: none; }
+  [data-rich="true"] .rich-rh[data-compact="true"] .rich-rh__acts > :not(.rich-rh__primary, .rich-rh__slot, .rich-rh__secondary) { order: 3; flex: none; }
+  /* The top bar is glass elsewhere; over a record the rows passing under it would read as a second, broken header. */
+  [data-rich="true"]:has(.rich-rh) .bpm-m-topbar { background: var(--rich-canvas) !important; }
+  /* Something to save or confirm on this tab comes before the record's own next step. */
+  [data-rich="true"] .rich-rh[data-compact="true"] .rich-rh__slot:not(:empty) ~ .rich-rh__primary { display: none; }
+  [data-rich="true"] .rich-rh[data-compact="true"] .rich-rh__tabs { top: calc(108px + env(safe-area-inset-top, 0px)); margin-top: 0; }
+
+  /* The line editor: one card per line. Description, then quantity, unit, rate and amount; the rest opens with the arrow. */
+  [data-rich="true"] .bpm-dle { min-width: 0 !important; border: 0 !important; overflow: visible !important; }
+  [data-rich="true"] .bpm-dle-head { display: none !important; }
+  [data-rich="true"] .bpm-dle-row { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; gap: 8px; padding: 12px 0; align-items: end !important; }
+  [data-rich="true"] .bpm-dle-row > [data-cell] { grid-column: span 2; padding: 0 !important; min-width: 0; border: 0 !important; }
+  [data-rich="true"] .bpm-dle-row > [data-label] { flex-direction: column !important; align-items: stretch !important; justify-content: flex-end !important; gap: 2px !important; }
+  [data-rich="true"] .bpm-dle-row > [data-label]::before { content: attr(data-label); font-size: .8125rem; color: var(--rich-ink-3); }
+  [data-rich="true"] .bpm-dle-row > [data-cell="desc"] { grid-column: 1 / span 5; grid-row: 1; }
+  [data-rich="true"] .bpm-dle-row > [data-cell="acts"] { grid-column: 6; grid-row: 1; align-self: start; }
+  [data-rich="true"] .bpm-dle-row > [data-cell="acts"] button { min-width: 32px; min-height: 44px; }
+  [data-rich="true"] .bpm-dle-row > [data-cell="amt"] { grid-column: 1 / -1; flex-direction: row !important; align-items: center !important; justify-content: space-between !important; }
+  [data-rich="true"] .bpm-dle-row > :is([data-cell="no"], [data-cell="none"]) { display: none !important; }
+  [data-rich="true"] .bpm-dle-row > [data-cell="from"] { grid-column: 1 / -1; }
+  [data-rich="true"] .bpm-dle-row[data-open="false"] > :is([data-cell="more"], [data-cell="from"]) { display: none !important; }
+  [data-rich="true"] .bpm-dle-row[data-open="false"] select[data-unset="true"] { display: none; }
+  [data-rich="true"] .bpm-dle :is(input:not([type="checkbox"]):not([type="radio"]), select) { min-height: 44px; font-size: 1rem !important; }
+  [data-rich="true"] .bpm-dle-option { flex-wrap: wrap; }
+
+  /* While a person reads down the page the assistant's button steps aside, so it never sits on an amount; scrolling up brings it back. */
+  [data-rich="true"]:has(.rich-rh) .bms-dock-orb { width: 46px !important; height: 46px !important; right: 12px !important; }
+  [data-rich="true"] :is(.bms-dock-orb, .bms-dock-switch) { transition: transform .25s var(--rich-ease), opacity .2s; }
+  [data-rich="true"]:is(html[data-reading="down"] *) :is(.bms-dock-orb, .bms-dock-switch)[data-dock-open="false"] { transform: translateX(88px); opacity: 0; pointer-events: none; }
 }
 
 /* ---- Related tab: the document flow as a list ------------------------------ */
@@ -99,8 +161,4 @@
 /* The open tabs and the controls stay on screen while the page scrolls (64px): the record header stops under them, not behind them. */
 @media (min-width: 781px) {
   [data-rich="true"] .bpm-record-head { top: 60px; }
-}
-/* On a phone the header runs to both edges, in line with the cards under it, so nothing shows beside it while the page scrolls. */
-@media (max-width: 780px) {
-  [data-rich="true"] .rich-rh.bpm-record-head { margin-inline: -16px; padding-inline: 16px; }
 }

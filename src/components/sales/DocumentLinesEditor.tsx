@@ -752,7 +752,7 @@ export default function DocumentLinesEditor({
   function rowActions(line: Line) {
     const open = expandedIds.has(line.id);
     return (
-      <div style={{ ...cell, gap: 2, justifyContent: "flex-end" }}>
+      <div data-cell="acts" style={{ ...cell, gap: 2, justifyContent: "flex-end" }}>
         <button type="button" onClick={() => toggleExpanded(line.id)} title={open ? "Hide details" : "Details"} style={{ ...iconBtn, transform: open ? "rotate(90deg)" : "none" }}>›</button>
         <button type="button" onClick={() => removeLine(line.id)} title="Remove" style={{ ...iconBtn, color: "var(--red)" }}>×</button>
       </div>
@@ -767,12 +767,12 @@ export default function DocumentLinesEditor({
     const product = products.find((p) => p.id === line.product_id);
     return (
       <div key={line.id}>
-        <div style={{ ...gridRow, opacity: opts.dim ? 0.55 : 1 }}>
-          <div style={{ ...cell, justifyContent: "center", fontSize: 11.5, color: c.hint, textDecoration: line.show_on_pdf ? "none" : "line-through" }} title={line.show_on_pdf ? undefined : "Hidden from the PDF"}>{line.sl_no || no}</div>
-          <div style={rich ? { ...cell, gap: 4, flexDirection: "column-reverse", alignItems: "stretch" } : { ...cell, gap: 4 }}>
+        <div className="bpm-dle-row" data-open={expandedIds.has(line.id)} style={{ ...gridRow, opacity: opts.dim ? 0.55 : 1 }}>
+          <div data-cell="no" style={{ ...cell, justifyContent: "center", fontSize: 11.5, color: c.hint, textDecoration: line.show_on_pdf ? "none" : "line-through" }} title={line.show_on_pdf ? undefined : "Hidden from the PDF"}>{line.sl_no || no}</div>
+          <div data-cell="desc" style={rich ? { ...cell, gap: 4, flexDirection: "column-reverse", alignItems: "stretch" } : { ...cell, gap: 4 }}>
             {products.length > 0 && (
               <select
-                value={line.product_id} title={product ? `${product.ref ? `${product.ref} · ` : ""}${product.name}` : "Pick a catalog product to price it with the engine"}
+                data-unset={!line.product_id} aria-label="Product" value={line.product_id} title={product ? `${product.ref ? `${product.ref} · ` : ""}${product.name}` : "Pick a catalog product to price it with the engine"}
                 onChange={(e) => {
                   const hadPrice = !!line.pricing_document_id;
                   chooseProduct(line.id, e.target.value);
@@ -786,12 +786,12 @@ export default function DocumentLinesEditor({
             )}
             <input style={cinp} value={line.description} title={rich ? line.description : undefined} onChange={(e) => updateLine(line.id, { description: e.target.value })} placeholder="What's being quoted" />
           </div>
-          <div style={cell}>
+          <div data-cell="uom" data-label="Unit" style={cell}>
             <select style={cinp} value={line.uom} onChange={(e) => updateLine(line.id, { uom: e.target.value })}>
               {uomChoices(line.uom).map((u) => <option key={u} value={u}>{u}</option>)}
             </select>
           </div>
-          <div style={cell}>
+          <div data-cell="qty" data-label="Qty" style={cell}>
             <input style={cnum} type="number" min="0" step="any" value={line.qty} onChange={(e) => {
               const qty = e.target.value;
               updateLine(line.id, { qty });
@@ -799,7 +799,7 @@ export default function DocumentLinesEditor({
             }} />
           </div>
           {showCost && (
-            <div style={{ ...cell, ...internalCell }}>
+            <div data-cell="more" data-label="Cost" style={{ ...cell, ...internalCell }}>
               <input style={cnum} type="number" min="0" step="0.01" value={line.unit_cost ?? ""} placeholder="—" aria-label="Cost per unit" data-guide="lines.cost" onChange={(e) => updateLine(line.id, { unit_cost: e.target.value })} />
             </div>
           )}
@@ -807,7 +807,7 @@ export default function DocumentLinesEditor({
             const m = marginPct(line.unit_cost, line.rate, line.discount_pct);
             const costed = parseFloat(line.unit_cost ?? "") > 0;
             return (
-              <div style={{ ...cell, ...internalCell }}>
+              <div data-cell="more" data-label="Margin %" style={{ ...cell, ...internalCell }}>
                 <input
                   style={{ ...cnum, color: m !== null && m < 0 ? "var(--err-ink)" : c.ink }} type="text" inputMode="decimal" aria-label="Margin percent" data-guide="lines.margin"
                   value={marginDraft[line.id] ?? (m === null ? "" : String(m))} placeholder="—" disabled={!costed}
@@ -818,18 +818,18 @@ export default function DocumentLinesEditor({
               </div>
             );
           })()}
-          <div style={cell}>
+          <div data-cell="rate" data-label="Rate" style={cell}>
             <input style={cnum} type="number" min="0" step="0.01" value={line.rate} onChange={(e) => onRateChange(line, e.target.value)} />
           </div>
-          <div style={cell}>
+          <div data-cell="more" data-label="Disc %" style={cell}>
             <input style={cnum} type="number" min="0" max="100" step="0.1" value={line.discount_pct} onChange={(e) => updateLine(line.id, { discount_pct: e.target.value })} />
           </div>
-          <div style={{ ...cell, justifyContent: "flex-end" }}>
+          <div data-cell="amt" data-label="Amount" style={{ ...cell, justifyContent: "flex-end" }}>
             <span style={{ ...amountText, color: c.ink }}>{inr(lineAmount(line))}</span>
           </div>
-          {showPrice && <div style={{ ...cell, overflow: "hidden" }}>{statusChip(line)}</div>}
+          {showPrice && <div data-cell="more" data-label="Price" style={{ ...cell, overflow: "hidden" }}>{statusChip(line)}</div>}
           {rich ? priceFrom && (
-            <div style={{ ...cell, flexDirection: "column", alignItems: "flex-start", justifyContent: "center", gap: 6, overflow: "hidden" }}>
+            <div data-cell="from" data-label="Price from" style={{ ...cell, flexDirection: "column", alignItems: "flex-start", justifyContent: "center", gap: 6, overflow: "hidden" }}>
               {estimatorOn && estimateCell(line)}
               {rfqModule && !(estimatorOn && estimateRefOf(line.description)) && rfqCell(line)}
             </div>
@@ -853,9 +853,9 @@ export default function DocumentLinesEditor({
     const offered = b.is_selected;
     return (
       <div key={b.id}>
-        <div style={{ ...gridRow, background: c.panel2, opacity: dim ? 0.55 : offered ? 1 : 0.6 }}>
-          <div style={{ ...cell, justifyContent: "center", color: c.hint }}>↳</div>
-          <div style={{ ...cell, gap: 6 }}>
+        <div className="bpm-dle-row" data-open={expandedIds.has(b.id)} style={{ ...gridRow, background: c.panel2, opacity: dim ? 0.55 : offered ? 1 : 0.6 }}>
+          <div data-cell="no" style={{ ...cell, justifyContent: "center", color: c.hint }}>↳</div>
+          <div data-cell="desc" style={{ ...cell, gap: 6 }}>
             <span style={{ fontSize: 11.5, color: c.muted, whiteSpace: "nowrap" }}>From qty</span>
             <input type="number" min="1" step="1" value={b.break_qty} style={{ ...cnum, width: 68, flex: "none" }} onChange={(e) => {
               const v = e.target.value;
@@ -864,27 +864,27 @@ export default function DocumentLinesEditor({
             }} />
             <span style={{ fontSize: 11, color: c.hint, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>offer at its own rate</span>
           </div>
-          <div style={{ ...cell, fontSize: 11.5, color: c.hint }}>{parent.uom}</div>
-          <div style={{ ...cell, justifyContent: "flex-end", fontSize: 12.5, color: c.muted, fontVariantNumeric: "tabular-nums" }}>{b.qty || "—"}</div>
-          {showCost && <div style={{ ...cell, ...internalCell }} />}
-          {showCost && <div style={{ ...cell, ...internalCell }} />}
-          <div style={cell}>
+          <div data-cell="uom" data-label="Unit" style={{ ...cell, fontSize: 11.5, color: c.hint }}>{parent.uom}</div>
+          <div data-cell="qty" data-label="Qty" style={{ ...cell, justifyContent: "flex-end", fontSize: 12.5, color: c.muted, fontVariantNumeric: "tabular-nums" }}>{b.qty || "—"}</div>
+          {showCost && <div data-cell="none" style={{ ...cell, ...internalCell }} />}
+          {showCost && <div data-cell="none" style={{ ...cell, ...internalCell }} />}
+          <div data-cell="rate" data-label="Rate" style={cell}>
             <input style={cnum} type="number" min="0" step="0.01" value={b.rate} onChange={(e) => onRateChange(b, e.target.value)} />
           </div>
-          <div style={{ ...cell, justifyContent: "flex-end", fontSize: 11.5, color: c.hint }}>{parent.discount_pct || "0"}%</div>
-          <div style={{ ...cell, justifyContent: "flex-end", gap: 6 }}>
+          <div data-cell="more" data-label="Disc %" style={{ ...cell, justifyContent: "flex-end", fontSize: 11.5, color: c.hint }}>{parent.discount_pct || "0"}%</div>
+          <div data-cell="amt" data-label="Amount" style={{ ...cell, justifyContent: "flex-end", gap: 6 }}>
             <label style={{ display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer" }} title={offered ? "Offered on the quote — untick to leave it off the PDF" : "Not on the quote — tick to offer this quantity"}>
               <input type="checkbox" checked={offered} onChange={(e) => toggleBreak(b.id, e.target.checked)} style={{ margin: 0 }} />
               <span style={{ fontSize: 10.5, color: offered ? c.accent : c.hint, fontWeight: 600 }}>offer</span>
             </label>
             <span style={{ ...amountText, color: c.muted }}>{inr(lineAmount(b))}</span>
           </div>
-          {showPrice && <div style={{ ...cell, overflow: "hidden" }}>{statusChip(b)}</div>}
-          {rich ? priceFrom && <div style={cell} /> : (<>
+          {showPrice && <div data-cell="more" data-label="Price" style={{ ...cell, overflow: "hidden" }}>{statusChip(b)}</div>}
+          {rich ? priceFrom && <div data-cell="none" style={cell} /> : (<>
             {rfqModule && <div style={cell} />}
             {estimatorOn && <div style={cell} />}
           </>)}
-          <div style={{ ...cell, gap: 2, justifyContent: "flex-end" }}>
+          <div data-cell="acts" style={{ ...cell, gap: 2, justifyContent: "flex-end" }}>
             <button type="button" onClick={() => toggleExpanded(b.id)} title="Details" style={{ ...iconBtn, transform: expandedIds.has(b.id) ? "rotate(90deg)" : "none" }}>›</button>
             <button type="button" onClick={() => removeBreak(b.id)} title="Remove this quantity break" style={{ ...iconBtn, color: "var(--red)" }}>×</button>
           </div>
@@ -1267,7 +1267,7 @@ export default function DocumentLinesEditor({
 
     <div style={{ overflowX: "auto" }}>
       <div className="bpm-dle" style={{ minWidth: rich ? richMinWidth(showCost, showPrice, priceFrom) : (rfqModule ? 860 : 720) + (estimatorOn ? 150 : 0) + (showCost ? 172 : 0), border: `1px solid ${c.line}`, borderRadius: 8, overflow: "hidden" }}>
-        <div style={{ ...gridRow, background: c.panel2 }}>
+        <div className="bpm-dle-head" style={{ ...gridRow, background: c.panel2 }}>
           <div style={{ ...headCell, textAlign: "center" }}>{hasItemNos ? "Item" : "#"}</div>
           <div style={headCell}>{products.length > 0 ? "Product · description" : "Description"}</div>
           <div style={headCell}>UOM</div>
@@ -1293,7 +1293,7 @@ export default function DocumentLinesEditor({
           const groupTotal = row.lines.reduce((s, l) => s + lineAmount(l), 0);
           return (
             <div key={row.group_id}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 8px 5px 6px", background: isChosen ? c.accentbg : c.panel2, borderBottom: `1px solid ${c.line}`, borderLeft: `3px solid ${isChosen ? c.accent : c.line}` }}>
+              <div className="bpm-dle-option" style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 8px 5px 6px", background: isChosen ? c.accentbg : c.panel2, borderBottom: `1px solid ${c.line}`, borderLeft: `3px solid ${isChosen ? c.accent : c.line}` }}>
                 <input type="radio" checked={isChosen} onChange={() => chooseGroup(row.group_id)} title="Quote this option" style={{ margin: 0 }} />
                 <input
                   value={row.label} onChange={(e) => renameGroup(row.group_id, e.target.value)} placeholder="Option name"

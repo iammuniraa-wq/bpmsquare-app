@@ -16,4 +16,7 @@ button.item:focus-visible { outline: 2px solid var(--accentink, var(--ink)); out
 @media (max-width: 700px) {
   .join { margin: 0 8px; }
   .step:not(.current) .words { display: none; }
+  /* The one step with words is as wide as its words, or the next number lands on top of them. */
+  .step.current { flex: 0 0 auto; }
+  .current .words { width: max-content; max-width: 150px; white-space: normal; }
 }
