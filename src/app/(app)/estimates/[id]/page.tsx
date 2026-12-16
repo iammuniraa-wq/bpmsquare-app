@@ -71,7 +71,7 @@ export default async function EstimatePage({
     : null;
   const { canQuote, quoteUnavailable } = quoteAbility(perms, tenant, canEdit, !!quote, tenderCtx !== null);
   // Came from a deal line's "Price with estimate" (Save as draft keeps the link): offer "Use on deal line" while nothing has been quoted.
-  const dealLine = tenderCtx === null && !quote && canEdit && tenant?.features?.pipeline === true ? await verifiedDealLine(createAdminSupabase(), tenantId, dealParam, dealLineParam) : null;
+  const dealLine = tenderCtx === null && !quote && canEdit && tenant?.features?.pipeline === true ? await verifiedDealLine(createAdminSupabase(), { supabase, tenantId, userId, role }, dealParam, dealLineParam) : null;
 
   return (
     <ObjectRecordPage

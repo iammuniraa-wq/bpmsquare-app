@@ -13,9 +13,7 @@ import { PENDING_MESSAGE, isMissingRelation, loadTenantMeta } from "@/lib/estima
 import type { EstimateTemplate } from "@/lib/types";
 import type { WorkspaceTemplate } from "@/components/estimator/workspace/types";
 import type { DraftInit } from "@/components/estimator/workspace/useEstimateDraft";
-import { loadOpportunity } from "@/lib/sales/opportunityServer";
-import { isUuid } from "@/lib/estimator/requests";
-import { verifiedDealLine } from "@/lib/estimator/dealLineServer";
+import { standardDealFor, verifiedDealLine } from "@/lib/estimator/dealLineServer";
 import { loadEstimatePrefill } from "@/lib/inbox/estimateLink";
 import { quoteAbility } from "../quoteAbility";
 import NewEstimateScreen from "./NewEstimateScreen";
@@ -39,10 +37,10 @@ export default async function NewEstimatePage({ searchParams }: { searchParams: 
 
   // Any other deal of this workspace (a standard deal's line, "Price with estimate" > New estimate) keeps its link too, so the estimate is
   // found again from that deal. Tender-only screens still key off dealCtx; this is the link and the way back, nothing more.
-  const plainOpp = opportunityParam && !dealCtx && isUuid(opportunityParam) ? await loadOpportunity(createAdminSupabase(), tenantId, opportunityParam) : null;
+  const plainOpp = opportunityParam && !dealCtx ? await standardDealFor(createAdminSupabase(), { supabase, tenantId, userId, role }, opportunityParam) : null;
   const linkDeal = dealCtx ?? (plainOpp ? { id: plainOpp.id, ref: plainOpp.ref ?? null, title: plainOpp.title, account_id: plainOpp.account_id ?? null, contact_id: plainOpp.contact_id ?? null } : null);
 
-  const dealLine = plainOpp ? await verifiedDealLine(createAdminSupabase(), tenantId, plainOpp.id, dealLineParam) : null;
+  const dealLine = plainOpp ? await verifiedDealLine(createAdminSupabase(), { supabase, tenantId, userId, role }, plainOpp.id, dealLineParam) : null;
 
   // "?project=<id>" (a contract project's Estimates tab) makes the estimate for that project, for its customer. Only a project of THIS workspace counts.
   const projCtx = projectParam && /^[0-9a-f-]{36}$/i.test(projectParam)

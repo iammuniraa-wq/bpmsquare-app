@@ -161,9 +161,22 @@ describe("an estimate made for a tender deal", () => {
     expect(touched).not.toContain("opportunity_tenders");
   });
 
-  it("a standard deal, another workspace's deal, a deal that does not exist, or a bad id is refused and nothing is made", async () => {
+  it("a standard deal of this workspace is linked (an estimate started from its line), but not for someone without the Pipeline", async () => {
+    const r = await create(ask({ opportunity_id: OPP_STD }));
+    expect(r.status).toBe(201);
+    expect(estimates().find((e) => e.id === r.body.id)).toMatchObject({ tenant_id: T1, opportunity_id: OPP_STD });
+    expect(state.changes.some((c) => c.changes?.some((x) => x.field === "Deal" && x.to === OPP_STD))).toBe(true);
     const before = snapshot();
-    for (const [opportunity_id, status] of [[OPP_STD, 404], [OPP_T2, 404], ["cccccccc-cccc-4ccc-8ccc-cccccccccc99", 404], ["nope", 422]] as const) {
+    state.canViewPipeline = false;
+    expect((await create(ask({ opportunity_id: OPP_STD }))).status).toBe(404);
+    state.canViewPipeline = true; state.features.pipeline = false;
+    expect((await create(ask({ opportunity_id: OPP_STD }))).status).toBe(404);
+    expect(snapshot()).toBe(before);
+  });
+
+  it("another workspace's deal, a deal that does not exist, or a bad id is refused and nothing is made", async () => {
+    const before = snapshot();
+    for (const [opportunity_id, status] of [[OPP_T2, 404], ["cccccccc-cccc-4ccc-8ccc-cccccccccc99", 404], ["nope", 422]] as const) {
       const r = await create(ask({ opportunity_id }));
       expect(r.status, opportunity_id).toBe(status);
     }

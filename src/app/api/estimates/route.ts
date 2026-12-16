@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const ctx = await estimatorAccess("create");
-    const { supabase, tenantId, userId, email } = ctx;
+    const { supabase, tenantId, userId, email, role } = ctx;
     const raw = await req.json().catch(() => null);
     const parsed = parseEstimateCreate(raw);
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 422 });
@@ -44,6 +44,7 @@ export async function POST(req: NextRequest) {
     // An estimate made for a tender deal (GCC tender deals, slice 3c-1). Absent for every standard estimate, which is then untouched.
     const rawDeal = (raw as { opportunity_id?: unknown } | null)?.opportunity_id;
     let dealId: string | null = null;
+    let dealIsTender = true;
     let dealCustomer: { account_id: string | null; contact_id: string | null } | null = null;
     if (rawDeal !== undefined && rawDeal !== null && rawDeal !== "") {
       if (!isUuid(rawDeal)) return NextResponse.json({ error: "opportunity_id must be an id." }, { status: 422 });
@@ -54,10 +55,11 @@ export async function POST(req: NextRequest) {
         dealCustomer = { account_id: gate.req.opp.account_id ?? null, contact_id: gate.req.opp.contact_id ?? null };
       } else {
         // Not a tender deal: a standard deal of THIS workspace may still be linked (the estimate started from its line's "Price with estimate").
-        const { loadOpportunity } = await import("@/lib/sales/opportunityServer");
-        const opp = await loadOpportunity(createAdminSupabase(), tenantId, rawDeal);
+        const { standardDealFor } = await import("@/lib/estimator/dealLineServer");
+        const opp = await standardDealFor(createAdminSupabase(), { supabase, tenantId, userId, role }, rawDeal);
         if (!opp) return NextResponse.json({ error: "Deal not found." }, { status: 404 });
         dealId = opp.id;
+        dealIsTender = false;
         dealCustomer = { account_id: opp.account_id ?? null, contact_id: opp.contact_id ?? null };
       }
     }
@@ -124,7 +126,7 @@ export async function POST(req: NextRequest) {
       action: "create", actorId: userId, actorEmail: email,
       changes: [
         ...diffForLog("estimates", {}, { name: v.name, account_id: accountId, template_id: tpl.data.id, margin_pct: v.margin_pct }),
-        ...(dealId ? [{ field: "Tender deal", from: null, to: dealId }] : []),
+        ...(dealId ? [{ field: dealIsTender ? "Tender deal" : "Deal", from: null, to: dealId }] : []),
         ...(projectId ? [{ field: "Project", from: null, to: projectId }] : []),
       ],
     });
