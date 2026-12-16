@@ -21,11 +21,15 @@ export function withEstimateTag(description: string, ref: string): string {
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+// Six places, not two: a unit price held to two places times a large quantity drifts from the estimate's total (SAR 2,090,632 over 9,360 m2
+// became 2,090,650). The line's rate column is numeric(12,2), so the database still stores two places and the amount saved with the line
+// stays exact; widening that column (see the SQL proposed in the commit) makes the displayed rate exact as well.
+const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
 /** The qty and rate a line takes from an estimate's selling price; null when the estimate has no usable price. */
 export function priceFromEstimate(price: number | null | undefined, qtyText: string): { qty: string; rate: string } | null {
   if (price == null || !Number.isFinite(price) || price <= 0) return null;
   const qty = parseFloat(qtyText);
   if (!Number.isFinite(qty) || qty <= 0) return { qty: "1", rate: String(round2(price)) };
-  return { qty: qtyText, rate: String(round2(price / qty)) };
+  return { qty: qtyText, rate: String(round6(price / qty)) };
 }

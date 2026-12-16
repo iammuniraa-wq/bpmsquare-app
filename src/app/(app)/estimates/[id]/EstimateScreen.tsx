@@ -36,6 +36,8 @@ export type EstimateScreenProps = {
   quoteUnavailable: string | null;
   /** The estimate belongs to a tender deal (no Create quote; the email source starts closed). */
   fromTender?: boolean;
+  /** The deal line this estimate was opened from (verified on the server). */
+  dealLine?: import("@/lib/estimator/dealLine").DealLineLink | null;
   isAdmin: boolean;
   accounts: AccountOption[];
   contacts: ContactOption[];
@@ -96,6 +98,7 @@ export default function EstimateScreen(p: EstimateScreenProps) {
       canQuote={p.canQuote}
       quoteUnavailable={p.quoteUnavailable}
       fromTender={p.fromTender}
+      dealLine={p.dealLine}
       saved={saved}
       initialHighlight={p.line ?? null}
       tabs={() => ({ strip: <Tabs tabs={tabs} value={active} onChange={setTab} label="Estimate sections" />, main: active === "estimate" })}

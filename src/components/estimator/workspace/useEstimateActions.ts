@@ -6,9 +6,10 @@ import { ROUTES } from "@/lib/constants";
 import { useFeel } from "@/components/FeelProvider";
 import { toParams } from "@/components/estimator/InputsForm";
 import type { InputIssue } from "@/components/estimator/InputsForm";
+import { dealLineQuery, dealLinesPutBody, type DealLineLink } from "@/lib/estimator/dealLine";
 import type { EstimateDraft } from "./useEstimateDraft";
 
-type Busy = null | "draft" | "save" | "quote" | "recalc";
+type Busy = null | "draft" | "save" | "quote" | "recalc" | "line";
 type Json = Record<string, unknown>;
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -23,8 +24,8 @@ const CONFIRM_QUOTE = {
  * unsaved changes), then makes the Standard Quote and opens the saved estimate,
  * which shows the customer's view and the link to the quote.
  */
-export function useEstimateActions(a: { draft: EstimateDraft; savedId?: string; savedAccountId?: string; savedContactId?: string; dirty: boolean }) {
-  const { draft, savedId, savedAccountId = "", savedContactId = "", dirty } = a;
+export function useEstimateActions(a: { draft: EstimateDraft; savedId?: string; savedAccountId?: string; savedContactId?: string; dirty: boolean; dealLine?: DealLineLink | null }) {
+  const { draft, savedId, savedAccountId = "", savedContactId = "", dirty, dealLine = null } = a;
   const router = useRouter();
   const { toast, confirm } = useFeel();
   const [busy, setBusy] = useState<Busy>(null);
@@ -75,7 +76,8 @@ export function useEstimateActions(a: { draft: EstimateDraft; savedId?: string; 
       const made = await create(draft.accountId);
       if (made) {
         toast({ text: made.ref ? `Draft ${made.ref} saved` : "Draft saved", tone: "success" });
-        router.push(ROUTES.estimate(made.id));
+        // Opened from a deal line: the saved page keeps the line so "Use on deal line" is still there.
+        router.push(dealLine ? `${ROUTES.estimate(made.id)}?${dealLineQuery(dealLine)}` : ROUTES.estimate(made.id));
       }
     } catch { setError("Network error. Try again."); } finally { setBusy(null); }
   }
@@ -137,5 +139,48 @@ export function useEstimateActions(a: { draft: EstimateDraft; savedId?: string; 
     } catch { setError("Network error. Try again."); } finally { setBusy(null); }
   }
 
-  return { busy, error, issues, needAccount, setNeedAccount, saveDraft, saveChanges, recalculate, createQuote };
+  /**
+   * "Use on deal line": save the estimate (as Create quote does), then price the deal line from it through the deal's own lines route
+   * (the same save "Price with estimate" ends in), then go back to the deal's Lines tab in this tab.
+   */
+  async function useOnDealLine() {
+    if (!dealLine) return;
+    if (!savedId && !draft.customer.trim()) { setError("Add the customer or project name first."); return; }
+    begin("line");
+    let id = savedId ?? null;
+    try {
+      if (!id) {
+        const made = await create(draft.accountId);
+        if (!made) return;
+        id = made.id;
+      } else {
+        const body: Json = {};
+        if (draft.accountId !== savedAccountId) body.account_id = draft.accountId || null;
+        if (draft.contactId !== savedContactId) body.contact_id = draft.contactId || null;
+        if (dirty) { body.params = params(); body.margin_pct = margin(); }
+        if (Object.keys(body).length > 0 && !(await patch(id, body))) return;
+      }
+      const back = `${ROUTES.pipelineDetail(dealLine.opportunityId)}?tab=lines`;
+      const [estRes, dealRes] = await Promise.all([fetch(`/api/estimates/${id}`), fetch(`/api/opportunities/${dealLine.opportunityId}`)]);
+      const est = (await estRes.json().catch(() => ({}))) as { estimate?: { ref?: string | null; name?: string; totals?: { price?: number; cost_total?: number } | null } };
+      const deal = (await dealRes.json().catch(() => ({}))) as { lines?: Parameters<typeof dealLinesPutBody>[0]; error?: string };
+      const fail2 = (msg: string) => {
+        setError(msg);
+        if (!savedId) { toast({ text: "The estimate was saved as a draft, but the line was not priced.", tone: "error" }); router.push(`${ROUTES.estimate(id!)}?${dealLineQuery(dealLine)}`); }
+      };
+      if (!estRes.ok || !est.estimate) return fail2("Could not read the saved estimate.");
+      if (!dealRes.ok || !deal.lines) return fail2(deal.error ?? "Could not read the deal's lines.");
+      const body = dealLinesPutBody(deal.lines, dealLine.lineId, {
+        ref: est.estimate.ref ?? null, name: est.estimate.name ?? "Estimate", price: Number(est.estimate.totals?.price ?? 0), cost: est.estimate.totals?.cost_total ?? null,
+      });
+      if (!body) return fail2("That deal line is no longer there, or the estimate has no price yet.");
+      const put = await fetch(`/api/opportunities/${dealLine.opportunityId}/lines`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(body) });
+      const pj = (await put.json().catch(() => ({}))) as Json;
+      if (!put.ok) return fail2(typeof pj.error === "string" ? pj.error : "Could not price the deal line.");
+      toast({ text: `Deal line ${dealLine.no} priced from ${est.estimate.ref ?? "the estimate"}`, tone: "success" });
+      router.push(back);
+    } catch { setError("Network error. Try again."); } finally { setBusy(null); }
+  }
+
+  return { busy, error, issues, needAccount, setNeedAccount, saveDraft, saveChanges, recalculate, createQuote, useOnDealLine };
 }
