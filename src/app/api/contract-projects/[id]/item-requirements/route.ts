@@ -6,7 +6,7 @@ import { addItemLines, listRequirements, refreshLines, removeLine, requirementSe
 import { flagOn } from "@/lib/middleware/ops";
 
 // The item requirements of a contract project (item, quantity, plan date, Table, Bay) and their push to D365.
-// GET  -> { pending, lines, canEdit, canSend, linked, table_bay: { table, bay } }
+// GET  -> { pending, lines, canEdit, canSend, linked, hold: why nothing can be sent | null, table_bay: { table, bay } }
 // POST { action: "add_items" }                       one draft line per item made from the project's drawings
 //      { action: "update", id, qty?, plan_date?, table_ref?, bay_ref? }   a draft or failed line
 //      { action: "remove", id }                      a draft or failed line
@@ -29,7 +29,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
   if (found.kind === "pending") return NextResponse.json({ error: needsUpdate().error, needsDatabaseUpdate: true }, { status: 503 });
   if (found.kind !== "ok") return NextResponse.json({ error: "Not found" }, { status: 404 });
   const [list, settings, middleware] = await Promise.all([listRequirements(admin, tenantId, id), requirementSettings(admin, tenantId), flagOn(admin, tenantId)]);
-  return NextResponse.json({ pending: list.pending, lines: list.lines, canEdit, canSend: role === "admin" && middleware && settings.connected, linked: found.project.erp_id ? { id: found.project.erp_id } : null, table_bay: settings.table_bay });
+  return NextResponse.json({ pending: list.pending, lines: list.lines, canEdit, canSend: role === "admin" && middleware && settings.connected, linked: found.project.erp_id ? { id: found.project.erp_id } : null, hold: settings.hold, table_bay: settings.table_bay });
 }
 
 export async function POST(request: NextRequest, { params }: Ctx) {

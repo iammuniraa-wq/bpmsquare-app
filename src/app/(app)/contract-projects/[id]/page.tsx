@@ -120,7 +120,9 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
     return (
       <ProjectFlowPage
         req={req} view={view} back={back} tab={tab} deletable={deletable} rich={rich} members={members} estimates={estAccess} rfqs={rfqAccess}
-        can={{ drawings: drawingsTab, draw: drawingsTab && canEditWorkcenter(perms, "drawing_register"), requirements: itemsTab }}
+        can={{ drawings: drawingsTab, draw: drawingsTab && canEditWorkcenter(perms, "drawing_register"), requirements: itemsTab,
+          create: !!(await getExtension(tenant?.slug ?? null)).erpProjectCreateDefaults?.(),
+          visual: tenant?.features?.production_visualize === true && canViewWorkcenter(perms, "production_visualize") }}
         quoteHref={qo && links.quote ? (qo.type === "standard_quote" ? ROUTES.standardQuote(qo.id) : ROUTES.quotation(qo.id)) : null}
         accountHref={p.account_id && canViewWorkcenter(perms, "accounts") ? ROUTES.account(p.account_id) : undefined}
       />

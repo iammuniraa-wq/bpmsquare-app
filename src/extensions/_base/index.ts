@@ -13,6 +13,7 @@ const base: TenantExtension = {
   beforeSaveContact: () => ({ ok: true }),
   beforeSaveAsset: () => ({ ok: true }),
   erpItemPushDefaults: () => null,
+  erpProjectCreateDefaults: () => null,
   estimateStarters: () => [],
 };
 

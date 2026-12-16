@@ -117,16 +117,24 @@ export async function countDealDrawings(admin: SupabaseClient, tenantId: string,
   return count ?? 0;
 }
 
-/** True once one item requirement of the project reached D365. */
-/** Which of these projects have an item requirement in D365. A database without the table yet reads as none. */
+/**
+ * Which of these projects production has work for in D365: an item requirement was sent, or a production order came back. A database without one of
+ * the tables yet reads as none.
+ */
 export async function projectsWithRequirementSent(admin: SupabaseClient, tenantId: string, projectIds: string[]): Promise<Set<string>> {
   if (projectIds.length === 0) return new Set();
-  const { data } = await admin.from("project_item_requirements").select("project_id").eq("tenant_id", tenantId).in("project_id", projectIds).eq("status", "sent").limit(1000);
-  return new Set(((data ?? []) as { project_id: string }[]).map((r) => r.project_id));
+  const [sent, orders] = await Promise.all([
+    admin.from("project_item_requirements").select("project_id").eq("tenant_id", tenantId).in("project_id", projectIds).eq("status", "sent").limit(1000),
+    // One head count per project: a large project alone could fill a plain answer and hide the others.
+    Promise.all(projectIds.slice(0, 100).map(async (id) => ((await admin.from("erp_production_orders").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("project_id", id)).count ?? 0) > 0 ? id : null)),
+  ]);
+  return new Set([...((sent.data ?? []) as { project_id: string }[]).map((r) => r.project_id), ...orders.filter((x): x is string => !!x)]);
 }
 
 export async function requirementSent(admin: SupabaseClient, tenantId: string, projectId: string): Promise<{ lines: number; sent: boolean }> {
-  const { data } = await admin.from("project_item_requirements").select("status").eq("tenant_id", tenantId).eq("project_id", projectId).limit(1000);
-  const rows = (data ?? []) as { status: string }[];
-  return { lines: rows.length, sent: rows.some((r) => r.status === "sent") };
+  const [{ count }, sent] = await Promise.all([
+    admin.from("project_item_requirements").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("project_id", projectId),
+    projectsWithRequirementSent(admin, tenantId, [projectId]),
+  ]);
+  return { lines: count ?? 0, sent: sent.has(projectId) };
 }

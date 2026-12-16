@@ -63,3 +63,39 @@
   .stack td::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); }
 }
 @media (prefers-reduced-motion: reduce) { .toggle svg { transition: none; } }
+
+/* Sending the project to D365: the list of what was made. */
+.planList { margin: 0; display: grid; gap: 0; }
+.planList > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 40px; border-top: 1px solid var(--line); font-size: 13.5px; }
+.planList dt { color: var(--muted); }
+.planList dd { margin: 0; overflow-wrap: anywhere; }
+.steps { list-style: none; margin: 0; padding: 0; }
+.steps li { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.steps li:first-child { border-top: 0; }
+.mark { flex: none; width: 20px; height: 20px; margin-top: 1px; fill: none; stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.mark[data-state="done"] { stroke: var(--greenink); }
+.mark[data-state="failed"] { stroke: var(--redink); }
+.mark[data-state="busy"] { stroke: var(--blueink); animation: flowSpin 0.9s linear infinite; transform-origin: 50% 50%; }
+.stepText { display: grid; gap: 2px; min-width: 0; font-size: 13.5px; overflow-wrap: anywhere; }
+.steps li[data-state="wait"] .stepText, .steps li[data-state="skip"] .stepText { color: var(--muted); }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@keyframes flowSpin { to { transform: rotate(360deg); } }
+
+/* Production: how far the orders are, and one row of dots per order. */
+.prodTop { display: grid; gap: 14px; }
+.prodBar { height: 10px; border-radius: 6px; background: var(--line); overflow: hidden; }
+.prodBar i { display: block; height: 100%; border-radius: 6px; background: var(--greenink); transition: width 0.4s ease; }
+.track { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.track li { display: grid; gap: 4px; justify-items: center; padding: 10px 4px; border-radius: 12px; background: var(--panel2); color: var(--muted); font-size: 12px; text-align: center; }
+.track li b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.track li[data-on="true"] { background: var(--bluebg); color: var(--blueink); }
+.dots { display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; }
+.dots i { width: 16px; height: 6px; border-radius: 3px; background: var(--line); }
+.dots i[data-at="past"] { background: var(--greenink); }
+.dots i[data-at="now"] { background: var(--blueink); }
+.dotWord { margin-left: 10px; font-size: 13px; }
+@media (max-width: 700px) {
+  .track { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .planList > div { grid-template-columns: 92px minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .mark[data-state="busy"] { animation: none; } .prodBar i { transition: none; } }

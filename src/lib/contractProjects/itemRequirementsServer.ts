@@ -8,7 +8,7 @@ import { itemPrefix } from "@/lib/connectors/d365/itemPush/config";
 import { plainError, readItemPushSettings } from "@/lib/connectors/d365/itemPush/server";
 import { refreshFoState } from "@/lib/drawings/foStateServer";
 import { isMissingSchema } from "@/lib/tender/server";
-import { requirementVars, tableBaySent, type RequirementLine } from "./itemRequirements";
+import { requirementHold, requirementVars, tableBaySent, type RequirementLine } from "./itemRequirements";
 
 // Item requirements of a contract project: the lines a person keeps (item, quantity, plan date, Table, Bay), the send to D365's project item
 // requirement, and the read-back of its state. Every query names the tenant (service-role client); the project comes from the caller's workspace
@@ -114,6 +114,8 @@ async function connection(admin: SupabaseClient, tenantId: string, projectId: st
 export async function sendLines(admin: SupabaseClient, session: SupabaseClient, tenantId: string, projectId: string, actor: { id: string; email: string | null }, ids: readonly string[] | null): Promise<{ ok: true; outcomes: SendOutcome[]; table_bay: { table: boolean; bay: boolean } } | Failure> {
   const c = await connection(admin, tenantId, projectId);
   if (!c.ok) return c;
+  const hold = requirementHold(c.conf);
+  if (hold) return fail(409, hold);
   const all = (await listRequirements(admin, tenantId, projectId)).lines;
   const todo = all.filter((l) => l.status !== "sent" && (!ids || ids.includes(l.id)));
   if (!todo.length) return fail(409, "There is nothing to send.");
@@ -207,7 +209,7 @@ export async function refreshLines(admin: SupabaseClient, tenantId: string, proj
 }
 
 /** What the panel needs to say about Table and Bay, and whether sending is possible at all (a connection, a linked project). */
-export async function requirementSettings(admin: SupabaseClient, tenantId: string): Promise<{ table_bay: { table: boolean; bay: boolean }; connected: boolean }> {
+export async function requirementSettings(admin: SupabaseClient, tenantId: string): Promise<{ table_bay: { table: boolean; bay: boolean }; connected: boolean; hold: string | null }> {
   const s = await readItemPushSettings(admin, tenantId);
-  return s.ok ? { table_bay: tableBaySent(s.resolved), connected: true } : { table_bay: { table: false, bay: false }, connected: false };
+  return s.ok ? { table_bay: tableBaySent(s.resolved), connected: true, hold: requirementHold(s.resolved) } : { table_bay: { table: false, bay: false }, connected: false, hold: null };
 }

@@ -7,7 +7,7 @@ import type { TenantConfig } from "@/lib/constants";
 export const isDrawingsFlow = (config: Pick<TenantConfig, "contract_project_flow"> | null | undefined): boolean => config?.contract_project_flow === "drawings";
 
 /** The tabs of the project record on this path, in order (ids of the project page). Details and Activity close the row. */
-export const FLOW_TABS = ["boq", "drawings", "requirements", "related", "overview", "activity"] as const;
+export const FLOW_TABS = ["boq", "drawings", "requirements", "production", "related", "overview", "activity"] as const;
 
 export const FLOW_STAGES = ["Engineering", "Sent to D365", "Closed"] as const;
 export function flowStage(p: { closed: boolean; requirementSent: boolean }): { labels: string[]; current: number; allDone: boolean } {

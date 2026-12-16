@@ -32,6 +32,9 @@ export const PCBS_ITEM_PUSH: ItemPushOverride = {
     "*": { route_group: "RT" },
     "Hole form": { resource: "HF", cost_category: "Hole forming" },
   },
+  // PCBS's D365 refuses an item requirement without its own Table and Bay fields, and OData does not offer them (tried on UAT 2026-12-16). The send opens
+  // by itself once the F&O partner exposes the two fields and the field map names them.
+  requirement_needs: ["table", "bay"],
   // One piece in square metres, cubic metres and tonnes, as the client described (1 piece = 3.33 m2). The unit symbols are PCBS's own; the
   // conversion entity and these symbols are checked in UAT before a live send (a wrong symbol fails that one step, not the item).
   conversions: {

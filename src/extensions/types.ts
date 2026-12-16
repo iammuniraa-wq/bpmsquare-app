@@ -14,6 +14,7 @@ import type { ReactNode } from "react";
 import type { Account, Contact, Asset } from "@/lib/types";
 import type { CustomFieldDef } from "@/lib/constants";
 import type { ItemPushOverride } from "@/lib/connectors/d365/itemPush/types";
+import type { ProjectCreateOverride } from "@/lib/contractProjects/d365Create";
 import type { ElementItemConfig } from "@/lib/elementItems/types";
 import type { CadMappingConfig } from "@/lib/cad/config";
 import type { StarterTemplate } from "@/lib/estimator/starterTemplates";
@@ -107,6 +108,12 @@ export interface TenantExtension {
    * A saved connection setting overrides it. Return null to add nothing.
    */
   erpItemPushDefaults?(): ItemPushOverride | null;
+
+  /**
+   * The company's own values for creating a contract project in its ERP (project group and type, tax group, customer group). Data only.
+   * Return null (the default) and "Create in D365" is not offered; linking an existing project always is.
+   */
+  erpProjectCreateDefaults?(): ProjectCreateOverride | null;
 
   /**
    * Estimate templates this workspace can start from, on top of the product's own starters. Data only (inputs, rates, rule lines);

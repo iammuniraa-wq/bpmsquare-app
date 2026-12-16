@@ -16,6 +16,7 @@ import FlowBoq from "./FlowBoq";
 import FlowD365Project from "./FlowD365Project";
 import FlowDetails from "./FlowDetails";
 import FlowDrawings from "./FlowDrawings";
+import FlowProduction from "./FlowProduction";
 import FlowRequirements from "./FlowRequirements";
 
 type Costing = { view: boolean; create: boolean } | null;
@@ -28,7 +29,7 @@ type Costing = { view: boolean; create: boolean } | null;
 export default async function ProjectFlowPage({ req, view, back, tab, deletable, rich, members, can, estimates, rfqs, quoteHref, accountHref }: {
   req: ProjectCtx; view: ProjectView; back: { href: string; label: string }; tab: string | undefined; deletable: boolean; rich: boolean;
   members: { user_id: string; name: string | null; email: string | null }[];
-  can: { drawings: boolean; draw: boolean; requirements: boolean };
+  can: { drawings: boolean; draw: boolean; requirements: boolean; create: boolean; visual: boolean };
   estimates: Costing; rfqs: Costing; quoteHref: string | null; accountHref: string | undefined;
 }) {
   const { admin, tenantId } = req;
@@ -52,7 +53,8 @@ export default async function ProjectFlowPage({ req, view, back, tab, deletable,
   const canLink = !!d365 && view.canEdit && !closed && (req.role === "admin" || p.manager_id === req.userId);
   const canDraw = can.draw && !closed;
   const newHref = `${ROUTES.drawingNew}?project=${p.id}`;
-  const d365Field = <FlowD365Project projectId={p.id} linked={linked} canLink={canLink} />;
+  const canCreate = canLink && can.create && d365?.cfg.product === "fo";
+  const d365Field = <FlowD365Project projectId={p.id} linked={linked} canLink={canLink} canCreate={canCreate} />;
 
   return (
     <ObjectRecordPage
@@ -62,7 +64,8 @@ export default async function ProjectFlowPage({ req, view, back, tab, deletable,
       reference={p.ref}
       status={<StatusPill label={FLOW_STAGES[stage.current]} tone={closed ? "green" : stage.current === 1 ? "amber" : "blue"} />}
       menu={<ProjectMenu projectId={p.id} status={p.status} canEdit={view.canEdit} deletable={deletable} flow />}
-      primaryAction={canDraw ? <Button variant="primary" href={newHref} data-guide="project.drawing.new">New drawing</Button> : undefined}
+      primaryAction={canCreate && !linked && drawings.length > 0 ? <FlowD365Project projectId={p.id} linked={linked} canLink={canLink} canCreate={canCreate} as="primary" />
+        : canDraw ? <Button variant="primary" href={newHref} data-guide="project.drawing.new">New drawing</Button> : undefined}
       facts={rich ? undefined : [{ label: "Account", value: view.account_name ?? "—" }, { label: "D365 project", value: d365Field }, { label: "Start", value: day(p.planned_start) }]}
       rich={rich ? {
         fields: [{ label: "Account", value: view.account_name ?? "—", href: accountHref }, { label: "D365 project", value: d365Field }, { label: "Start", value: day(p.planned_start) }],
@@ -73,7 +76,8 @@ export default async function ProjectFlowPage({ req, view, back, tab, deletable,
       tabs={[
         { id: "boq", label: "BOQ", count: lines.length || undefined, content: <FlowBoq projectId={p.id} lines={lines} drawings={drawings} quote={qo ? { href: quoteHref, ref: qo.ref ?? null } : null} canDraw={canDraw} /> },
         ...(can.drawings ? [{ id: "drawings", label: "Drawings", count: drawings.length || undefined, content: <FlowDrawings drawings={drawings} lines={lines} empty={canDraw ? "Add the first drawing of this project." : "This project has no drawings."} /> }] : []),
-        ...(can.requirements ? [{ id: "requirements", label: "Item requirements", count: req1.lines || undefined, content: <FlowRequirements projectId={p.id} canLink={canLink} closed={closed} /> }] : []),
+        ...(can.requirements ? [{ id: "requirements", label: "Item requirements", count: req1.lines || undefined, content: <FlowRequirements projectId={p.id} canLink={canLink} canCreate={canCreate} closed={closed} /> }] : []),
+        ...(d365 ? [{ id: "production", label: "Production", content: <FlowProduction projectId={p.id} linked={!!linked} visual={can.visual} /> }] : []),
         {
           id: "related", label: "Related",
           content: (
@@ -85,7 +89,7 @@ export default async function ProjectFlowPage({ req, view, back, tab, deletable,
         },
         {
           id: "overview", label: "Details",
-          content: <FlowDetails projectId={p.id} members={members} canEdit={view.canEdit && !closed} linked={linked} canLink={canLink}
+          content: <FlowDetails projectId={p.id} members={members} canEdit={view.canEdit && !closed} linked={linked} canLink={canLink} canCreate={canCreate}
             initial={{ name: p.name, manager_id: p.manager_id ?? "", planned_start: p.planned_start ?? "", planned_end: p.planned_end ?? "" }} />,
         },
         { id: "activity", label: "Activity", content: <RecordActivity objectType="contract_projects" objectId={p.id} isAdmin={req.role === "admin"} /> },

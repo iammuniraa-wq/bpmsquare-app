@@ -17,12 +17,12 @@ import s from "./Flow.module.css";
 
 // Item requirements as one table: a line is there because its drawing was pushed. A changed cell is saved when it is left; Send is the one button.
 
-type Loaded = { pending: boolean; lines: RequirementLine[]; canEdit: boolean; canSend: boolean; linked: { id: string } | null; table_bay: { table: boolean; bay: boolean } };
+type Loaded = { pending: boolean; lines: RequirementLine[]; canEdit: boolean; canSend: boolean; linked: { id: string } | null; hold?: string | null; table_bay: { table: boolean; bay: boolean } };
 const TONE = { draft: "blue", sent: "green", failed: "red" } as const;
 const LABEL = { draft: "Not sent", sent: "Sent", failed: "Failed" } as const;
 const SHOWN = 25;
 
-export default function FlowRequirements({ projectId, canLink, closed }: { projectId: string; canLink: boolean; closed: boolean }) {
+export default function FlowRequirements({ projectId, canLink, canCreate, closed }: { projectId: string; canLink: boolean; canCreate: boolean; closed: boolean }) {
   const router = useRouter();
   const { toast } = useFeel();
   const [d, setD] = useState<Loaded | null | "failed">(null);
@@ -80,12 +80,13 @@ export default function FlowRequirements({ projectId, canLink, closed }: { proje
       {d.lines.length > 0 && !d.linked && (
         <div className={s.note} data-tone="amber" role="status">
           <span className={s.noteText}>Not linked to a D365 project. Item requirements can be sent after that.</span>
-          <FlowD365Project projectId={projectId} linked={null} canLink={canLink} as="button" />
+          <FlowD365Project projectId={projectId} linked={null} canLink={canLink} canCreate={canCreate} as="button" />
         </div>
       )}
+      {d.lines.length > 0 && d.linked && d.hold && <div className={s.note} data-tone="amber" role="status"><span className={s.noteText}>{d.hold}</span></div>}
       <Card title="Item requirements" info={FLOW_TIPS.requirements} action={(
         <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
-          {d.canSend && !closed && <Button size="sm" variant="primary" loading={busy === "send"} disabled={!d.linked || todo === 0 || busy !== ""} onClick={() => void run("send")} data-guide="flow.requirements.send" style={{ minHeight: 40 }}>Send to D365{todo ? ` (${todo})` : ""}</Button>}
+          {d.canSend && !closed && !d.hold && <Button size="sm" variant="primary" loading={busy === "send"} disabled={!d.linked || todo === 0 || busy !== ""} onClick={() => void run("send")} data-guide="flow.requirements.send" style={{ minHeight: 40 }}>Send to D365{todo ? ` (${todo})` : ""}</Button>}
           {(d.canSend || can) && <MoreMenu items={[
             { label: "Refresh from D365", hidden: !d.canSend || todo === d.lines.length, onSelect: () => { void run("refresh"); } },
             { label: "Add missing items", hidden: !can, onSelect: () => { void run("add_items"); } },

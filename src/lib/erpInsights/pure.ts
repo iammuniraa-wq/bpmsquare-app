@@ -184,6 +184,8 @@ export type ReadRequest = { label: string; filter: string };
 /** What the read asks F&O, as a list of requests (one per group of projects, plus one for the open orders when the tenant gave a filter). */
 export function planRequests(args: {
   key: "production_orders" | "item_requirements"; ec: Pick<D365EntityConfig, "field_map" | "filter">; projectIds: readonly string[]; separator: string; openFilter: string | null; groupSize?: number;
+  /** Production orders only: exact item numbers made from the projects' drawings (they do not start with the project number). */
+  items?: readonly string[];
 }): { requests: ReadRequest[]; problem: string | null } {
   const { key, ec, separator } = args;
   const base = ec.filter?.trim() ? `(${ec.filter.trim()})` : null;
@@ -208,6 +210,10 @@ export function planRequests(args: {
     }
   }
   if (key === "production_orders" && args.openFilter) requests.push({ label: "open orders", filter: and(base, `(${args.openFilter})`) });
+  // Last, so a new item never moves the position an unfinished read stopped at.
+  if (key === "production_orders" && itemField && args.items?.length) {
+    for (const g of chunk([...args.items].sort(), 20)) requests.push({ label: g.length === 1 ? g[0] : `${g[0]} and ${g.length - 1} more`, filter: and(base, `(${g.map((i) => `${itemField} eq ${odataLiteral(i)}`).join(" or ")})`) });
+  }
   return { requests, problem: null };
 }
 

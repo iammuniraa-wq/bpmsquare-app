@@ -36,6 +36,12 @@ export function tableBaySent(cfg: Pick<ItemPushConfig, "entities">): { table: bo
   return { table: templates.includes("{table}"), bay: templates.includes("{bay}") };
 }
 
+/** Why item requirements cannot be sent at all, or null. */
+export function requirementHold(cfg: Pick<ItemPushConfig, "entities" | "requirement_needs">): string | null {
+  const sent = tableBaySent(cfg);
+  return cfg.requirement_needs.some((k) => !sent[k]) ? "D365 needs Table and Bay on every line and does not accept them from outside yet. Plan these items in D365; their production orders show on the Production tab." : null;
+}
+
 export type LineInput = { qty?: number; plan_date?: string | null; table_ref?: string | null; bay_ref?: string | null };
 
 /** What a person may change on a draft line, checked. Returns the columns to write, or the sentence to show. */

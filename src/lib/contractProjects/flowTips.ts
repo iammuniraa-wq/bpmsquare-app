@@ -6,6 +6,9 @@ export const FLOW_TIPS = {
   dealDrawings: "Drawings made while estimating. They move into the project when it is created.",
   requirements: "What production has to make and when. A line appears by itself when a drawing is pushed to D365.",
   d365: "The project in D365 that this project is. Item requirements are sent to it.",
+  contractNo: "The customer's order number, as D365 keeps it on the project contract.",
+  d365Create: "The customer, contract and project, then each checked drawing with its item, BOM and route. What D365 already has is left as it is.",
+  production: "Read from D365: orders for the items of this project's drawings. Nothing is changed there.",
   boqLine: "The line of the sold BOQ this drawing is for. It counts the drawing on the project's BOQ.",
   newRevision: "The old revision is kept and can still be opened. The approval starts empty.",
 } as const;

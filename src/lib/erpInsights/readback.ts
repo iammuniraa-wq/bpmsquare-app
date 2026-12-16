@@ -17,6 +17,7 @@ import {
   isReadbackSchemaPending, mapRequirement, parseWatermark, planRequests, projectOfItem, sinceFilter, type ProductionOrderRow, type RequirementRow,
 } from "./pure";
 import { writeKpiSnapshots } from "./snapshots";
+import { projectItemNumbers } from "./projectItems";
 
 // The D365 read-back (docs/design/pcbs-d365-insights-2026-12-07.md): reads production orders and project item requirements of the linked contract
 // projects from Finance & Operations into erp_production_orders / erp_item_requirements. GET only: this file never writes to the ERP.
@@ -144,7 +145,8 @@ export async function runReadback(admin: SupabaseClient, tenantId: string, key: 
   // Both reads cover only the linked projects that are not closed: finished projects are never read, and what was read of them earlier is removed below.
   const covered = projects.filter((p) => p.status !== "closed");
   const scope = scopeHash(covered.map((p) => p.erp_id));
-  const planned = planRequests({ key, ec, projectIds: covered.map((p) => p.erp_id), separator: settings.item_separator, openFilter: settings.open_filter });
+  const itemProject = key === "production_orders" ? await projectItemNumbers(admin, tenantId, covered.map((p) => p.id)) : new Map<string, string>();
+  const planned = planRequests({ key, ec, projectIds: covered.map((p) => p.erp_id), separator: settings.item_separator, openFilter: settings.open_filter, items: [...itemProject.keys()] });
   if (planned.problem) return stop(planned.problem);
   if (!planned.requests.length) return stop("No contract project has a Finance & Operations project id yet. Add it on the project, then run again.");
 
@@ -177,6 +179,7 @@ export async function runReadback(admin: SupabaseClient, tenantId: string, key: 
   const note = (error: string | null) => (mw ? recordConnectorRun(admin, tenantId, { runId, entity: key, direction: "pull", trigger: opts.trigger, counts: { ...counts }, issues, error, startedAtMs: startedMs, entitySet: ec.entity_set, capture, selection: null, scope: null }) : Promise.resolve());
 
   const byErp = new Map(covered.map((p) => [p.erp_id, p]));
+  const byId = new Map(covered.map((p) => [p.id, p]));
   const liveRefs = new Set(covered.map((p) => p.erp_id));
   const accountNames = await namesFor(admin, tenantId, "accounts", "id", covered.map((p) => p.account_id ?? ""));
   const cutoff = finishedCutoff(startedAt, settings.finished_months);
@@ -205,6 +208,8 @@ export async function runReadback(admin: SupabaseClient, tenantId: string, key: 
   const resolveProject = (ref: string | null, item: string | null): Linked | null => {
     const direct = ref ? byErp.get(ref) : undefined;
     if (direct) return direct;
+    const made = item ? byId.get(itemProject.get(item) ?? "") : undefined;
+    if (made) return made;
     const viaItem = projectOfItem(item, [...byErp.keys()], settings.item_separator);
     return viaItem ? byErp.get(viaItem) ?? null : null;
   };

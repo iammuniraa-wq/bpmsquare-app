@@ -15,8 +15,8 @@ import s from "./Flow.module.css";
 
 type Values = { name: string; manager_id: string; planned_start: string; planned_end: string };
 
-export default function FlowDetails({ projectId, initial, members, canEdit, linked, canLink }: {
-  projectId: string; initial: Values; members: { user_id: string; name: string | null; email: string | null }[]; canEdit: boolean; linked: string | null; canLink: boolean;
+export default function FlowDetails({ projectId, initial, members, canEdit, linked, canLink, canCreate }: {
+  projectId: string; initial: Values; members: { user_id: string; name: string | null; email: string | null }[]; canEdit: boolean; linked: string | null; canLink: boolean; canCreate: boolean;
 }) {
   const router = useRouter();
   const [base, setBase] = useState(initial);
@@ -53,7 +53,7 @@ export default function FlowDetails({ projectId, initial, members, canEdit, link
         <Field label="End" style={{ marginBottom: 0 }}><Input type="date" value={f.planned_end} onChange={set("planned_end")} disabled={!canEdit} /></Field>
         <div>
           <span className="bpm-label-row"><span className="bpm-t-label">D365 project</span><InfoTip label="D365 project">{FLOW_TIPS.d365}</InfoTip></span>
-          <div style={{ fontSize: 14 }}><FlowD365Project projectId={projectId} linked={linked} canLink={canLink} as="row" /></div>
+          <div style={{ fontSize: 14 }}><FlowD365Project projectId={projectId} linked={linked} canLink={canLink} canCreate={canCreate} as="row" /></div>
         </div>
       </div>
     </Card>

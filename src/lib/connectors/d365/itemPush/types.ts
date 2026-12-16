@@ -61,6 +61,8 @@ export type ItemPushConfig = {
   approval: ApprovalConfig;
   /** The field of the item requirement row F&O answers with (its reference), kept so the row can be found again. */
   requirement_key_field: string;
+  /** Line fields the company's F&O insists on for an item requirement. While the field map cannot carry one of them, sending is held with the reason. */
+  requirement_needs: ("table" | "bay")[];
   /** Most items one send may carry. */
   max_items: number;
 };
@@ -76,6 +78,7 @@ export type ItemPushOverride = {
   conversions?: Partial<Record<ConversionKind, Partial<ConversionSetting>>>;
   approval?: { approver?: string; approver_field?: string; bom?: Partial<ApprovalEntity>; route?: Partial<ApprovalEntity> };
   requirement_key_field?: string;
+  requirement_needs?: ("table" | "bay")[];
   max_items?: number;
 };
 

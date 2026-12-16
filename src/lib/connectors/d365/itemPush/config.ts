@@ -76,6 +76,7 @@ export const ITEM_PUSH_DEFAULTS: ItemPushConfig = {
     route: { entity_set: "RouteVersionsV2", id_field: "RouteId", key_fields: ["RouteId", "ItemNumber"], approved: "IsApproved", active: "IsActive", approved_by: "" },
   },
   requirement_key_field: "ReferenceId",
+  requirement_needs: [],
   max_items: 200,
 };
 
@@ -111,6 +112,7 @@ export function resolveItemPushConfig(extension?: ItemPushOverride | null, saved
       if (a.route) out.approval.route = { ...out.approval.route, ...a.route };
     }
     if (typeof o.requirement_key_field === "string" && o.requirement_key_field) out.requirement_key_field = o.requirement_key_field;
+    if (Array.isArray(o.requirement_needs)) out.requirement_needs = o.requirement_needs.filter((x) => x === "table" || x === "bay");
     if (typeof o.max_items === "number" && o.max_items > 0) out.max_items = Math.min(1000, Math.floor(o.max_items));
   };
   apply(extension, true);
@@ -246,6 +248,7 @@ export function cleanItemPushOverride(raw: unknown): ItemPushOverride {
     }
     out.approval = ap;
   }
+  if (r.requirement_needs !== undefined) { if (!Array.isArray(r.requirement_needs) || r.requirement_needs.some((x) => x !== "table" && x !== "bay")) throw new ItemPushConfigError("requirement_needs may hold table and bay."); out.requirement_needs = r.requirement_needs as ("table" | "bay")[]; }
   if (r.requirement_key_field !== undefined) { if (typeof r.requirement_key_field !== "string" || !FIELD_RE.test(r.requirement_key_field)) throw new ItemPushConfigError("requirement_key_field is not an F&O field name."); out.requirement_key_field = r.requirement_key_field; }
   return out;
 }
