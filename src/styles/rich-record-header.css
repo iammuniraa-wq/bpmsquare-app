@@ -28,9 +28,10 @@
 /* Laptop and wider: title and actions stay on one row; a long title takes a second line instead of pushing the actions down. */
 @media (min-width: 1101px) {
   [data-rich="true"] .rich-rh__top { flex-wrap: nowrap; }
-  [data-rich="true"] .rich-rh__title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-width: 220px; }
+  [data-rich="true"] .rich-rh__title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   [data-rich="true"] .rich-rh__acts { flex: none; max-width: 60%; }
 }
+@media (min-width: 1101px) and (max-width: 1500px) { [data-rich="true"] .rich-rh__title { font-size: 1.25rem; } }
 
 [data-rich="true"] .rich-rh__mid { display: flex; align-items: flex-end; gap: 28px; margin-left: 54px; flex-wrap: wrap; min-width: 0; }
 [data-rich="true"] .rich-rh__fields { display: flex; gap: 28px; margin: 0; padding: 0; flex-wrap: wrap; min-width: 0; }

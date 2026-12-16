@@ -16,10 +16,6 @@
 .stack { display: grid; gap: 12px; min-width: 0; }
 
 /* Where it was read */
-.paper { position: relative; border: 1px solid var(--line); border-radius: 8px; background: var(--accentbg, transparent); overflow: hidden; }
-.paper svg { display: block; width: 100%; height: auto; }
-.paperBox { fill: var(--card-bg); stroke: var(--line); stroke-width: 1; }
-.paperHit { fill: var(--amberbg); stroke: var(--amberink); stroke-width: 2; }
 .quote { margin: 0; padding: 8px 10px; border-left: 3px solid var(--accentink, var(--line)); background: var(--accentbg, transparent); border-radius: 0 6px 6px 0; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
 .quoteMeta { display: block; color: var(--hint); font-size: 12px; margin-bottom: 2px; }
 .figures { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; border-top: 1px solid var(--line); padding-top: 10px; }

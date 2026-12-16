@@ -641,7 +641,7 @@ export default function DocumentLinesEditor({
     const ref = estimateRefOf(line.description);
     if (ref) {
       return (
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 4, maxWidth: "100%" }}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 4, maxWidth: "100%", flexWrap: rich ? "wrap" : undefined }}>
           <button type="button" data-guide="line-estimate-chip" onClick={() => openEstimate(ref)} title="Open this estimate" style={{ ...chip, background: "var(--tealbg)", color: "var(--tealink)", cursor: "pointer", minHeight: 24 }}>{rich ? ref : `Estimate ${ref}`}</button>
           <button type="button" data-guide="line-estimate-update" disabled={estBusy === line.id} onClick={() => refreshFromEstimate(line, ref)} title="Read the estimate again and apply its current price" style={{ ...chip, background: "none", border: `1px solid ${c.line}`, color: c.accent, cursor: "pointer" }}>{estBusy === line.id ? "…" : "Update price"}</button>
         </span>

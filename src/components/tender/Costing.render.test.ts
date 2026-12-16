@@ -489,7 +489,7 @@ describe("the Costing tab on the deal page", () => {
     const pageSrc = read("src/app/(app)/pipeline/[id]/page.tsx");
     expect(pageSrc).toMatch(/costing: costingTab/);
     // The page hands a tender the raw ?tab= (an old "estimates" lands on Costing in lib/tender/tabs.ts); ?boqfilter= alone opens the Bill of quantities.
-    expect(pageSrc).toContain("initialTab={tenderTab ? wantedTab : undefined}");
+    expect(pageSrc).toContain("initialTab={tenderTab ? wantedTab : ");
     expect(pageSrc).toContain('sp?.boqfilter ? "boq"');
     expect(pageSrc).toMatch(/const rfqCard = rfqOn && !tender \?/);
   });

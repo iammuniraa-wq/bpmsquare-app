@@ -14,14 +14,16 @@ export type WhereRead = {
 export const NOT_RECORDED = "Page not recorded";
 const BY_PERSON = "Typed by a person, not read from the drawing";
 
-export const placeOf = (e: Pick<Evidence, "page" | "sheet">): string => e.sheet ?? `page ${e.page}`;
+// A DXF whose paper layout has no name of its own is stored as "Sheet Paper space".
+const sheetName = (s: string): string => (s === "Sheet Paper space" ? "Paper space" : s);
+export const placeOf = (e: Pick<Evidence, "page" | "sheet">): string => (e.sheet ? sheetName(e.sheet) : `page ${e.page}`);
 
 const list = (xs: string[]): string => (xs.length <= 1 ? xs[0] ?? "" : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 /** "page 1", "pages 1 and 3", "Sheet A and Model space": each place once, in the order it was read. */
 export function placesOf(evidence: readonly Pick<Evidence, "page" | "sheet">[]): string {
   const pages = [...new Set(evidence.filter((e) => !e.sheet).map((e) => e.page))].sort((a, b) => a - b);
-  const sheets = [...new Set(evidence.map((e) => e.sheet).filter((s): s is string => !!s))];
+  const sheets = [...new Set(evidence.map((e) => e.sheet).filter((s): s is string => !!s).map(sheetName))];
   return list([...(pages.length ? [`${pages.length > 1 ? "pages" : "page"} ${list(pages.map(String))}`] : []), ...sheets]);
 }
 

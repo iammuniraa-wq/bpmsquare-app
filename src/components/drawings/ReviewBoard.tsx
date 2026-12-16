@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/Input";
 import { CAD_TIPS } from "@/lib/cad/tips";
 import { EDITABLE_SPEC, tickProblem, tickableKeys, type BomProposalLine, type Check, type ProductProposal } from "@/lib/cad/proposal";
 import { filterCounts, filterLines, uniqueNotes, visibleRows, type LineFilter } from "@/lib/cad/reviewSteps";
-import { SPEC_LABEL, SPEC_UNIT, type Evidence } from "@/lib/cad/sheetTypes";
+import { SPEC_LABEL, SPEC_UNIT } from "@/lib/cad/sheetTypes";
 import { lineNotes, placeOf, whereRead, whereValueRead, type WhereRead } from "@/lib/cad/whereRead";
 import ConversionsBlock from "./ConversionsBlock";
 import r from "./ExtractionReview.module.css";
@@ -33,30 +33,10 @@ function NoteIcon({ status }: { status: Check["status"] }) {
 
 // ── Where it was read ─────────────────────────────────────────────────────────────────────────────────────────────
 
-/** A small sheet with the selected line's region marked, only when the reader stored one. The extents come from every region read on that page. */
-function Paper({ evidence, all }: { evidence: Evidence; all: Evidence[] }) {
-  const reg = evidence.region;
-  if (!reg || !reg.every(Number.isFinite) || reg[2] <= reg[0] || reg[3] <= reg[1]) return null;
-  const same = all.filter((e) => e.page === evidence.page && e.region).map((e) => e.region as [number, number, number, number]);
-  const minX = Math.min(0, ...same.map((x) => x[0])), minY = Math.min(0, ...same.map((x) => x[1]));
-  const maxX = Math.max(...same.map((x) => x[2])) * 1.08, maxY = Math.max(...same.map((x) => x[3])) * 1.08;
-  const w = Math.max(1, maxX - minX), h = Math.max(1, maxY - minY);
-  const x = reg[0] - minX, y = maxY - reg[3];
-  return (
-    <div className={r.paper}>
-      <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`Where the line sits on ${placeOf(evidence)}`} preserveAspectRatio="xMidYMid meet" style={{ maxHeight: 220 }}>
-        <rect className={r.paperBox} x="0" y="0" width={w} height={h} />
-        <rect className={r.paperHit} x={x} y={y} width={Math.max(reg[2] - reg[0], w * 0.02)} height={Math.max(reg[3] - reg[1], h * 0.02)} rx={w * 0.004} />
-      </svg>
-    </div>
-  );
-}
-
 function SourcePanel({ p, line, editable, busy, onSave, onTick }: { p: ProductProposal; line: BomProposalLine | null; editable: boolean; busy: boolean; onSave: Save; onTick: (path: string, on: boolean) => void }) {
   const [edit, setEdit] = useState<{ path: string; value: string } | null>(null);
   const ticks = new Set(p.ticks ?? []);
   const specs = EDITABLE_SPEC.map((f) => ({ f, v: p.spec[f] })).filter((x) => x.v);
-  const all = p.lines.flatMap((l) => l.evidence);
   const from = line ? whereRead(p, line) : null;
   const quotes = (line?.evidence ?? []).filter((e) => e.origin !== "user");
   const weight = p.checks.find((c) => c.id === "weight");
@@ -67,7 +47,6 @@ function SourcePanel({ p, line, editable, busy, onSave, onTick }: { p: ProductPr
       <div className={r.cardBody}>
         {line ? (
           <>
-            {line.evidence[0]?.region && <Paper evidence={line.evidence[0]} all={all} />}
             <p className={r.from}><strong>{line.label}</strong><br />{from!.text}</p>
             {from!.check && <div className={`${r.note} ${r.noteWarn}`} role="status"><NoteIcon status="warn" /><div>{from!.check}</div></div>}
             {quotes.slice(0, MAX_QUOTES).map((e, i) => <p key={i} className={r.quote}><span className={r.quoteMeta}>{placeOf(e)}{e.origin === "ai" ? ", read by AI" : ""}</span>{e.quote}</p>)}

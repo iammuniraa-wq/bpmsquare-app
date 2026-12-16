@@ -147,7 +147,7 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
             />
           ) : <div style={{ fontSize: 13, color: "var(--hint)" }}>There is no budget yet, so there are no lines to group.</div>,
         },
-        ...(drawingsTab ? [{ id: "drawings", label: "Drawings", content: <ProjectDrawings admin={req.admin} tenantId={tenantId} projectId={p.id} canCreate={canEditWorkcenter(perms, "drawing_register") && p.status !== "closed"} /> }] : []),
+        ...(drawingsTab ? [{ id: "drawings", label: "Drawings", content: <ProjectDrawings admin={req.admin} tenantId={tenantId} projectId={p.id} canCreate={!rich && canEditWorkcenter(perms, "drawing_register") && p.status !== "closed"} /> }] : []),
         ...(estAccess || rfqAccess ? [{ id: "costing", label: "Estimates & RFQs", content: <ProjectCosting admin={req.admin} tenantId={tenantId} projectId={p.id} projectRef={p.ref ?? p.name} estimates={estAccess} rfqs={rfqAccess} /> }] : []),
         // A workspace that lists "requirements" gets Item requirements as its own tab; everyone else keeps both panels on Items and BOM.
         ...(itemsTab && splitReq ? [{ id: "requirements", label: "Item requirements", content: <ItemRequirementsPanel projectId={p.id} /> }] : []),

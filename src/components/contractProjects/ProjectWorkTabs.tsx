@@ -49,8 +49,12 @@ export async function ProjectDrawings({ admin, tenantId, projectId, canCreate }:
   const revIds = drawings.map((d) => d.current_rev_id).filter((x): x is string => !!x);
   const revs = revIds.length ? ((await admin.from("drawing_revisions").select("id, rev_label, status").eq("tenant_id", tenantId).in("id", revIds)).data ?? []) as { id: string; rev_label: string; status: keyof typeof STATUS_LABEL }[] : [];
   const byId = new Map(revs.map((r) => [r.id, r]));
+  // Until a revision is released the drawing has no current one: show the revision being worked on.
+  const without = drawings.filter((d) => !d.current_rev_id).map((d) => d.id);
+  const open = without.length ? ((await admin.from("drawing_revisions").select("id, drawing_id, rev_label, status").eq("tenant_id", tenantId).in("drawing_id", without).in("status", ["draft", "in_review"])).data ?? []) as { id: string; drawing_id: string; rev_label: string; status: keyof typeof STATUS_LABEL }[] : [];
+  const openBy = new Map(open.map((r) => [r.drawing_id, r]));
   const rows: Row[] = drawings.map((d) => {
-    const r = d.current_rev_id ? byId.get(d.current_rev_id) : undefined;
+    const r = d.current_rev_id ? byId.get(d.current_rev_id) : openBy.get(d.id);
     return { id: d.id, href: ROUTES.drawing(d.id), ref: d.drawing_no, title: d.title, status: r ? `${r.rev_label} · ${STATUS_LABEL[r.status] ?? r.status}` : "No revision", tone: r?.status === "released" ? "green" : r?.status === "in_review" ? "amber" : "blue" };
   });
   return (
