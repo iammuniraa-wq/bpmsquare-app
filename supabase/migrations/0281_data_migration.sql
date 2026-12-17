@@ -139,6 +139,8 @@ create table if not exists dm_records (
   foreign key (tenant_id, project_id) references dm_projects (tenant_id, id) on delete cascade,
   unique (project_id, object, old_company, old_key)
 );
+-- A database that ran the first version of this file gets the column added here.
+alter table dm_records add column if not exists live_run uuid;
 create index if not exists dm_records_page_idx on dm_records (project_id, object, id);
 create index if not exists dm_records_state_idx on dm_records (project_id, object, state, id);
 
