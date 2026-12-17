@@ -1,5 +1,6 @@
 import type { CompanyMap, JobRow, ObjectId, ProjectRow, SourceCompany, SourceRow, Store } from "../contract";
 import { rowKey, rowTitle } from "../engine/check";
+import { OBJECT_BY_ID } from "../model/objects";
 import { expandRead } from "./plan";
 import type { RState, StepResult, Tick } from "./util";
 import { StepError, WRITE_PAGE, blankKey, clientFor, ensureFields, saveCounts } from "./util";
@@ -23,8 +24,9 @@ function shortCode(code: string, taken: ReadonlySet<string>): string {
  * What to save after the old system listed its companies. A company seen for the first time gets a proposal: the same code and name, or a new code of
  * four characters when the new system is Finance & Operations and the old code is longer. A company already in the project keeps every choice the user made;
  * only what the old system says about it (name, currency) is refreshed. In a company copy every other company is left out.
+ * `skipNew`: in the final load a company that was not there at sign-off is left out.
  */
-export function proposeCompanies(project: Pick<ProjectRow, "kind" | "target_type" | "options">, existing: readonly CompanyMap[], found: readonly SourceCompany[]): CompanyMap[] {
+export function proposeCompanies(project: Pick<ProjectRow, "kind" | "target_type" | "options">, existing: readonly CompanyMap[], found: readonly SourceCompany[], skipNew = false): CompanyMap[] {
   const known = new Map(existing.map((c) => [c.old_code, c]));
   const taken = new Set<string>();
   for (const c of existing) if (c.mode !== "skip" && c.mode !== "merge") taken.add((c.mode === "as_is" ? c.old_code : c.new_code || c.old_code).toUpperCase());
@@ -49,7 +51,7 @@ export function proposeCompanies(project: Pick<ProjectRow, "kind" | "target_type
       continue;
     }
     const base = { old_code: f.code, old_name: f.name || f.code, old_currency: f.currency, new_name: f.name || f.code, new_currency: f.currency, key_prefix: "", restart_numbers: true };
-    if (project.kind === "copy" && project.options.copy_company && project.options.copy_company !== f.code) {
+    if (skipNew || (project.kind === "copy" && project.options.copy_company && project.options.copy_company !== f.code)) {
       out.push({ ...base, mode: "skip", new_code: f.code });
     } else if (project.target_type === "fo" && f.code.length > FO_COMPANY_MAX) {
       const code = shortCode(f.code, taken);
@@ -62,21 +64,43 @@ export function proposeCompanies(project: Pick<ProjectRow, "kind" | "target_type
   return out;
 }
 
-export async function saveCompanies(store: Store, project: ProjectRow, found: readonly SourceCompany[]): Promise<void> {
+export async function saveCompanies(store: Store, project: ProjectRow, found: readonly SourceCompany[], runId: string | null = null): Promise<void> {
   const existing = await store.companies(project.id);
-  const rows = proposeCompanies(project, existing, found);
+  const final = !!runId && (await store.runs(project.id)).some((r) => r.id === runId && r.kind === "final");
+  const rows = proposeCompanies(project, existing, found, final);
   if (rows.length) await store.saveCompanies(project.id, rows);
 }
 
-/** Rows of the old system into the copy. The same row arriving twice lands on the same record, so a chunk or a page may be stored again. */
+const content = (raw: SourceRow): string => JSON.stringify(Object.keys(raw).sort().map((k) => [k, raw[k]]));
+const SHOWN_KEYS = 8;
+
+/**
+ * Rows of the old system into the copy. The same row arriving twice lands on the same record, so a chunk or a page may be stored again.
+ * Two different rows with one key would overwrite each other, so the reading stops and names them; with amounts, so would two equal ones.
+ */
 export async function storeRows(t: Tick, object: ObjectId, company: string, raws: readonly SourceRow[]): Promise<void> {
   if (!raws.length) return;
   const fields = await ensureFields(t, object);
+  const def = OBJECT_BY_ID[object];
+  const amounts = def.group === "documents" || def.group === "balances";
   const rows: { old_company: string; old_key: string; title: string; raw: SourceRow }[] = [];
+  const seen = new Map<string, string>();
+  const twice = new Set<string>();
   for (const raw of raws) {
     const old_key = rowKey(object, fields, raw);
     if (blankKey(old_key)) continue;
+    const before = seen.get(old_key);
+    if (before !== undefined) {
+      if (amounts || before !== content(raw)) twice.add(old_key);
+      continue;
+    }
+    seen.set(old_key, content(raw));
     rows.push({ old_company: company, old_key, title: rowTitle(object, fields, raw), raw });
+  }
+  for (const [key, raw] of await t.store.readRows(t.project.id, object, company, [...seen.keys()])) if (content(raw) !== seen.get(key)) twice.add(key);
+  if (twice.size) {
+    const names = [...twice].slice(0, SHOWN_KEYS).map((k) => k.replace(/\|+$/, "").replace(/\|/g, " / ")).join(", ");
+    throw new StepError(`${def.label}, company ${company}: more than one row has the same key: ${names}${twice.size > SHOWN_KEYS ? " and more" : ""}. Make the key unique in the old system, or change the key columns on the Fields tab`, "duplicate");
   }
   for (let i = 0; i < rows.length; i += WRITE_PAGE) await t.store.putRaw(t.project.id, object, rows.slice(i, i + WRITE_PAGE));
 }
@@ -116,7 +140,7 @@ function need<T>(value: T | null, what: string): T {
 export async function companiesStep(t: Tick, job: JobRow): Promise<StepResult> {
   const pack = onlinePack(t);
   const found = await pack.companies(await clientFor(t, "source"));
-  await saveCompanies(t.store, t.project, found);
+  await saveCompanies(t.store, t.project, found, job.run_id);
   await expandRead(t.store, t.project, job, { ownTotals: pack.ownTotals });
   return { done: true };
 }

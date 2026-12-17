@@ -237,10 +237,12 @@ export type PartyKind = keyof typeof PARTY;
 export function openInvoices(q: Q, f: Flavor, who: PartyKind): string | null {
   const p = PARTY[who], o = p.open, t = p.trans, s = p.settle;
   const number = `CASE WHEN ${t}.INVOICE <> N'' THEN ${t}.INVOICE ELSE ${t}.VOUCHER END`;
+  // One number can be open in two currencies; the second gets "-2", or it would overwrite the first.
   const out = [
-    `SELECT ${q.cols([["Invoice", "X.NUM"], ["AccountNum", "X.ACC"], ["TransDate", "X.TDATE"], ["DueDate", "X.DUE"], ["Txt", "X.TXT"], ["CurrencyCode", "X.CUR"],
-      ["AmountCur", `${p.sign}X.AC`], ["AmountMST", `${p.sign}X.AM`], [f.dimCol, f.dimsOut(q, "X.DD")]])}`,
-    "FROM X WHERE X.AC <> 0 OR X.AM <> 0",
+    "Y AS (SELECT X.*, ROW_NUMBER() OVER (PARTITION BY X.ACC, X.NUM ORDER BY X.CUR) AS SEQ FROM X WHERE X.AC <> 0 OR X.AM <> 0)",
+    `SELECT ${q.cols([["Invoice", "CASE WHEN Y.SEQ > 1 THEN Y.NUM + N'-' + CAST(Y.SEQ AS NVARCHAR(10)) ELSE Y.NUM END"], ["AccountNum", "Y.ACC"], ["TransDate", "Y.TDATE"], ["DueDate", "Y.DUE"], ["Txt", "Y.TXT"], ["CurrencyCode", "Y.CUR"],
+      ["AmountCur", `${p.sign}Y.AC`], ["AmountMST", `${p.sign}Y.AM`], [f.dimCol, f.dimsOut(q, "Y.DD")]])}`,
+    "FROM Y",
   ];
   if (!q.dated) {
     return q.done([
@@ -251,7 +253,7 @@ export function openInvoices(q: Q, f: Flavor, who: PartyKind): string | null {
       `JOIN ${ALIASES[t]} ${t} ON ${t}.RECID = ${o}.REFRECID AND ${q.co(t)}`,
       `WHERE ${q.co(o)}`,
       `GROUP BY ${o}.ACCOUNTNUM, ${number}, ${t}.CURRENCYCODE`,
-      ")",
+      "),",
       ...out,
     ]);
   }
@@ -267,7 +269,7 @@ export function openInvoices(q: Q, f: Flavor, who: PartyKind): string | null {
     `FROM ${ALIASES[s]} ${s} WHERE ${q.co(s)} AND ${s}.TRANSDATE <= ${q.day} GROUP BY ${s}.TRANSRECID) ST ON ST.REC = ${t}.RECID`,
     `WHERE ${q.co(t)} AND ${t}.TRANSDATE <= ${q.day}`,
     `GROUP BY ${t}.ACCOUNTNUM, ${number}, ${t}.CURRENCYCODE`,
-    ")",
+    "),",
     ...out,
   ]);
 }

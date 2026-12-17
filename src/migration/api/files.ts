@@ -3,6 +3,7 @@ import { defaultFields, rowKey, rowTitle } from "../engine/check";
 import { controlFromRows } from "../runner/controlFromRows";
 import { gunzipSync } from "node:zlib";
 import { FILE_LIMITS, matchColumns, parseFile, templateFile } from "../sources/files";
+import { normalizeNumbers } from "../sources/filesNumbers";
 import type { ApiDeps } from "./deps";
 import { ApiError, str } from "./http";
 import { assertEditable, changed, dependents, objectParam, projectOf } from "./guard";
@@ -46,7 +47,7 @@ export async function upload(deps: ApiDeps, id: string, objectText: string | und
   if (!/\.(xlsx|csv|txt)$/i.test(file.name)) throw new ApiError(422, "Upload an Excel or CSV file");
   const company = str(form.get("company"), "Company", { max: 30, required: true });
 
-  let parsed: { columns: string[]; rows: SourceRow[] };
+  let parsed: { columns: string[]; rows: SourceRow[]; delimiter?: string };
   try {
     let bytes = new Uint8Array(await file.arrayBuffer());
     if (form.get("packed") === "1") {
@@ -74,14 +75,28 @@ export async function upload(deps: ApiDeps, id: string, objectText: string | und
   const fields = first ? defaultFields(def.id, matchColumns(def.id, parsed.columns)) : objectRow.fields;
   const columns = [...new Set([...objectRow.columns, ...parsed.columns])];
 
-  const seen = new Set<string>();
-  const rows: { old_company: string; old_key: string; title: string; raw: SourceRow }[] = [];
-  for (const raw of parsed.rows) {
-    const old_key = rowKey(def.id, fields, raw);
-    if (!old_key.replace(/\|/g, "").trim()) continue;
-    seen.add(old_key);
-    rows.push({ old_company: company, old_key, title: rowTitle(def.id, fields, raw), raw });
+  let numbered: SourceRow[];
+  try {
+    numbered = normalizeNumbers(def.id, fields, parsed.columns, parsed.rows, parsed.delimiter ?? null);
+  } catch (e) {
+    throw new ApiError(422, (e as Error).message);
   }
+  // Two rows with one key would overwrite each other, so the file is refused and the rows are named.
+  const seen = new Map<string, number>();
+  const twice: string[] = [];
+  const rows: { old_company: string; old_key: string; title: string; raw: SourceRow }[] = [];
+  numbered.forEach((raw, i) => {
+    const old_key = rowKey(def.id, fields, raw);
+    if (!old_key.replace(/\|/g, "").trim()) return;
+    const first = seen.get(old_key);
+    if (first !== undefined) {
+      twice.push(`rows ${first} and ${i + 2} (${old_key.replace(/\|+$/, "").replace(/\|/g, " / ")})`);
+      return;
+    }
+    seen.set(old_key, i + 2);
+    rows.push({ old_company: company, old_key, title: rowTitle(def.id, fields, raw), raw });
+  });
+  if (twice.length) throw new ApiError(422, `${twice.length === 1 ? "Two rows have" : `${twice.length} rows repeat`} the same key: ${twice.slice(0, 5).join("; ")}${twice.length > 5 ? " and more" : ""}. Each line needs its own.`);
   await deps.store.clearRaw(p.id, def.id, company);
   for (let i = 0; i < rows.length; i += CHUNK) await deps.store.putRaw(p.id, def.id, rows.slice(i, i + CHUNK));
 

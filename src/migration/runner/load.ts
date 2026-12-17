@@ -1,16 +1,11 @@
-import type { FieldRule, JobRow, LoadPoll, LoadRecord, ObjectId, OnlineClient, Problem, RecordRow, RunRow, TargetAdapter } from "../contract";
+import type { FieldRule, JobRow, LoadPoll, LoadRecord, Metric, ObjectId, Problem, RecordRow, RunRow, TargetAdapter } from "../contract";
 import { METRICS } from "../contract";
 import { compareTotals } from "../engine/totals";
+import { sum } from "../engine/decimal";
 import type { RState, StepResult, Tick } from "./util";
 import { KEY_PAGE, LEASE_S, POLL_WAIT_MS, StepError, clientFor, cut, ensureFields, isoAfter, newCompanies, saveCounts, targetRole } from "./util";
 
 // One run into the new system: the companies, the records batch by batch, the totals read back, the result.
-
-/**
- * An adapter may be able to find a load it already started (same run tag, object, company and keys). The contract does not ask for it;
- * where it exists, a lost answer of start() costs nothing. Where it does not, the batch is sent again.
- */
-type Finder = { findTicket?(client: OnlineClient, p: { object: ObjectId; company: string; tag: string; keys: string[] }): Promise<{ ticket: string } | null> };
 
 const HEADER: Partial<Record<ObjectId, ObjectId>> = { sales_order_lines: "sales_orders", purchase_order_lines: "purchase_orders" };
 const ORDER_NOT_LOADED = "The order was not loaded";
@@ -58,13 +53,25 @@ async function settle(t: Tick, run: RunRow, ids: readonly string[], poll: Exclud
     const message = poll.status === "failed" ? poll.message : r.new_key !== null ? errors.get(r.new_key) : undefined;
     if (message !== undefined) return { id: r.id, state: "failed" as const, problems: failure(message) };
     loaded += 1;
-    return { id: r.id, state: "loaded" as const, problems: [], loaded_run: run.id };
+    return { id: r.id, state: "loaded" as const, problems: [], loaded_run: run.id, ...(run.kind === "final" ? { live_run: run.id } : {}) };
   }));
   return loaded;
 }
 
 function toLoad(r: RecordRow): LoadRecord | null {
   return r.new_key !== null && r.data !== null ? { id: r.id, key: r.new_key, data: r.data } : null;
+}
+
+const accountKey = (v: string): string => v.trim().toLowerCase();
+
+/** Ledger balances of a control account are marked: its open invoices, bank and stock journals post the same amount. */
+function marked(t: Tick, object: ObjectId, rows: readonly RecordRow[]): LoadRecord[] {
+  const control = new Set((object === "ledger_balances" ? t.project.options.control_accounts ?? [] : []).map(accountKey));
+  return rows.flatMap((r) => {
+    const record = toLoad(r);
+    if (!record) return [];
+    return control.has(accountKey(r.old_key.split("|")[0])) ? [{ ...record, control: true }] : [record];
+  });
 }
 
 /**
@@ -78,40 +85,48 @@ export async function loadStep(t: Tick, job: JobRow, run: RunRow | null): Promis
   const company = job.company;
   if (!object || !company) throw new StepError("A load has no object or company", "plan");
   const pid = t.project.id;
-  const adapter: TargetAdapter & Finder = t.deps.targets[t.project.target_type];
+  const adapter: TargetAdapter = t.deps.targets[t.project.target_type];
   const client = await clientFor(t, targetRole(r));
   const state: RState = job.state;
   const cursor = state.cursor ?? null;
   const rows = state.rows ?? 0;
+  // Set on a job that only finishes a batch of an earlier final load (planRun), under the tag it was sent with.
+  const own = state.tag ? { tag: state.tag } : {};
 
   if (state.ticket) {
     const poll = await adapter.poll(client, state.ticket);
-    if (poll.status === "running") return { done: false, state: { cursor, rows, ids: state.ids, ticket: poll.ticket || state.ticket }, waitMs: POLL_WAIT_MS };
+    if (poll.status === "running") return { done: false, state: { cursor, rows, ids: state.ids, ticket: poll.ticket || state.ticket, ...own }, waitMs: POLL_WAIT_MS };
     const ids = state.ids ?? [];
     const loaded = await settle(t, r, ids, poll);
+    if (state.tag) return { done: true, state: { cursor, rows: rows + loaded } };
     return { done: false, state: { cursor: ids.length ? ids[ids.length - 1] : cursor, rows: rows + loaded } };
   }
 
   let batch: RecordRow[];
   if (state.ids?.length) {
-    batch = await t.store.recordsByIds(pid, state.ids);
+    batch = (await t.store.recordsByIds(pid, state.ids)).filter((x) => r.kind !== "final" || !x.live_run);
+    if (!batch.length) return state.tag ? { done: true, state: { cursor, rows } } : { done: false, state: { cursor, rows } };
     const keys = batch.flatMap((x) => (x.new_key !== null ? [x.new_key] : []));
-    const found = adapter.findTicket ? await adapter.findTicket(client, { object, company, tag: r.tag, keys }) : null;
-    if (found) return { done: false, state: { cursor, rows, ids: state.ids, ticket: found.ticket } };
+    const found = adapter.findTicket ? await adapter.findTicket(client, { object, company, tag: state.tag ?? r.tag, keys }) : null;
+    if (found) return { done: false, state: { cursor, rows, ids: state.ids, ticket: found.ticket, ...own } };
   } else {
     const page = await t.store.records(pid, { object, new_company: company, states: [...LOADABLE], after: cursor, limit: Math.max(1, adapter.batch) });
     if (!page.length) {
       await saveCounts(t.store, pid, object);
       return { done: true, state: { cursor, rows } };
     }
+    // What an earlier final load put into the live system is not sent there again.
+    const live = r.kind === "final" ? page.filter((x) => x.live_run) : [];
+    if (live.length) await t.store.updateRecords(pid, live.map((x) => ({ id: x.id, state: "loaded" as const, problems: [] })));
+    const todo = live.length ? page.filter((x) => !x.live_run) : page;
     const header = HEADER[object];
     const orphans = header ? await ordersNotLoaded(t, job, header, company) : null;
-    const left = page.filter((x) => orphans?.has(String(x.data?.order ?? "")) || toLoad(x) === null);
+    const left = todo.filter((x) => orphans?.has(String(x.data?.order ?? "")) || toLoad(x) === null);
     if (left.length) {
       await t.store.updateRecords(pid, left.map((x) => ({ id: x.id, state: "failed" as const, problems: failure(toLoad(x) === null ? "The record was not checked" : ORDER_NOT_LOADED) })));
     }
     const gone = new Set(left.map((x) => x.id));
-    batch = page.filter((x) => !gone.has(x.id));
+    batch = todo.filter((x) => !gone.has(x.id));
     if (!batch.length) return { done: false, state: { cursor: page[page.length - 1].id, rows } };
     // Saved before anything is sent: if the answer never arrives, the job still knows which records it was.
     const noted: RState = { cursor, rows, ids: batch.map((x) => x.id) };
@@ -120,12 +135,13 @@ export async function loadStep(t: Tick, job: JobRow, run: RunRow | null): Promis
     if (!(await t.store.runs(pid)).some((x) => x.id === r.id && x.status === "running")) return { done: false, state: noted };
   }
 
-  const records = batch.flatMap((x) => toLoad(x) ?? []);
+  const records = marked(t, object, batch);
   const ids = batch.map((x) => x.id);
   const fields: FieldRule[] = await ensureFields(t, object);
-  const cutover = t.project.cutover ?? t.deps.now().toISOString().slice(0, 10);
-  const { ticket } = await adapter.start(client, { object, company, records, tag: r.tag, extra: fields.filter((f) => f.field.startsWith("x:")), cutover });
-  return { done: false, state: { cursor, rows, ids, ticket } };
+  // Without a cut-over date the whole run posts on the day it started.
+  const cutover = t.project.cutover ?? r.started_at.slice(0, 10);
+  const { ticket } = await adapter.start(client, { object, company, records, tag: state.tag ?? r.tag, extra: fields.filter((f) => f.field.startsWith("x:")), cutover });
+  return { done: false, state: { cursor, rows, ids, ticket, ...own } };
 }
 
 /** Old and new for one new company: the old side from the control totals, the new side read back from the new system by the run's tag. */
@@ -134,10 +150,23 @@ export async function totalsStep(t: Tick, job: JobRow, run: RunRow | null): Prom
   const company = job.company;
   if (!company) throw new StepError("Totals have no company", "plan");
   const pid = t.project.id;
-  const back = await t.deps.targets[t.project.target_type].totals(await clientFor(t, targetRole(r)), company, r.tag);
+  const adapter = t.deps.targets[t.project.target_type];
+  const client = await clientFor(t, targetRole(r));
+  const back = await adapter.totals(client, company, r.tag);
+  // A second final load sends only what was left, so the live system holds the sum of every final run.
+  if (r.kind === "final") {
+    for (const earlier of (await t.store.runs(pid)).filter((x) => x.kind === "final" && x.id !== r.id)) {
+      const more = await adapter.totals(client, company, earlier.tag);
+      for (const m of METRICS) {
+        const a: Metric = m;
+        if (typeof back[a] === "number" && typeof more[a] === "number") back[a] = sum([back[a], more[a]]);
+      }
+    }
+  }
   const lines = compareTotals({
     companies: await t.store.companies(pid),
     included: new Set((await t.store.objects(pid)).filter((o) => o.included).map((o) => o.object)),
+    byHand: adapter.unreadable,
     control: await t.store.totals(pid, null),
     loaded: METRICS.flatMap((m) => (typeof back[m] === "number" ? [{ metric: m, company, new_amount: back[m] as number }] : [])),
   }).filter((l) => l.company.toUpperCase() === company.toUpperCase());
@@ -165,7 +194,8 @@ export async function finishStep(t: Tick, _job: JobRow, run: RunRow | null): Pro
     status: missing === 0 ? "done" : "gaps", finished_at: t.deps.now().toISOString(), loaded, failed: missing,
     message: missing === 0 ? null : missing === 1 ? "1 record was not loaded" : `${missing.toLocaleString("en-US")} records were not loaded`,
   });
-  if (r.kind === "final" && t.project.stage === "signed_off") {
+  // With gaps the migration stays signed off, so another final load can send what is missing.
+  if (r.kind === "final" && missing === 0 && t.project.stage === "signed_off") {
     await t.store.updateProject(t.project.id, { stage: "live" });
     t.project = { ...t.project, stage: "live" };
   }

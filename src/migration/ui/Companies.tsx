@@ -100,6 +100,9 @@ function CompanyPanel({ row, rows, target, busy, error, onChange, onSave, onClos
             </Field>
           </div>
         ) : null}
+        {target === "bc" && row.mode !== "skip" ? (
+          <div className={`${s.note} ${s.note_warn}`}><span>A company we create is empty. Set up its journal templates and posting groups in Business Central before loading.</span></div>
+        ) : null}
         {error ? <div className={`${s.note} ${s.note_bad}`} role="alert"><span>{error}</span></div> : null}
       </div>
     </SidePanel>

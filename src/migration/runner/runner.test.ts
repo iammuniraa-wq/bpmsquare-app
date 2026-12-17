@@ -192,6 +192,50 @@ describe("a migration from start to live, read through the bridge", () => {
   });
 });
 
+describe("a final load that was stopped with a batch on its way", () => {
+  async function stoppedAfterSending(lose: number) {
+    const h = await bridgeProject();
+    await planRead(h.store, await h.project());
+    await h.drive();
+    await decide(h, "30D", "N30");
+    await signOff(h, await run(h, "test"));
+    // The answer to the first batch of customer invoices is the one that gets lost.
+    const fo = h.deps.targets.fo;
+    const start = fo.start;
+    let due = lose;
+    fo.start = async (client, p) => {
+      if (p.object === "customer_invoices" && due) { due = 0; h.live.loseAnswer = 1; }
+      return start(client, p);
+    };
+    await planRun(h.store, await h.project(), "final", null);
+    const sent = () => h.live.starts.filter((s) => s.object === "customer_invoices");
+    // With the answer lost there is no ticket; otherwise the ticket is noted and not yet asked for.
+    await h.drive(() => sent().length === 1);
+    await stop(h);
+    const first = sent()[0];
+    const tag = (await lastRun(h)).tag;
+    const r = await run(h, "final");
+    expect(r).toMatchObject({ status: "done", failed: 0 });
+    expect((await h.project()).stage).toBe("live");
+    return { h, first, tag, again: sent().slice(1) };
+  }
+
+  it("asks for the ticket it has and sends those records no second time", async () => {
+    const { h, first, again } = await stoppedAfterSending(0);
+    expect(again.flatMap((s) => (s.company === first.company ? s.keys : [])).filter((k) => first.keys.includes(k))).toEqual([]);
+    expect(h.live.journal.map((j) => `${j.company}|${j.key}`).sort()).toEqual([...new Set(h.live.journal.map((j) => `${j.company}|${j.key}`))].sort());
+    expect(h.live.journal).toHaveLength(4);
+    const totals = await h.store.totals(h.projectId, (await lastRun(h)).id);
+    expect(totals.every((t) => t.old_amount === t.new_amount)).toBe(true);
+  });
+
+  it("without a ticket sends the same batch under the same tag, so the new system can see it is the same", async () => {
+    const { first, tag, again } = await stoppedAfterSending(1);
+    const repeat = again.filter((s) => s.company === first.company && s.keys.some((k) => first.keys.includes(k)));
+    expect(repeat.map((s) => [s.tag, s.keys.join(",")])).toEqual([[tag, first.keys.join(",")]]);
+  });
+});
+
 describe("cut off anywhere", () => {
   async function story(h: Harness): Promise<{ run: RunRow; records: string[]; journal: string[]; states: Record<string, number>; totals: unknown[] }> {
     await planRead(h.store, await h.project());

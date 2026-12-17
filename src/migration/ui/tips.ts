@@ -6,6 +6,7 @@ export const TIPS = {
   access: "How the records reach us. The bridge and the online sign-in only read.",
   name: "Only your team sees this name.",
   cutover: "Balances and open documents are taken as of this day. You can set it later.",
+  control: "Old account numbers of customers, vendors, bank and stock. Their balance arrives once, through the open items.",
   address: "The address you open Finance & Operations with, starting with https.",
   environment: "The name of the Business Central environment, for example Production.",
   directory: "The directory ID of your Microsoft Entra organisation. You find it on the app registration.",

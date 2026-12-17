@@ -89,7 +89,8 @@ export function isoDate(v: unknown, label: string): string | null {
 }
 export const isScalar = (v: unknown): v is Scalar => v === null || ["string", "number", "boolean"].includes(typeof v);
 
-const ID = /^[A-Za-z0-9_-]{1,64}$/;
+// Every id is a UUID; anything else is refused before it reaches the database, which would answer with an error instead of "not found".
+const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function idParam(v: string | undefined, label = "Migration"): string {
   if (!v || !ID.test(v)) throw new ApiError(404, `${label} not found`);
   return v;

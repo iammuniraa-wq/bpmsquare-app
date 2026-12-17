@@ -1,10 +1,11 @@
 import type { ProjectRow } from "../contract";
+import { METRICS } from "../contract";
 import { planCheck, planRead, planRun } from "../runner/plan";
 import { tick } from "../runner/tick";
 import type { ApiDeps } from "./deps";
-import { ApiError } from "./http";
+import { ApiError, bool, oneOf, readJson, str } from "./http";
 import { assertOpen, projectOf, runningRun } from "./guard";
-import { signCheck, projectView } from "./view";
+import { signCheck, projectView, tickKey, totalsView } from "./view";
 
 export const TICK_BUDGET_MS = 45_000;
 
@@ -16,7 +17,7 @@ const label = (p: ProjectRow) => `${p.ref} ${p.name}`;
 /** Once a final run has finished the migration is live. Run by every tick, so it holds whoever finished the run. */
 export async function syncStage(deps: ApiDeps, p: ProjectRow): Promise<void> {
   if (p.stage !== "signed_off") return;
-  if ((await deps.store.runs(p.id)).some((r) => r.kind === "final" && (r.status === "done" || r.status === "gaps"))) await deps.store.updateProject(p.id, { stage: "live" });
+  if ((await deps.store.runs(p.id)).some((r) => r.kind === "final" && r.status === "done")) await deps.store.updateProject(p.id, { stage: "live" });
 }
 
 export async function read(deps: ApiDeps, id: string) {
@@ -77,7 +78,7 @@ export async function final(deps: ApiDeps, id: string) {
   const p = await projectOf(deps.store, id);
   if (p.stage !== "signed_off") throw new ApiError(409, "Sign off the migration before the final load");
   if (await runningRun(deps.store, p.id)) throw new ApiError(409, "A run of this migration is still going");
-  if ((await deps.store.runs(p.id)).some((r) => r.kind === "final" && (r.status === "done" || r.status === "gaps"))) throw new ApiError(409, "The final load has already been done");
+  if ((await deps.store.runs(p.id)).some((r) => r.kind === "final" && r.status === "done")) throw new ApiError(409, "The final load has already been done");
   if ((await system(deps, p.id, "target_live"))?.status !== "ok") throw new ApiError(422, "Connect and test the new live system first");
   await planRun(deps.store, p, "final", deps.userId);
   await deps.audit({ id: p.id, label: label(p), action: "update", note: "Final load started" });
@@ -103,4 +104,25 @@ export async function tickProject(deps: ApiDeps, id: string, budgetMs = TICK_BUD
     if (fresh) await syncStage(deps, fresh);
   }
   return projectView(deps, p.id);
+}
+
+const MAX_TICKS = 500;
+
+/** The user says a total the new system cannot give back was checked by hand (or takes that back). */
+export async function checkTotal(deps: ApiDeps, id: string, request: Request) {
+  const p = await projectOf(deps.store, id);
+  if (p.stage === "cleared") throw new ApiError(409, "The data of this migration has been cleared");
+  const b = await readJson(request);
+  const runId = str(b.run_id, "Run", { max: 64, required: true });
+  const metric = oneOf(b.metric, "Total", METRICS);
+  const company = str(b.company, "Company", { max: 30, required: true });
+  const checked = bool(b.checked, "Checked");
+  if (!(await deps.store.runs(p.id)).some((r) => r.id === runId && (r.status === "done" || r.status === "gaps"))) throw new ApiError(404, "Run not found");
+  if (!deps.runner.targets[p.target_type].unreadable?.includes(metric)) throw new ApiError(422, "This total is read from the new system");
+  const key = tickKey(runId, metric, company);
+  const others = (p.options.checked ?? []).filter((k) => k !== key);
+  await deps.store.updateProject(p.id, { options: { ...p.options, checked: checked ? [...others, key].slice(-MAX_TICKS) : others } });
+  if (!checked && p.stage === "signed_off" && p.signed_off_run === runId) await deps.store.updateProject(p.id, { stage: "testing", signed_off_by: null, signed_off_at: null, signed_off_run: null });
+  await deps.audit({ id: p.id, label: label(p), action: "update", note: `${checked ? "Checked by hand" : "Check taken back"}: ${metric}, company ${company}` });
+  return totalsView(deps, p.id);
 }

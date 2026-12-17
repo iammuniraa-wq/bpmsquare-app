@@ -17,6 +17,8 @@ export type UploadPanelProps = {
 };
 
 const MB = 1024 * 1024;
+// A second file for the same company replaces the first, so "split it" would lose half of it.
+export const TOO_BIG = "This file is too big, and a second file would replace the first. Remove columns you do not need.";
 export const LIMITS = { xlsx: 4 * MB, csvPacked: 20 * MB, csvPlain: 4 * MB, sent: 4.4 * MB };
 
 export type Prepared = { file: File; packed: boolean } | { error: string };
@@ -25,10 +27,10 @@ export type Prepared = { file: File; packed: boolean } | { error: string };
 export async function prepareFile(file: File, canPack: boolean = typeof CompressionStream !== "undefined"): Promise<Prepared> {
   const csv = /\.csv$/i.test(file.name);
   if (!csv) return file.size > LIMITS.xlsx ? { error: "This Excel file is too big. Save it as CSV and upload that." } : { file, packed: false };
-  if (!canPack) return file.size > LIMITS.csvPlain ? { error: "This file is too big. Split it into two files." } : { file, packed: false };
-  if (file.size > LIMITS.csvPacked) return { error: "This file is too big. Split it into two files." };
+  if (!canPack) return file.size > LIMITS.csvPlain ? { error: TOO_BIG } : { file, packed: false };
+  if (file.size > LIMITS.csvPacked) return { error: TOO_BIG };
   const zipped = await new Response(file.stream().pipeThrough(new CompressionStream("gzip"))).blob();
-  if (zipped.size > LIMITS.sent) return { error: "This file is too big. Split it into two files." };
+  if (zipped.size > LIMITS.sent) return { error: TOO_BIG };
   return { file: new File([zipped], file.name, { type: "application/gzip" }), packed: true };
 }
 

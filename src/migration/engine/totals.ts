@@ -2,7 +2,7 @@ import type { Canonical, CompanyMap, FieldRule, Metric, ObjectId, SourceRow, Tot
 import { METRICS, METRIC_LABEL } from "../contract";
 import { OBJECT_BY_ID } from "../model/objects";
 import { planCompanies } from "./check";
-import { fromUnits, sumUnits, toUnits } from "./decimal";
+import { currencyDecimals, fromUnits, sumUnits, toUnits } from "./decimal";
 import { parseNumber } from "./parse";
 
 // Old and new, side by side. Sums are exact (whole millionths), so a difference shown here is a real difference and never rounding.
@@ -14,7 +14,8 @@ export const METRIC_OBJECT: Record<Metric, ObjectId> = {
 /** The field of that record that is added up; always the amount in company currency. */
 export const METRIC_FIELD: Record<Metric, string> = { debit: "debit", credit: "credit", customers: "amount_lcy", vendors: "amount_lcy", stock: "value", bank: "amount_lcy" };
 
-const CENT = toUnits(0.01);
+/** Half of the smallest unit of the company currency; unknown: half a thousandth, so a difference in a third decimal is never hidden. */
+const tolerance = (currency: string | null): bigint => toUnits(0.5 / 10 ** Math.min(3, currencyDecimals(currency)));
 
 export type CompareInput = {
   companies: readonly CompanyMap[];
@@ -23,20 +24,24 @@ export type CompareInput = {
   control: readonly { metric: Metric; company: string; old_amount: number | null }[];
   /** What the new system holds after the run, by NEW company. */
   loaded: readonly { metric: Metric; company: string; new_amount: number | null }[];
+  /** Totals the new system cannot give back. */
+  byHand?: readonly Metric[];
+  /** "metric|NEWCOMPANY" the user ticked as checked by hand. */
+  ticked?: ReadonlySet<string>;
 };
 
 /**
  * One line per total and new company. The old side adds up every old company that ends in the new one; when one of them has no control total,
  * the old side is "Not read" (null) rather than a part sum that could match by accident.
  */
-export function compareTotals({ companies, included, control, loaded }: CompareInput): TotalsLine[] {
+export function compareTotals({ companies, included, control, loaded, byHand, ticked }: CompareInput): TotalsLine[] {
   const plan = planCompanies(companies);
-  const groups = new Map<string, { code: string; old: string[] }>();
+  const groups = new Map<string, { code: string; currency: string | null; old: string[] }>();
   for (const c of companies) {
     const p = plan(c.old_code);
     if (!p || p.skip || p.problem) continue;
     const id = p.new_code.toUpperCase();
-    const g = groups.get(id) ?? { code: p.new_code, old: [] };
+    const g = groups.get(id) ?? { code: p.new_code, currency: p.new_currency, old: [] };
     g.old.push(c.old_code.trim().toUpperCase());
     groups.set(id, g);
   }
@@ -54,10 +59,12 @@ export function compareTotals({ companies, included, control, loaded }: CompareI
       const old_amount = parts.every((p): p is number => p !== undefined) ? fromUnits(sumUnits(parts)) : null;
       const new_amount = newBy.get(metric + "\u0001" + id) ?? null;
       const gap = old_amount !== null && new_amount !== null ? toUnits(new_amount) - toUnits(old_amount) : null;
+      const hand = new_amount === null && !!byHand?.includes(metric);
       lines.push({
         metric, label: METRIC_LABEL[metric], company: g.code, old_amount, new_amount,
         difference: gap === null ? null : fromUnits(gap),
-        match: gap !== null && (gap < BigInt(0) ? -gap : gap) < CENT,
+        match: hand ? !!ticked?.has(`${metric}|${id}`) : gap !== null && (gap < BigInt(0) ? -gap : gap) < tolerance(g.currency),
+        ...(hand ? { by_hand: true } : {}),
         object,
         from_rows: false,
       });

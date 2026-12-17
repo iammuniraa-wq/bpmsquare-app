@@ -2,7 +2,7 @@ import { OnlineError } from "../contract";
 import type { ObjectId, OnlineClient, SourceRow } from "../contract";
 import { packageStep, pickColumn } from "../online/dmf";
 import type { ExportProject } from "../online/dmf";
-import { all, dec, encodeState, lit, page, parseState, round2 } from "../online/odata";
+import { all, dec, encodeState, lit, page, parseState, exact } from "../online/odata";
 
 // Finance & Operations as the old system: what the public entities cannot give as rows (balances, open transactions, stock, bank).
 //  - Ledger balances and monthly history: GeneralJournalAccountEntries read page by page; the sums per account and dimension live in the cursor and
@@ -80,7 +80,7 @@ export async function ledgerStep(client: OnlineClient, object: Extract<ObjectId,
   const rows: SourceRow[] = [];
   for (const [key, [d, c]] of Object.entries(acc)) {
     const [when, main, dimensions] = key.split("\u0001");
-    const net = round2(d - c);
+    const net = exact(d - c);
     if (net === 0) continue;
     rows.push({ ...(object === "ledger_history" ? { Period: when } : {}), MainAccount: main, Dimensions: dimensions || null, Debit: net > 0 ? net : 0, Credit: net < 0 ? -net : 0 });
   }
@@ -93,6 +93,17 @@ type Pkg = { project: ExportProject; convert: (r: Record<string, string>[]) => S
 const col = (r: Record<string, string>, ...names: string[]): string | null => pickColumn(r, names);
 const numOf = (r: Record<string, string>, ...names: string[]): number => dec(col(r, ...names));
 
+/** One invoice number can be open more than once (two currencies, instalments): the later ones get "-2", "-3", or they would overwrite each other. */
+function unrepeated(rows: SourceRow[]): SourceRow[] {
+  const seen = new Map<string, number>();
+  return rows.map((r) => {
+    const key = `${r.Party}\u0001${r.Invoice}`;
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    return n > 1 ? { ...r, Invoice: `${r.Invoice}-${n}` } : r;
+  });
+}
+
 const openTransactions = (who: "customer" | "vendor"): Pkg => {
   const sign = who === "vendor" ? -1 : 1;
   return {
@@ -102,13 +113,13 @@ const openTransactions = (who: "customer" | "vendor"): Pkg => {
     entities: `add the entity that lists the open ${who} transactions (not settled), with the columns ${who} account, voucher or invoice, date, due date, currency, open amount in the transaction currency and open amount in the company currency`,
   },
   // UNVERIFIED: the column names of the export; these are the usual headers and the match ignores case, spaces and underscores.
-  convert: (rows) => rows.map((r) => ({
+  convert: (rows) => unrepeated(rows.map((r) => ({
     Party: col(r, "CustomerAccount", "VendorAccount", "AccountNum", "Account"), Invoice: col(r, "Invoice", "InvoiceId", "Voucher"), TransDate: col(r, "TransDate", "Date", "InvoiceDate"),
     DueDate: col(r, "DueDate"), CurrencyCode: col(r, "CurrencyCode", "Currency"),
     // F&O keeps what we owe a vendor as a negative number; the common model has it positive.
     Amount: sign * numOf(r, "AmountCur", "OpenAmountCur", "Amount", "OpenAmount"),
     AmountLcy: sign * numOf(r, "AmountMST", "OpenAmountMST", "OpenAmountLcy"), Description: col(r, "Txt", "Description"),
-  })),
+  }))),
   };
 };
 
@@ -140,8 +151,8 @@ const PACKAGES: Partial<Record<ObjectId, Pkg>> = {
         const row = { Bank: col(r, "AccountID", "BankAccount", "BankAccountId"), CurrencyCode: col(r, "CurrencyCode", "Currency") };
         const key = Object.values(row).join("\u0001");
         const prev = sums.get(key) ?? { ...row, Amount: 0, AmountLcy: 0 };
-        prev.Amount = round2((prev.Amount as number) + numOf(r, "AmountCur", "Amount"));
-        prev.AmountLcy = round2((prev.AmountLcy as number) + numOf(r, "AmountMST", "AmountLcy"));
+        prev.Amount = exact((prev.Amount as number) + numOf(r, "AmountCur", "Amount"));
+        prev.AmountLcy = exact((prev.AmountLcy as number) + numOf(r, "AmountMST", "AmountLcy"));
         sums.set(key, prev);
       }
       return [...sums.values()];

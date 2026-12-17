@@ -46,7 +46,9 @@ export async function migrationTenants(db: SupabaseClient): Promise<string[]> {
   return rows.map((r) => r.id);
 }
 
+/** The product's encryption keeps text as it is when no key is set. Here that would store a client's whole books readable, so it refuses. */
 export function seal(text: string): string {
+  if (!process.env.FIELD_ENCRYPTION_KEY) throw new HostError("Migration cannot store data: the encryption key of this server is not set", 503);
   return sealSecret(text) ?? "";
 }
 export function unseal(text: string): string {

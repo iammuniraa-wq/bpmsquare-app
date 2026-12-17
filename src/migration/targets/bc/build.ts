@@ -2,6 +2,7 @@ import type { Canonical, FieldRule, LoadRecord, ObjectId } from "../../contract"
 import type { RsData, RsField, RsRow, RsTable, RsValue } from "./rapidstart";
 import { COMMENT, OPT, T, withFields } from "./tables";
 import { BATCH_NAME_MAX } from "./api";
+import { roundMoney } from "../../engine/decimal";
 
 // What each object of the common model becomes in Business Central, and by which of the two ways it gets there.
 //
@@ -44,7 +45,6 @@ export type Plan = { data: RsData[]; tables: number[]; verify: Verify; refs: Ref
 const str = (d: Canonical, f: string): string => { const v = d[f]; return v === null || v === undefined ? "" : String(v).trim(); };
 const num = (d: Canonical, f: string): number | null => { const v = d[f]; if (v === null || v === undefined || v === "") return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
 const yes = (d: Canonical, f: string): boolean => d[f] === true || d[f] === 1 || d[f] === "1" || d[f] === "true";
-const money = (n: number): number => Math.round(n * 100) / 100;
 
 export function setting(extra: FieldRule[], name: string): string | null {
   const r = extra.find((x) => x.field.startsWith("x:") && x.target?.trim().toLowerCase() === name.toLowerCase());
@@ -176,12 +176,14 @@ type Line = { type: number; account: string; date: string; doc: string; docType?
 function journal(records: LoadRecord[], ctx: Ctx, history: boolean, line: (d: Canonical) => Line): Plan {
   const table = withFields(T.genJournalLine, addedFields(ctx.extra), [COMMENT]);
   const rows = records.map((r, i) => {
-    const l = line(r.data);
-    const lcy = l.currency && l.lcy !== null && l.lcy !== undefined ? money(l.lcy) : null;
+    const made = line(r.data);
+    // A control account: its open items post it, so this balance goes against the offset account itself and nets to nothing.
+    const l = r.control ? { ...made, account: ctx.offset, text: "Opening balance (control account)" } : made;
+    const lcy = l.currency && l.lcy !== null && l.lcy !== undefined ? roundMoney(l.lcy, ctx.lcy) : null;
     const row = withAdded({
       "Journal Template Name": ctx.template, "Journal Batch Name": batchName(ctx.tag, history), "Line No.": ctx.lineBase + i, "Account Type": l.type, "Account No.": l.account,
       "Posting Date": l.date, "Document Type": l.docType ?? OPT.documentType.none, "Document No.": l.doc.slice(0, 20), "External Document No.": (l.ext ?? "").slice(0, 35),
-      Description: l.text.slice(0, 100), "Currency Code": l.currency ?? "", Amount: money(l.amount), "Amount (LCY)": lcy,
+      Description: l.text.slice(0, 100), "Currency Code": l.currency ?? "", Amount: roundMoney(l.amount, l.currency || ctx.lcy), "Amount (LCY)": lcy,
       "Bal. Account Type": OPT.accountType.gl, "Bal. Account No.": ctx.offset, "Due Date": l.due ?? "",
     }, r.data, ctx.extra);
     row[COMMENT.name] = `${MARK}|${l.kind}|${lcy ?? ""}`;
@@ -189,7 +191,7 @@ function journal(records: LoadRecord[], ctx: Ctx, history: boolean, line: (d: Ca
   });
   return {
     data: [...openingAccount(ctx), { table, rows }], tables: [table.id], verify: "journal", refs: records.map((_, i) => ctx.lineBase + i),
-    dims: records.map((r) => str(r.data, "dimensions") || null), journal: history ? "history" : "opening",
+    dims: records.map((r) => (r.control ? null : str(r.data, "dimensions") || null)), journal: history ? "history" : "opening",
   };
 }
 const ledgerLine = (ctx: Ctx, history: boolean) => (d: Canonical): Line => {
@@ -285,7 +287,7 @@ export function plan(object: ObjectId, records: LoadRecord[], ctx: Ctx): Plan | 
           "Journal Template Name": ITEM_TEMPLATE, "Journal Batch Name": name, "Item No.": str(d, "item"), "Posting Date": ctx.cutover,
           "Entry Type": qty < 0 ? OPT.itemEntry.negative : OPT.itemEntry.positive, "Document No.": OPENING_DOCUMENT, "Location Code": str(d, "warehouse"), "Bin Code": str(d, "location"),
           // Quantity, then the amount: Business Central works out the unit cost from the two, so the value arrives to the cent.
-          "Lot No.": str(d, "batch"), Quantity: Math.abs(qty), Amount: money(Math.abs(num(d, "value") ?? 0)),
+          "Lot No.": str(d, "batch"), Quantity: Math.abs(qty), Amount: roundMoney(Math.abs(num(d, "value") ?? 0), ctx.lcy),
         };
       });
       p.data[0].rows.forEach((row, i) => { row["Line No."] = ctx.lineBase + i; });

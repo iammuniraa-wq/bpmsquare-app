@@ -1,6 +1,7 @@
 import type { Canonical, FieldRule, LoadRecord, ObjectId, Scalar } from "../../contract";
 import { defaultDisplay, ledgerDisplay, parseDims, RecordError, type DimFormat } from "./dims";
 import { crc32 } from "./zip";
+import { roundMoney, roundTo } from "../../engine/decimal";
 import type { EntityFile } from "./files";
 
 // What each of the 22 objects becomes in Finance & Operations: the Data management entity, its staging columns, and the value of each.
@@ -44,7 +45,6 @@ const f = (name: string, field: string, map?: (v: Scalar, d: Canonical, ctx: Ctx
 const k = (name: string, value: Scalar | Val): Col => ({ name, field: null, val: typeof value === "function" ? value : () => value });
 const num = (v: Scalar): number => (typeof v === "number" ? v : Number(v) || 0);
 const text = (v: Scalar): string => (v === null || v === undefined ? "" : String(v));
-const round = (n: number, d = 2): number => Math.round(n * 10 ** d) / 10 ** d;
 const dimsDefault = (name: string): Col => f(name, "dimensions", (v, _d, ctx) => defaultDisplay(ctx.defaultFormat, parseDims(v)));
 const hold = (v: Scalar): Scalar => (v === true ? "All" : v === false ? "No" : null);
 
@@ -208,6 +208,8 @@ export function lineNo(key: string): number {
   return (crc32(bytes.encode(key + "\u0001")) & 0x1ffff) * 4294967296 + crc32(bytes.encode(key)) + 1;
 }
 
+export const CONTROL_TEXT = "Opening balance (control account)";
+
 export const JOURNAL_SHAPE: "header_lines" | "flat" = "header_lines";
 
 type JournalLine = {
@@ -247,13 +249,15 @@ function journal(object: ObjectId, records: LoadRecord[], ctx: Ctx, lineOf: (d: 
   const used = new Map<number, number[]>();
   records.forEach((r, i) => {
     try {
-      const l = lineOf(r.data, journalOf);
+      const made = lineOf(r.data, journalOf);
+      // A control account: its open items post it, so this balance goes against the offset account itself and nets to nothing.
+      const l = r.control ? { ...made, account: ctx.offsetAccount as string, dims: null, text: CONTROL_TEXT } : made;
       const account = l.type === "Ledger" ? ledgerDisplay(ctx.ledgerFormat, l.account, parseDims(l.dims)) : l.account;
       const dims = l.type === "Ledger" ? null : defaultDisplay(ctx.defaultFormat, parseDims(l.dims));
       const no = ctx.journalNo(`${object} ${journals[l.journal] ?? ""}`);
       lines.rows.push([
         no, ...(flat ? [name, describe(ctx, object, journals[l.journal])] : []), lineNo(r.key), l.date, l.type, account, dims,
-        l.debit || null, l.credit || null, l.currency ?? ctx.currency, l.rate, l.text.slice(0, 60), l.invoice ?? null, l.documentDate ?? null, l.due ?? null, "Ledger", offset,
+        roundMoney(l.debit, l.currency ?? ctx.currency) || null, roundMoney(l.credit, l.currency ?? ctx.currency) || null, l.currency ?? ctx.currency, l.rate, l.text.slice(0, 60), l.invoice ?? null, l.documentDate ?? null, l.due ?? null, "Ledger", offset,
         ...extra.map((c) => c.val(r.data, ctx)),
       ]);
       lines.owner.push(i);
@@ -276,7 +280,7 @@ function journal(object: ObjectId, records: LoadRecord[], ctx: Ctx, lineOf: (d: 
 const LEDGER_FIELDS = { account: "AccountDisplayValue", dimensions: "AccountDisplayValue", debit: "DebitAmount", credit: "CreditAmount" };
 
 const ledgerLine = (d: Canonical, journalNo: number, date: Scalar, label: string): JournalLine => ({
-  journal: journalNo, date, type: "Ledger", account: text(d.account), dims: text(d.dimensions) || null, debit: round(num(d.debit)), credit: round(num(d.credit)), currency: null, rate: null, text: label,
+  journal: journalNo, date, type: "Ledger", account: text(d.account), dims: text(d.dimensions) || null, debit: num(d.debit), credit: num(d.credit), currency: null, rate: null, text: label,
 });
 
 const lastDay = (period: Scalar): string => {
@@ -288,10 +292,10 @@ const lastDay = (period: Scalar): string => {
 /** amount is in the document's currency, amount_lcy in the company's. Finance & Operations takes the rate as company currency per 100. */
 function money(d: Canonical, ctx: Ctx): { amount: number; currency: string | null; rate: number | null } {
   const cur = text(d.currency) || null;
-  const lcy = round(num(d.amount_lcy));
-  const amount = round(num(d.amount));
+  const lcy = roundMoney(num(d.amount_lcy), ctx.currency);
+  const amount = roundMoney(num(d.amount), cur ?? ctx.currency);
   if (!cur || cur === ctx.currency || amount === 0) return { amount: lcy, currency: ctx.currency, rate: null };
-  return { amount, currency: cur, rate: round((lcy / amount) * 100, 8) };
+  return { amount, currency: cur, rate: roundTo((lcy / amount) * 100, 6) };
 }
 
 const invoices = (who: "customer" | "vendor"): Spec => {
@@ -338,12 +342,12 @@ const stock: Spec = {
       const d = r.data;
       const wh = text(d.warehouse);
       const qty = num(d.quantity);
-      const value = round(num(d.value));
+      const value = roundMoney(num(d.value), ctx.currency);
       const site = ctx.warehouseSite.get(wh);
       const problem = !wh ? "Stock needs a warehouse in the new system" : !site ? `Warehouse ${wh} does not exist in the new system`
         : qty === 0 && value !== 0 ? "A value without a quantity cannot be put in an inventory journal" : null;
       if (problem) { skipped.push({ index: i, message: problem }); return; }
-      lines.rows.push([no, name, lineNo(r.key), ctx.cutover, d.item ?? null, site ?? null, wh, d.location ?? null, d.batch ?? null, qty, qty ? round(value / qty, 6) : 0, value, offset, ...extra.map((c) => c.val(d, ctx))]);
+      lines.rows.push([no, name, lineNo(r.key), ctx.cutover, d.item ?? null, site ?? null, wh, d.location ?? null, d.batch ?? null, qty, qty ? roundTo(value / qty, 6) : 0, value, offset, ...extra.map((c) => c.val(d, ctx))]);
       lines.owner.push(i);
     });
     // UNVERIFIED: that a journal number we choose is kept. The header goes first so the journal carries the tag in its description.

@@ -22,6 +22,15 @@ export async function createBridge(deps: ApiDeps, id: string): Promise<{ token: 
   return { token };
 }
 
+/** Switches the token off: the program on the client's server is refused from its next call on. */
+export async function revokeBridge(deps: ApiDeps, id: string): Promise<void> {
+  const p = await projectOf(deps.store, id);
+  const row = await deps.store.bridge(p.id);
+  if (!row || row.revoked_at) return;
+  await deps.store.updateBridge(row.id, { revoked_at: deps.now().toISOString() });
+  await deps.audit({ id: p.id, label: `${p.ref} ${p.name}`, action: "update", note: "Bridge switched off" });
+}
+
 export async function program(deps: ApiDeps, id: string, request: Request): Promise<Response> {
   const p = await projectOf(deps.store, id);
   if (p.access !== "bridge") throw new ApiError(422, "This migration does not use the bridge program");
@@ -52,7 +61,7 @@ async function seen(deps: ApiDeps, projectId: string, patch: { version?: string;
 }
 
 export async function hello(deps: ApiDeps, projectId: string, request: Request): Promise<Response> {
-  const b = await readJson(request);
+  const b = await body(request);
   await seen(deps, projectId, { version: str(b.version, "version", { max: 40 }) || undefined, machine: str(b.machine, "machine", { max: 100 }) || undefined });
   return json({ ok: true });
 }

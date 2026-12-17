@@ -66,13 +66,15 @@ export const api = {
   projects: () => request<ProjectListItem[]>("GET", "projects"),
   createProject: (input: NewProjectInput) => request<{ id: string }>("POST", "projects", input),
   project: (id: string) => request<ProjectView>("GET", p(id)),
-  patchProject: (id: string, patch: { name?: string; cutover?: string | null }) => request<unknown>("PATCH", p(id), patch),
+  patchProject: (id: string, patch: { name?: string; cutover?: string | null; control_accounts?: string[] }) => request<unknown>("PATCH", p(id), patch),
   deleteProject: (id: string) => request<unknown>("DELETE", p(id)),
   /** A blank or missing secret keeps the stored one. */
   saveSystem: (id: string, role: SystemRole, input: SystemInput) => request<unknown>("PUT", `${p(id)}/systems/${role}`, input),
   testSystem: (id: string, role: SystemRole) => request<TestAnswer>("POST", `${p(id)}/systems/${role}/test`),
   /** The token is shown once; asking again revokes the one before. */
   newBridgeToken: (id: string) => request<{ token: string }>("POST", `${p(id)}/bridge`),
+  /** Switches the token off; the program on the server is refused from then on. */
+  revokeBridge: (id: string) => request<ProjectView>("DELETE", `${p(id)}/bridge`),
   bridgeProgramUrl: (id: string): string => `${API_BASE}/${p(id)}/bridge/program`,
   saveCompanies: (id: string, rows: CompanyMap[]) => request<unknown>("PUT", `${p(id)}/companies`, { rows }),
   patchObject: (id: string, object: ObjectId, patch: { included?: boolean; fields?: FieldRule[] }) => request<unknown>("PATCH", `${p(id)}/objects/${object}`, patch),
@@ -97,6 +99,7 @@ export const api = {
   /** read | check | runs (a test run) | stop | sign | final | clear. Answers with the project as it is afterwards. */
   action: (id: string, action: ProjectAction) => request<ProjectView>("POST", `${p(id)}/${action}`),
   totals: (id: string) => request<TotalsView>("GET", `${p(id)}/totals`),
+  checkTotal: (id: string, input: { run_id: string; metric: string; company: string; checked: boolean }) => request<TotalsView>("PUT", `${p(id)}/checked`, input),
   tick: (id: string) => request<ProjectView>("POST", `${p(id)}/tick`),
 };
 

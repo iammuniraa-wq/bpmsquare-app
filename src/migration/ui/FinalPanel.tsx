@@ -45,6 +45,9 @@ export default function FinalPanel({ view, busy, error, onClose, onConnect, onSt
           <div><dt>Companies</dt><dd>{facts.companies.length ? facts.companies.join(", ") : "–"}</dd></div>
           <div><dt>Records</dt><dd>{num(facts.records)}<small>Journals arrive unposted; your accountant posts them.</small></dd></div>
         </dl>
+        {facts.ready && view.project.access === "bridge" ? (
+          <div className={`${s.note} ${s.note_warn}`}><span>Nobody should work in the old system while the final load reads it.</span></div>
+        ) : null}
         {facts.ready ? (
           <label className={s.ck}><input type="checkbox" checked={sure} onChange={() => setSure(!sure)} />This is the production system, and the load happens once</label>
         ) : null}

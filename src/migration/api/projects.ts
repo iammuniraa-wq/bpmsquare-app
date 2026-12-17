@@ -4,7 +4,8 @@ import { OBJECTS } from "../model/objects";
 import { defaultFields } from "../engine/check";
 import type { ApiDeps } from "./deps";
 import { ApiError, bool, isoDate, list, obj, oneOf, readJson, str } from "./http";
-import { assertOpen, projectOf, runningRun } from "./guard";
+import { assertOpen, changed, projectOf, runningRun } from "./guard";
+import { planRead } from "../runner/plan";
 import { projectView } from "./view";
 
 const MAX_NAME = 100;
@@ -110,20 +111,58 @@ export async function getProject(deps: ApiDeps, id: string): Promise<ReturnType<
   return projectView(deps, p.id);
 }
 
+const MAX_CONTROL = 50;
+
+/** Account numbers as a list, or as text with commas, semicolons or line breaks between them. */
+function accounts(v: unknown): string[] {
+  const parts = typeof v === "string" ? v.split(/[,;\n]/) : list(v ?? [], "Control accounts", MAX_CONTROL);
+  const out = parts.map((x) => str(x, "Control account", { max: 40 })).filter(Boolean);
+  if (out.length > MAX_CONTROL) throw new ApiError(422, `Control accounts can have at most ${MAX_CONTROL} entries`);
+  return [...new Set(out)];
+}
+
+/** After a new cut-over date the data is as of the wrong day: it is read again (or, from files, checked and tested again). */
+async function dayChanged(deps: ApiDeps, p: ProjectRow): Promise<void> {
+  const fresh = await deps.store.project(p.id);
+  if (!fresh) return;
+  const read = (await deps.store.objects(p.id)).some((o) => o.read_at);
+  if (!read) return;
+  if (fresh.access === "files") return changed(deps.store, fresh);
+  await planRead(deps.store, fresh);
+}
+
 export async function patchProject(deps: ApiDeps, id: string, request: Request): Promise<void> {
   const p = await projectOf(deps.store, id);
   const b = await readJson(request);
-  const patch: { name?: string; cutover?: string | null } = {};
+  const patch: { name?: string; cutover?: string | null; options?: ProjectRow["options"] } = {};
   if (b.name !== undefined) patch.name = str(b.name, "Name", { max: MAX_NAME, required: true });
+  const editable = async () => {
+    assertOpen(p);
+    if (await runningRun(deps.store, p.id)) throw new ApiError(409, "A run is going. Stop it before changing this");
+  };
   if (b.cutover !== undefined) {
     const c = isoDate(b.cutover, "Cut-over date");
     if (c !== p.cutover) {
-      assertOpen(p);
-      if (await runningRun(deps.store, p.id)) throw new ApiError(409, "A run is going. Stop it before changing this");
+      await editable();
       patch.cutover = c;
     }
   }
-  if (Object.keys(patch).length) await deps.store.updateProject(p.id, patch);
+  if (b.control_accounts !== undefined) {
+    const next = accounts(b.control_accounts);
+    if (JSON.stringify(next) !== JSON.stringify(p.options.control_accounts ?? [])) {
+      await editable();
+      patch.options = { ...p.options, control_accounts: next };
+    }
+  }
+  if (!Object.keys(patch).length) return;
+  await deps.store.updateProject(p.id, patch);
+  if (patch.cutover !== undefined || patch.options) {
+    // The sign-off was given on the old values.
+    if (p.stage === "signed_off") await deps.store.updateProject(p.id, { stage: "testing", signed_off_by: null, signed_off_at: null, signed_off_run: null });
+    const now = { ...p, stage: p.stage === "signed_off" ? "testing" as const : p.stage };
+    if (patch.cutover !== undefined) await dayChanged(deps, now);
+    if (patch.options) await changed(deps.store, now, ["ledger_balances"]);
+  }
 }
 
 export async function deleteProject(deps: ApiDeps, id: string): Promise<void> {

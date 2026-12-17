@@ -1,6 +1,6 @@
 import { OnlineError } from "../contract";
 import type { Metric, ObjectId, OnlineClient, OnlinePack, SourceCompany, SourceRow } from "../contract";
-import { all, dec, encodeState, lit, page, parseState, pick, round2, scalar } from "../online/odata";
+import { all, dec, encodeState, lit, page, parseState, pick, exact, scalar } from "../online/odata";
 
 // Business Central online as the OLD system, read over API v2.0 (/api/v2.0/companies(<id>)/...). The company code here is the company name; its id is
 // looked up once per client. Column names are the field names of the API. Every resource and field below was checked on Microsoft Learn
@@ -106,7 +106,7 @@ async function lcyAmount(env: Env, part: Part, doc: Rec, share: number): Promise
   const f = `documentNumber eq ${lit(String(doc.number))} and documentType eq '${part.docType}'`;
   const entries = await all(env.client, `${base(env.id)}/generalLedgerEntries?$filter=${encodeURIComponent(f)}&$select=debitAmount,creditAmount`);
   if (!entries.length) return null;
-  return round2(entries.reduce((s, e) => s + dec(e[part.side]), 0) * share);
+  return exact(entries.reduce((s, e) => s + dec(e[part.side]), 0) * share);
 }
 
 async function openRows(env: Env, part: Part, cursorLink: string | null): Promise<{ rows: SourceRow[]; next: string | null }> {
@@ -122,7 +122,7 @@ async function openRows(env: Env, part: Part, cursorLink: string | null): Promis
     const share = total !== 0 ? open / total : 1;
     const lcy = own ? open : await lcyAmount(env, part, d, share);
     rows.push({ number: scalar(d.number), party: scalar(d[part.party]), date: scalar(d[part.date]), dueDate: scalar(d.dueDate), currencyCode: currency,
-      amount: part.sign * round2(open), amountLcy: lcy === null ? null : part.sign * round2(lcy), dimensions: dimText(d) });
+      amount: part.sign * exact(open), amountLcy: lcy === null ? null : part.sign * exact(lcy), dimensions: dimText(d) });
   }
   return { rows, next: p.next };
 }
@@ -196,7 +196,7 @@ const SPECS: Partial<Record<ObjectId, Spec>> = {
     columns: { account: "number", dimensions: null, debit: "debit", credit: "credit" },
     rows: (rec) => {
       if (String(rec.accountType) !== "Posting") return [];
-      const net = round2(Math.abs(dec(rec.balanceAtDateDebit)) - Math.abs(dec(rec.balanceAtDateCredit)));
+      const net = exact(Math.abs(dec(rec.balanceAtDateDebit)) - Math.abs(dec(rec.balanceAtDateCredit)));
       return net === 0 ? [] : [{ number: scalar(rec.number), debit: net > 0 ? net : 0, credit: net < 0 ? -net : 0 }];
     },
   },
@@ -206,7 +206,7 @@ const SPECS: Partial<Record<ObjectId, Spec>> = {
     columns: { item: "number", warehouse: null, location: null, batch: null, quantity: "inventory", value: "stockValue" },
     rows: (rec) => {
       const q = dec(rec.inventory);
-      return q === 0 ? [] : [{ number: scalar(rec.number), inventory: q, stockValue: round2(q * dec(rec.unitCost)) }];
+      return q === 0 ? [] : [{ number: scalar(rec.number), inventory: q, stockValue: exact(q * dec(rec.unitCost)) }];
     },
   },
 };
@@ -270,7 +270,7 @@ async function historyStep(e: Env, ctx: Ctx): Promise<{ rows: SourceRow[]; next:
   const rows: SourceRow[] = [];
   for (const [key, [d, c]] of Object.entries(acc)) {
     const [period, accountNumber, dimensions] = key.split("\u0001");
-    const net = round2(d - c);
+    const net = exact(d - c);
     if (net !== 0) rows.push({ period, accountNumber, dimensions: dimensions || null, debit: net > 0 ? net : 0, credit: net < 0 ? -net : 0 });
   }
   return { rows, next: null };
@@ -315,7 +315,7 @@ export const bcSource: OnlinePack = {
 
   async total(client, metric: Metric, ctx): Promise<number | null> {
     const e = await env(client, ctx.company);
-    const sum = async (path: string, f: (r: Rec) => number): Promise<number> => round2((await all(client, path)).reduce((s, r) => s + f(r), 0));
+    const sum = async (path: string, f: (r: Rec) => number): Promise<number> => exact((await all(client, path)).reduce((s, r) => s + f(r), 0));
     const tb = `${base(e.id)}/trialBalance?$filter=${encodeURIComponent(`dateFilter le ${cutoverDate(ctx.cutover)}`)}&$select=accountType,balanceAtDateDebit,balanceAtDateCredit`;
     const net = (r: Rec): number => (String(r.accountType) === "Posting" ? Math.abs(dec(r.balanceAtDateDebit)) - Math.abs(dec(r.balanceAtDateCredit)) : 0);
     switch (metric) {

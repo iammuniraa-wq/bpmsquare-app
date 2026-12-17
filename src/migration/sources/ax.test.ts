@@ -162,7 +162,7 @@ describe.each(PACKS)("%s", (_name, pack, tables) => {
     expect(pack.sql("customer_invoices", ctx({}, "2026-12-31"))).not.toContain("CUSTTRANSOPEN");
     expect(pack.sql("stock_on_hand", ctx())).toContain("FROM INVENTSUM");
     expect(pack.sql("stock_on_hand", ctx({}, "2026-12-31"))).toContain("FROM INVENTTRANS");
-    expect(pack.sql("vendor_invoices", ctx())).toContain("-X.AC AS AmountCur");
+    expect(pack.sql("vendor_invoices", ctx())).toContain("-Y.AC AS AmountCur");
   });
 
   it("asks the schema of every table it reads, and lists the companies", () => {

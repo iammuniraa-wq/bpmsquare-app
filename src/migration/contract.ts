@@ -215,7 +215,7 @@ export interface OnlineClient {
 
 // ---- loading ---------------------------------------------------------------------------------------------------------------------------
 
-export type LoadRecord = { id: string; key: string; data: Canonical };
+export type LoadRecord = { id: string; key: string; data: Canonical; /** A ledger balance of a control account: the sub-ledger journals post it, so the target sends it to the offset account. */ control?: boolean };
 export type LoadPoll =
   | { status: "running"; ticket: string }
   | { status: "done"; errors: { key: string; message: string }[] }
@@ -238,6 +238,10 @@ export interface TargetAdapter {
   poll(client: OnlineClient, ticket: string): Promise<LoadPoll>;
   /** What the new system holds after the load, read back from it. A metric it cannot read is left out. */
   totals(client: OnlineClient, company: string, tag: string): Promise<Totals>;
+  /** Totals this system cannot give back at all: the user checks them by hand and ticks them. */
+  unreadable?: readonly Metric[];
+  /** A load this run already started for these records, when the answer of start() was lost. Only needed where sending again would add a second time. */
+  findTicket?(client: OnlineClient, p: { object: ObjectId; company: string; tag: string; keys: string[] }): Promise<{ ticket: string } | null>;
 }
 
 // ---- storage ---------------------------------------------------------------------------------------------------------------------------
@@ -249,7 +253,13 @@ export type ProjectRow = {
   /** Balances and open documents as of this day. */
   cutover: string | null;
   /** kind = copy: the old code of the one company copied. */
-  options: { copy_company?: string };
+  options: {
+    copy_company?: string;
+    /** Old account numbers whose balance arrives through open invoices, bank balances or stock. */
+    control_accounts?: string[];
+    /** Totals the user checked by hand, as "runId|metric|COMPANY". */
+    checked?: string[];
+  };
   signed_off_by: string | null; signed_off_at: string | null; signed_off_run: string | null;
   created_by: string | null; created_at: string; updated_at: string;
 };
@@ -278,6 +288,8 @@ export type RecordRow = {
   /** Plain objects here; the Supabase store seals them before they reach the database. */
   raw: SourceRow; data: Canonical | null;
   state: RecordState; problems: Problem[]; loaded_run: string | null;
+  /** The final run that put this record into the live system. Never cleared: such a record is not sent there again. */
+  live_run: string | null;
 };
 export type RunKind = "test" | "final";
 export type RunStatus = "running" | "done" | "gaps" | "failed" | "stopped";
@@ -331,11 +343,14 @@ export interface Store {
   replaceTargetValues(projectId: string, list: ListId, rows: { value: string; label: string }[]): Promise<void>;
   /** Insert or replace by (object, old_company, old_key); state becomes "read", problems and data are cleared. */
   putRaw(projectId: string, object: ObjectId, rows: { old_company: string; old_key: string; title: string; raw: SourceRow }[]): Promise<void>;
+  /** Removes the copied rows of one object and company. Rows already in the live system stay, so they are never sent there again. */
   clearRaw(projectId: string, object: ObjectId, oldCompany: string): Promise<void>;
+  /** Rows stored since the last clearRaw and not checked yet, by key: two different rows with one key must not overwrite each other silently. */
+  readRows(projectId: string, object: ObjectId, oldCompany: string, keys: string[]): Promise<Map<string, SourceRow>>;
   /** Pages in id order; `after` is the id of the last record of the page before. `search` looks in old_key and title. */
   records(projectId: string, q: { object: ObjectId; states?: RecordState[]; old_company?: string; new_company?: string; after?: string | null; limit: number; search?: string }): Promise<RecordRow[]>;
   recordsByIds(projectId: string, ids: string[]): Promise<RecordRow[]>;
-  updateRecords(projectId: string, rows: (Pick<RecordRow, "id"> & Partial<Pick<RecordRow, "new_company" | "new_key" | "title" | "data" | "state" | "problems" | "loaded_run">>)[]): Promise<void>;
+  updateRecords(projectId: string, rows: (Pick<RecordRow, "id"> & Partial<Pick<RecordRow, "new_company" | "new_key" | "title" | "data" | "state" | "problems" | "loaded_run" | "live_run">>)[]): Promise<void>;
   countRecords(projectId: string, object: ObjectId): Promise<Record<RecordState, number>>;
   /** refId -> new key, for the refs that exist and are not skipped. A record not checked yet gives its old key. */
   lookupRefs(projectId: string, refs: RefKey[]): Promise<Map<string, string>>;
@@ -388,12 +403,14 @@ export type ProjectView = {
   /** What runs now; null = idle. The screen calls `tick` every few seconds while this is set. */
   activity: { label: string; done: number; total: number } | null;
   problem: string | null;
+  /** Things to look at that do not stop anything. */
+  warnings: string[];
 };
 export type FieldView = FieldRule & { label: string; target_name: string | null; required: boolean; list: ListId | null };
 export type ValueListView = { list: ListId; label: string; rows: { old_value: string; new_value: string | null; used: number }[]; options: { value: string; label: string }[] };
 export type ObjectDetail = { object: ObjectView; fields: FieldView[]; source_columns: string[]; values: ValueListView[] };
 export type RecordView = { id: string; key: string; title: string; old_company: string; new_company: string | null; new_key: string | null; state: RecordState; problems: Problem[]; rows: { label: string; old: Scalar; new: Scalar }[] };
-export type TotalsLine = { metric: Metric; label: string; company: string; old_amount: number | null; new_amount: number | null; difference: number | null; match: boolean; object: ObjectId; /** The old system gives no separate total: old_amount is the sum of the records read. */ from_rows: boolean };
+export type TotalsLine = { metric: Metric; label: string; company: string; old_amount: number | null; new_amount: number | null; difference: number | null; match: boolean; object: ObjectId; /** The old system gives no separate total: old_amount is the sum of the records read. */ from_rows: boolean; /** The new system cannot give this total back: the user checks it and ticks it, and `match` is that tick. */ by_hand?: boolean };
 export type TotalsView = { run: RunView | null; currency: string | null; rows: TotalsLine[]; can_sign: boolean; why_not: string | null };
 
 // ---- bridge protocol -------------------------------------------------------------------------------------------------------------------

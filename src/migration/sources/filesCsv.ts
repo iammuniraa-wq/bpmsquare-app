@@ -58,7 +58,7 @@ export function parseCsvText(text: string, delimiter: string, skip = 0): string[
     endCell();
     if (row.some((c) => c.trim() !== "")) {
       rows.push(row);
-      if (rows.length > FILE_LIMITS.maxRows + 1) throw new FileError(`The file has more than ${FILE_LIMITS.maxRows.toLocaleString("en-US")} rows. Split it and upload the parts.`);
+      if (rows.length > FILE_LIMITS.maxRows + 1) throw new FileError(`The file has more than ${FILE_LIMITS.maxRows.toLocaleString("en-US")} rows. A second file replaces the first, so remove the rows you do not need.`);
     }
     row = [];
   };

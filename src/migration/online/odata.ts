@@ -1,5 +1,7 @@
 import { OnlineError } from "../contract";
 import type { OnlineClient, Scalar, SourceRow } from "../contract";
+import { parseNumber } from "../engine/parse";
+import { roundTo } from "../engine/decimal";
 
 // Shared by the two online source packs: one page of an OData collection, flattened to rows.
 
@@ -35,14 +37,16 @@ export function pick(rec: Record<string, unknown>, columns: readonly string[]): 
 
 export const num = (v: unknown): number => (typeof v === "number" ? v : Number(v) || 0);
 
-/** A decimal that may arrive as text ("1,234.50") or number. */
+/** A decimal that may arrive as text ("1,234.50") or number. Text that is not clearly a number stops the reading: a guessed amount is worse. */
 export const dec = (v: unknown): number => {
   if (typeof v === "number") return v;
   if (typeof v !== "string") return 0;
-  const n = Number(v.replace(/,/g, "").trim());
-  return Number.isFinite(n) ? n : 0;
+  const p = parseNumber(v);
+  if (!p.ok) throw new OnlineError(`The old system sent an amount that cannot be read: "${p.shown}"`, 422);
+  return p.value ?? 0;
 };
-export const round2 = (n: number): number => Math.round(n * 100) / 100;
+/** A computed amount without floating point noise. No currency is assumed: some have three decimals; the target rounds to its own. */
+export const exact = (n: number): number => roundTo(n, 6);
 
 // ---- cursors that carry state --------------------------------------------------------------------------------------------------------
 // The runner keeps `cursor` as free text. A plain paging link is an address; anything else is a JSON object with the running sums or a wait.
