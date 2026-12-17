@@ -195,6 +195,24 @@ describe("projects", () => {
     expect((await call("POST", "projects", { name: "C", kind: "copy", source_type: "fo", target_type: "fo", access: "online", copy: { ...copy, from_project: theirs.id } })).status).toBe(404);
   });
 
+  it("asks for a new test and sign-off when the cut-over day changes after the sign-off", async () => {
+    const id = await newProject({ cutover: "2026-12-31" });
+    await a.store.updateProject(id, { stage: "signed_off", signed_off_by: "user-1", signed_off_at: clock.toISOString() });
+    const same = await call("PATCH", `projects/${id}`, { cutover: "2026-12-31" });
+    expect(same.body.project.stage).toBe("signed_off");
+    const moved = await call("PATCH", `projects/${id}`, { cutover: "2027-03-31" });
+    expect(moved.body.project).toMatchObject({ stage: "testing", cutover: "2027-03-31", signed_off_at: null });
+    expect((await call("POST", `projects/${id}/final`)).status).toBe(409);
+  });
+
+  it("switches the bridge key off, after which the program is refused", async () => {
+    const id = await newProject({ source_type: "ax2012", access: "bridge" });
+    const auth = { authorization: `Bearer ${(await call("POST", `projects/${id}/bridge`)).body.token}` };
+    expect((await call("POST", "bridge/next", {}, auth)).status).toBe(200);
+    expect((await call("DELETE", `projects/${id}/bridge`)).status).toBe(200);
+    expect((await call("POST", "bridge/next", {}, auth)).status).toBe(401);
+  });
+
   it("renames, deletes and audits", async () => {
     const id = await newProject();
     expect((await call("PATCH", `projects/${id}`, { name: "Renamed", cutover: "2027-01-01" })).body.project).toMatchObject({ name: "Renamed", cutover: "2027-01-01" });

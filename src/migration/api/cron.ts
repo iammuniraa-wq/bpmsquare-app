@@ -12,7 +12,9 @@ export type CronResult = { tenants: number; projects: number; worked: number; er
 export async function runCron(gate: Gate, tenants: string[], budgetMs = CRON_BUDGET_MS, nowMs: () => number = Date.now): Promise<CronResult> {
   const end = nowMs() + budgetMs;
   const out: CronResult = { tenants: 0, projects: 0, worked: 0, errors: [] };
-  for (const tenantId of tenants) {
+  // A run that fills the budget must not always be the same workspace's: the start moves on by one every minute.
+  const first = tenants.length ? Math.floor(nowMs() / 60_000) % tenants.length : 0;
+  for (const tenantId of [...tenants.slice(first), ...tenants.slice(0, first)]) {
     if (end - nowMs() < 2000) break;
     try {
       const deps = await gate.forTenant(tenantId);

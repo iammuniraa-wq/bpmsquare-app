@@ -46,6 +46,11 @@ const OPEN_QTY = "(l.QTYORDER - l.QTYCANCE - ISNULL(r.RCVD, 0))";
 const received = (T: (n: string) => string) =>
   `OUTER APPLY (SELECT SUM(p.QTYSHPPD - p.QTYREJ) AS RCVD FROM ${T("POP10500")} p WHERE p.PONUMBER = l.PONUMBER AND p.POLNENUM = l.ORD AND p.POPTYPE IN (1, 3)) r`;
 
+// GP keeps a document number once per document type, so an invoice and a credit note can share one. The later ones get "-2", or they would overwrite the first.
+const repeat = (party: string, order: string) => `ROW_NUMBER() OVER (PARTITION BY ${party}, t.DOCNUMBR ORDER BY ${order}) AS SEQ`;
+const numbered = (party: string, descr: string, inner: string) =>
+  `SELECT CASE WHEN x.SEQ > 1 THEN x.DOCNUMBR + '-' + CAST(x.SEQ AS varchar(10)) ELSE x.DOCNUMBR END AS DOCNUMBR, x.${party}, x.DOCDATE, x.DUEDATE, x.${descr}, x.CURNCYID, x.AMOUNT, x.AMOUNT_LCY FROM (${inner}) x`;
+
 const upTo = (col: string, cut: string | null) => (cut ? ` AND ${col} <= ${cut}` : "");
 
 /** Signed open amount: a credit memo, return or payment reduces what is owed. RM: 7 credit memo, 8 return, 9 payment. PM: 4 return, 5 credit memo, 6 payment. */
@@ -181,14 +186,14 @@ function sql(object: ObjectId, ctx: ReadContext): string | null {
     case "customer_invoices": {
       // RM20101 is the open file; CURTRXAM is the company-currency amount (the original is in MC020102, see foreignParts).
       const fp = foreignParts(schema, "rm", T);
-      return `SELECT ${text("t.DOCNUMBR")} AS DOCNUMBR, ${text("t.CUSTNMBR")} AS CUSTNMBR, ${day("t.DOCDATE")} AS DOCDATE, ${day("t.DUEDATE")} AS DUEDATE, ${text("t.DOCDESCR")} AS DOCDESCR, `
-        + `${text("t.CURNCYID")} AS CURNCYID, ${fp.amount} AS AMOUNT, ${RM_SIGN} AS AMOUNT_LCY FROM ${T("RM20101")} t${fp.join} WHERE t.VOIDSTTS = 0 AND t.CURTRXAM <> 0${upTo("t.DOCDATE", cut)}`;
+      return numbered("CUSTNMBR", "DOCDESCR", `SELECT ${repeat("t.CUSTNMBR", "t.RMDTYPAL")}, ${text("t.DOCNUMBR")} AS DOCNUMBR, ${text("t.CUSTNMBR")} AS CUSTNMBR, ${day("t.DOCDATE")} AS DOCDATE, ${day("t.DUEDATE")} AS DUEDATE, ${text("t.DOCDESCR")} AS DOCDESCR, `
+        + `${text("t.CURNCYID")} AS CURNCYID, ${fp.amount} AS AMOUNT, ${RM_SIGN} AS AMOUNT_LCY FROM ${T("RM20101")} t${fp.join} WHERE t.VOIDSTTS = 0 AND t.CURTRXAM <> 0${upTo("t.DOCDATE", cut)}`);
     }
 
     case "vendor_invoices": {
       const fp = foreignParts(schema, "pm", T);
-      return `SELECT ${text("t.DOCNUMBR")} AS DOCNUMBR, ${text("t.VENDORID")} AS VENDORID, ${day("t.DOCDATE")} AS DOCDATE, ${day("t.DUEDATE")} AS DUEDATE, ${text("t.TRXDSCRN")} AS TRXDSCRN, `
-        + `${text("t.CURNCYID")} AS CURNCYID, ${fp.amount} AS AMOUNT, ${PM_SIGN} AS AMOUNT_LCY FROM ${T("PM20000")} t${fp.join} WHERE t.VOIDED = 0 AND t.CURTRXAM <> 0${upTo("t.DOCDATE", cut)}`;
+      return numbered("VENDORID", "TRXDSCRN", `SELECT ${repeat("t.VENDORID", "t.DOCTYPE, t.VCHRNMBR")}, ${text("t.DOCNUMBR")} AS DOCNUMBR, ${text("t.VENDORID")} AS VENDORID, ${day("t.DOCDATE")} AS DOCDATE, ${day("t.DUEDATE")} AS DUEDATE, ${text("t.TRXDSCRN")} AS TRXDSCRN, `
+        + `${text("t.CURNCYID")} AS CURNCYID, ${fp.amount} AS AMOUNT, ${PM_SIGN} AS AMOUNT_LCY FROM ${T("PM20000")} t${fp.join} WHERE t.VOIDED = 0 AND t.CURTRXAM <> 0${upTo("t.DOCDATE", cut)}`);
     }
 
     case "ledger_balances":

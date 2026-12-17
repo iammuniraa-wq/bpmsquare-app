@@ -49,3 +49,26 @@ export function plain(n: number): string {
   const cut = s.includes(".") ? s.replace(/0+$/, "").replace(/\.$/, "") : s;
   return cut === "-0" ? "0" : cut;
 }
+
+/** Rounds half away from zero to `decimals` places (0 to 6), exactly. */
+export function roundTo(n: number, decimals: number): number {
+  const d = Math.min(SCALE, Math.max(0, Math.trunc(decimals)));
+  const step = BigInt(10) ** BigInt(SCALE - d);
+  const u = toUnits(n);
+  const abs = u < ZERO ? -u : u;
+  const q = (abs + step / BigInt(2)) / step * step;
+  return fromUnits(u < ZERO ? -q : q);
+}
+
+const NO_DECIMALS = new Set(["BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF"]);
+const THREE_DECIMALS = new Set(["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"]);
+
+/** How many decimals a currency has. Unknown: 6, so an amount keeps the decimals it came with. */
+export function currencyDecimals(code: string | null | undefined): number {
+  const c = (code ?? "").trim().toUpperCase();
+  if (!c) return SCALE;
+  return THREE_DECIMALS.has(c) ? 3 : NO_DECIMALS.has(c) ? 0 : 2;
+}
+
+/** An amount rounded to the decimals of its currency. */
+export const roundMoney = (n: number, currency: string | null | undefined): number => roundTo(n, currencyDecimals(currency));

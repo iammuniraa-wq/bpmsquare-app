@@ -134,6 +134,7 @@ create table if not exists dm_records (
   state        text not null default 'read' check (state in ('read', 'ready', 'waiting', 'loaded', 'failed', 'skipped')),
   problems     jsonb not null default '[]'::jsonb,
   loaded_run   uuid,
+  live_run     uuid,                                  -- the final run that put it into the live system
   updated_at   timestamptz not null default now(),
   foreign key (tenant_id, project_id) references dm_projects (tenant_id, id) on delete cascade,
   unique (project_id, object, old_company, old_key)

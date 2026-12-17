@@ -1,5 +1,6 @@
 import { OnlineError, type ListId, type OnlineClient, type SourceCompany, type Totals } from "../../contract";
 import { MAIN, parseFormat, type DimFormat } from "./dims";
+import { roundTo } from "../../engine/decimal";
 
 // Small reads over OData: lists for the Values tab, the set-up a load depends on, and the totals after a load.
 // UNVERIFIED as a group: the public collection names below (the part after /data/), except CustomersV3, VendorsV2 and ReleasedProductsV2,
@@ -132,7 +133,7 @@ export async function listValues(client: OnlineClient, id: ListId, company: stri
 
 // ---- totals after a load -----------------------------------------------------------------------------------------------------------------
 
-const round = (v: number): number => Math.round(v * 100) / 100;
+const round = (v: number): number => roundTo(v, 6);
 // UNVERIFIED: that $filter takes * as a wildcard the way Microsoft Learn shows for "contains". The rows are checked again here, so a system that ignores it still gives the right sum.
 const tagged = (tag: string): string => `Description eq ${q(`${tag} *`)}`;
 const kindOf = (description: unknown, tag: string): string | null => (str(description).startsWith(`${tag} `) ? str(description).slice(tag.length + 1).split(" ")[0] : null);

@@ -169,13 +169,21 @@ export function memoryStore(tenantId: string, options: MemoryOptions = {}): Memo
         } else {
           w.records.push({
             id: uuid(), tenant_id: tenantId, project_id: projectId, object, old_company: r.old_company, old_key: r.old_key, new_company: null, new_key: null, title: r.title,
-            raw: clone(r.raw), data: null, state: "read", problems: [], loaded_run: null,
+            raw: clone(r.raw), data: null, state: "read", problems: [], loaded_run: null, live_run: null,
           });
         }
       }
     },
     async clearRaw(projectId, object, oldCompany) {
-      w.records = w.records.filter((r) => !(r.tenant_id === tenantId && r.project_id === projectId && r.object === object && r.old_company === oldCompany));
+      const here = (r: RecordRow) => r.tenant_id === tenantId && r.project_id === projectId && r.object === object && r.old_company === oldCompany;
+      w.records = w.records.filter((r) => !(here(r) && !r.live_run));
+      for (const r of w.records) if (here(r)) r.state = "loaded";
+    },
+    async readRows(projectId, object, oldCompany, keys) {
+      const wanted = new Set(keys);
+      return new Map(mine(w.records, projectId)
+        .filter((r) => r.object === object && r.old_company === oldCompany && r.state === "read" && wanted.has(r.old_key))
+        .map((r) => [r.old_key, clone(r.raw)]));
     },
     async records(projectId, q) {
       const needle = (q.search ?? "").trim().toLowerCase();

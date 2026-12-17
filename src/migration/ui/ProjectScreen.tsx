@@ -93,6 +93,11 @@ export function ProjectFrame({ view, tab, onTab, primary, busy, menu, problem, o
           <div className={s.r}><Button size="sm" onClick={onDismiss}>Close</Button></div>
         </div>
       ) : null}
+      {(view.warnings ?? []).map((w) => (
+        <div key={w} className={`${s.note} ${s.note_warn}`} role="status" style={{ marginTop: 8, marginBottom: 0 }}><span>{w}</span>
+          <div className={s.r}><Button size="sm" onClick={() => onAct("details")}>Name them</Button></div>
+        </div>
+      ))}
       <Tabs tabs={projectTabs(view)} value={tab} onChange={onTab} label="Parts of the migration" />
       <div role="tabpanel" aria-label={projectTabs(view).find((t) => t.id === tab)?.label}>{children}</div>
     </div>
@@ -130,6 +135,7 @@ export function ProjectGate({ state, message, onRetry }: { state: "loading" | "u
 function DetailsPanel({ id, view, onClose, onSaved }: { id: string; view: ProjectView; onClose: () => void; onSaved: () => Promise<void> }) {
   const [name, setName] = useState(view.project.name);
   const [cutover, setCutover] = useState(view.project.cutover ?? "");
+  const [control, setControl] = useState((view.project.options.control_accounts ?? []).join(", "));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
@@ -137,7 +143,7 @@ function DetailsPanel({ id, view, onClose, onSaved }: { id: string; view: Projec
     setBusy(true);
     setError(null);
     try {
-      await api.patchProject(id, { name: name.trim(), cutover: cutover || null });
+      await api.patchProject(id, { name: name.trim(), cutover: cutover || null, control_accounts: control.split(/[,;]/).map((x) => x.trim()).filter(Boolean) });
       await onSaved();
       onClose();
     } catch (e) {
@@ -146,10 +152,11 @@ function DetailsPanel({ id, view, onClose, onSaved }: { id: string; view: Projec
     }
   };
   return (
-    <SidePanel title="Name and day" onClose={onClose} footer={<Button variant="primary" loading={busy} onClick={() => void save()}>Done</Button>}>
+    <SidePanel title="Name, day and accounts" onClose={onClose} footer={<Button variant="primary" loading={busy} onClick={() => void save()}>Done</Button>}>
       <div className={s.panel}>
         <Field label="Name" info={TIPS.name}><Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="Balances as of" info={TIPS.cutover}><Input type="date" value={cutover} onChange={(e) => setCutover(e.target.value)} /></Field>
+        <Field label="Control accounts" info={TIPS.control}><Input value={control} placeholder="1200, 2100" spellCheck={false} autoComplete="off" onChange={(e) => setControl(e.target.value)} /></Field>
         {error ? <div className={`${s.note} ${s.note_bad}`} role="alert"><span>{error}</span></div> : null}
       </div>
     </SidePanel>
@@ -216,7 +223,8 @@ export default function ProjectScreen({ id }: { id: string }) {
   }, []);
 
   const lastRun = view?.runs.reduce<ProjectView["runs"][number] | null>((a, r) => (!a || r.no > a.no ? r : a), null) ?? null;
-  const signKey = `${lastRun?.id ?? ""}|${lastRun?.status ?? ""}|${view?.project.stage ?? ""}`;
+  // The next step is part of the key: a total ticked by hand changes whether the sign-off is possible.
+  const signKey = `${lastRun?.id ?? ""}|${lastRun?.status ?? ""}|${view?.project.stage ?? ""}|${view?.next.title ?? ""}`;
   useEffect(() => {
     if (tab !== "totals" || !view) return;
     let alive = true;
@@ -233,6 +241,7 @@ export default function ProjectScreen({ id }: { id: string }) {
     else if (action === "bridge") openPanel({ kind: "bridge" });
     else if (action === "upload") setTab("data");
     else if (action === "final") openPanel({ kind: "final" });
+    else if (action === "details") openPanel({ kind: "details" });
     else if (action === "clear" || action === "delete") openPanel({ kind: action });
     else if (isServerAction(action)) void project.act(action).then((ok) => { if (ok && (action === "run" || action === "runs")) setTab("runs"); });
   }, [id, openPanel, project, router, setTab]);
@@ -254,7 +263,7 @@ export default function ProjectScreen({ id }: { id: string }) {
         { label: "Stop the work", onSelect: () => act("stop"), hidden: idle },
         { label: "", divider: true },
         { label: "Production connection", onSelect: () => act("connect:target_live"), hidden: !open },
-        { label: "Name and day", onSelect: () => openPanel({ kind: "details" }), hidden: stage === "cleared" },
+        { label: "Name, day and accounts", onSelect: () => openPanel({ kind: "details" }), hidden: stage === "cleared" },
         { label: "Clear data", danger: true, onSelect: () => act("clear"), hidden: stage === "cleared" || !idle },
         { label: "Delete", danger: true, onSelect: () => act("delete"), hidden: !idle },
       ]} />

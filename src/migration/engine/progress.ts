@@ -15,7 +15,7 @@ export type ProgressInput = {
   /** Any order. */
   runs: readonly { no: number; kind: RunKind; status: RunStatus; loaded?: number; failed?: number }[];
   /** The totals lines of the last test run; null when none were read yet. */
-  totals: readonly { match: boolean }[] | null;
+  totals: readonly { match: boolean; by_hand?: boolean }[] | null;
   /** Fields, values, companies, included objects or the rows themselves changed after the last test run started. */
   changed_since_run: boolean;
   /** What is being worked on now (reading, checking, a run); null when idle. */
@@ -35,10 +35,11 @@ function facts(p: ProgressInput) {
   const running = p.runs.some((r) => r.status === "running");
   const status = (role: SystemRole): SystemStatus | null => p.systems.find((s) => s.role === role)?.status ?? null;
   const tested = !!last && last.status === "done" && !p.changed_since_run;
-  const mismatches = p.totals ? p.totals.filter((t) => !t.match).length : 0;
-  const agree = tested && !!p.totals && p.totals.length > 0 && mismatches === 0;
+  const mismatches = p.totals ? p.totals.filter((t) => !t.match && !t.by_hand).length : 0;
+  const unticked = p.totals ? p.totals.filter((t) => !t.match && t.by_hand).length : 0;
+  const agree = tested && !!p.totals && p.totals.length > 0 && mismatches === 0 && unticked === 0;
   const moving = p.companies.filter((c) => c.mode !== "skip").length;
-  return { included, total, waiting, last, running, status, tested, mismatches, agree, moving };
+  return { included, total, waiting, last, running, status, tested, mismatches, unticked, agree, moving };
 }
 
 /** Why the project cannot be signed off yet, most important first. Empty: it can. */
@@ -58,6 +59,7 @@ export function signBlockers(p: ProgressInput): string[] {
   if (f.last && f.last.status === "done") {
     if (!p.totals || p.totals.length === 0) why.push("The totals were not read yet");
     else if (f.mismatches > 0) why.push(`${count(f.mismatches, "total does", "totals do")} not match`);
+    else if (f.unticked > 0) why.push(`${count(f.unticked, "total", "totals")} to check by hand`);
   }
   return why;
 }
@@ -111,6 +113,7 @@ export function nextAction(p: ProgressInput): NextAction {
 
   if (p.stage === "signed_off") {
     if (f.status("target_live") !== "ok") return act("Connect the live system", "The final load goes into your live system.", "Connect", "connect:target_live");
+    if (p.runs.some((r) => r.kind === "final" && r.status === "gaps")) return act("Load what is missing", "The final load left some records out. Only those are sent now.", "Start final load", "final");
     return act("Start the final load", "Signed off. The final load happens once.", "Start final load", "final");
   }
 
@@ -137,5 +140,6 @@ export function nextAction(p: ProgressInput): NextAction {
   }
   if (!p.totals || p.totals.length === 0) return act("Read the totals", "The new system has not been read back yet.", "Open totals", "tab:totals");
   if (f.mismatches > 0) return act(`${count(f.mismatches, "total does", "totals do")} not match`, "Compare old and new line by line.", "Open totals", "tab:totals");
+  if (f.unticked > 0) return act(`${count(f.unticked, "total", "totals")} to check by hand`, "The new system cannot give it back.", "Open totals", "tab:totals");
   return act("Check the totals and sign off", "Old and new match.", "Open totals", "tab:totals");
 }

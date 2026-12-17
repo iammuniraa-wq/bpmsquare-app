@@ -5,6 +5,7 @@ import {
 } from "./api";
 import { added, API_SPECS, batchName, FIELD_NAMES, hasValues, lineBase, MARK, OPENING_ACCOUNT, parseDims, plan, setting, tidy, type ApiSpec, type Ctx, type Ref, type Verify } from "./build";
 import { rapidstartFile, type RsData } from "./rapidstart";
+import { roundTo } from "../../engine/decimal";
 
 // Business Central online as the new system. Two ways in, chosen per object in build.ts: API v2.0 with $batch, and configuration packages
 // through the automation API (create, upload the .rapidstart file, import, apply; all in the background of Business Central, we only ask).
@@ -174,7 +175,8 @@ async function setDimensions(client: OnlineClient, t: Ticket, loaded: Map<number
   }));
   for (const [id, a] of await batch(client, ops)) {
     const i = Number(id.split(":")[0]);
-    if (!ok(a) && !bad.has(i)) bad.set(i, cut(`The record is in Business Central, but a dimension was refused: ${errorText(a.body, a.status)}`));
+    const kept = t.verify === "journal" ? "The line was taken out again because a dimension was refused" : "The record is in Business Central, but a dimension was refused";
+    if (!ok(a) && !bad.has(i)) bad.set(i, cut(`${kept}: ${errorText(a.body, a.status)}`));
   }
   return bad;
 }
@@ -188,8 +190,12 @@ async function finish(client: OnlineClient, t: Ticket, state: PackageState): Pro
   if (t.verify) {
     const seen = await verify(client, t);
     t.keys.forEach((_, i) => { if (!seen.loaded.has(i)) bad.set(i, textFor(i) ?? NOT_ACCEPTED(code)); });
-    if (seen.remove.length) await batch(client, seen.remove.map((url, n) => ({ id: String(n), method: "DELETE" as const, url })));
-    for (const [i, message] of await setDimensions(client, t, seen.loaded)) bad.set(i, message);
+    const drop = async (urls: string[]) => { if (urls.length) await batch(client, urls.map((url, n) => ({ id: String(n), method: "DELETE" as const, url }))); };
+    await drop(seen.remove);
+    const refused = await setDimensions(client, t, seen.loaded);
+    for (const [i, message] of refused) bad.set(i, message);
+    // A journal line left behind would be added a second time when the record is sent again.
+    if (t.verify === "journal") await drop([...refused.keys()].map((i) => seen.loaded.get(i) as string));
   } else if (count > 0) {
     t.keys.forEach((_, i) => { const m = textFor(i); if (m) bad.set(i, m); });
     if (!bad.size) {
@@ -218,6 +224,8 @@ export function createBcTarget(deps: { now?: () => Date; random?: () => number }
   const random = deps.random ?? Math.random;
   return {
     type: "bc",
+    // The item journal has no API, so the value of the stock cannot be read back.
+    unreadable: ["stock"],
     // One $batch call of Business Central takes 100 operations, and one call takes one block of 100 journal line numbers.
     batch: 100,
     supports: (object) => object in FIELD_NAMES,
@@ -296,7 +304,10 @@ export function createBcTarget(deps: { now?: () => Date; random?: () => number }
       const state = await packageState(client, t.company, t.pkg.id);
       if (state.importStatus === "Error") return { status: "failed", message: cut(`Business Central could not read the file: ${state.importError || "no reason given"}`) };
       if (state.importStatus !== "Completed") return { status: "running", ticket };
-      if (state.applyStatus === "Error") return { status: "failed", message: cut(`Business Central could not apply the file: ${state.applyError || "no reason given"}`) };
+      // Part of the file may have arrived. Where that can be read back, only what is missing counts as failed; calling all of it
+      // failed would send journal lines a second time.
+      if (state.applyStatus === "Error" && !t.verify) return { status: "failed", message: cut(`Business Central could not apply the file: ${state.applyError || "no reason given"}`) };
+      if (state.applyStatus === "Error") return finish(client, t, state);
       if (state.applyStatus === "Completed") return finish(client, t, state);
       // "No" = not asked yet. When we asked before and lost the answer, the status has moved on and we only wait.
       if (state.applyStatus === "No") await applyPackage(client, t.company, t.pkg.id);
@@ -321,7 +332,7 @@ export function createBcTarget(deps: { now?: () => Date; random?: () => number }
         else if (kind === "B") sum.bank += amount;
       }
       // Stock is left out: the item journal has no API to read it back.
-      const round = (n: number): number => Math.round(n * 100) / 100;
+      const round = (n: number): number => roundTo(n, 6);
       const out: Totals = { debit: round(sum.debit), credit: round(sum.credit), customers: round(sum.customers), vendors: round(sum.vendors), bank: round(sum.bank) };
       return out;
     },

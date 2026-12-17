@@ -26,6 +26,7 @@ export default function BridgePanel({ id, view, onClose, onChanged }: { id: stri
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<"token" | "command" | null>(null);
   const [ask, setAsk] = useState(false);
+  const [askOff, setAskOff] = useState(false);
   const connected = !!view.bridge?.connected;
   const status = bridgeStatus(view.bridge);
 
@@ -41,6 +42,20 @@ export default function BridgePanel({ id, view, onClose, onChanged }: { id: stri
     setAsk(false);
     try {
       setToken((await api.newBridgeToken(id)).token);
+      await onChanged();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const switchOff = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.revokeBridge(id);
+      setToken(null);
+      setAskOff(false);
       await onChanged();
     } catch (e) {
       setError(errorText(e));
@@ -95,6 +110,12 @@ export default function BridgePanel({ id, view, onClose, onChanged }: { id: stri
             </div>
           </li>
         </ol>
+        {view.bridge ? (askOff ? (
+          <div className={`${s.note} ${s.note_warn}`} role="alert">
+            <span>The program on your server is refused until you make a new token.</span>
+            <div className={s.r}><Button size="sm" onClick={() => setAskOff(false)}>Keep it</Button><Button size="sm" variant="danger" loading={busy} onClick={() => void switchOff()}>Switch off</Button></div>
+          </div>
+        ) : <Button size="sm" onClick={() => setAskOff(true)}>Switch the token off</Button>) : null}
       </div>
     </SidePanel>
   );

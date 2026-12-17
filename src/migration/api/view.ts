@@ -87,14 +87,20 @@ async function loadFacts(deps: ApiDeps, p: ProjectRow) {
 }
 type Facts = Awaited<ReturnType<typeof loadFacts>>;
 
+export const tickKey = (runId: string, metric: string, company: string): string => `${runId}|${metric}|${company.toUpperCase()}`;
+/** The ticks of one run, as compareTotals wants them. */
+const ticks = (p: ProjectRow, runId: string): Set<string> =>
+  new Set((p.options.checked ?? []).filter((k) => k.startsWith(`${runId}|`)).map((k) => k.slice(runId.length + 1)));
+
 /** The last test run, the totals lines it produced, and whether anything changed after it started. */
-async function testState(store: Store, p: ProjectRow, f: Facts): Promise<{ run: RunRow | null; lines: TotalsLine[] | null; changed: boolean }> {
+async function testState(deps: ApiDeps, p: ProjectRow, f: Facts): Promise<{ run: RunRow | null; lines: TotalsLine[] | null; changed: boolean }> {
   const run = [...f.runs].filter((r) => r.kind === "test").sort((a, b) => b.no - a.no)[0] ?? null;
   if (!run) return { run: null, lines: null, changed: false };
+  const store = deps.store;
   const loaded = await store.totals(p.id, run.id);
   const control = await store.totals(p.id, null);
   const included = new Set(f.objects.filter((o) => o.included).map((o) => o.object));
-  const lines = loaded.length ? compareTotals({ companies: f.companies, included, control, loaded }) : null;
+  const lines = loaded.length ? compareTotals({ companies: f.companies, included, control, loaded, byHand: deps.runner.targets[p.target_type].unreadable, ticked: ticks(p, run.id) }) : null;
   const changed = await changedSinceRun(store, p, run);
   return { run, lines, changed };
 }
@@ -111,10 +117,20 @@ function progressInput(deps: ApiDeps, p: ProjectRow, f: Facts, t: { lines: Total
   };
 }
 
+const SUB_LEDGERS: ReadonlySet<ObjectId> = new Set<ObjectId>(["customer_invoices", "vendor_invoices", "bank_balances", "stock_on_hand"]);
+
+/** What deserves a look but stops nothing. */
+function warningsOf(p: ProjectRow, f: Facts): string[] {
+  if (p.stage === "live" || p.stage === "cleared" || p.options.control_accounts?.length) return [];
+  const moving = f.objects.filter((o) => o.included && o.total > 0);
+  if (!moving.some((o) => o.object === "ledger_balances") || !moving.some((o) => SUB_LEDGERS.has(o.object))) return [];
+  return ["Ledger balances and open invoices, bank or stock are both moved. Name the control accounts, or those amounts arrive twice."];
+}
+
 export async function projectView(deps: ApiDeps, id: string): Promise<ProjectView> {
   const p = await projectOf(deps.store, id);
   const f = await loadFacts(deps, p);
-  const t = await testState(deps.store, p, f);
+  const t = await testState(deps, p, f);
   const activity = activityOf(f.jobs);
   const input = progressInput(deps, p, f, t, activity);
   const { tenant_id: _tenant, ...project } = p;
@@ -130,13 +146,14 @@ export async function projectView(deps: ApiDeps, id: string): Promise<ProjectVie
     steps: steps(input), next: nextAction(input),
     runs: [...f.runs].sort((a, b) => b.no - a.no).map(({ tenant_id: _t, project_id: _p, started_by: _s, ...r }) => r),
     activity, problem: problemOf(f.jobs),
+    warnings: warningsOf(p, f),
   };
 }
 
 /** Whether a sign-off is possible now, and on which run. */
 export async function signCheck(deps: ApiDeps, p: ProjectRow): Promise<{ ok: boolean; why: string | null; run: string | null }> {
   const f = await loadFacts(deps, p);
-  const t = await testState(deps.store, p, f);
+  const t = await testState(deps, p, f);
   const r = canSign(progressInput(deps, p, f, t, activityOf(f.jobs)));
   return { ok: r.ok, why: r.why_not, run: t.run?.id ?? null };
 }
@@ -164,11 +181,14 @@ export async function totalsView(deps: ApiDeps, id: string): Promise<TotalsView>
   const latest = [...f.runs].sort((a, b) => b.no - a.no)[0] ?? null;
   const included = new Set(f.objects.filter((o) => o.included).map((o) => o.object));
   const lines = latest
-    ? compareTotals({ companies: f.companies, included, control: await deps.store.totals(p.id, null), loaded: await deps.store.totals(p.id, latest.id) })
+    ? compareTotals({
+      companies: f.companies, included, control: await deps.store.totals(p.id, null), loaded: await deps.store.totals(p.id, latest.id),
+      byHand: deps.runner.targets[p.target_type].unreadable, ticked: ticks(p, latest.id),
+    })
     : [];
   const isFromRows = await fromRows(deps, p, f.companies);
   const rows = lines.map((l) => ({ ...l, from_rows: isFromRows(l) }));
-  const t = await testState(deps.store, p, f);
+  const t = await testState(deps, p, f);
   const sign = canSign(progressInput(deps, p, f, t, activityOf(f.jobs)));
   const currencies = [...new Set(f.companies.filter((c) => c.mode !== "skip").map((c) => c.new_currency).filter((c): c is string => !!c))];
   const run = latest ? (({ tenant_id: _t, project_id: _p, started_by: _s, ...r }) => r)(latest) : null;

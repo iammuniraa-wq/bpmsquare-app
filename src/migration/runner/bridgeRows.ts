@@ -92,7 +92,7 @@ async function takeChunk(t: Tick, job: JobRow, body: BridgeRows): Promise<void> 
   const pid = t.project.id;
   if (job.kind === "companies") {
     const found: SourceCompany[] = lower(body).map((r) => ({ code: text(r.code), name: text(r.name), currency: text(r.currency) || null })).filter((c) => c.code);
-    await saveCompanies(t.store, t.project, found);
+    await saveCompanies(t.store, t.project, found, job.run_id);
   } else if (job.kind === "schema") {
     const bridge = await t.store.bridge(pid);
     if (!bridge) throw new StepError("The bridge program is not connected", "not_connected");

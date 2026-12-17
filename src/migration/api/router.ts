@@ -48,6 +48,10 @@ async function projectRoute(c: Ctx): Promise<Response> {
   }
   if (a === "bridge") {
     if (rest.length === 1 && m === "POST") return created(await bridge.createBridge(deps, id));
+    if (rest.length === 1 && m === "DELETE") {
+      await bridge.revokeBridge(deps, id);
+      return pass(await projects.getProject(deps, id));
+    }
     if (rest.length === 2 && b === "program" && m === "GET") return bridge.program(deps, id, request);
     return no();
   }
@@ -74,6 +78,7 @@ async function projectRoute(c: Ctx): Promise<Response> {
     return pass(await projects.getProject(deps, id));
   }
   if (a === "totals" && rest.length === 1 && m === "GET") return pass(await totalsView(deps, id));
+  if (a === "checked" && rest.length === 1 && m === "PUT") return pass(await actions.checkTotal(deps, id, request));
   if (rest.length === 1 && m === "POST") {
     switch (a) {
       case "read": return pass(await actions.read(deps, id));

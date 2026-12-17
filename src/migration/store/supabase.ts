@@ -113,6 +113,7 @@ export function supabaseStore(db: SupabaseClient, tenantId: string, opts: StoreO
     old_key: r.old_key as string, new_company: text(r.new_company), new_key: text(r.new_key), title: (r.title ?? "") as string, raw: readJson<SourceRow>(r.raw),
     data: r.data === null || r.data === undefined ? null : readJson<Canonical>(r.data), state: r.state as RecordState, problems: (r.problems ?? []) as Problem[],
     loaded_run: text(r.loaded_run),
+    live_run: text(r.live_run),
   });
   const toRun = (r: Record<string, unknown>): RunRow => ({
     id: r.id as string, tenant_id: r.tenant_id as string, project_id: r.project_id as string, no: Number(r.no), kind: r.kind as RunRow["kind"], status: r.status as RunRow["status"],
@@ -264,7 +265,16 @@ export function supabaseStore(db: SupabaseClient, tenantId: string, opts: StoreO
       }
     },
     async clearRaw(projectId, object, oldCompany) {
-      await run(db.from(T.records).delete().eq("tenant_id", tenantId).eq("project_id", projectId).eq("object", object).eq("old_company", oldCompany));
+      await run(db.from(T.records).delete().eq("tenant_id", tenantId).eq("project_id", projectId).eq("object", object).eq("old_company", oldCompany).is("live_run", null));
+      await run(db.from(T.records).update({ state: "loaded" }).eq("tenant_id", tenantId).eq("project_id", projectId).eq("object", object).eq("old_company", oldCompany));
+    },
+    async readRows(projectId, object, oldCompany, keys) {
+      const out = new Map<string, SourceRow>();
+      for (const part of chunk([...new Set(keys)], KEY_CHUNK)) {
+        const found = rows(await run<unknown[]>(scope(T.records, projectId).eq("object", object).eq("old_company", oldCompany).eq("state", "read").in("old_key", part)));
+        for (const r of found) out.set(r.old_key as string, toRecord(r).raw);
+      }
+      return out;
     },
     async records(projectId, q) {
       const out: RecordRow[] = [];

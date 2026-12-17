@@ -75,6 +75,8 @@ export async function planRun(store: Store, project: ProjectRow, kind: RunKind, 
 
   const run = await store.createRun(project.id, { kind, started_by: userId });
   try {
+    // Before anything is read again: the reading replaces the rows these batches are made of.
+    if (kind === "final") await store.addJobs(await cutOffBatches(store, project.id, run.id));
     // The final load reads everything again first, so what goes live is the old system as it is now. Files cannot be read again.
     if (kind === "final" && project.access !== "files") await store.addJobs(discovery(project, run.id));
     else await store.addJobs(runChecks(project.id, run.id, included));
@@ -84,6 +86,30 @@ export async function planRun(store: Store, project: ProjectRow, kind: RunKind, 
   }
   if (kind === "test" && project.stage === "setup") await store.updateProject(project.id, { stage: "testing" });
   return run;
+}
+
+/**
+ * Batches of earlier final loads that were sent and never answered for (stopped, or the connection gave up). Each is finished first, as the same batch
+ * under the tag it was sent with: asked for if there is a ticket, sent again if not. Sent afresh, journal lines could reach the books twice.
+ */
+async function cutOffBatches(store: Store, projectId: string, runId: string): Promise<NewJob[]> {
+  const tags = new Map((await store.runs(projectId)).filter((r) => r.kind === "final" && r.id !== runId).map((r) => [r.id, r.tag]));
+  const jobs: JobRow[] = [];
+  for (const id of tags.keys()) jobs.push(...(await store.jobs(projectId, { run_id: id })).filter((j) => j.kind === "load"));
+  // The newest job that names a record decides about it.
+  const seen = new Set<string>();
+  const out: NewJob[] = [];
+  for (const j of jobs.sort((a, b) => b.seq - a.seq)) {
+    const state: RState = j.state ?? {};
+    const ids = (state.ids ?? []).filter((id) => !seen.has(id));
+    for (const id of ids) seen.add(id);
+    if (!ids.length) continue;
+    const open = (await store.recordsByIds(projectId, ids)).filter((r) => !r.live_run && r.state !== "failed").map((r) => r.id);
+    if (!open.length) continue;
+    const tag = state.tag ?? tags.get(j.run_id as string);
+    out.push(withState({ project_id: projectId, run_id: runId, kind: "load", worker: "server", object: j.object, company: j.company }, { ids: open, ticket: state.ticket, tag }));
+  }
+  return out.reverse();
 }
 
 function runChecks(projectId: string, runId: string, included: readonly ObjectId[]): NewJob[] {

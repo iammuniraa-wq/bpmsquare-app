@@ -83,7 +83,8 @@ async function withoutOurs(t: Tick, job: JobRow, run: RunRow | null, object: Obj
     for (;;) {
       const page: RecordRow[] = await t.store.records(t.project.id, { object, after, limit: KEY_PAGE });
       for (const r of page) {
-        if (!r.loaded_run || !runs.has(r.loaded_run) || !r.data) continue;
+        const by = kind === "final" ? r.live_run : r.loaded_run;
+        if (!by || !runs.has(by) || !r.data) continue;
         const code = object === "dimension_values" ? `${String(r.data.dimension ?? "")}=${String(r.data.value ?? "")}` : String(r.data[field] ?? "");
         if (code) codes.add(code.toUpperCase());
       }
@@ -187,10 +188,13 @@ export async function checkStep(t: Tick, job: JobRow, run: RunRow | null): Promi
     const rows = page.map((r) => ({ old_company: r.old_company, old_key: r.old_key, raw: r.raw }));
     ctx.refs = await t.store.lookupRefs(pid, collectRefs(rows, ctx));
     const result = checkRows(rows, ctx);
-    const ids = new Map(page.map((r) => [r.old_company + SEP + r.old_key, r.id]));
+    const found = new Map(page.map((r) => [r.old_company + SEP + r.old_key, r]));
     await t.store.updateRecords(pid, result.records.flatMap((r) => {
-      const id = ids.get(r.old_company + SEP + r.old_key);
-      return id ? [{ id, new_company: r.new_company, new_key: r.new_key, title: r.title, data: r.data, state: r.state, problems: r.problems }] : [];
+      const row = found.get(r.old_company + SEP + r.old_key);
+      if (!row) return [];
+      // A record already in the live system stays loaded whatever the check says now; it is not sent there again.
+      const live = !!row.live_run;
+      return [{ id: row.id, new_company: r.new_company, new_key: r.new_key, title: r.title, data: r.data, state: live ? "loaded" as const : r.state, problems: live ? [] : r.problems }];
     }));
     await noteValues(t, result.used, !!state.full);
     const last = page[page.length - 1].id;

@@ -267,12 +267,14 @@ describe("errors of a package, matched to keys", () => {
     expect(res).toEqual({ status: "done", errors: [
       { key: "N-9|INV-2", message: `Business Central did not accept this record. The reason is in Configuration Packages, package ${code}.` },
       { key: "OLD:N-1|INV-3", message: `Business Central did not accept this record. The reason is in Configuration Packages, package ${code}.` },
-      { key: "N-1|INV-1", message: "The record is in Business Central, but a dimension was refused: Dimension Value AREA N does not exist." },
+      { key: "N-1|INV-1", message: "The line was taken out again because a dimension was refused: Dimension Value AREA N does not exist." },
     ] });
     const batches = client.calls.filter((c) => c.path.endsWith("$batch")).map((c) => (c.body as { requests: BatchRequest[] }).requests.map((r) => [r.method, r.url, r.body ?? null]));
     expect(batches).toEqual([
       [["DELETE", "companies(c1)/journalLines(l2)", null]],
       [["POST", "companies(c1)/journalLines(l1)/dimensionSetLines", { code: "DEPT", valueCode: "010" }], ["POST", "companies(c1)/journalLines(l1)/dimensionSetLines", { code: "AREA", valueCode: "N" }]],
+      // The line with the refused dimension goes again, so sending the record later does not add it twice.
+      [["DELETE", "companies(c1)/journalLines(l1)", null]],
     ]);
   });
   it("the opening account the user fixed is used, and none is created", async () => {

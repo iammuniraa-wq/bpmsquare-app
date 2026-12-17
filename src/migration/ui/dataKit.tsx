@@ -118,6 +118,7 @@ export const TIPS = {
   totals: "Read from both systems after the last run. Every line must match before you can sign off.",
   fromRows: "This system gives no separate total. The old amount is the sum of the records read.",
   upload: "Use our template, or any file whose first row holds the column names.",
+  byHand: "The new system cannot give this total back. Compare it there yourself, then tick it.",
 } as const;
 
 // ---- small shared pieces ---------------------------------------------------------------------------------------------------------------

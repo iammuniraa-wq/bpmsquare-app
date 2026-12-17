@@ -39,6 +39,12 @@ export function decodeTicket(s: string): Ticket {
   throw new OnlineError("This load cannot be followed any more: its ticket is not readable", 400);
 }
 
+/** A line number as an error file prints it: with or without thousands separators and a decimal tail. */
+export function wholeNumber(v: unknown): number {
+  const s = String(v ?? "").trim().replace(/([.,])(0{1,2}|0{4,})$/, "").replace(/[.,'\s\u00a0\u202f]/g, "");
+  return /^\d+$/.test(s) ? Number(s) : NaN;
+}
+
 export const entityKey = (file: BuiltFile, row: number): string => file.key.map((k) => cell(file.rows[row][file.columns.indexOf(k)] ?? null)).join("|");
 
 export function ticketEntity(file: BuiltFile, keys: string[]): TicketEntity {
@@ -125,7 +131,7 @@ export function hits(entity: TicketEntity, rows: Record<string, string>[], keys:
   const index = entity.m === "same" ? new Map(keys.map((k, i) => [k, [i]] as const)) : new Map(Object.entries(entity.map ?? {}));
   for (const row of rows) {
     if (entity.m === "line") {
-      const i = lines.get(Math.round(parseFloat(String(row.LINENUMBER ?? "").replace(",", "."))));
+      const i = lines.get(wholeNumber(row.LINENUMBER));
       if (i !== undefined) out.add(i);
       continue;
     }

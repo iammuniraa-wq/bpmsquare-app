@@ -28,7 +28,7 @@ function cell(v: unknown): Scalar {
 export function rowsFromMatrix(matrix: Scalar[][]): { columns: string[]; rows: SourceRow[] } {
   const rows = matrix.filter((r) => r.some((c) => !isBlank(c)));
   if (rows.length === 0) throw new FileError("The file has no rows.");
-  if (rows.length - 1 > FILE_LIMITS.maxRows) throw new FileError(`The file has more than ${FILE_LIMITS.maxRows.toLocaleString("en-US")} rows. Split it and upload the parts.`);
+  if (rows.length - 1 > FILE_LIMITS.maxRows) throw new FileError(`The file has more than ${FILE_LIMITS.maxRows.toLocaleString("en-US")} rows. A second file replaces the first, so remove the rows you do not need.`);
   const [head, ...body] = rows;
   // Empty headings at the end are just formatted cells, unless something is under them.
   let width = head.length;
@@ -71,17 +71,17 @@ async function xlsxMatrix(bytes: Uint8Array): Promise<Scalar[][]> {
   return sheet.data.map((r) => r.map(cell));
 }
 
-function csvMatrix(bytes: Uint8Array): Scalar[][] {
+function csvMatrix(bytes: Uint8Array): { matrix: Scalar[][]; delimiter: string } {
   const text = decodeText(bytes);
   const { delimiter, skip } = detectDelimiter(text);
-  return parseCsvText(text, delimiter, skip).map((r) => r.map((c) => cell(c)));
+  return { matrix: parseCsvText(text, delimiter, skip).map((r) => r.map((c) => cell(c))), delimiter };
 }
 
 const isZip = (b: Uint8Array) => b.length > 3 && b[0] === 0x50 && b[1] === 0x4b;
 const isOle = (b: Uint8Array) => b.length > 7 && b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0;
 
 /** The first sheet with data of an .xlsx file, or a .csv file (comma, semicolon or tab separated). Headings must be filled and different. */
-export async function parseFile(bytes: Uint8Array, name: string): Promise<{ columns: string[]; rows: SourceRow[] }> {
+export async function parseFile(bytes: Uint8Array, name: string): Promise<{ columns: string[]; rows: SourceRow[]; delimiter?: string }> {
   checkSize(bytes);
   const lower = name.toLowerCase();
   if (isOle(bytes)) throw new FileError("That is an old Excel file (.xls) or a protected one. Open it in Excel and save it as .xlsx or .csv.");
@@ -89,6 +89,9 @@ export async function parseFile(bytes: Uint8Array, name: string): Promise<{ colu
     if (!isZip(bytes)) throw new FileError("That is not a real .xlsx file. Open it in Excel and save it again.");
     return rowsFromMatrix(await xlsxMatrix(bytes));
   }
-  if (/\.(csv|txt|tsv)$/.test(lower)) return rowsFromMatrix(csvMatrix(bytes));
+  if (/\.(csv|txt|tsv)$/.test(lower)) {
+    const { matrix, delimiter } = csvMatrix(bytes);
+    return { ...rowsFromMatrix(matrix), delimiter };
+  }
   throw new FileError("Upload an Excel file (.xlsx) or a CSV file (.csv).");
 }

@@ -46,6 +46,7 @@ export function sampleView(p: Partial<ProjectView> = {}): ProjectView {
     next: { title: "76 records are waiting", text: "Give the old values a new value.", button: "Fix now", action: "object:vendors:values" },
     runs: [run({})],
     activity: null,
+    warnings: [],
     problem: null,
     ...p,
   };
