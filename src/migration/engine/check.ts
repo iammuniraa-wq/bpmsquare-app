@@ -158,8 +158,16 @@ function note(run: Run, list: ListId, old: string, value: string | null): void {
   else run.used.set(id, { list, old_value: old, new_value: value, count: 1 });
 }
 
+/** Whether the old code arrives with the project's own set-up data. With none of it read, nothing is promised and nothing is missing. */
+function arrives(run: Run, list: ListId, old: string): { provided: boolean; missing: boolean } {
+  const read = run.ctx.read?.get(list);
+  if (!run.provided.has(list) || read?.size === 0) return { provided: false, missing: false };
+  const missing = !!read && !read.has(old.toUpperCase());
+  return { provided: !missing, missing };
+}
+
 function mapValue(run: Run, list: ListId, old: string): string | null {
-  const value = decide(list, old, { user: run.ctx.values.get(list), existing: run.ctx.existing.get(list), provided: run.provided.has(list) });
+  const value = decide(list, old, { user: run.ctx.values.get(list), existing: run.ctx.existing.get(list), ...arrives(run, list, old) });
   note(run, list, old, value);
   return value;
 }
@@ -189,7 +197,8 @@ function mapDimensions(run: Run, text: string, problems: Problem[]): string | nu
       if (newName === null) { problems.push(noValue(DIMENSIONS, "dimension_name", name)); continue; }
       if (newName === "") continue;
       full = chosen !== undefined ? `${newName}=${chosen}`
-        : decide("dimension_value", `${newName}=${value}`, { existing: run.ctx.existing.get("dimension_value"), provided: run.provided.has("dimension_value") });
+        // Looked up in the new system under the new name, and in the set-up data that was read under the old one.
+        : decide("dimension_value", `${newName}=${value}`, { existing: run.ctx.existing.get("dimension_value"), ...arrives(run, "dimension_value", pair) });
     }
     note(run, "dimension_value", pair, full);
     if (full === null) { problems.push(noValue(DIMENSIONS, "dimension_value", pair)); continue; }
