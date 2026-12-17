@@ -2,7 +2,7 @@ import type { FieldRule, ObjectDef, ObjectId, RecordState } from "../contract";
 import { FIELD_RULES } from "../contract";
 import type { ApiDeps } from "./deps";
 import { ApiError, bool, list, obj, oneOf, readJson, str, strOrNull } from "./http";
-import { assertEditable, changed, dependents, objectParam, projectOf } from "./guard";
+import { assertChangeable, changed, dependents, objectParam, projectOf } from "./guard";
 import { controlFromRows } from "../runner/controlFromRows";
 import { objectDetail, recordViews } from "./view";
 
@@ -39,7 +39,7 @@ function parseRules(def: ObjectDef, v: unknown): FieldRule[] {
 export async function patchObject(deps: ApiDeps, id: string, objectText: string | undefined, request: Request): Promise<void> {
   const p = await projectOf(deps.store, id);
   const def = objectParam(objectText);
-  await assertEditable(deps.store, p);
+  await assertChangeable(deps.store, p);
   const b = await readJson(request);
   const row = (await deps.store.objects(p.id)).find((o) => o.object === def.id);
   const patch: { included?: boolean; fields?: FieldRule[] } = {};

@@ -4,7 +4,7 @@ import { planCheck, planRead, planRun } from "../runner/plan";
 import { tick } from "../runner/tick";
 import type { ApiDeps } from "./deps";
 import { ApiError, bool, oneOf, readJson, str } from "./http";
-import { assertOpen, projectOf, runningRun } from "./guard";
+import { assertAnswered, assertOpen, projectOf, runningRun } from "./guard";
 import { signCheck, projectView, tickKey, totalsView } from "./view";
 
 export const TICK_BUDGET_MS = 45_000;
@@ -25,6 +25,7 @@ export async function read(deps: ApiDeps, id: string) {
   assertOpen(p);
   if (await runningRun(deps.store, p.id)) throw new ApiError(409, "A run is going. Stop it before reading again");
   if (p.access === "files") throw new ApiError(422, "Files are uploaded on each object");
+  await assertAnswered(deps.store, p.id);
   if (p.access === "bridge") {
     const b = await deps.store.bridge(p.id);
     if (!b || b.revoked_at) throw new ApiError(422, "Connect the bridge program first");
@@ -40,6 +41,7 @@ export async function check(deps: ApiDeps, id: string) {
   const p = await projectOf(deps.store, id);
   assertOpen(p);
   if (await runningRun(deps.store, p.id)) throw new ApiError(409, "A run is going");
+  await assertAnswered(deps.store, p.id);
   await planCheck(deps.store, p);
   return projectView(deps, p.id);
 }
@@ -49,6 +51,7 @@ export async function startRun(deps: ApiDeps, id: string) {
   assertOpen(p);
   if (await runningRun(deps.store, p.id)) throw new ApiError(409, "A run of this migration is still going");
   if ((await system(deps, p.id, "target_test"))?.status !== "ok") throw new ApiError(422, "Connect and test the new test system first");
+  await assertAnswered(deps.store, p.id);
   await planRun(deps.store, p, "test", deps.userId);
   if (p.stage === "setup") await deps.store.updateProject(p.id, { stage: "testing" });
   return projectView(deps, p.id);
@@ -120,9 +123,11 @@ export async function checkTotal(deps: ApiDeps, id: string, request: Request) {
   if (!(await deps.store.runs(p.id)).some((r) => r.id === runId && (r.status === "done" || r.status === "gaps"))) throw new ApiError(404, "Run not found");
   if (!deps.runner.targets[p.target_type].unreadable?.includes(metric)) throw new ApiError(422, "This total is read from the new system");
   const key = tickKey(runId, metric, company);
+  const unsigns = !checked && p.stage === "signed_off" && p.signed_off_run === runId;
+  if (unsigns) await assertAnswered(deps.store, p.id);
   const others = (p.options.checked ?? []).filter((k) => k !== key);
   await deps.store.updateProject(p.id, { options: { ...p.options, checked: checked ? [...others, key].slice(-MAX_TICKS) : others } });
-  if (!checked && p.stage === "signed_off" && p.signed_off_run === runId) await deps.store.updateProject(p.id, { stage: "testing", signed_off_by: null, signed_off_at: null, signed_off_run: null });
+  if (unsigns) await deps.store.updateProject(p.id, { stage: "testing", signed_off_by: null, signed_off_at: null, signed_off_run: null });
   await deps.audit({ id: p.id, label: label(p), action: "update", note: `${checked ? "Checked by hand" : "Check taken back"}: ${metric}, company ${company}` });
   return totalsView(deps, p.id);
 }

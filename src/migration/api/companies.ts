@@ -1,7 +1,7 @@
 import type { CompanyMap } from "../contract";
 import type { ApiDeps } from "./deps";
 import { ApiError, bool, list, obj, oneOf, readJson, str, strOrNull } from "./http";
-import { assertEditable, changed, projectOf } from "./guard";
+import { assertChangeable, changed, projectOf } from "./guard";
 
 const MAX_COMPANIES = 200;
 
@@ -30,7 +30,7 @@ const plain = (r: CompanyMap): CompanyMap => ({
 
 export async function saveCompanies(deps: ApiDeps, id: string, request: Request): Promise<void> {
   const p = await projectOf(deps.store, id);
-  await assertEditable(deps.store, p);
+  await assertChangeable(deps.store, p);
   const b = await readJson(request);
   const rows = list(b.rows, "Companies", MAX_COMPANIES).map(parse);
   const seen = new Set<string>();

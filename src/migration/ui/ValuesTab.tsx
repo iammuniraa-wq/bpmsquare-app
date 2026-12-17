@@ -147,6 +147,7 @@ export function ValuesView({ lists, open, onToggle, onChoose, save }: {
   return (
     <div className={s.stack}>
       <div className={s.cardHead} style={{ padding: 0 }}>
+        <h3>Values</h3>
         <InfoTip label="Values">{TIPS.values}</InfoTip>
         <span className={s.right}><SavedMark state={save} /></span>
       </div>

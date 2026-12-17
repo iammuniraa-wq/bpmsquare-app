@@ -31,7 +31,7 @@ export default function FinalPanel({ view, busy, error, onClose, onConnect, onSt
   return (
     <SidePanel
       title="Load into production"
-      subtitle={<InfoTip label="Load into production">{TIPS.final}</InfoTip>}
+      subtitle={<>One time, at go-live<InfoTip label="Load into production">{TIPS.final}</InfoTip></>}
       onClose={onClose}
       footer={facts.ready
         ? <Button variant="primary" loading={busy} disabled={!sure} onClick={onStart}>Load into production</Button>

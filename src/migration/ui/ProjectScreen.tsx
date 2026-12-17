@@ -73,8 +73,13 @@ export function ProjectFrame({ view, tab, onTab, primary, busy, menu, problem, o
   menu: React.ReactNode; problem: string | null; onDismiss: () => void; onAct: (action: string) => void; children: React.ReactNode;
 }) {
   const stage = STAGE[view.project.stage];
+  // On a narrow phone the strip may scroll; the tab being shown must not be out of sight.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    root.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [tab]);
   return (
-    <div className={s.page}>
+    <div className={s.page} ref={root}>
       <div className={`bpm-page-header ${s.head}`}>
         <div className={s.headMain}>
           <Link className={s.back} href={paths.list} aria-label="Back to the list">←</Link>

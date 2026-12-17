@@ -4,7 +4,11 @@ import { OnlineError } from "../contract";
 import { defaultFields } from "../engine/check";
 import type { Harness, OldSystem } from "./harness";
 import { COLUMNS, harness } from "./harness";
-import { planCheck, planRead, planRun, PlanError } from "./plan";
+import { planCheck, planRead, planRun, PlanError, unansweredBatches } from "./plan";
+import * as actions from "../api/actions";
+import type { ApiDeps } from "../api/deps";
+import { patchObject } from "../api/objects";
+import { saveValues } from "../api/values";
 import { proposeCompanies } from "./read";
 import { tick } from "./tick";
 import { acceptRows, nextBridgeJob } from "./bridgeRows";
@@ -219,6 +223,40 @@ describe("a final load that was stopped with a batch on its way", () => {
     expect((await h.project()).stage).toBe("live");
     return { h, first, tag, again: sent().slice(1) };
   }
+
+  it("refuses everything that would forget the batch until the final load is started again", async () => {
+    const h = await bridgeProject();
+    await planRead(h.store, await h.project());
+    await h.drive();
+    await decide(h, "30D", "N30");
+    await signOff(h, await run(h, "test"));
+    const keys = (await records(h, "customer_invoices")).map((r) => r.new_key as string);
+    for (const k of keys) h.live.refuse.set(k, "Period is closed");
+    await planRun(h.store, await h.project(), "final", null);
+    await h.drive(() => h.live.starts.some((s) => s.object === "customer_invoices"));
+    await stop(h);
+
+    const api: ApiDeps = { store: h.store, userId: null, runner: h.deps, seal: (t) => t, unseal: (t) => t, audit: async () => {}, now: h.deps.now };
+    const id = h.projectId;
+    const body = (b: unknown) => new Request("https://x", { method: "POST", body: JSON.stringify(b) });
+    const refused = { status: 409, message: expect.stringContaining("Start the final load again") };
+    await expect(actions.read(api, id)).rejects.toMatchObject(refused);
+    await expect(actions.check(api, id)).rejects.toMatchObject(refused);
+    await expect(actions.startRun(api, id)).rejects.toMatchObject(refused);
+    await expect(patchObject(api, id, "customers", body({ included: false }))).rejects.toMatchObject(refused);
+    await expect(saveValues(api, id, body({ rows: [{ list: "payment_terms", old_value: "30D", new_value: "N60" }] }))).rejects.toMatchObject(refused);
+    expect((await h.project()).stage).toBe("signed_off");
+
+    // The way out: the final load finishes the old batch. An answer it had is not asked for again, whatever happens to the record later.
+    await actions.final(api, id);
+    await h.drive();
+    expect((await lastRun(h)).status).toBe("gaps");
+    expect(await unansweredBatches(h.store, id)).toEqual([]);
+    const bad = (await records(h, "customer_invoices")).filter((r) => r.state === "failed");
+    expect(bad.length).toBeGreaterThan(0);
+    await h.store.updateRecords(id, bad.map((r) => ({ id: r.id, state: "ready" as const, problems: [] })));
+    expect(await unansweredBatches(h.store, id)).toEqual([]);
+  });
 
   it("asks for the ticket it has and sends those records no second time", async () => {
     const { h, first, again } = await stoppedAfterSending(0);

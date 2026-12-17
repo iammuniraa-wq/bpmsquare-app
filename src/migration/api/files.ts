@@ -6,7 +6,7 @@ import { FILE_LIMITS, matchColumns, parseFile, templateFile } from "../sources/f
 import { normalizeNumbers } from "../sources/filesNumbers";
 import type { ApiDeps } from "./deps";
 import { ApiError, str } from "./http";
-import { assertEditable, changed, dependents, objectParam, projectOf } from "./guard";
+import { assertChangeable, changed, dependents, objectParam, projectOf } from "./guard";
 
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 export const MAX_FILE_ROWS = 200_000;
@@ -26,7 +26,7 @@ export async function template(deps: ApiDeps, id: string, objectText: string | u
 export async function upload(deps: ApiDeps, id: string, objectText: string | undefined, request: Request): Promise<{ rows: number; columns: string[] }> {
   const p: ProjectRow = await projectOf(deps.store, id);
   const def = objectParam(objectText);
-  await assertEditable(deps.store, p);
+  await assertChangeable(deps.store, p);
   if (p.access !== "files") throw new ApiError(422, "This migration does not read files");
   const objectRow = (await deps.store.objects(p.id)).find((o) => o.object === def.id);
   if (!objectRow?.included) throw new ApiError(422, `Switch ${def.label} on before uploading a file`);

@@ -1,7 +1,7 @@
 import type { ObjectDef, ObjectId, ProjectRow, RunRow, Store } from "../contract";
 import { OBJECT_IDS } from "../contract";
 import { OBJECTS, OBJECT_BY_ID } from "../model/objects";
-import { planCheck } from "../runner/plan";
+import { planCheck, unansweredBatches } from "../runner/plan";
 import { ApiError, idParam } from "./http";
 
 /** The project of this workspace, looked up by id before anything else. Another workspace's id is simply not found. */
@@ -24,6 +24,22 @@ export function assertOpen(p: ProjectRow): void {
 export async function assertEditable(store: Store, p: ProjectRow): Promise<void> {
   assertOpen(p);
   if (await runningRun(store, p.id)) throw new ApiError(409, "A run is going. Stop it before changing this");
+}
+
+/** An edit of what is moved: as assertEditable, and no batch of a final load may be open. */
+export async function assertChangeable(store: Store, p: ProjectRow): Promise<void> {
+  await assertEditable(store, p);
+  await assertAnswered(store, p.id);
+}
+
+/**
+ * A final load that stopped with a batch unanswered must finish it before anything changes its records: a new reading or check would
+ * forget the batch, and it could reach the live system twice. The way out is to start the final load again.
+ */
+export async function assertAnswered(store: Store, projectId: string): Promise<void> {
+  if ((await unansweredBatches(store, projectId)).length) {
+    throw new ApiError(409, "The last final load still waits for an answer on one batch. Start the final load again to finish it");
+  }
 }
 
 /** A signed-off migration goes back to testing when anything it was signed on changes; the included objects are checked again. */
