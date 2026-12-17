@@ -181,11 +181,18 @@
 
 /* ---- phone: one column, 44 px targets, tables become cards ---- */
 @media (max-width: 900px) {
-  .acts { margin-left: 0; width: 100%; }
+  .acts { margin-left: auto; }
+  .acts:has(> :global(.bpm-btn-primary)) { margin-left: 0; width: 100%; }
+  /* Five tabs on one line. */
+  .page :global(.bpm-tabs) { gap: 0; }
+  .page :global(.bpm-tab) { padding-inline: 6px; gap: 4px; }
+  .page :global(.bpm-tab-count) { padding-inline: 5px; }
   .acts > :global(.bpm-btn-primary) { flex: 1; }
   .page :global(.bpm-btn), .panel :global(.bpm-btn), .back, .link { min-height: 44px; }
   .back { min-width: 44px; }
   .why { text-align: left; }
+  /* Without a primary button the menu stays beside the name instead of taking a row of its own. */
+  .head:not(:has(.acts > :global(.bpm-btn-primary))) { flex-wrap: nowrap; align-items: flex-start; }
   .route, .two2 { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .flow { padding: 0; }
   .tiles { grid-template-columns: 1fr 1fr; }
@@ -208,4 +215,5 @@
 }
 @media (max-width: 420px) {
   .flow li { font-size: 11.5px; }
+  .page :global(.bpm-tab) { font-size: 12px; padding-inline: 4px; }
 }

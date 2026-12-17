@@ -98,14 +98,14 @@ export async function loadStep(t: Tick, job: JobRow, run: RunRow | null): Promis
     if (poll.status === "running") return { done: false, state: { cursor, rows, ids: state.ids, ticket: poll.ticket || state.ticket, ...own }, waitMs: POLL_WAIT_MS };
     const ids = state.ids ?? [];
     const loaded = await settle(t, r, ids, poll);
-    if (state.tag) return { done: true, state: { cursor, rows: rows + loaded } };
+    if (state.tag) return { done: true, state: { cursor, rows: rows + loaded, settled: ids } };
     return { done: false, state: { cursor: ids.length ? ids[ids.length - 1] : cursor, rows: rows + loaded } };
   }
 
   let batch: RecordRow[];
   if (state.ids?.length) {
     batch = (await t.store.recordsByIds(pid, state.ids)).filter((x) => r.kind !== "final" || !x.live_run);
-    if (!batch.length) return state.tag ? { done: true, state: { cursor, rows } } : { done: false, state: { cursor, rows } };
+    if (!batch.length) return state.tag ? { done: true, state: { cursor, rows, settled: state.ids } } : { done: false, state: { cursor, rows } };
     const keys = batch.flatMap((x) => (x.new_key !== null ? [x.new_key] : []));
     const found = adapter.findTicket ? await adapter.findTicket(client, { object, company, tag: state.tag ?? r.tag, keys }) : null;
     if (found) return { done: false, state: { cursor, rows, ids: state.ids, ticket: found.ticket, ...own } };

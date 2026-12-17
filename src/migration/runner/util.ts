@@ -23,9 +23,9 @@ export const RESERVE_MS = 10_000;
 
 /**
  * JobState plus what only the runner reads. `tries`: failed attempts in a row (the store's `attempts` counts every claim, and a long job is claimed many times).
- * `handed`: how often the bridge program was given this job. `waiting_since`: since when an online read waits for the old system's export. `after`: the job whose end planned this one, so a step that runs twice plans once. `full`/`reset`: a check of every object counts how often each value is used, from zero.
+ * `settled`: records of an earlier final load's batch this job has had its answer for, so older jobs naming them no longer count. `handed`: how often the bridge program was given this job. `waiting_since`: since when an online read waits for the old system's export. `after`: the job whose end planned this one, so a step that runs twice plans once. `full`/`reset`: a check of every object counts how often each value is used, from zero.
  */
-export type RState = JobState & { tries?: number; after?: string; full?: boolean; reset?: boolean; waiting_since?: string; handed?: number; tag?: string };
+export type RState = JobState & { settled?: string[]; tries?: number; after?: string; full?: boolean; reset?: boolean; waiting_since?: string; handed?: number; tag?: string };
 
 /** A step failed in a way that trying again cannot mend. */
 export class StepError extends Error {

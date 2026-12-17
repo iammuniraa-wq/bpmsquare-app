@@ -4,7 +4,7 @@ import { OBJECTS } from "../model/objects";
 import { defaultFields } from "../engine/check";
 import type { ApiDeps } from "./deps";
 import { ApiError, bool, isoDate, list, obj, oneOf, readJson, str } from "./http";
-import { assertOpen, changed, projectOf, runningRun } from "./guard";
+import { assertAnswered, assertOpen, changed, projectOf, runningRun } from "./guard";
 import { planRead } from "../runner/plan";
 import { projectView } from "./view";
 
@@ -139,6 +139,7 @@ export async function patchProject(deps: ApiDeps, id: string, request: Request):
   const editable = async () => {
     assertOpen(p);
     if (await runningRun(deps.store, p.id)) throw new ApiError(409, "A run is going. Stop it before changing this");
+    await assertAnswered(deps.store, p.id);
   };
   if (b.cutover !== undefined) {
     const c = isoDate(b.cutover, "Cut-over date");

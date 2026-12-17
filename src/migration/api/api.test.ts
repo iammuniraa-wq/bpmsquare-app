@@ -9,6 +9,7 @@ const calls: string[] = [];
 const state = { tickWorked: 3, rowsError: null as string | null };
 
 vi.mock("../runner/plan", () => ({
+  unansweredBatches: vi.fn(async () => []),
   planRead: vi.fn(async (_s: Store, p: ProjectRow) => { calls.push(`read:${p.id}`); }),
   planCheck: vi.fn(async (_s: Store, _p: ProjectRow, o?: string[]) => { calls.push(`check:${(o ?? ["all"]).join(",")}`); }),
   planRun: vi.fn(async (s: Store, p: ProjectRow, kind: "test" | "final", userId: string | null) => { calls.push(`run:${kind}`); return s.createRun(p.id, { kind, started_by: userId }); }),

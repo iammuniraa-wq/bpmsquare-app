@@ -3,7 +3,7 @@ import { LIST_IDS } from "../contract";
 import { OBJECTS } from "../model/objects";
 import type { ApiDeps } from "./deps";
 import { ApiError, list, obj, oneOf, readJson, str, strOrNull } from "./http";
-import { assertEditable, changed, projectOf } from "./guard";
+import { assertChangeable, changed, projectOf } from "./guard";
 
 const MAX_ROWS = 500;
 
@@ -14,7 +14,7 @@ export function objectsOfList(l: ListId): ObjectId[] {
 
 export async function saveValues(deps: ApiDeps, id: string, request: Request): Promise<void> {
   const p = await projectOf(deps.store, id);
-  await assertEditable(deps.store, p);
+  await assertChangeable(deps.store, p);
   const b = await readJson(request);
   const items = list(b.rows, "Values", MAX_ROWS).map((r) => {
     const o = obj(r, "Value");

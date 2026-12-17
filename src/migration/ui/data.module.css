@@ -131,6 +131,19 @@
   .table.cards > tbody > tr.sub > td { display: block; padding: 0; background: none; text-align: start; }
   .table.cards > tbody > tr > .n { text-align: end; }
   .table.cards > tbody > tr > td.hidePhone, .table.cards > tbody > tr > td:empty { display: none; }
+  /* A field on a phone: the three labels beside their controls, not above them. */
+  .table.cards > tbody > tr[data-field] > td[data-wide] { display: grid; grid-template-columns: 84px minmax(0, 1fr); column-gap: 8px; align-items: center; }
+  .table.cards > tbody > tr[data-field] > td[data-wide] > * { grid-column: 2; min-width: 0; }
+  .table.cards > tbody > tr[data-field] > td[data-wide]::before { grid-column: 1; grid-row: 1; margin: 0; }
+  /* An object on a phone: name and switch, then how many are ready and the status. */
+  .table.cards > tbody > tr[data-object] { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; padding-block: 6px; }
+  .table.cards > tbody > tr[data-object] > td[data-first] { grid-column: 1; grid-row: 1; }
+  .table.cards > tbody > tr[data-object] > td[data-l="Move it"] { grid-column: 2; grid-row: 1; justify-content: flex-end; }
+  .table.cards > tbody > tr[data-object] > td[data-l="Move it"]::before { content: none; }
+  .table.cards > tbody > tr[data-object] > td[data-l="Ready"] { grid-column: 1; grid-row: 2; justify-content: flex-start; gap: 6px; }
+  .table.cards > tbody > tr[data-object] > td:not([data-l]):not([data-first]) { grid-column: 2; grid-row: 2; justify-content: flex-end; }
+  .table.cards > tbody > tr[data-object] > td[data-l="File"] { grid-column: 1 / -1; grid-row: 3; }
+  .table.cards > tbody > tr[data-object] > td[data-l="File"]:empty { display: none; }
   .ctl { min-width: 0; min-height: 44px; }
   .tableWrap :global(.bpm-input) { min-height: 44px; }
   .seg button { min-height: 44px; }
