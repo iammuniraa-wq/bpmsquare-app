@@ -183,6 +183,9 @@ export const OBJECTS: readonly ObjectDef[] = [
 export const OBJECT_BY_ID: Readonly<Record<ObjectId, ObjectDef>> = Object.fromEntries(OBJECTS.map((o) => [o.id, o])) as Record<ObjectId, ObjectDef>;
 
 /** Objects whose own number gets the company prefix, so two merged companies cannot clash. */
+/** Whether any value of this object is looked up in the list. "Name=Value" dimensions draw on the dimension values. */
+export const usesList = (def: ObjectDef, list: ListId): boolean => def.fields.some((f) => f.list === list || (list === "dimension_value" && f.id === "dimensions"));
+
 export const PREFIXED: ReadonlySet<ObjectId> = new Set<ObjectId>(["customers", "vendors", "items", "bank_accounts", "sales_orders", "purchase_orders"]);
 
 export const GROUP_LABEL: Record<GroupId, string> = { setup: "Set-up", master: "Master data", documents: "Open documents", balances: "Opening balances" };

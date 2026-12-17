@@ -21,6 +21,7 @@ vi.mock("../runner/bridgeRows", () => ({
 }));
 
 const { handle } = await import("./router");
+const { dependents } = await import("./guard");
 
 const SECRET = "s3cr3t-value-123";
 const COMPANIES: SourceCompany[] = [{ code: "NOR", name: "Norway", currency: "NOK" }];
@@ -661,5 +662,14 @@ describe("cron", () => {
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ tenants: 2, projects: 2, worked: 6 });
     expect(res.body.errors).toHaveLength(2);
+  });
+});
+
+describe("what is checked again after an upload", () => {
+  it("includes everything that looks values up in the set-up data, not only what needs it first", () => {
+    expect(dependents("dimension_values")).toEqual(expect.arrayContaining(["customers", "vendors", "ledger_balances"]));
+    expect(dependents("customer_groups")).toContain("customers");
+    expect(dependents("payment_terms")).toEqual(expect.arrayContaining(["customer_groups", "customers", "sales_orders"]));
+    expect(dependents("main_accounts")).not.toContain("main_accounts");
   });
 });

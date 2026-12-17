@@ -168,6 +168,36 @@ describe("values", () => {
     expect(checkRows(rowsOf(c, [["NOR", cust()]]), c).records[0].problems[0]).toMatchObject({ code: "no_value", field: "group", value: "DOM" });
   });
 
+  it("waits when the set-up data that was read does not hold the code, whatever the new system lists", () => {
+    for (const exists of [[], [["customer_group", ["RETAIL"]]]] as [ListId, string[]][][]) {
+      const c = ctx("customers", { exists, read: new Map([["customer_group", new Set(["RETAIL"])]]) });
+      const rec = checkRows(rowsOf(c, [["NOR", cust()]]), c).records[0];
+      expect(rec.state).toBe("waiting");
+      expect(rec.problems[0]).toMatchObject({ code: "no_value", field: "group", value: "DOM" });
+    }
+  });
+
+  it("takes a code over when the set-up data holds it, in any capitals, or the user decided", () => {
+    const held = ctx("customers", { read: new Map([["customer_group", new Set(["DOM"])]]) });
+    expect(checkRows(rowsOf(held, [["NOR", cust({ CUSTGROUP: "Dom" })]]), held).records[0].state).toBe("ready");
+    const chosen = ctx("customers", { user: [["customer_group", "DOM", "DOM"]], read: new Map([["customer_group", new Set(["RETAIL"])]]) });
+    expect(checkRows(rowsOf(chosen, [["NOR", cust()]]), chosen).records[0].state).toBe("ready");
+  });
+
+  it("asks nothing of set-up data of which nothing was read, unless the new system's list is known", () => {
+    const unknown = ctx("customers", { read: new Map([["customer_group", new Set<string>()]]) });
+    expect(checkRows(rowsOf(unknown, [["NOR", cust()]]), unknown).records[0].state).toBe("ready");
+    const known = ctx("customers", { exists: [["customer_group", ["RETAIL"]]], read: new Map([["customer_group", new Set<string>()]]) });
+    expect(checkRows(rowsOf(known, [["NOR", cust()]]), known).records[0].state).toBe("waiting");
+  });
+
+  it("looks a dimension value up in what was read under its old name", () => {
+    const c = ctx("ledger_balances", { user: [["dimension_name", "Department", "BusinessUnit"]], read: new Map([["dimension_value", new Set(["DEPARTMENT=010"])]]) });
+    const { records } = checkRows(rowsOf(c, [["NOR", { MAINACCOUNTID: "1930", DIMENSIONS: "Department=010", DEBIT: 1, CREDIT: 0 }], ["NOR", { MAINACCOUNTID: "1940", DIMENSIONS: "Department=999", DEBIT: 1, CREDIT: 0 }]]), c);
+    expect(records[0]).toMatchObject({ state: "ready", data: { dimensions: "BusinessUnit=010" } });
+    expect(records[1].state).toBe("waiting");
+  });
+
   it("does not use the value list when the rule is 'take over'", () => {
     const c = ctx("customers", { exists: [["tax_group", ["X"]]], user: [["tax_group", "SE25", "DOM-SE"]] });
     c.fields = c.fields.map((f) => (f.field === "tax_group" ? { ...f, rule: "as_is" } : f));

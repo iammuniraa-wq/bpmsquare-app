@@ -1,5 +1,5 @@
 import type {
-  CompanyMap, FieldRule, JobRow, JobState, Metric, ObjectId, OnlineClient, ProjectRow, RecordState, RunRow, Store, SystemRole,
+  CompanyMap, FieldRule, JobRow, JobState, ListId, Metric, ObjectId, OnlineClient, ProjectRow, RecordState, RunRow, Store, SystemRole,
 } from "../contract";
 import { METRICS, OnlineError } from "../contract";
 import { OBJECT_BY_ID } from "../model/objects";
@@ -47,11 +47,13 @@ export type Tick = {
   taken: { job: string; cursor: string; map: Map<string, string> } | null;
   /** Set-up codes our own runs loaded into the system a check job looks at, in capitals. */
   ours: { job: string; codes: Set<string> } | null;
+  /** The set-up codes read from the old system, in capitals, per list a check job looks values up in. */
+  read: { job: string; lists: Map<ListId, ReadonlySet<string>> } | null;
   /** Orders that did not load, per load job of their lines. */
   orders: Map<string, Set<string>>;
 };
 
-export const newTick = (deps: RunnerDeps, project: ProjectRow): Tick => ({ deps, store: deps.store, project, clients: new Map(), existing: null, taken: null, ours: null, orders: new Map() });
+export const newTick = (deps: RunnerDeps, project: ProjectRow): Tick => ({ deps, store: deps.store, project, clients: new Map(), existing: null, taken: null, ours: null, read: null, orders: new Map() });
 
 export const cut = (text: string, max = 300): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 export const errorText = (e: unknown): string => cut(e instanceof Error ? e.message || e.name : String(e));

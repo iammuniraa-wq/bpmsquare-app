@@ -1,6 +1,6 @@
 import type { CheckContext, JobRow, ListId, Metric, ObjectId, RecordRow, RunRow, ValueRow } from "../contract";
 import { LIST_IDS, SEP } from "../contract";
-import { OBJECT_BY_ID } from "../model/objects";
+import { OBJECTS, OBJECT_BY_ID, usesList } from "../model/objects";
 import type { UsedValue } from "../engine/check";
 import { checkRows, collectRefs } from "../engine/check";
 import { controlFromRows } from "./controlFromRows";
@@ -100,6 +100,27 @@ async function withoutOurs(t: Tick, job: JobRow, run: RunRow | null, object: Obj
   return out;
 }
 
+/** For each switched-on set-up object this one draws on: the codes of its records, as the old system spells them, in capitals. */
+async function readCodes(t: Tick, job: JobRow, object: ObjectId, included: ReadonlySet<ObjectId>): Promise<Map<ListId, ReadonlySet<string>>> {
+  if (t.read?.job === job.id) return t.read.lists;
+  const lists = new Map<ListId, ReadonlySet<string>>();
+  for (const o of OBJECTS) {
+    if (!o.provides || o.id === object || !included.has(o.id) || !usesList(OBJECT_BY_ID[object], o.provides)) continue;
+    const codes = new Set<string>();
+    let after: string | null = null;
+    for (;;) {
+      const page: RecordRow[] = await t.store.records(t.project.id, { object: o.id, after, limit: KEY_PAGE });
+      // A dimension value's key is "dimension|value"; where it is used it is written "dimension=value".
+      for (const r of page) codes.add((o.id === "dimension_values" ? r.old_key.replace("|", "=") : r.old_key).toUpperCase());
+      if (page.length < KEY_PAGE) break;
+      after = page[page.length - 1].id;
+    }
+    lists.set(o.provides, codes);
+  }
+  t.read = { job: job.id, lists };
+  return lists;
+}
+
 const slotOf = (r: Pick<RecordRow, "new_company" | "new_key">): string | null => (r.new_company !== null && r.new_key !== null ? r.new_company.toUpperCase() + SEP + r.new_key.toUpperCase() : null);
 
 /**
@@ -182,6 +203,7 @@ export async function checkStep(t: Tick, job: JobRow, run: RunRow | null): Promi
       values: chosenValues(await t.store.values(pid)),
       existing: await withoutOurs(t, job, run, object, await existingCodes(t)),
       included,
+      read: await readCodes(t, job, object, included),
       refs: new Map(),
       taken: await takenUpTo(t, job, object, cursor),
     };

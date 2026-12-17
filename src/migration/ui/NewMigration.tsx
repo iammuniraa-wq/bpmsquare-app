@@ -63,10 +63,19 @@ export default function NewMigration() {
       <div className={s.spacer} />
       {error ? <div className={`${s.note} ${s.note_bad}`} role="alert"><span>{error}</span></div> : null}
 
+      {/* First, so that what is typed sits beside Create. */}
+      <section className={s.card}>
+        <div className={s.cardHead}><h2>Name and day</h2></div>
+        <div className={s.formRow}>
+          <Field label="Name" info={TIPS.name}><Input value={shownName} maxLength={80} onChange={(e) => setName(e.target.value)} /></Field>
+          <Field label="Balances as of" info={TIPS.cutover}><Input type="date" value={cutover} onChange={(e) => setCutover(e.target.value)} /></Field>
+        </div>
+      </section>
       <section className={s.card}>
         <div className={s.cardHead}><h2>From</h2><InfoTip label="From">{TIPS.from}</InfoTip></div>
         <Tiles label="From" value={source} onPick={pickSource} options={SOURCE_TYPES.map((id) => ({ id, title: SOURCE_INFO[id].label, note: SOURCE_INFO[id].note }))} />
       </section>
+      <div className={s.pair}>
       <section className={s.card}>
         <div className={s.cardHead}><h2>To</h2><InfoTip label="To">{TIPS.to}</InfoTip></div>
         <Tiles label="To" value={target} onPick={setTarget} options={TARGET_TYPES.map((id) => ({ id, title: TARGET_INFO[id].label, note: TARGET_INFO[id].note }))} />
@@ -75,13 +84,7 @@ export default function NewMigration() {
         <div className={s.cardHead}><h2>How we read the old system</h2><InfoTip label="How we read the old system">{TIPS.access}</InfoTip></div>
         <Tiles label="How we read the old system" value={access} onPick={setAccess} options={SOURCE_INFO[source].access.map((id) => ({ id, title: ACCESS[id].label, note: ACCESS[id].note }))} />
       </section>
-      <section className={s.card}>
-        <div className={s.cardHead}><h2>Name and day</h2></div>
-        <div className={s.formRow}>
-          <Field label="Name" info={TIPS.name}><Input value={shownName} maxLength={80} onChange={(e) => setName(e.target.value)} /></Field>
-          <Field label="Balances as of" info={TIPS.cutover}><Input type="date" value={cutover} onChange={(e) => setCutover(e.target.value)} /></Field>
-        </div>
-      </section>
+      </div>
     </div>
   );
 }

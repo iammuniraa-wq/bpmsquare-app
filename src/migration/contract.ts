@@ -141,6 +141,8 @@ export type CheckContext = {
   existing: Map<ListId, ReadonlySet<string>>;
   /** Objects that are part of this project. A ref to an object outside it is passed through unchanged (with the company's prefix). */
   included: ReadonlySet<ObjectId>;
+  /** The old codes, upper-cased, of the set-up data this project read, per list it provides. A list not here: nothing is known. */
+  read?: ReadonlyMap<ListId, ReadonlySet<string>>;
   /** refId (old company, old key) -> new key, for referenced records that exist in the copy. Missing = the record was not read. */
   refs: Map<string, string>;
   /** new_company + SEP + new_key -> old_company + SEP + old_key of records of this object seen so far; the engine adds to it. */

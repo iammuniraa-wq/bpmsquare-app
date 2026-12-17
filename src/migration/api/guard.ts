@@ -1,6 +1,6 @@
 import type { ObjectDef, ObjectId, ProjectRow, RunRow, Store } from "../contract";
 import { OBJECT_IDS } from "../contract";
-import { OBJECTS, OBJECT_BY_ID } from "../model/objects";
+import { OBJECTS, OBJECT_BY_ID, usesList } from "../model/objects";
 import { planCheck, unansweredBatches } from "../runner/plan";
 import { ApiError, idParam } from "./http";
 
@@ -48,11 +48,12 @@ export async function changed(store: Store, p: ProjectRow, objects?: ObjectId[])
   await planCheck(store, p, objects);
 }
 
-/** The objects whose new numbers can depend on `object`: what lists it as a need. */
+/** The objects whose check can depend on `object`: what lists it as a need, or looks values up in the set-up data it brings. */
 export function dependents(object: ObjectId): ObjectId[] {
   const out = new Set<ObjectId>();
   const walk = (id: ObjectId) => {
-    for (const o of OBJECTS) if (o.needs.includes(id) && !out.has(o.id)) {
+    const list = OBJECT_BY_ID[id].provides;
+    for (const o of OBJECTS) if (o.id !== object && !out.has(o.id) && (o.needs.includes(id) || (list && usesList(o, list)))) {
       out.add(o.id);
       walk(o.id);
     }
