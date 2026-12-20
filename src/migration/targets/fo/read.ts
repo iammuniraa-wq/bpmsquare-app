@@ -39,9 +39,17 @@ export async function soft<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
   }
 }
 
-export async function companies(client: OnlineClient): Promise<SourceCompany[]> {
+// The currency is a convenience (the Companies tab falls back to the old system's), so a slow ledger read must not hold the connection test.
+const LEDGER_WAIT_MS = 8_000;
+const within = <T>(ms: number, work: Promise<T>, fallback: T): Promise<T> =>
+  new Promise((done) => {
+    const timer = setTimeout(() => done(fallback), ms);
+    work.then((v) => { clearTimeout(timer); done(v); }, () => { clearTimeout(timer); done(fallback); });
+  });
+
+export async function companies(client: OnlineClient, ledgerWaitMs = LEDGER_WAIT_MS): Promise<SourceCompany[]> {
   const rows = await list(client, path("LegalEntities", { select: ["LegalEntityId", "Name"] }));
-  const ledgers = await soft(() => list(client, path("Ledgers", { select: ["LegalEntityId", "AccountingCurrency"] })), []);
+  const ledgers = await within<Row[]>(ledgerWaitMs, list(client, path("Ledgers", { select: ["LegalEntityId", "AccountingCurrency"] })), []);
   const currency = new Map(ledgers.map((l) => [str(l.LegalEntityId).toUpperCase(), str(l.AccountingCurrency) || null] as const));
   return rows.map((r) => ({ code: str(r.LegalEntityId), name: str(r.Name), currency: currency.get(str(r.LegalEntityId).toUpperCase()) ?? null }));
 }

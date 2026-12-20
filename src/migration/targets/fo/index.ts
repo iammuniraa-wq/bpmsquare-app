@@ -48,10 +48,18 @@ export const foTarget: TargetAdapter = {
   entityOf: (object) => PUBLIC_ENTITY[object] ?? null,
 
   async test(client) {
+    const started = Date.now();
     try {
       return { ok: true, companies: await read.companies(client) };
     } catch (e) {
-      return { ok: false, message: cut(e instanceof Error ? e.message : "The new system did not answer") };
+      const slow = e instanceof OnlineError && e.status === 0 && /within/.test(e.message);
+      console.error(`migration fo test: company list failed after ${Date.now() - started} ms`, e instanceof Error ? e.message : e);
+      return {
+        ok: false,
+        message: slow
+          ? "D365 signed in but did not send its list of companies within 60 seconds. A test system that was asleep can take a minute: press Test again."
+          : cut(e instanceof Error ? e.message : "The new system did not answer"),
+      };
     }
   },
 

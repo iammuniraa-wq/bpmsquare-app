@@ -6,6 +6,7 @@ import { decodeTicket, hits, journalNumbers, messagesOf, projectName } from "./d
 import { lineNo, SPECS, type Ctx } from "./entities";
 import { manifestXml, packageHeaderXml, parseErrorFile, toCsv, toXml } from "./files";
 import { foTarget } from "./index";
+import * as read from "./read";
 import { buildZip, crc32, readZip } from "./zip";
 
 const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
@@ -451,6 +452,19 @@ describe("reading", () => {
     const down = fake();
     down.get = async () => { throw new OnlineError("Forbidden", 403); };
     expect(await foTarget.test(down)).toEqual({ ok: false, message: "Forbidden" });
+  });
+
+  it("does not let a slow ledger read hold the test, and says when the company list itself is slow", async () => {
+    const slowLedger = fake();
+    const get = slowLedger.get.bind(slowLedger);
+    slowLedger.get = (async (path: string) => (path.includes("/Ledgers") ? new Promise(() => undefined) : get(path))) as typeof slowLedger.get;
+    const list = await read.companies(slowLedger, 20);
+    expect(list.map((c) => [c.code, c.currency])).toEqual([["USMF", null], ["DEMF", null]]);
+    const asleep = fake();
+    asleep.get = async () => { throw new OnlineError("The system did not answer within 60 seconds.", 0, true); };
+    const r = await foTarget.test(asleep);
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.message).toMatch(/press Test again/);
   });
 
   it("creates a company only when it is missing", async () => {
