@@ -248,6 +248,22 @@ describe("values", () => {
     expect(records[0].problems[0].message).toContain("Connect the new system so the order of its dimensions is known");
   });
 
+  it("without the format, names each position after the dimension that holds its values in the new system", () => {
+    const c = ctx("ledger_balances", {
+      exists: [["dimension_name", ["A_CostCenter", "F_Customer", "E_Project", "H_Bank"]], ["dimension_value", ["F_Customer=C-0032", "F_Customer=C-0150", "E_Project=P26/14", "E_Project=P26/15", "H_Bank=SAIB-001", "A_CostCenter=1"]]],
+      included: new Set<ObjectId>(["ledger_balances"]),
+    });
+    const { records } = checkRows(rowsOf(c, [
+      ["NOR", { MAINACCOUNTID: "1930", DIMENSIONS: "--C\\-0032---P26/14--", DEBIT: 1, CREDIT: 0 }],
+      ["NOR", { MAINACCOUNTID: "1940", DIMENSIONS: "-SAIB\\-001-C\\-0150---P26/15--", DEBIT: 1, CREDIT: 0 }],
+      ["NOR", { MAINACCOUNTID: "1950", DIMENSIONS: "---X-----", DEBIT: 1, CREDIT: 0 }],
+    ]), c);
+    expect(records[0]).toMatchObject({ state: "ready", data: { dimensions: "F_Customer=C-0032;E_Project=P26/14" } });
+    expect(records[1]).toMatchObject({ state: "ready", data: { dimensions: "H_Bank=SAIB-001;F_Customer=C-0150;E_Project=P26/15" } });
+    expect(records[2].state).toBe("waiting");
+    expect(records[2].problems[0].message).toContain("part 4");
+  });
+
   it("splits only on delimiters that are not escaped", () => {
     expect(splitEscaped("--C\\-0032---P26/14--", "-")).toEqual(["", "", "C-0032", "", "", "P26/14", "", ""]);
     expect(splitEscaped("a\\\\-b", "-")).toEqual(["a\\", "b"]);

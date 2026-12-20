@@ -176,6 +176,8 @@ type Run = {
   provided: ReadonlySet<ListId>;
   company: (oldCode: string) => CompanyPlan | null;
   used: Map<string, UsedValue>;
+  /** Without the new system's format: the dimension of each position, learned from the values the new system holds. */
+  slots?: Map<number, string>;
 };
 
 function note(run: Run, list: ListId, old: string, value: string | null): void {
@@ -222,8 +224,23 @@ export function splitEscaped(text: string, delimiter: string): string[] {
 function byPosition(run: Run, text: string, problems: Problem[]): string | null {
   const order = run.ctx.dimOrder;
   if (!order || !order.segments.length) {
-    problems.push({ code: "no_value", field: DIMENSIONS, value: text, message: `Dimensions: "${text}" has no names. Connect the new system so the order of its dimensions is known` });
-    return null;
+    const slots = run.slots;
+    if (!slots?.size) {
+      problems.push({ code: "no_value", field: DIMENSIONS, value: text, message: `Dimensions: "${text}" has no names. Connect the new system so the order of its dimensions is known` });
+      return null;
+    }
+    const pairs: string[] = [];
+    for (const [i, raw] of splitEscaped(text, DISPLAY_DELIMITER).entries()) {
+      const v = raw.trim();
+      if (!v) continue;
+      const name = slots.get(i);
+      if (!name) {
+        problems.push({ code: "no_value", field: DIMENSIONS, value: text, message: `Dimensions: part ${i + 1} of "${text}" (${v}) matches no dimension of the new system` });
+        return null;
+      }
+      pairs.push(`${name}=${v}`);
+    }
+    return pairs.join(";");
   }
   const values = splitEscaped(text, order.delimiter);
   if (values.length > order.segments.length) {
@@ -232,6 +249,47 @@ function byPosition(run: Run, text: string, problems: Problem[]): string | null 
   }
   const pairs = values.map((v, i) => [order.segments[i], v.trim()] as const).filter(([, v]) => v);
   return pairs.length ? pairs.map(([n, v]) => `${n}=${v}`).join(";") : "";
+}
+
+const DISPLAY_DELIMITER = "-";
+
+/**
+ * When the new system does not give its format: each position of the display values is named after the one dimension of the new system that
+ * holds the values found there ("C-0032" exists only as F_Customer=C-0032). A position whose values point at two dimensions, or at none, stays
+ * unnamed, and its records wait.
+ */
+function learnSlots(run: Run, rows: readonly { raw: SourceRow }[]): void {
+  const rule = run.rules.get(DIMENSIONS);
+  const known = run.ctx.existing.get("dimension_value");
+  if (run.ctx.dimOrder?.segments.length || !rule || !hasSource(rule) || !known?.size) return;
+  const owners = new Map<string, Set<string>>();
+  for (const pair of known) {
+    const at = pair.indexOf("=");
+    if (at <= 0) continue;
+    const v = pair.slice(at + 1).trim().toUpperCase();
+    if (!owners.has(v)) owners.set(v, new Set());
+    owners.get(v)!.add(pair.slice(0, at).trim());
+  }
+  const votes = new Map<number, Map<string, number>>();
+  for (const row of rows) {
+    const text = pick(row.raw, rule);
+    if (typeof text !== "string" || !text.trim() || text.includes("=")) continue;
+    for (const [i, raw] of splitEscaped(text.trim(), DISPLAY_DELIMITER).entries()) {
+      const names = owners.get(raw.trim().toUpperCase());
+      if (!names || names.size !== 1) continue;
+      const name = [...names][0];
+      const m = votes.get(i) ?? new Map<string, number>();
+      m.set(name, (m.get(name) ?? 0) + 1);
+      votes.set(i, m);
+    }
+  }
+  const slots = new Map<number, string>();
+  for (const [i, m] of votes) {
+    // A clear majority names the position: a stray value that also exists under another dimension does not undo it.
+    const [top, second] = [...m].sort((a, b) => b[1] - a[1]);
+    if (!second || top[1] >= 2 * second[1]) slots.set(i, top[0]);
+  }
+  run.slots = slots;
 }
 
 /** "Department=010;CostCenter=200": the name and the pair each go through their value list, then the text is put together again in the same order. */
@@ -416,6 +474,7 @@ export function checkRows(rows: readonly { old_company: string; old_key: string;
   const provided = new Set<ListId>();
   for (const o of OBJECTS) if (o.provides && ctx.included.has(o.id)) provided.add(o.provides);
   const run: Run = { def: OBJECT_BY_ID[ctx.object], ctx, rules: ruleMap(ctx.fields), provided, company: planCompanies(ctx.companies), used: new Map() };
+  learnSlots(run, rows);
   const records = rows.map((row) => checkOne(run, row));
   return { records, used: [...run.used.values()] };
 }
