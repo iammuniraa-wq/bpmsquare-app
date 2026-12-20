@@ -743,3 +743,17 @@ describe("AI mapping", () => {
     expect((await a.store.objects(id)).find((o) => o.object === "customers")?.fields.find((f) => f.field === "x:CreditRating")?.source).toBe("CreditRating");
   });
 });
+
+describe("file headings for groups", () => {
+  it("knows a D365 export's group headings, and a re-upload fills a field left empty", async () => {
+    const { matchColumns } = await import("../sources/filesMatch");
+    const { fillEmpty } = await import("./files");
+    const m = matchColumns("customer_groups", ["Customer group", "Description", "Terms of payment", "Company"]);
+    expect(m.code).toBe("Customer group");
+    expect(m.name).toBe("Description");
+    expect(matchColumns("customers", ["Customer account", "Organization name"]).name).toBe("Organization name");
+    const filled = fillEmpty("customer_groups", [{ field: "code", source: null, rule: "empty" }, { field: "name", source: null, rule: "fixed", fixed: "X" }], m);
+    expect(filled[0]).toMatchObject({ source: "Customer group", rule: "as_is" });
+    expect(filled[1]).toMatchObject({ rule: "fixed", fixed: "X" });
+  });
+});

@@ -1,4 +1,4 @@
-import type { CompanyMap, FieldRule, ProjectRow, SourceRow } from "../contract";
+import type { CompanyMap, FieldRule, ObjectId, ProjectRow, SourceRow } from "../contract";
 import { defaultFields, rowKey, rowTitle } from "../engine/check";
 import { controlFromRows } from "../runner/controlFromRows";
 import { gunzipSync } from "node:zlib";
@@ -22,6 +22,18 @@ export function withAddedSources(fields: FieldRule[], columns: string[]): FieldR
     if (!r.field.startsWith("x:") || r.source || r.rule === "fixed") return r;
     const c = columns.find((x) => same(x, r.target) || same(x, r.label));
     return c ? { ...r, source: c, rule: r.rule === "empty" ? "as_is" : r.rule } : r;
+  });
+}
+
+export function fillEmpty(object: ObjectId, fields: FieldRule[], matched: Record<string, string | null>, columns: string[] = []): FieldRule[] {
+  const fresh = defaultFields(object, matched);
+  const here = new Set(columns);
+  return fields.map((r) => {
+    if (r.field.startsWith("x:") || r.rule === "fixed") return r;
+    const missing = !r.source || (here.size > 0 && !here.has(r.source));
+    if (!missing) return r;
+    const f = fresh.find((x) => x.field === r.field);
+    return f?.source ? { ...r, source: f.source, rule: f.rule } : r;
   });
 }
 
@@ -86,7 +98,10 @@ export async function upload(deps: ApiDeps, id: string, objectText: string | und
   }
 
   const first = objectRow.columns.length === 0;
-  const fields = withAddedSources(first ? defaultFields(def.id, matchColumns(def.id, parsed.columns)) : objectRow.fields, parsed.columns);
+  const matched = matchColumns(def.id, parsed.columns);
+  // A field with no column in this file (none chosen, or one this file lacks) takes the column the file offers for it, so a second upload can mend a first.
+  const kept = first ? defaultFields(def.id, matched) : fillEmpty(def.id, objectRow.fields, matched, parsed.columns);
+  const fields = withAddedSources(kept, parsed.columns);
   const columns = [...new Set([...objectRow.columns, ...parsed.columns])];
 
   let numbered: SourceRow[];
@@ -110,6 +125,11 @@ export async function upload(deps: ApiDeps, id: string, objectText: string | und
     seen.set(old_key, i + 2);
     rows.push({ old_company: company, old_key, title: rowTitle(def.id, fields, raw), raw });
   });
+  // Every row without a key means the key column was not recognised; saying so beats a silent "0 rows read".
+  if (!rows.length && numbered.length) {
+    const keys = def.key.map((k) => def.fields.find((f) => f.id === k)?.label ?? k).join(" and ");
+    throw new ApiError(422, `No row has a ${keys}: the file's column for it was not recognised. Pick it on the Fields tab, then upload again.`);
+  }
   if (twice.length) throw new ApiError(422, `${twice.length === 1 ? "Two rows have" : `${twice.length} rows repeat`} the same key: ${twice.slice(0, 5).join("; ")}${twice.length > 5 ? " and more" : ""}. Each line needs its own.`);
   await deps.store.clearRaw(p.id, def.id, company);
   for (let i = 0; i < rows.length; i += CHUNK) await deps.store.putRaw(p.id, def.id, rows.slice(i, i + CHUNK));
