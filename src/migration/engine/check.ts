@@ -1,11 +1,12 @@
 import type {
-  Canonical, CheckContext, CheckedRecord, CompanyMap, FieldDef, FieldRule, ListId, ObjectDef, ObjectId, Problem, RefKey, Scalar, SourceRow,
+  Canonical, CheckContext, CheckedRecord, CompanyMap, FieldDef, FieldRule, KeepRule, ListId, ObjectDef, ObjectId, Problem, RefKey, Scalar, SourceRow,
 } from "../contract";
 import { SEP, refId } from "../contract";
 import { OBJECTS, OBJECT_BY_ID, PREFIXED } from "../model/objects";
 import { plain } from "./decimal";
 import { parseBool, parseDate, parseNumber, parseText } from "./parse";
 import { decide, sameIgnoringCase } from "./values";
+import { applyTransform } from "./transforms";
 
 // Turns rows of the old system into records of the common model, following section 4 of the design. Pure: the same rows and context always give the same records.
 
@@ -38,11 +39,37 @@ function column(raw: SourceRow, name: string | null | undefined): Scalar {
   return null;
 }
 
+const blank = (v: Scalar): boolean => v === null || v === undefined || (typeof v === "string" && v.trim() === "");
+
+/** The old value of a rule: its column after its clean-up, then each fallback column in turn while it is still empty. */
+export function pick(raw: SourceRow, rule: FieldRule | undefined): Scalar {
+  if (!rule) return null;
+  let v = rule.source ? applyTransform(rule.transform, column(raw, rule.source), rule.param) : null;
+  for (const a of rule.also ?? []) {
+    if (!blank(v)) break;
+    v = applyTransform(a.transform, column(raw, a.source), a.param);
+  }
+  return v;
+}
+
+const hasSource = (rule: FieldRule | undefined): boolean => !!rule && (!!rule.source || !!rule.also?.length);
+
+/** Whether a row passes the load rule. No rule: every row does. */
+export function keeps(raw: SourceRow, keep: KeepRule | null | undefined): boolean {
+  if (!keep) return true;
+  const v = column(raw, keep.column);
+  const t = (v === null || v === undefined ? "" : String(v)).trim().toUpperCase();
+  return keep.values.some((w) => {
+    const x = w.trim().toUpperCase();
+    return keep.match === "starts_with" ? t.startsWith(x) : t === x;
+  });
+}
+
 const ruleMap = (fields: readonly FieldRule[]): Map<string, FieldRule> => new Map(fields.map((f) => [f.field, f]));
 
 /** The old value of one field as the text that goes into a key: trimmed, numbers and dates in one spelling. */
 function oldKeyPart(field: FieldDef | undefined, rule: FieldRule | undefined, raw: SourceRow): string {
-  const v: Scalar = rule?.source ? column(raw, rule.source) : rule?.rule === "fixed" ? (rule.fixed ?? null) : null;
+  const v: Scalar = rule?.rule === "fixed" ? (rule.fixed ?? null) : hasSource(rule) ? pick(raw, rule) : null;
   if (field?.type === "number") {
     const n = parseNumber(v);
     if (n.ok) return n.value === null ? "" : plain(n.value);
@@ -132,7 +159,7 @@ export function collectRefs(rows: readonly { old_company: string; raw: SourceRow
   for (const row of rows) {
     if (company(row.old_company)?.skip) continue;
     for (const f of refFields) {
-      const key = parseText(column(row.raw, rules.get(f.id)?.source));
+      const key = parseText(pick(row.raw, rules.get(f.id)));
       if (!key || !f.ref) continue;
       const ref: RefKey = { object: f.ref, company: row.old_company, key };
       const id = refId(ref);
@@ -233,7 +260,7 @@ function fieldValue(run: Run, field: FieldDef, row: { old_company: string; raw: 
   const rule = run.rules.get(field.id);
   if (!rule || rule.rule === "empty") return null;
   if (rule.rule === "fixed") return typed(field, rule.fixed ?? null, problems);
-  const value = typed(field, column(row.raw, rule.source), problems);
+  const value = typed(field, pick(row.raw, rule), problems);
   if (typeof value !== "string") return value;
   if (field.id === DIMENSIONS) return mapDimensions(run, value, problems);
   if (field.ref) {
@@ -278,13 +305,14 @@ function checkOne(run: Run, row: { old_company: string; old_key: string; raw: So
   if (!plan) return stuck(`Company ${row.old_company} is not in this project`);
   if (plan.skip) return { ...head, new_company: null, new_key: null, data: null, state: "skipped", problems: [] };
   if (plan.problem) return stuck(plan.problem);
+  if (!keeps(row.raw, ctx.keep)) return { ...head, new_company: null, new_key: null, data: null, state: "skipped", problems: [] };
 
   const problems: Problem[] = [];
   const data: Canonical = {};
   for (const field of def.fields) data[field.id] = fieldValue(run, field, row, plan, problems);
   for (const rule of ctx.fields) {
     if (!rule.field.startsWith("x:") || rule.rule === "empty") continue;
-    const v = rule.rule === "fixed" ? (rule.fixed ?? null) : column(row.raw, rule.source);
+    const v = rule.rule === "fixed" ? (rule.fixed ?? null) : pick(row.raw, rule);
     data[rule.field] = typeof v === "string" ? parseText(v) : v;
   }
 
@@ -311,7 +339,7 @@ function checkOne(run: Run, row: { old_company: string; old_key: string; raw: So
     const v = data[field.id];
     if (field.required && (v === null || v === undefined || v === "") && !flagged.has(field.id)) {
       const rule = run.rules.get(field.id);
-      const why = !rule || rule.rule === "empty" || (rule.rule !== "fixed" && !rule.source)
+      const why = !rule || rule.rule === "empty" || (rule.rule !== "fixed" && !hasSource(rule))
         ? `${field.label} is empty: no old column is chosen for it. Choose a column or a fixed value on the Fields tab`
         : `${field.label} is empty. The new system needs it`;
       problems.push({ code: "missing", field: field.id, message: why });

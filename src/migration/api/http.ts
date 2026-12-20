@@ -18,6 +18,8 @@ export function isMissingTable(e: unknown): boolean {
   const x = e as { code?: string; message?: string } | null;
   if (!x) return false;
   if (x.code === "42P01" || x.code === "PGRST205" || x.code === "PGRST200") return true;
+  // A column a later step added (0282: model, proposal, keep) is not there yet.
+  if ((x.code === "PGRST204" || x.code === "42703") && /dm_/i.test(x.message ?? "")) return true;
   return /relation .*dm_.* does not exist|could not find the table .*dm_/i.test(x.message ?? "");
 }
 

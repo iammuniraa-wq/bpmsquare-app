@@ -673,3 +673,73 @@ describe("what is checked again after an upload", () => {
     expect(dependents("main_accounts")).not.toContain("main_accounts");
   });
 });
+
+describe("AI mapping", () => {
+  const csv = (text: string) => {
+    const f = new FormData();
+    f.set("file", new File([text], "customers.csv", { type: "text/csv" }));
+    f.set("company", "NOR");
+    return f;
+  };
+  const FILE = "Customer account,Name,Group,VAT number,ID number,Credit rating,Status\nC-1,Alpha,DOMESTIC,,310548141400003,A,Active\nC-2,Beta,DOMESTIC,300000000000003,,B,Inactive\n";
+  const ANSWER = {
+    assignments: [
+      { target: "our:tax_number", source: "VAT number", transform: "tax_id_15", param: "", also: [{ source: "ID number", transform: "tax_id_15", param: "" }], confidence: "check", why: "VAT." },
+      { target: "d365:CreditRating", source: "Credit rating", transform: "none", param: "", also: [], confidence: "sure", why: "Ratings." },
+    ],
+    skipped: [],
+    keep: [{ column: "Status", match: "equals", values: ["Active"], why: "Inactive go." }],
+    note: "",
+  };
+
+  it("reads the new system's fields, proposes with AI, and applies only what is approved", async () => {
+    const id = await newProject({ source_type: "files", access: "files" });
+    expect((await call("POST", `projects/${id}/objects/customers/file`, csv(FILE))).status).toBe(200);
+
+    expect((await call("POST", `projects/${id}/objects/customers/propose`)).status).toBe(503);
+    const prompts: string[] = [];
+    a.ai = async (c) => { prompts.push(c.prompt); return ANSWER; };
+
+    a.runner.targets.fo = target({ entityOf: () => "CustomerV3", entityFields: async () => ({ entity: "CustomerV3", fields: [{ name: "CreditRating", label: "Credit rating", type: "String", required: false, key: false }] }) });
+    expect((await call("POST", `projects/${id}/objects/customers/model`)).status).toBe(422);
+    await a.store.saveSystem(id, "target_test", { product: "fo", status: "ok" });
+    const m = await call("POST", `projects/${id}/objects/customers/model`);
+    expect(m.status).toBe(200);
+    expect(m.body.model).toMatchObject({ entity: "CustomerV3", fields: [{ name: "CreditRating" }] });
+    expect(m.body.can_read_model).toBe(true);
+
+    const p = await call("POST", `projects/${id}/objects/customers/propose`);
+    expect(p.status).toBe(200);
+    expect(prompts[0]).toContain("CreditRating");
+    expect(prompts[0]).not.toContain("310548141400003");
+    const items = p.body.proposal.items as { id: string; kind: string; field?: string }[];
+    expect(items.map((i) => i.field ?? i.kind)).toEqual(["tax_number", "x:CreditRating", "skip", "keep"]);
+    expect((await a.store.objects(id)).find((o) => o.object === "customers")?.fields.some((f) => f.field === "x:CreditRating")).toBe(false);
+
+    const tax = items.find((i) => i.field === "tax_number")!;
+    const keep = items.find((i) => i.kind === "keep")!;
+    const d = await call("PATCH", `projects/${id}/objects/customers/proposal`, { approve: [tax.id, keep.id], reject: [items[1].id] });
+    expect(d.status).toBe(200);
+    const row = (await a.store.objects(id)).find((o) => o.object === "customers")!;
+    expect(row.fields.find((f) => f.field === "tax_number")).toMatchObject({ source: "VAT number", transform: "tax_id_15", also: [{ source: "ID number" }] });
+    expect(row.fields.some((f) => f.field === "x:CreditRating")).toBe(false);
+    expect(row.keep).toEqual({ column: "Status", match: "equals", values: ["Active"] });
+    expect(d.body.proposal.items.find((i: { id: string }) => i.id === items[1].id).status).toBe("rejected");
+    expect(audits(a).some((x) => x.includes("AI proposals approved"))).toBe(true);
+    expect(calls.some((c) => c.startsWith("check:customers"))).toBe(true);
+
+    expect((await call("PUT", `projects/${id}/objects/customers/keep`, { keep: { column: "Nope", match: "equals", values: ["x"] } })).status).toBe(422);
+    expect((await call("PUT", `projects/${id}/objects/customers/keep`, { keep: null })).body.keep).toBeNull();
+    expect((await call("PATCH", `projects/${id}/objects/customers`, { fields: [{ field: "tax_number", source: "VAT number", rule: "as_is", transform: "rot13" }] })).status).toBe(422);
+  });
+
+  it("puts added fields in the template and finds them again on upload", async () => {
+    const id = await newProject({ source_type: "files", access: "files" });
+    await call("POST", `projects/${id}/objects/customers/file`, csv(FILE));
+    await call("PATCH", `projects/${id}/objects/customers`, { fields: [{ field: "x:CreditRating", source: null, rule: "as_is", target: "CreditRating", label: "Credit rating" }] });
+    const t = await call("GET", `projects/${id}/objects/customers/template`);
+    expect(t.status).toBe(200);
+    await call("POST", `projects/${id}/objects/customers/file`, csv("Number,Name,CreditRating\nC-1,Alpha,A\n"));
+    expect((await a.store.objects(id)).find((o) => o.object === "customers")?.fields.find((f) => f.field === "x:CreditRating")?.source).toBe("CreditRating");
+  });
+});

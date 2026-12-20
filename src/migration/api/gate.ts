@@ -18,6 +18,7 @@ function build(p: Parts, db: ReturnType<Parts["host"]["serviceDb"]>, tenantId: s
     store, userId,
     seal: p.host.seal, unseal: p.host.unseal,
     now: () => new Date(),
+    ai: session ? (call) => p.host.askAi(session, call) : undefined,
     audit: async (n) => {
       if (session) await p.host.audit(session, n);
     },

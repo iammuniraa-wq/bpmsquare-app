@@ -33,9 +33,14 @@ const heading = (f: FieldDef): string => (f.required ? `${f.label} *` : f.label)
 /** Excel sheet names: at most 31 characters, none of : \ / ? * [ ] */
 const sheetName = (s: string): string => s.replace(/[:\\/?*[\]]/g, " ").slice(0, 31);
 
-export async function templateFile(object: ObjectId): Promise<Uint8Array> {
-  const def = OBJECT_BY_ID[object];
-  if (!def) throw new Error(`Unknown object ${object}`);
+/** `added`: the object's added fields, headed with their name in the new system so an upload finds them again. */
+export async function templateFile(object: ObjectId, added: { heading: string; label: string }[] = []): Promise<Uint8Array> {
+  const base = OBJECT_BY_ID[object];
+  if (!base) throw new Error(`Unknown object ${object}`);
+  const own = new Set(base.fields.map((f) => f.label.toLowerCase()));
+  const extra: FieldDef[] = added.filter((a) => !own.has(a.heading.toLowerCase())).map((a) => ({ id: `x:${a.heading}`, label: a.heading, type: "text" } as FieldDef));
+  const def = { ...base, fields: [...base.fields, ...extra] };
+  const labelOf = new Map(added.map((a) => [`x:${a.heading}`, a.label]));
   const wb = new ExcelJS.Workbook();
   const sheet = wb.addWorksheet(sheetName(def.label));
   const head = def.fields.map(heading);
@@ -56,7 +61,8 @@ export async function templateFile(object: ObjectId): Promise<Uint8Array> {
   for (const f of def.fields) {
     const allowed = ENUMS[object]?.[f.id]?.join(", ")
       ?? (f.type === "bool" ? "yes or no (also 1 or 0, true or false)" : f.type === "date" ? "A date, for example 2026-12-31" : f.type === "number" ? "A number, for example 1234.50" : f.id === "dimensions" ? "Name=Value, with several separated by a semicolon" : f.max ? `Text, at most ${f.max} characters` : "Text");
-    help.addRow([neutralise(f.label + (f.required ? " (required)" : "")), neutralise(allowed)]);
+    const named = labelOf.get(f.id);
+    help.addRow([neutralise(f.label + (f.required ? " (required)" : "")), neutralise(named ? `${named}. Text, as the new system takes it` : allowed)]);
   }
   help.columns = def.fields.map((_, i) => ({ width: i === 0 ? 30 : i === 1 ? 44 : 20 }));
   return new Uint8Array(await wb.xlsx.writeBuffer());

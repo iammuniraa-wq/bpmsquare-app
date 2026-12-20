@@ -12,6 +12,8 @@ export type ApiDeps = {
   unseal(text: string): string;
   audit(p: AuditNote): Promise<void>;
   now(): Date;
+  /** One metered AI call with a JSON schema; absent where AI cannot be used (cron, bridge). Throws HostError when the workspace has AI off. */
+  ai?(call: { system: string; prompt: string; schema: Record<string, unknown> }): Promise<unknown>;
 };
 
 /** How a request becomes ApiDeps. The real one lives in gate.ts; it is the only place that talks to host/. */

@@ -99,6 +99,8 @@ export function supabaseStore(db: SupabaseClient, tenantId: string, opts: StoreO
     id: r.id as string, tenant_id: r.tenant_id as string, project_id: r.project_id as string, object: r.object as ObjectId, included: r.included === true,
     fields: (r.fields ?? []) as ObjectRow["fields"], columns: (r.columns ?? []) as string[], total: Number(r.total ?? 0), ready: Number(r.ready ?? 0),
     waiting: Number(r.waiting ?? 0), loaded: Number(r.loaded ?? 0), failed: Number(r.failed ?? 0), read_at: text(r.read_at),
+    // Absent until 0282 has run: read as nothing.
+    model: (r.model ?? null) as ObjectRow["model"], proposal: (r.proposal ?? null) as ObjectRow["proposal"], keep: (r.keep ?? null) as ObjectRow["keep"],
   });
   const toValue = (r: Record<string, unknown>): ValueRow => ({
     id: r.id as string, tenant_id: r.tenant_id as string, project_id: r.project_id as string, list: r.list as ValueRow["list"], old_value: r.old_value as string,

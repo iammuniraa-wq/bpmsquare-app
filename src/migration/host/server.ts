@@ -6,6 +6,8 @@ import { fetchPublic } from "@/lib/net/safeHost";
 import { cronSecretOk } from "@/lib/cronSecret";
 import { logChange } from "@/lib/changeLog";
 import { fetchAllRows } from "./rows";
+import { AiError, askStructuredMetered } from "@/lib/ai/structured";
+import { resolveMonthlyBudget } from "@/lib/ai/usageCap";
 
 // The ONLY server file of the Migration product that knows BPMSquare. To lift the product out, rewrite this folder and nothing else.
 
@@ -64,4 +66,21 @@ export async function audit(s: Session, p: { id: string; label: string; action: 
     tenantId: s.tenantId, objectType: "migration", objectId: p.id, objectLabel: p.label, action: p.action, actorId: s.userId,
     changes: p.note ? [{ field: "Step", from: null, to: p.note }] : undefined,
   });
+}
+
+/** The workspace's AI, metered against its monthly allowance. Off when the workspace does not have the AI module. */
+export async function askAi(s: Session, call: { system: string; prompt: string; schema: Record<string, unknown> }): Promise<unknown> {
+  const { data } = await s.db.from("tenants").select("features, config").eq("id", s.tenantId).maybeSingle();
+  const features = (data?.features ?? {}) as Record<string, unknown>;
+  if (features.ai_assistant !== true) throw new HostError("AI is switched off for this workspace", 403);
+  const config = (data?.config ?? {}) as { ai_assistant?: { monthly_token_budget?: unknown } };
+  try {
+    return await askStructuredMetered({
+      tenantId: s.tenantId, userId: s.userId, surface: "migration_mapping", budget: resolveMonthlyBudget(config.ai_assistant?.monthly_token_budget),
+      system: call.system, prompt: call.prompt, schema: call.schema, effort: "medium", maxTokens: 16000, stream: true,
+    });
+  } catch (e) {
+    if (e instanceof AiError) throw new HostError(e.message, e.status);
+    throw e;
+  }
 }
