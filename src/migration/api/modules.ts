@@ -11,7 +11,7 @@ import type { FileRow, ModuleStore } from "../modules/store";
 import type { Answer, ModuleDef, StepDef, StepRow } from "../modules/types";
 import type { FileView, Intake, ModuleCard, ModulesView, ModuleView, PrereqView, QuestionView, StepView } from "../modules/views";
 import type { ApiDeps } from "./deps";
-import { ApiError, idParam, oneOf, readJson, str } from "./http";
+import { ApiError, idParam, list, oneOf, readJson, str } from "./http";
 import { assertChangeable, projectOf } from "./guard";
 import * as files from "./files";
 import { objectView } from "./view";
@@ -237,6 +237,53 @@ export async function dropFiles(deps: ApiDeps, id: string, request: Request): Pr
     results.push(...(await intakeOne(deps, p, store, f.name, new Uint8Array(await f.arrayBuffer()), items.length === 1 ? place : null, existing, 0)));
   }
   return { results };
+}
+
+// ---- large files: the browser sends them to storage, the server reads them back ----------------------------------------------------------
+
+const stagingOf = (deps: ApiDeps): NonNullable<ApiDeps["staging"]> => {
+  if (!deps.staging) throw new ApiError(503, "Large files cannot be sent here");
+  return deps.staging;
+};
+
+/** One signed upload per file. Sizes are checked here, and again when the file is read. */
+export async function prepareStaged(deps: ApiDeps, id: string, request: Request): Promise<{ bucket: string; targets: { path: string; token: string }[] }> {
+  const p = await projectOf(deps.store, id);
+  const staging = stagingOf(deps);
+  const b = await readJson(request);
+  const files_ = list(b.files, "Files", 20);
+  if (!files_.length) throw new ApiError(422, "Choose a file");
+  const names = files_.map((f) => {
+    const o = f as { name?: unknown; size?: unknown };
+    const size = Number(o.size);
+    if (!Number.isFinite(size) || size <= 0) throw new ApiError(422, "A file is empty");
+    if (size > MAX_DOC) throw new ApiError(413, "The file is larger than 25 MB");
+    return str(o.name, "File name", { max: 200, required: true });
+  });
+  return { bucket: staging.bucket, targets: await staging.prepare(p.id, names) };
+}
+
+/** Reads one staged file as if it had been dropped, and removes it from storage whatever happens. */
+export async function readStaged(deps: ApiDeps, id: string, request: Request): Promise<{ results: Intake[] }> {
+  const p = await projectOf(deps.store, id);
+  const store = modulesOf(deps);
+  const staging = stagingOf(deps);
+  const b = await readJson(request);
+  const path = str(b.path, "Path", { max: 300, required: true });
+  const name = str(b.name, "File name", { max: 200, required: true });
+  const place = b.place === undefined || b.place === null ? null : str(b.place, "Step", { max: 40 }) || null;
+  let bytes: Uint8Array;
+  try {
+    bytes = await staging.fetch(p.id, path);
+  } catch (e) {
+    throw e instanceof ApiError ? e : new ApiError(404, text(e));
+  }
+  try {
+    if (bytes.length > MAX_DOC) return { results: [{ name, kind: "other", placed: null, rows: 0, answers: 0, refused: 0, note: "The file is larger than 25 MB.", choices: [] }] };
+    return { results: await intakeOne(deps, p, store, name, bytes, place, await existingAnswers(store, p.id), 0) };
+  } finally {
+    await staging.remove(p.id, path).catch(() => undefined);
+  }
 }
 
 export async function deleteFile(deps: ApiDeps, id: string, fileId: string): Promise<{ ok: true }> {
