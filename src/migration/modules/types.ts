@@ -1,3 +1,4 @@
+import type { CheckRow } from "./build";
 import type { FieldRule, FieldType, ObjectId, Proposal, ModelField } from "../contract";
 
 // A module is DATA: one definition file the engine reads (defs/). Nothing in the engine, the API or the screens branches on a module's id.
@@ -140,6 +141,10 @@ export type StepExtra = {
   copy?: CopyItem | null;
   /** The last push of this step to D365: the import job and how it ended. */
   push?: PushState | null;
+  /** The pushes of a copy to more than one company, by new company code. */
+  pushes?: Record<string, PushState>;
+  /** The last prerequisite check of the project (module "build", step "check"). */
+  check?: { at: string; rows: CheckRow[]; levels: Record<string, CheckRow[]> };
   ticks?: Record<string, Tick>;
   /** Overrides the entity name used to read the field list. */
   entity?: string;

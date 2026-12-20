@@ -1,6 +1,7 @@
 "use client";
 
 // The screens' only way to the server: one typed helper per address of the contract, and useProject, which keeps a project on screen up to date.
+import type { BuildView } from "../api/build";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   AccessMode, CompanyMap, FieldRule, ListId, ObjectDetail, ObjectId, ProjectKind, ProjectListItem, ProjectView, RecordState, RecordView, SourceType,
@@ -65,6 +66,13 @@ export type RecordsQuery = { state?: RecordState | ""; after?: string | null; q?
 
 const p = (id: string): string => `projects/${encodeURIComponent(id)}`;
 
+export const buildApi = {
+  get: (id: string) => request<BuildView>("GET", `${p(id)}/build`),
+  /** Reads D365 (read only) and keeps what it said. */
+  check: (id: string) => request<BuildView>("POST", `${p(id)}/build/check`),
+  mark: (id: string, level: string, done: boolean) => request<BuildView>("PUT", `${p(id)}/build/levels/${encodeURIComponent(level)}`, { done }),
+};
+
 const m = (id: string, module: string): string => `${p(id)}/modules/${encodeURIComponent(module)}`;
 const st = (id: string, module: string, step: string): string => `${m(id, module)}/steps/${encodeURIComponent(step)}`;
 
@@ -114,7 +122,7 @@ export const api = {
   projects: () => request<ProjectListItem[]>("GET", "projects"),
   createProject: (input: NewProjectInput) => request<{ id: string }>("POST", "projects", input),
   project: (id: string) => request<ProjectView>("GET", p(id)),
-  patchProject: (id: string, patch: { name?: string; cutover?: string | null; control_accounts?: string[] }) => request<unknown>("PATCH", p(id), patch),
+  patchProject: (id: string, patch: { name?: string; cutover?: string | null; control_accounts?: string[]; dimension_order?: string | null }) => request<unknown>("PATCH", p(id), patch),
   deleteProject: (id: string) => request<unknown>("DELETE", p(id)),
   /** A blank or missing secret keeps the stored one. */
   saveSystem: (id: string, role: SystemRole, input: SystemInput) => request<unknown>("PUT", `${p(id)}/systems/${role}`, input),

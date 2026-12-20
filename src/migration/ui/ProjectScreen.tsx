@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ObjectId, ProjectView, SystemRole } from "../contract";
 import { OBJECT_IDS } from "../contract";
-import { Button, Field, Input, MoreMenu, SidePanel, Tabs, useUrlTab, type TabDef } from "../host/ui";
+import { Button, Field, Input, MoreMenu, SidePanel } from "../host/ui";
 import { api, errorText, isServerAction, paths, useProject, type TabProps } from "./api";
 import { STAGE, num, pill } from "./words";
 import { TIPS } from "./tips";
@@ -20,36 +20,21 @@ import BridgePanel from "./BridgePanel";
 import FinalPanel from "./FinalPanel";
 import s from "./migration.module.css";
 
-export const PROJECT_TABS = ["over", "companies", "data", "modules", "runs", "totals"] as const;
-export type ProjectTab = (typeof PROJECT_TABS)[number];
-const TAB_ALIAS: Record<string, ProjectTab> = { overview: "over", cos: "companies", match: "totals" };
+// Where an action that used to open a tab opens now: the project screen is the modules and nothing else, the rest sits in panels.
+const PANEL_OF: Record<string, PanelKind> = { over: "status", overview: "status", companies: "companies", cos: "companies", data: "data", runs: "history", totals: "history", match: "history" };
 const ROLES: SystemRole[] = ["source", "target_test", "target_live"];
 
-export type Panel = { kind: "connect"; role: SystemRole } | { kind: "bridge" } | { kind: "final" } | { kind: "details" } | { kind: "clear" } | { kind: "delete" };
+export type PanelKind = "status" | "companies" | "data" | "history";
+export type Panel = { kind: "connect"; role: SystemRole } | { kind: "bridge" } | { kind: "final" } | { kind: "details" } | { kind: "clear" } | { kind: "delete" } | { kind: PanelKind };
 export type Primary = { label: string; action: string; disabled?: boolean };
 
-/** The one primary button of the header. On the Overview the next step carries it, so the header has none. */
-export function primaryFor(view: ProjectView, tab: ProjectTab, canSign: boolean): Primary | null {
+/** The one primary button of the header: the next step. Finished, cleared or at work, there is none. */
+export function primaryFor(view: ProjectView): Primary | null {
   const stage = view.project.stage;
   if (stage === "live" || stage === "cleared" || view.activity) return null;
-  if (tab === "totals") return stage === "signed_off" ? { label: "Start final load", action: "final" } : { label: "Sign off", action: "sign", disabled: !canSign };
-  if (tab === "over") return null;
   const next = view.next;
-  if (!next.button || next.action === "none" || next.action === `tab:${tab}`) return null;
+  if (!next.button || next.action === "none") return null;
   return { label: next.button, action: next.action };
-}
-
-export function projectTabs(view: ProjectView): TabDef[] {
-  const moved = view.companies.filter((c) => c.mode !== "skip").length;
-  const waiting = view.objects.reduce((t, o) => t + (o.included ? o.waiting : 0), 0);
-  return [
-    { id: "over", label: "Overview" },
-    { id: "companies", label: "Companies", count: moved || undefined },
-    { id: "data", label: "Data", count: waiting || undefined },
-    { id: "modules", label: "Modules" },
-    { id: "runs", label: "Runs", count: view.runs.length || undefined },
-    { id: "totals", label: "Totals" },
-  ];
 }
 
 /** The line that says what runs now. Without a count it shows that work goes on, not how far it is. */
@@ -69,19 +54,14 @@ export function ProgressLine({ activity }: { activity: NonNullable<ProjectView["
   );
 }
 
-/** Everything of the project screen that is not a tab's own content: one header, one primary button, the More menu, the progress line and the tabs. */
-export function ProjectFrame({ view, tab, onTab, primary, busy, menu, problem, onDismiss, onAct, children }: {
-  view: ProjectView; tab: ProjectTab; onTab: (id: string) => void; primary: Primary | null; busy: string | null;
+/** Everything of the project screen that is not its body: one header, one primary button, the More menu and the progress line. */
+export function ProjectFrame({ view, primary, busy, menu, problem, onDismiss, onAct, children }: {
+  view: ProjectView; primary: Primary | null; busy: string | null;
   menu: React.ReactNode; problem: string | null; onDismiss: () => void; onAct: (action: string) => void; children: React.ReactNode;
 }) {
   const stage = STAGE[view.project.stage];
-  // On a narrow phone the strip may scroll; the tab being shown must not be out of sight.
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    root.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [tab]);
   return (
-    <div className={s.page} ref={root}>
+    <div className={s.page}>
       <div className={`bpm-page-header ${s.head}`}>
         <div className={s.headMain}>
           <Link className={s.back} href={paths.list} aria-label="Back to the list">←</Link>
@@ -105,8 +85,8 @@ export function ProjectFrame({ view, tab, onTab, primary, busy, menu, problem, o
           <div className={s.r}><Button size="sm" onClick={() => onAct("details")}>Name them</Button></div>
         </div>
       ))}
-      <Tabs tabs={projectTabs(view)} value={tab} onChange={onTab} label="Parts of the migration" />
-      <div role="tabpanel" aria-label={projectTabs(view).find((t) => t.id === tab)?.label}>{children}</div>
+      <div className={s.spacer} />
+      {children}
     </div>
   );
 }
@@ -143,6 +123,7 @@ function DetailsPanel({ id, view, onClose, onSaved }: { id: string; view: Projec
   const [name, setName] = useState(view.project.name);
   const [cutover, setCutover] = useState(view.project.cutover ?? "");
   const [control, setControl] = useState((view.project.options.control_accounts ?? []).join(", "));
+  const [order, setOrder] = useState(view.project.options.dimension_order ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
@@ -150,7 +131,7 @@ function DetailsPanel({ id, view, onClose, onSaved }: { id: string; view: Projec
     setBusy(true);
     setError(null);
     try {
-      await api.patchProject(id, { name: name.trim(), cutover: cutover || null, control_accounts: control.split(/[,;]/).map((x) => x.trim()).filter(Boolean) });
+      await api.patchProject(id, { name: name.trim(), cutover: cutover || null, control_accounts: control.split(/[,;]/).map((x) => x.trim()).filter(Boolean), dimension_order: order.trim() || null });
       await onSaved();
       onClose();
     } catch (e) {
@@ -164,6 +145,7 @@ function DetailsPanel({ id, view, onClose, onSaved }: { id: string; view: Projec
         <Field label="Name" info={TIPS.name}><Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="Balances as of" info={TIPS.cutover}><Input type="date" value={cutover} onChange={(e) => setCutover(e.target.value)} /></Field>
         <Field label="Control accounts" info={TIPS.control}><Input value={control} placeholder="1200, 2100" spellCheck={false} autoComplete="off" onChange={(e) => setControl(e.target.value)} /></Field>
+        <Field label="Dimension order" info={TIPS.dimOrder}><Input value={order} placeholder="Department-CostCenter" spellCheck={false} autoComplete="off" onChange={(e) => setOrder(e.target.value)} /></Field>
         {error ? <div className={`${s.note} ${s.note_bad}`} role="alert"><span>{error}</span></div> : null}
       </div>
     </SidePanel>
@@ -203,11 +185,11 @@ export function ConfirmPanel({ kind, name, busy, error, onClose, onConfirm }: {
   );
 }
 
+const PANEL_TITLE: Record<PanelKind, string> = { status: "Status", companies: "Companies", data: "Data", history: "History" };
+
 export default function ProjectScreen({ id }: { id: string }) {
   const router = useRouter();
   const project = useProject(id);
-  const [rawTab, setTab] = useUrlTab(PROJECT_TABS);
-  const tab = rawTab as ProjectTab;
   const [panel, setPanel] = useState<Panel | null>(null);
   const [canSign, setCanSign] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState(false);
@@ -232,26 +214,27 @@ export default function ProjectScreen({ id }: { id: string }) {
   const lastRun = view?.runs.reduce<ProjectView["runs"][number] | null>((a, r) => (!a || r.no > a.no ? r : a), null) ?? null;
   // The next step is part of the key: a total ticked by hand changes whether the sign-off is possible.
   const signKey = `${lastRun?.id ?? ""}|${lastRun?.status ?? ""}|${view?.project.stage ?? ""}|${view?.next.title ?? ""}`;
+  const inHistory = panel?.kind === "history";
   useEffect(() => {
-    if (tab !== "totals" || !view) return;
+    if (!inHistory || !view) return;
     let alive = true;
     api.totals(id).then((t) => { if (alive) setCanSign(t.can_sign); }).catch(() => { if (alive) setCanSign(false); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, tab, signKey]);
+  }, [id, inHistory, signKey]);
 
   const act = useCallback((action: string) => {
     const [kind, x, y] = action.split(":");
-    if (kind === "tab") setTab(TAB_ALIAS[x] ?? x);
+    if (kind === "tab") { if (x !== "modules") openPanel({ kind: PANEL_OF[x] ?? "status" }); }
     else if (kind === "object" && (OBJECT_IDS as readonly string[]).includes(x)) router.push(paths.object(id, x as ObjectId, y));
     else if (kind === "connect" && (ROLES as string[]).includes(x)) openPanel({ kind: "connect", role: x as SystemRole });
     else if (action === "bridge") openPanel({ kind: "bridge" });
-    else if (action === "upload") setTab("data");
+    else if (action === "upload") openPanel({ kind: "data" });
     else if (action === "final") openPanel({ kind: "final" });
     else if (action === "details") openPanel({ kind: "details" });
     else if (action === "clear" || action === "delete") openPanel({ kind: action });
-    else if (isServerAction(action)) void project.act(action).then((ok) => { if (ok && (action === "run" || action === "runs")) setTab("runs"); });
-  }, [id, openPanel, project, router, setTab]);
+    else if (isServerAction(action)) void project.act(action).then((ok) => { if (ok && (action === "run" || action === "runs")) openPanel({ kind: "history" }); });
+  }, [id, openPanel, project, router]);
 
   if (!view) {
     return <ProjectGate state={project.loading ? "loading" : project.needsUpdate ? "update" : "error"} message={project.error} onRetry={() => void project.reload()} />;
@@ -260,17 +243,26 @@ export default function ProjectScreen({ id }: { id: string }) {
   const stage = view.project.stage;
   const open = stage !== "live" && stage !== "cleared";
   const idle = !view.activity;
-  const primary = primaryFor(view, tab, canSign);
+  const primary = primaryFor(view);
   const menu = (
     <span ref={menuRef}>
       <MoreMenu label="More" items={[
+        { label: "Status", onSelect: () => openPanel({ kind: "status" }) },
+        { label: "Companies", onSelect: () => openPanel({ kind: "companies" }) },
+        { label: "Data", onSelect: () => openPanel({ kind: "data" }) },
+        { label: "History", onSelect: () => openPanel({ kind: "history" }) },
+        { label: "", divider: true },
+        { label: "Old system connection", onSelect: () => act("connect:source"), hidden: view.project.access !== "online" },
+        { label: "New system connection", onSelect: () => act("connect:target_test") },
+        { label: "Production connection (final load only)", onSelect: () => act("connect:target_live"), hidden: stage !== "signed_off" },
+        { label: "Bridge to the old database", onSelect: () => act("bridge"), hidden: view.project.access !== "bridge" },
+        { label: "Name, day and accounts", onSelect: () => openPanel({ kind: "details" }), hidden: stage === "cleared" },
+        { label: "", divider: true },
         { label: "Start test run", onSelect: () => act("run"), hidden: !open || !idle || primary?.action === "run" },
         { label: "Read the old system again", onSelect: () => act("read"), hidden: !open || !idle || view.project.access === "files" },
         { label: "Check again", onSelect: () => act("check"), hidden: !open || !idle },
         { label: "Stop the work", onSelect: () => act("stop"), hidden: idle },
         { label: "", divider: true },
-        { label: "Production connection (final load only)", onSelect: () => act("connect:target_live"), hidden: stage !== "signed_off" },
-        { label: "Name, day and accounts", onSelect: () => openPanel({ kind: "details" }), hidden: stage === "cleared" },
         { label: "Clear data", danger: true, onSelect: () => act("clear"), hidden: stage === "cleared" || !idle },
         { label: "Delete", danger: true, onSelect: () => act("delete"), hidden: !idle },
       ]} />
@@ -296,16 +288,29 @@ export default function ProjectScreen({ id }: { id: string }) {
   };
 
   const tabProps: TabProps = { id, view, act, reload: project.reload, setView: project.setView };
+  const kind = panel?.kind;
+  const sign = view.project.stage === "signed_off" ? { label: "Start final load", action: "final" } : { label: "Sign off", action: "sign" };
   return (
     <>
-      <ProjectFrame view={view} tab={tab} onTab={setTab} primary={primary} busy={project.busy} menu={menu} problem={project.problem} onDismiss={project.clearProblem} onAct={act}>
-        {tab === "over" ? <Overview {...tabProps} /> : null}
-        {tab === "companies" ? <Companies {...tabProps} /> : null}
-        {tab === "data" ? <DataTab {...tabProps} /> : null}
-        {tab === "modules" ? <ModulesTab {...tabProps} /> : null}
-        {tab === "runs" ? <RunsTab {...tabProps} /> : null}
-        {tab === "totals" ? <TotalsTab {...tabProps} /> : null}
+      <ProjectFrame view={view} primary={primary} busy={project.busy} menu={menu} problem={project.problem} onDismiss={project.clearProblem} onAct={act}>
+        <ModulesTab id={id} onOpenConnection={() => act("connect:target_test")} />
       </ProjectFrame>
+      {kind === "status" || kind === "companies" || kind === "data" ? (
+        <SidePanel title={PANEL_TITLE[kind]} subtitle={view.project.name} onClose={closePanel}>
+          {kind === "status" ? <Overview {...tabProps} /> : null}
+          {kind === "companies" ? <Companies {...tabProps} /> : null}
+          {kind === "data" ? <DataTab {...tabProps} /> : null}
+        </SidePanel>
+      ) : null}
+      {kind === "history" ? (
+        <SidePanel
+          title="History" subtitle={view.project.name} onClose={closePanel}
+          footer={open && idle && (stage === "testing" || stage === "signed_off") ? <Button variant="primary" loading={project.busy === sign.action} disabled={(sign.action === "sign" && !canSign) || !!project.busy} onClick={() => act(sign.action)}>{sign.label}</Button> : undefined}
+        >
+          <RunsTab {...tabProps} />
+          <TotalsTab {...tabProps} />
+        </SidePanel>
+      ) : null}
       {panel?.kind === "connect" ? <ConnectPanel id={id} role={panel.role} view={view} onClose={closePanel} onChanged={project.reload} /> : null}
       {panel?.kind === "bridge" ? <BridgePanel id={id} view={view} onClose={closePanel} onChanged={project.reload} /> : null}
       {panel?.kind === "details" ? <DetailsPanel id={id} view={view} onClose={closePanel} onSaved={project.reload} /> : null}
@@ -313,7 +318,7 @@ export default function ProjectScreen({ id }: { id: string }) {
         <FinalPanel
           view={view} busy={project.busy === "final"} error={project.problem} onClose={closePanel}
           onConnect={() => setPanel({ kind: "connect", role: "target_live" })}
-          onStart={() => void project.act("final").then((ok) => { if (ok) { closePanel(); setTab("runs"); } })}
+          onStart={() => void project.act("final").then((ok) => { if (ok) openPanel({ kind: "history" }); })}
         />
       ) : null}
       {panel?.kind === "clear" || panel?.kind === "delete" ? (

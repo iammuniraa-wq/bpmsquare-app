@@ -59,7 +59,7 @@ const names = (list: string[]): string => list.join(", ");
 export function prereqRows(i: PrereqInput): CheckRow[] {
   if (!i.connected) return [row("connection", "Connection to D365", "missing", i.connectionNote ?? "The new system is not connected")];
   const rows: CheckRow[] = [row("connection", "Connection to D365", "ok", "Connected")];
-  if (!i.facts) return [...rows, row("read", "Reading D365", "unread", "D365 could not be read just now. Check again.")];
+  if (!i.facts) return [...rows, row("read", "Reading D365", "unread", i.connectionNote ?? "D365 could not be read just now. Check again.")];
   const f = i.facts;
   const per = (code: string): CompanyFacts | undefined => f.companies[code.toUpperCase()] ?? f.companies[code];
 

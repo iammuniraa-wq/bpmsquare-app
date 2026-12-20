@@ -4,7 +4,7 @@ import { renderToString } from "react-dom/server";
 import type { ProjectView } from "../contract";
 import { ListBody } from "./MigrationList";
 import NewMigration, { defaultName } from "./NewMigration";
-import { ConfirmPanel, ProjectFrame, ProjectGate, ProgressLine, primaryFor, projectTabs } from "./ProjectScreen";
+import { ConfirmPanel, ProjectFrame, ProjectGate, ProgressLine, primaryFor } from "./ProjectScreen";
 import Overview, { groupBars, systemAction, waitingAction } from "./Overview";
 import Companies, { applyMode, companyChanges, companyProblem, mergeTargets } from "./Companies";
 import ConnectPanel, { connectProblem } from "./ConnectPanel";
@@ -54,36 +54,28 @@ describe("new migration", () => {
 });
 
 describe("the project header", () => {
-  const frame = (view: ProjectView, t: "over" | "companies" | "data" | "runs" | "totals", canSign = false) => html(el(ProjectFrame, {
-    view, tab: t, onTab: noop, primary: primaryFor(view, t, canSign), busy: null, menu: null, problem: null, onDismiss: noop, onAct: noop,
-  }, "TAB"));
+  const frame = (view: ProjectView) => html(el(ProjectFrame, {
+    view, primary: primaryFor(view), busy: null, menu: null, problem: null, onDismiss: noop, onAct: noop,
+  }, "BODY"));
 
-  it("has the name, the number, the stage and at most one primary button", () => {
-    const out = frame(sampleView(), "data");
+  it("has the name, the number, the stage and at most one primary button, and no tabs", () => {
+    const out = frame(sampleView());
     expect(out).toContain("Al Noor Group to D365");
     expect(out).toContain("MIG-0001");
     expect(out).toContain("Testing");
     expect(count(out, "bpm-btn-primary")).toBe(1);
     expect(out).toContain("Fix now");
-    expect(out).toContain('role="tabpanel"');
+    expect(out).toContain("BODY");
+    expect(out).not.toContain('role="tab"');
+    expect(out).not.toContain('role="tabpanel"');
   });
-  it("leaves the primary button to the next step on the Overview, and to nobody when finished, cleared or at work", () => {
-    expect(primaryFor(sampleView(), "over", false)).toBeNull();
-    expect(primaryFor(withStage(sampleView(), "live"), "data", false)).toBeNull();
-    expect(primaryFor(withStage(sampleView(), "cleared"), "totals", true)).toBeNull();
-    expect(primaryFor(sampleView({ activity: { label: "Loading vendors", done: 1, total: 4 } }), "data", false)).toBeNull();
+  it("gives the primary button to the next step, and to nobody when finished, cleared or at work", () => {
+    expect(primaryFor(withStage(sampleView(), "live"))).toBeNull();
+    expect(primaryFor(withStage(sampleView(), "cleared"))).toBeNull();
+    expect(primaryFor(sampleView({ activity: { label: "Loading vendors", done: 1, total: 4 } }))).toBeNull();
     const here = sampleView({ next: { title: "See what was not loaded", text: "", button: "Open runs", action: "tab:runs" } });
-    expect(primaryFor(here, "runs", false)).toBeNull();
-    expect(primaryFor(here, "data", false)).toEqual({ label: "Open runs", action: "tab:runs" });
-  });
-  it("offers Sign off on Totals only when everything matches, then the final load", () => {
-    expect(primaryFor(sampleView(), "totals", false)).toEqual({ label: "Sign off", action: "sign", disabled: true });
-    expect(primaryFor(sampleView(), "totals", true)).toEqual({ label: "Sign off", action: "sign", disabled: false });
-    expect(primaryFor(withStage(sampleView(), "signed_off"), "totals", true)).toEqual({ label: "Start final load", action: "final" });
-    expect(frame(sampleView(), "totals")).toMatch(/<button[^>]*disabled[^>]*>Sign off/);
-  });
-  it("counts what the tabs hold", () => {
-    expect(projectTabs(sampleView()).map((t) => [t.id, t.count])).toEqual([["over", undefined], ["companies", 3], ["data", 76], ["modules", undefined], ["runs", 1], ["totals", undefined]]);
+    expect(primaryFor(here)).toEqual({ label: "Open runs", action: "tab:runs" });
+    expect(primaryFor(sampleView({ next: { title: "Finished", text: "", button: null, action: "none" } }))).toBeNull();
   });
   it("shows work in progress as a progress line a screen reader hears", () => {
     const out = html(el(ProgressLine, { activity: { label: "Reading customers", done: 1200, total: 3284 } }));
@@ -91,7 +83,7 @@ describe("the project header", () => {
     expect(out).toContain('aria-valuenow="1200"');
     expect(out).toContain("1,200 of 3,284");
     expect(html(el(ProgressLine, { activity: { label: "Checking", done: 0, total: 0 } }))).not.toContain("aria-valuenow");
-    expect(frame(sampleView({ activity: { label: "Reading customers", done: 1, total: 2 } }), "data")).toContain("Reading customers");
+    expect(frame(sampleView({ activity: { label: "Reading customers", done: 1, total: 2 } }))).toContain("Reading customers");
   });
   it("covers loading, the update that is needed and an error with a retry before there is a project", () => {
     expect(html(el(ProjectGate, { state: "loading", onRetry: noop }))).toContain('aria-busy="true"');

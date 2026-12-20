@@ -89,3 +89,34 @@
   .drop { grid-template-columns: minmax(0, 1fr); }
   .st, .opts button, .chk { min-height: 44px; }
 }
+
+/* The build order: five levels, bottom up. */
+.stack { display: grid; gap: 10px; padding: 4px 18px 18px; }
+.lvl { border: 1px solid var(--line); border-radius: 13px; background: var(--card-bg, var(--panel)); min-width: 0; }
+.lvl[data-locked="true"] { background: var(--panel2); }
+.lvlHead { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto 24px; gap: 10px; align-items: center; width: 100%; text-align: left; background: none; border: 0; padding: 10px 14px; min-height: 52px; cursor: pointer; font: inherit; color: var(--ink); }
+.lvlHead small { display: block; color: var(--muted); font-size: 12.5px; }
+.lvlHead b { overflow-wrap: anywhere; }
+.lvlNo { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--panel2); color: var(--muted); font-size: 12px; font-weight: 700; }
+.lvlNo[data-state="done"] { background: var(--greenbg); color: var(--greenink); }
+.lvlNo[data-state="open"] { background: var(--mig-soft); color: var(--ink); }
+.chev { color: var(--muted); transition: transform 0.15s; text-align: center; }
+.chev[data-open="true"] { transform: rotate(90deg); }
+.lvlBody { border-top: 1px solid var(--mig-rule); display: grid; }
+.lvlRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 14px; border-top: 1px solid var(--mig-rule); min-height: 44px; }
+.lvlRow:first-child { border-top: 0; }
+.lvlRow small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.lvlRow .what { min-width: 0; display: grid; }
+.lvlMod { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 14px; border-top: 1px solid var(--mig-rule); }
+.lvlMod:first-child { border-top: 0; }
+.modBtn { text-align: left; background: none; border: 0; padding: 0; font: inherit; color: var(--ink); cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; gap: 8px; }
+.modBtn:disabled { cursor: default; color: var(--muted); }
+.modBtn b { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
+.modBtn:disabled b { text-decoration: none; }
+.sum { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 4px 18px 6px; }
+
+@media (max-width: 900px) {
+  .lvlHead { grid-template-columns: 30px minmax(0, 1fr) 20px; }
+  .lvlHead .pillCol { grid-column: 2 / 4; grid-row: 2; }
+  .lvlHead, .lvlRow, .lvlMod { min-height: 44px; }
+}
