@@ -40,6 +40,13 @@ export type EntityDef = {
   name: string;
   /** The name of the public entity, when known; the field list of the whole entity is read from D365 with it. */
   public?: string;
+  /** The Data management data entity (upper case, as a package manifest names it), only when it is VERIFIED against a live system. Then the cockpit can send the step itself; without it the step is a file for Data management. */
+  target?: string;
+  /** UNVERIFIED hint for a copy: the records are shared by every company in D365 (no dataAreaId). Reading the field list replaces the hint with what D365 says. */
+  shared?: boolean;
+  /** What reading the field list told: the OData collection (to read records back) and whether the entity is one company's (dataAreaId) or shared by every company. */
+  set?: string | null;
+  company?: boolean | null;
   /** The fields we know without asking D365. The full list replaces them once read. */
   fields: EntityField[];
   prefill?: PrefillRow[];

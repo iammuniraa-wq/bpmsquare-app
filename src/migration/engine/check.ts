@@ -453,6 +453,9 @@ function checkOne(run: Run, row: { old_company: string; old_key: string; raw: So
   // The code is already in the new system: that one is used, nothing is loaded and nothing is wrong.
   if (def.provides && code !== null && sameIgnoringCase(ctx.existing.get(def.provides), code) !== null) return done("skipped", []);
 
+  // The record itself is already in the new system (read per record, for objects that have no code list): it stays as it is and is not sent again.
+  if (ctx.existingKeys?.get(def.id)?.has(plan.new_code.toUpperCase() + SEP + new_key.toUpperCase())) return done("skipped", []);
+
   if (def.provides || NO_DUPLICATES.has(def.id)) {
     const slot = plan.new_code.toUpperCase() + SEP + new_key.toUpperCase();
     const me = row.old_company + SEP + row.old_key;

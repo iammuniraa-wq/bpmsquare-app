@@ -39,8 +39,15 @@ export async function entityFields(client: OnlineClient, object: ObjectId): Prom
 }
 
 /** The same read by the entity's own name (a module step that has no object of the common model). A name that is not a plain identifier is refused. */
-export async function entityFieldsByName(client: OnlineClient, entity: string): Promise<{ entity: string; fields: ModelField[] }> {
+export async function entityFieldsByName(client: OnlineClient, entity: string): Promise<{ entity: string; fields: ModelField[]; set: string | null; company: boolean | null }> {
   if (!/^[A-Za-z][A-Za-z0-9_]{1,59}$/.test(entity)) throw new Error("That is not an entity name");
-  const r = await client.get<{ Properties?: Prop[]; value?: { Properties?: Prop[] }[] }>(`/Metadata/PublicEntities('${entity}')`);
-  return { entity, fields: modelFields(r?.Properties ?? r?.value?.[0]?.Properties ?? []) };
+  type Meta = { Properties?: Prop[]; EntitySetName?: unknown; PublicCollectionName?: unknown };
+  const r = await client.get<Meta & { value?: Meta[] }>(`/Metadata/PublicEntities('${entity}')`);
+  const one: Meta = r?.value?.[0] ?? r ?? {};
+  const props = one.Properties ?? [];
+  // UNVERIFIED: that the metadata names its collection (EntitySetName or PublicCollectionName). Without it the step cannot be read back and says so.
+  const set = [one.EntitySetName, one.PublicCollectionName].find((v): v is string => typeof v === "string" && /^[A-Za-z][A-Za-z0-9_]{1,59}$/.test(v)) ?? null;
+  // An entity of one company carries dataAreaId; one without it is shared by every company (a copy shares it, it does not copy it).
+  const company = props.length ? props.some((p) => typeof p.Name === "string" && p.Name.toLowerCase() === "dataareaid") : null;
+  return { entity, fields: modelFields(props), set, company };
 }

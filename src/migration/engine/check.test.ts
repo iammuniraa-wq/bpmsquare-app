@@ -425,3 +425,16 @@ describe("balances", () => {
     expect(Object.is(records[2].data?.debit, 0)).toBe(true);
   });
 });
+
+describe("a record that is already in the new system", () => {
+  it("is skipped when its new company and key are in existingKeys, and loaded as usual otherwise", () => {
+    const c = ctx("customers", { existingKeys: new Map([["customers", new Set([`NOR${SEP}10042`])]]), included: new Set<ObjectId>(["customers"]) });
+    const out = checkRows(rowsOf(c, [["NOR", cust()], ["NOR", cust({ ACCOUNTNUM: "10043" })], ["SWE", cust()]]), c).records;
+    expect(out.map((r) => r.state)).toEqual(["skipped", "ready", "ready"]);
+    expect(out[0].problems).toEqual([]);
+  });
+  it("knows nothing about an object that is not in existingKeys", () => {
+    const c = ctx("customers", { existingKeys: new Map([["vendors", new Set([`NOR${SEP}10042`])]]), included: new Set<ObjectId>(["customers"]) });
+    expect(checkRows(rowsOf(c, [["NOR", cust()]]), c).records[0].state).toBe("ready");
+  });
+});
