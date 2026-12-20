@@ -60,6 +60,8 @@ type Common = {
   on?: string;
   /** Questions that must be answered first. Without a list a step waits only for the questions that switch it or fill its template (engine.needsOf). */
   needs?: string[];
+  /** Where the step sits in the load order of its group: group "AR set-up" is pushed part by part (A1 payments setup ... A5 credit management). */
+  part?: string;
   /** The step reads balances as of a day: the project's day must be set. */
   cutover?: boolean;
   signals?: Signals;
@@ -77,6 +79,23 @@ export type PrereqDef =
   | { id: string; label: string; sub: string; section?: string; kind: "object"; object: ObjectId }
   | { id: string; label: string; sub: string; section?: string; kind: "confirm" };
 
+/** What a module covers of D365, item by item: nothing is left out, an item we do not load says why. */
+export type CoverageState =
+  /** Loaded by this step. */
+  | { state: "load"; step: string }
+  /** Loaded by this step unless the question is answered "No". */
+  | { state: "ifYes"; step: string; question: string }
+  /** Set by hand in D365; a checklist tick of a manual step records it. */
+  | { state: "manual"; step: string; tick: string }
+  | { state: "notUsed"; reason: string }
+  | { state: "otherModule"; module: string }
+  /** The same records as another item of this list. */
+  | { state: "sameAs"; item: string }
+  /** Daily work, not set-up. */
+  | { state: "dailyWork" };
+export type CoverageItem = { id: string; label: string; /** D365 menu path, as text. */ path: string } & CoverageState;
+export const COVERAGE_STATES = ["load", "ifYes", "manual", "notUsed", "otherModule", "sameAs", "dailyWork"] as const;
+
 export type ModuleDef = {
   id: ModuleId;
   label: string;
@@ -91,6 +110,10 @@ export type ModuleDef = {
   prereqs: PrereqDef[];
   questions: Question[];
   steps: StepDef[];
+  /** Every D365 item of the module and what the cockpit does with it. Empty for a module that is not built. */
+  coverage: CoverageItem[];
+  /** Number sequences the module records need, as D365 names them. The prerequisite check looks for them in the company. */
+  sequences: string[];
 };
 
 // ---- state ------------------------------------------------------------------------------------------------------------------------------
@@ -106,6 +129,10 @@ export type StepRow = {
 };
 export type Tick = { by: string | null; at: string };
 export type StepExtra = {
+  /** A copy: what is done with this item and what changes per company. */
+  copy?: CopyItem | null;
+  /** The last push of this step to D365: the import job and how it ended. */
+  push?: PushState | null;
   ticks?: Record<string, Tick>;
   /** Overrides the entity name used to read the field list. */
   entity?: string;
@@ -115,6 +142,11 @@ export type StepExtra = {
   /** Customer posting profiles: the receivables account was proposed, and whether the user confirmed it. `why` is the AI's one line per group. */
   posting?: { mode: "one" | "group"; confirmed: boolean; why: Record<string, string>; missing: string[] } | null;
 };
+
+export type CopyChoice = "as_is" | "change" | "skip";
+/** One item of a copy. `changes`: per new company code, field -> value that replaces the source value. */
+export type CopyItem = { choice: CopyChoice; why: string; changes: Record<string, Record<string, string>> };
+export type PushState = { ticket: string | null; company: string; at: string; state: "running" | "done" | "failed"; message: string | null };
 
 export type StepState = "off" | "waits" | "todo" | "doing" | "done";
 export type StepStatus = { state: StepState; label: string; blocked: string | null };

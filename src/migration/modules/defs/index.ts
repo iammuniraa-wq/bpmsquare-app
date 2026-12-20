@@ -3,7 +3,7 @@ import { AR_MODULE } from "./ar";
 
 // Every module of the cockpit. A module that is not built yet is listed with its place in a typical requirements document, so the screen can say
 // "not built yet" instead of hiding it. Adding a module: a file in this folder and one line here.
-const planned = (id: ModuleId, label: string, frd: string, find: string): ModuleDef => ({ id, label, frd, find, available: false, targets: ["fo"], prereqs: [], questions: [], steps: [] });
+const planned = (id: ModuleId, label: string, frd: string, find: string): ModuleDef => ({ id, label, frd, find, available: false, targets: ["fo"], prereqs: [], questions: [], steps: [], coverage: [], sequences: [] });
 
 export const MODULES: readonly ModuleDef[] = [
   planned("gl", "General ledger", "3", "general ledger, chart of accounts, financial dimensions, currencies, tax"),
