@@ -267,7 +267,7 @@ export default function ProjectScreen({ id }: { id: string }) {
         { label: "Check again", onSelect: () => act("check"), hidden: !open || !idle },
         { label: "Stop the work", onSelect: () => act("stop"), hidden: idle },
         { label: "", divider: true },
-        { label: "Production connection", onSelect: () => act("connect:target_live"), hidden: !open },
+        { label: "Production connection (final load only)", onSelect: () => act("connect:target_live"), hidden: stage !== "signed_off" },
         { label: "Name, day and accounts", onSelect: () => openPanel({ kind: "details" }), hidden: stage === "cleared" },
         { label: "Clear data", danger: true, onSelect: () => act("clear"), hidden: stage === "cleared" || !idle },
         { label: "Delete", danger: true, onSelect: () => act("delete"), hidden: !idle },
