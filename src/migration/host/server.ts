@@ -85,3 +85,37 @@ export async function askAi(s: Session, call: { system: string; prompt: string; 
     throw e;
   }
 }
+
+// ---- large files ----------------------------------------------------------------------------------------------------------------------
+// A request body above 4.5 MB is refused by the host, so a big document goes from the browser straight to a private bucket (a signed upload
+// URL) and the server reads it back by path. Every path starts with this workspace's id and the project's id; nothing outside that folder is
+// ever read or removed. The bucket is made by supabase/migrations/0285_migration_files_bucket.sql.
+
+export const STAGING_BUCKET = "migration-files";
+const storageName = (i: number, name: string): string => `${globalThis.crypto.randomUUID().slice(0, 8)}-${String(i + 1).padStart(2, "0")}-${name.normalize("NFKD").replace(/[^A-Za-z0-9._-]+/g, "_").slice(-60) || "file"}`;
+const stagingFolder = (tenantId: string, projectId: string): string => `${tenantId}/${projectId}/`;
+const insideFolder = (tenantId: string, projectId: string, path: string): boolean => path.startsWith(stagingFolder(tenantId, projectId)) && !path.includes("..") && !path.slice(stagingFolder(tenantId, projectId).length).includes("/");
+
+export async function stagingPrepare(s: { db: SupabaseClient; tenantId: string }, projectId: string, names: string[]): Promise<{ path: string; token: string }[]> {
+  const store = s.db.storage.from(STAGING_BUCKET);
+  const out: { path: string; token: string }[] = [];
+  for (let i = 0; i < names.length; i++) {
+    const path = stagingFolder(s.tenantId, projectId) + storageName(i, names[i]);
+    const { data, error } = await store.createSignedUploadUrl(path);
+    if (error || !data) throw new HostError("Large files cannot be sent yet: the storage for them is not set up (database update 0285 is missing).", 503);
+    out.push({ path, token: data.token });
+  }
+  return out;
+}
+
+export async function stagingFetch(s: { db: SupabaseClient; tenantId: string }, projectId: string, path: string): Promise<Uint8Array> {
+  if (!insideFolder(s.tenantId, projectId, path)) throw new HostError("That file does not belong to this migration", 400);
+  const { data, error } = await s.db.storage.from(STAGING_BUCKET).download(path);
+  if (error || !data) throw new HostError("The file did not arrive. Send it again.", 404);
+  return new Uint8Array(await data.arrayBuffer());
+}
+
+export async function stagingRemove(s: { db: SupabaseClient; tenantId: string }, projectId: string, path: string): Promise<void> {
+  if (!insideFolder(s.tenantId, projectId, path)) return;
+  await s.db.storage.from(STAGING_BUCKET).remove([path]);
+}

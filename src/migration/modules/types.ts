@@ -58,7 +58,7 @@ type Common = {
   section?: string;
   /** The step is not needed when this question is answered "No". */
   on?: string;
-  /** Questions that must be answered first. A data step with no list waits for ALL questions of the module. */
+  /** Questions that must be answered first. Without a list a step waits only for the questions that switch it or fill its template (engine.needsOf). */
   needs?: string[];
   /** The step reads balances as of a day: the project's day must be set. */
   cutover?: boolean;

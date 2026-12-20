@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { OBJECT_BY_ID } from "../model/objects";
 import { baseName, kindOfName, placeData } from "./classify";
 import { MODULES, MODULE_BY_ID, isModuleId } from "./defs";
-import { answerOf, isOff, loadGate, openQuestions, prefillRows, stepStatus, summarise, waitsFor, type Context } from "./engine";
+import { answerOf, isOff, loadGate, needsOf, openQuestions, prefillRows, stepStatus, summarise, waitsFor, type Context } from "./engine";
 import { exactMapping, fieldsOf, mapAndCheck, mergeRules } from "./entity";
 import { dataEvidence, docAnswers, mayReplace, sourceChip } from "./evidence";
 import { candidates, toProfiles } from "./posting";
@@ -93,6 +93,12 @@ describe("answers switch steps", () => {
 
   it("a step that reads balances waits for the cut-over day", () => {
     expect(waitsFor(AR, step("open"), ctx(ALL_YES, [], null))).toMatch(/day/);
+    // An entity step waits only for the questions that switch it or fill its template, not for every question of the module.
+    expect(waitsFor(AR, step("mop"), ctx())).toBeNull();
+    expect(waitsFor(AR, step("chg"), ctx())).toMatch(/Charges on invoices/);
+    expect(waitsFor(AR, step("chg"), ctx([user("charges", "Yes")]))).toBeNull();
+    expect(needsOf(step("aging"))).toEqual(["aging"]);
+    expect(needsOf(step("par"))).toEqual(["number"]);
     expect(waitsFor(AR, step("open"), ctx(ALL_YES))).toBeNull();
   });
 

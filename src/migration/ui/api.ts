@@ -77,6 +77,13 @@ export const modulesApi = {
     if (place) form.set("place", place);
     return request<{ results: Intake[] }>("POST", `${p(id)}/modules/files`, form);
   },
+  /** A file over MAX_SEND: sent straight to private storage, then read by the server from there. */
+  dropLarge: async (id: string, file: File, place?: string) => {
+    const { bucket, targets } = await request<{ bucket: string; targets: { path: string; token: string }[] }>("POST", `${p(id)}/modules/files/prepare`, { files: [{ name: file.name, size: file.size }] });
+    const { uploadToStaging } = await import("../host/upload");
+    if (!(await uploadToStaging(bucket, targets[0].path, targets[0].token, file))) throw new ApiError(`${file.name} could not be sent. Check the connection and try again.`, 0);
+    return request<{ results: Intake[] }>("POST", `${p(id)}/modules/files/staged`, { path: targets[0].path, name: file.name, place: place ?? null });
+  },
   removeFile: (id: string, fileId: string) => request<{ ok: true }>("DELETE", `${p(id)}/modules/files/${encodeURIComponent(fileId)}`),
   module: (id: string, module: string) => request<ModuleView>("GET", m(id, module)),
   answer: (id: string, module: string, key: string, value: string | null) => request<ModuleView>("PUT", `${m(id, module)}/answers`, { key, value }),

@@ -28,7 +28,8 @@ describe("the Modules tab", () => {
     expect(kindLabel({ kind: "requirements", step_label: null })).toBe("Requirements document");
     expect(kindLabel({ kind: "data", step_label: "Customers" })).toBe("Feeds Customers");
     expect(kindLabel({ kind: "data", step_label: null })).toBe("Not placed yet");
-    expect(tooBig({ name: "a.xlsx", size: 5 * 1024 * 1024 })).toMatch(/4.4 MB/);
+    expect(tooBig({ name: "a.xlsx", size: 26 * 1024 * 1024 })).toMatch(/25 MB/);
+    expect(tooBig({ name: "a.xlsx", size: 5 * 1024 * 1024 })).toBeNull();
     expect(tooBig({ name: "a.xlsx", size: 1024 })).toBeNull();
   });
 

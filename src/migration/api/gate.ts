@@ -22,6 +22,14 @@ function build(p: Parts, db: ReturnType<Parts["host"]["serviceDb"]>, tenantId: s
     ai: session ? (call) => p.host.askAi(session, call) : undefined,
     modules: p.mods.supabaseModuleStore(db, tenantId, { seal: p.host.seal, unseal: p.host.unseal }),
     readDocument: (name, bytes) => p.docs.readRequirements(name, bytes),
+    staging: session
+      ? {
+          bucket: p.host.STAGING_BUCKET,
+          prepare: (projectId, names) => p.host.stagingPrepare(session, projectId, names),
+          fetch: (projectId, path) => p.host.stagingFetch(session, projectId, path),
+          remove: (projectId, path) => p.host.stagingRemove(session, projectId, path),
+        }
+      : undefined,
     audit: async (n) => {
       if (session) await p.host.audit(session, n);
     },

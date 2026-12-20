@@ -33,7 +33,7 @@ export function Questions({ view, busy, onAnswer, onSource }: { view: ModuleView
         <div>
           {sorted.map((q) => (
             <div key={q.key} className={m.q} data-open={q.value === null}>
-              <div><b>{q.label}</b>{q.sub ? <small>{q.sub}</small> : null}</div>
+              <div><b>{q.label}</b>{q.sub ? <InfoTip label={q.label}>{q.sub}</InfoTip> : null}</div>
               <div className={m.opts} role="group" aria-label={q.label}>
                 {q.options.map((o) => <button key={o} type="button" aria-pressed={q.value === o} disabled={busy} onClick={() => onAnswer(q.key, o)}>{o}</button>)}
                 <SourceButton q={q} onOpen={() => onSource(q)} />

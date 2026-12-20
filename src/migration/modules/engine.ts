@@ -16,12 +16,28 @@ export const openQuestions = (def: ModuleDef, ctx: Pick<Context, "answers">): Qu
 /** A step the answers switched off ("Interest on overdue invoices? No" -> no interest codes). */
 export const isOff = (step: StepDef, ctx: Pick<Context, "answers">): boolean => !!step.on && answerOf(ctx, step.on) === "No";
 
-/** Why a data step cannot be worked on yet, or null. Steps with `needs: []` never wait for questions (groups, terms, customers can be read first). */
+/**
+ * The questions a step waits for: those it names in `needs`, else only those that switch it (`on`) or fill its template (a prefill row that depends on
+ * an answer, or `${key}` in a value). A step that none of them touches never waits.
+ */
+export function needsOf(step: StepDef): string[] {
+  if (step.needs) return step.needs;
+  const keys = new Set<string>();
+  if (step.on) keys.add(step.on);
+  if (step.kind === "entity") {
+    for (const r of step.entity.prefill ?? []) {
+      if (r.when) keys.add(r.when.key);
+      for (const v of Object.values(r.values)) for (const m of v.matchAll(/\$\{(\w+)\}/g)) keys.add(m[1]);
+    }
+  }
+  return [...keys];
+}
+
+/** Why a data step cannot be worked on yet, or null. */
 export function waitsFor(def: ModuleDef, step: StepDef, ctx: Context): string | null {
   if (step.kind === "questions" || step.kind === "manual") return null;
-  const needs = step.needs ?? def.questions.map((q) => q.key);
-  const first = needs.map((k) => def.questions.find((q) => q.key === k)).find((q) => q && answerOf(ctx, q.key) === null);
-  if (first) return step.needs ? `Answer "${first.label}" first` : "Answer the questions first";
+  const first = needsOf(step).map((k) => def.questions.find((q) => q.key === k)).find((q) => q && answerOf(ctx, q.key) === null);
+  if (first) return `Answer "${first.label}" first`;
   if (step.kind === "reconcile") return null;
   if ("cutover" in step && step.cutover && !ctx.cutover) return "Set the balances-as-of day first";
   return null;

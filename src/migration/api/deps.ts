@@ -22,6 +22,13 @@ export type ApiDeps = {
   modules?: ModuleStore;
   /** Reads a requirements document (PDF or Word) for the AI. Only the real host knows how. */
   readDocument?(name: string, bytes: Uint8Array): Promise<RequirementsInput>;
+  /** Large files: the browser sends them to a private bucket and the server reads them back by path. Absent where there is no storage (tests). */
+  staging?: {
+    bucket: string;
+    prepare(projectId: string, names: string[]): Promise<{ path: string; token: string }[]>;
+    fetch(projectId: string, path: string): Promise<Uint8Array>;
+    remove(projectId: string, path: string): Promise<void>;
+  };
 };
 
 /** How a request becomes ApiDeps. The real one lives in gate.ts; it is the only place that talks to host/. */

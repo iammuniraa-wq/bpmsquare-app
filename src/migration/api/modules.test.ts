@@ -31,12 +31,23 @@ const deps = (): ApiDeps => {
   const store = memoryStore("tenant-a", { world, now: () => clock });
   return {
     store, modules: memoryModuleStore(store, () => clock), userId: "user-1", seal: (t: string) => `sealed:${t}`, unseal: (t: string) => t.replace(/^sealed:/, ""), now: () => clock, audit: async () => undefined,
-    ai: ai as never,
+    ai: ai as never, staging,
     readDocument: async (name: string) => ({ kind: "text" as const, text: FRD, name }),
     runner: { store, bridgePacks: {}, targets: { fo: target, bc: target }, now: () => clock, client: async () => ({}) as OnlineClient, onlinePacks: {} },
   } as unknown as ApiDeps;
 };
 let d: ApiDeps;
+const staged = new Map<string, Uint8Array>();
+const staging: NonNullable<ApiDeps["staging"]> = {
+  bucket: "migration-files",
+  prepare: async (projectId, names) => names.map((n, i) => ({ path: `tenant-a/${projectId}/${i}-${n}`, token: `tok${i}` })),
+  fetch: async (projectId, path) => {
+    const bytes = path.startsWith(`tenant-a/${projectId}/`) ? staged.get(path) : undefined;
+    if (!bytes) throw new Error("The file did not arrive. Send it again.");
+    return bytes;
+  },
+  remove: async (_projectId, path) => { staged.delete(path); },
+};
 const gate = (): Gate => ({ admin: async () => d, bridge: async () => null, cron: async () => null, forTenant: async () => d });
 
 async function call(method: string, path: string, body?: unknown) {
@@ -256,5 +267,29 @@ describe("a module that is not built for this system", () => {
     expect(m.target_note).toMatch(/Business Central/);
     const list = (await call("GET", `projects/${bc}/modules`)).body;
     expect(list.modules.find((x: any) => x.id === "ar").target_ok).toBe(false);
+  });
+});
+
+describe("large files go through storage", () => {
+  it("prepares one upload, reads the staged file like a dropped one, and removes it", async () => {
+    const id = (await call("POST", "projects", { name: "P", kind: "full", source_type: "ax2012", target_type: "fo", access: "files" })).body.id;
+    const prep = await call("POST", `projects/${id}/modules/files/prepare`, { files: [{ name: "customers.csv", size: 6_000_000 }] });
+    expect(prep.status).toBe(200);
+    expect(prep.body.bucket).toBe("migration-files");
+    const path: string = prep.body.targets[0].path;
+    expect(path).toContain(`/${id}/`);
+    staged.set(path, new TextEncoder().encode(csv([["CustomerAccount", "Currency"], ["C1", "SAR"], ["C2", "USD"]])));
+    const read = await call("POST", `projects/${id}/modules/files/staged`, { path, name: "customers.csv" });
+    expect(read.status).toBe(200);
+    expect(read.body.results[0].placed.step).toBe("cust");
+    expect(staged.has(path)).toBe(false);
+  });
+  it("refuses a path of another project or workspace, and an empty or oversized file", async () => {
+    const id = (await call("POST", "projects", { name: "P", kind: "full", source_type: "ax2012", target_type: "fo", access: "files" })).body.id;
+    staged.set("tenant-b/other/1-x.csv", new TextEncoder().encode("a,b\n1,2"));
+    const bad = await call("POST", `projects/${id}/modules/files/staged`, { path: "tenant-b/other/1-x.csv", name: "x.csv" });
+    expect(bad.status).toBe(404);
+    expect((await call("POST", `projects/${id}/modules/files/prepare`, { files: [{ name: "a.pdf", size: 0 }] })).status).toBe(422);
+    expect((await call("POST", `projects/${id}/modules/files/prepare`, { files: [{ name: "a.pdf", size: 30_000_000 }] })).status).toBe(413);
   });
 });
