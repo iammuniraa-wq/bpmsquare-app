@@ -14,6 +14,7 @@ const base: TenantExtension = {
   beforeSaveAsset: () => ({ ok: true }),
   erpItemPushDefaults: () => null,
   erpProjectCreateDefaults: () => null,
+  productionPlanDefaults: () => null,
   estimateStarters: () => [],
 };
 

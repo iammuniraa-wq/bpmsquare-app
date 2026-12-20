@@ -139,6 +139,9 @@ export const OBJECT_FEATURE: Record<string, keyof TenantFeatures | null> = {
   erp_production_operations: "production_visualize",
   erp_production_bom_lines: "production_visualize",
   erp_production_resources: "production_visualize",
+  // Production plan (0283): moulds and the planned pieces. In-app routes only: no v1 endpoint, Data Workbench route or MCP tool in the first build.
+  production_moulds: "production_plan",
+  production_plan: "production_plan",
   erp_masters: "contract_projects",
   // After award: variations (0231) and invoicing milestones (0232) of a contract project. In-app routes only: they carry internal cost.
   contract_project_variations: "contract_projects",

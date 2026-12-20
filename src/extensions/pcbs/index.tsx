@@ -14,6 +14,7 @@ const pcbs: TenantExtension = {
   ...base,
   erpItemPushDefaults: () => PCBS_ITEM_PUSH,
   erpProjectCreateDefaults: () => PCBS_PROJECT_CREATE,
+  productionPlanDefaults: () => ({ workingDays: [0, 1, 2, 3, 4] }),
   elementItemDefaults: () => PCBS_ELEMENT_ITEMS,
   quoteAutoSections: () => [
     { heading: "LIST OF DRAWINGS:", kind: "drawings" },

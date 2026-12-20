@@ -39,6 +39,7 @@ import { getExtension } from "@/extensions/registry";
 import { resolveConfig } from "@/lib/elementItems/config";
 import DocumentFlowSlot from "@/components/docflow/DocumentFlowSlot";
 import RelatedFlowList from "@/components/docflow/RelatedFlowList";
+import ProjectProductionPlan from "@/components/productionPlan/ProjectProductionPlan";
 import ProjectFlowPage from "@/components/projectFlow/ProjectFlowPage";
 import { isDrawingsFlow } from "@/lib/contractProjects/flow";
 import Button from "@/components/ui/Button";
@@ -122,7 +123,8 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
         req={req} view={view} back={back} tab={tab} deletable={deletable} rich={rich} members={members} estimates={estAccess} rfqs={rfqAccess}
         can={{ drawings: drawingsTab, draw: drawingsTab && canEditWorkcenter(perms, "drawing_register"), requirements: itemsTab,
           create: !!(await getExtension(tenant?.slug ?? null)).erpProjectCreateDefaults?.(),
-          visual: tenant?.features?.production_visualize === true && canViewWorkcenter(perms, "production_visualize") }}
+          visual: tenant?.features?.production_visualize === true && canViewWorkcenter(perms, "production_visualize"),
+          plan: tenant?.features?.production_plan === true && canViewWorkcenter(perms, "production_plan") }}
         quoteHref={qo && links.quote ? (qo.type === "standard_quote" ? ROUTES.standardQuote(qo.id) : ROUTES.quotation(qo.id)) : null}
         accountHref={p.account_id && canViewWorkcenter(perms, "accounts") ? ROUTES.account(p.account_id) : undefined}
       />
@@ -164,6 +166,7 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
           ) : <div style={{ fontSize: 13, color: "var(--hint)" }}>There is no budget yet, so there are no lines to group.</div>,
         },
         ...(drawingsTab ? [{ id: "drawings", label: "Drawings", content: <ProjectDrawings admin={req.admin} tenantId={tenantId} projectId={p.id} canCreate={!rich && canEditWorkcenter(perms, "drawing_register") && p.status !== "closed"} /> }] : []),
+        ...(features?.production_plan === true && canViewWorkcenter(perms, "production_plan") ? [{ id: "production-plan", label: "Production plan", content: <ProjectProductionPlan admin={req.admin} tenantId={tenantId} userId={userId} projectId={p.id} /> }] : []),
         ...(estAccess || rfqAccess ? [{ id: "costing", label: "Estimates & RFQs", content: <ProjectCosting admin={req.admin} tenantId={tenantId} projectId={p.id} projectRef={p.ref ?? p.name} estimates={estAccess} rfqs={rfqAccess} /> }] : []),
         // A workspace that lists "requirements" gets Item requirements as its own tab; everyone else keeps both panels on Items and BOM.
         ...(itemsTab && splitReq ? [{ id: "requirements", label: "Item requirements", content: <ItemRequirementsPanel projectId={p.id} /> }] : []),
@@ -207,7 +210,7 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
   );
 }
 
-const RICH_TAB_ORDER = ["drawings", "items", "requirements", "budget", "wbs", "costing", "boq", "buyout", "site-receipts", "site-expenses", "variations", "invoicing", "forecast", "revisions", "handover", "related", "overview", "activity"];
+const RICH_TAB_ORDER = ["drawings", "items", "requirements", "production-plan", "budget", "wbs", "costing", "boq", "buyout", "site-receipts", "site-expenses", "variations", "invoicing", "forecast", "revisions", "handover", "related", "overview", "activity"];
 
 type TabDef = { id: string; label: string; content: React.ReactNode; count?: number };
 // A workspace's own tab list (config.contract_project_tabs): only the listed tabs, in that order, with its own labels. No list = all tabs.

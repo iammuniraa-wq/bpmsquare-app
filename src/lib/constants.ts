@@ -152,6 +152,7 @@ export const ROUTES = {
   settingsContractProjects: "/settings/contract-projects",
   drawings: "/drawings",
   productionOrders: "/production-orders",
+  productionPlan: "/production-plan",
   drawing: (id: string) => `/drawings/${id}`,
   drawingNew: "/drawings/new",
   approval: (id: string) => `/approvals/${id}`,
@@ -364,6 +365,8 @@ export const NAV: NavGroup[] = [
           { label: "Drawings", href: ROUTES.drawings, icon: "◫", pillar: "blue", featureKey: "drawing_register", workcenterKey: "drawing_register" },
           // Visualize production orders (first draft): the D365 production orders on a 3D shop floor, a list and by project. Read-only.
           { label: "Visualize production orders", href: ROUTES.productionOrders, icon: "◈", pillar: "blue", featureKey: "production_visualize", workcenterKey: "production_visualize" },
+          // Production plan (0283): the plant board, moulds against working days, and the release of planned elements to D365.
+          { label: "Production plan", href: ROUTES.productionPlan, icon: "▥", pillar: "blue", featureKey: "production_plan", workcenterKey: "production_plan" },
           // Site receipt and Site expenses (0258, 0259): the phone home for site people, and the lists a manager approves from.
           { label: "Site", href: ROUTES.siteHome, icon: "⌂", pillar: "blue", featureAnyOf: ["site_receipts", "site_expenses"], workcenterAnyOf: ["site_receipts", "site_expenses"] },
           { label: "Invoices",   href: ROUTES.invoices,   icon: "⊟", pillar: "blue", featureKey: "invoices", workcenterKey: "invoices" },
@@ -902,6 +905,9 @@ export type TenantFeatures = {
   // from Finance & Operations, with route, BOM and resources. Read-only. Platform-admin-only, default OFF, a missing key reads false; needs
   // `contract_projects` and `erp_insights`.
   production_visualize: boolean;
+  // Production plan (docs/design/production-plan.md): the plant board (moulds down, working days across), planned elements per mould and day, and their
+  // release to Finance & Operations as production orders. Platform-admin-only, default OFF, a missing key reads false; needs `contract_projects`.
+  production_plan: boolean;
   // Migration (docs/design/migration-app.md): moves a company's data from an old Dynamics system (AX 2009/2012/2019, NAV, BC
   // on-premises, GP or files) into Dynamics 365 Finance & Operations or Business Central, with a test run, totals and a sign-off.
   // A platform-admin-only flag: default OFF, missing key reads false; with it off there is no menu item, no route, and every

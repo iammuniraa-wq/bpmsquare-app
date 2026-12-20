@@ -1,0 +1,47 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { diffForLog, logChange } from "@/lib/changeLog";
+import { getAuthUser } from "@/lib/supabase-server";
+import { mouldFields } from "@/lib/productionPlan/moulds";
+import { loadMould, MOULD_COLS, normaliseMould, openPlanRequest, UUID_RE } from "@/lib/productionPlan/server";
+
+// PATCH  /api/production-plan/moulds/[id]   name, kind, accepts, capacity_hours, erp_id, sort_order, active (an explicit list, nothing else is read).
+// DELETE /api/production-plan/moulds/[id]   only a mould nothing was ever planned on; otherwise switch it off.
+
+type Ctx = { params: Promise<{ id: string }> };
+
+export async function PATCH(request: NextRequest, { params }: Ctx) {
+  const { id } = await params;
+  const gate = await openPlanRequest({ write: true });
+  if (!gate.ok) return NextResponse.json({ error: gate.error, ...(gate.extra ?? {}) }, { status: gate.status });
+  const { admin, supabase, tenantId, userId } = gate.req;
+  const before = await loadMould(admin, tenantId, id);
+  if (!before) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+  if (!body || typeof body !== "object") return NextResponse.json({ error: "Invalid body" }, { status: 400 });
+  const f = mouldFields(body, false);
+  if (!f.ok) return NextResponse.json({ error: f.error }, { status: 422 });
+  if (Object.keys(f.value).length === 0) return NextResponse.json(before);
+  const { data, error } = await admin.from("production_moulds").update({ ...f.value, updated_at: new Date().toISOString() }).eq("id", id).eq("tenant_id", tenantId).select(MOULD_COLS).single();
+  if (error) return NextResponse.json({ error: error.code === "23505" ? "A mould with that name exists" : "The mould could not be saved" }, { status: error.code === "23505" ? 409 : 500 });
+  const who = await getAuthUser();
+  const changes = diffForLog("production_moulds", before as unknown as Record<string, unknown>, f.value);
+  if (changes.length) await logChange(supabase, { tenantId, objectType: "production_moulds", objectId: id, objectLabel: before.name, action: "update", actorId: who?.id ?? userId, actorEmail: who?.email, changes });
+  return NextResponse.json(normaliseMould(data as Record<string, unknown>));
+}
+
+export async function DELETE(_request: NextRequest, { params }: Ctx) {
+  const { id } = await params;
+  if (!UUID_RE.test(id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const gate = await openPlanRequest({ write: true });
+  if (!gate.ok) return NextResponse.json({ error: gate.error, ...(gate.extra ?? {}) }, { status: gate.status });
+  const { admin, supabase, tenantId, userId } = gate.req;
+  const before = await loadMould(admin, tenantId, id);
+  if (!before) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const { count } = await admin.from("production_plan_entries").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("mould_id", id);
+  if ((count ?? 0) > 0) return NextResponse.json({ error: "Pieces were planned on this mould. Switch it off instead." }, { status: 409 });
+  const { error } = await admin.from("production_moulds").delete().eq("id", id).eq("tenant_id", tenantId);
+  if (error) return NextResponse.json({ error: "The mould could not be deleted" }, { status: 500 });
+  const who = await getAuthUser();
+  await logChange(supabase, { tenantId, objectType: "production_moulds", objectId: id, objectLabel: before.name, action: "delete", actorId: who?.id ?? userId, actorEmail: who?.email });
+  return new NextResponse(null, { status: 204 });
+}

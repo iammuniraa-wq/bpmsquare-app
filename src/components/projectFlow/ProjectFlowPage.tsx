@@ -18,6 +18,7 @@ import FlowD365Project from "./FlowD365Project";
 import FlowDetails from "./FlowDetails";
 import FlowDrawings from "./FlowDrawings";
 import FlowProduction from "./FlowProduction";
+import ProjectProductionPlan from "@/components/productionPlan/ProjectProductionPlan";
 import FlowRequirements from "./FlowRequirements";
 
 type Costing = { view: boolean; create: boolean } | null;
@@ -30,7 +31,7 @@ type Costing = { view: boolean; create: boolean } | null;
 export default async function ProjectFlowPage({ req, view, back, tab, deletable, rich, members, can, estimates, rfqs, quoteHref, accountHref }: {
   req: ProjectCtx; view: ProjectView; back: { href: string; label: string }; tab: string | undefined; deletable: boolean; rich: boolean;
   members: { user_id: string; name: string | null; email: string | null }[];
-  can: { drawings: boolean; draw: boolean; requirements: boolean; create: boolean; visual: boolean };
+  can: { drawings: boolean; draw: boolean; requirements: boolean; create: boolean; visual: boolean; plan?: boolean };
   estimates: Costing; rfqs: Costing; quoteHref: string | null; accountHref: string | undefined;
 }) {
   const { admin, tenantId } = req;
@@ -83,6 +84,7 @@ export default async function ProjectFlowPage({ req, view, back, tab, deletable,
         ...(can.drawings ? [{ id: "drawings", label: "Drawings", count: drawings.length || undefined, content: <FlowDrawings drawings={drawings} lines={lines} newHref={canDraw && sendFirst ? newHref : undefined} canChange={canDraw} empty={canDraw ? "Add the first drawing of this project." : "This project has no drawings."} /> }] : []),
         ...(can.requirements ? [{ id: "requirements", label: "Item requirements", count: req1.lines || undefined, content: <FlowRequirements projectId={p.id} canLink={canLink} canCreate={canCreate} closed={closed} /> }] : []),
         ...(d365 ? [{ id: "production", label: "Production", content: <FlowProduction projectId={p.id} linked={!!linked} visual={can.visual} /> }] : []),
+        ...(can.plan ? [{ id: "production-plan", label: "Production plan", content: <ProjectProductionPlan admin={admin} tenantId={tenantId} userId={req.userId} projectId={p.id} /> }] : []),
         {
           id: "related", label: "Related",
           content: (
