@@ -64,6 +64,7 @@ export const foTarget: TargetAdapter = {
   },
 
   listValues: (client, list, company) => read.listValues(client, list, company),
+  dimensionOrder: async (client) => (await read.formats(client)).fallback,
 
   async ensureCompany(client, company) {
     const code = company.new_code;

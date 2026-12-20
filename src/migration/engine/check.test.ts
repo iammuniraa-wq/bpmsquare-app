@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CheckContext, CompanyMap, FieldRule, ListId, ObjectId, SourceRow } from "../contract";
 import { SEP, refId } from "../contract";
 import { OBJECT_BY_ID } from "../model/objects";
-import { checkRows, collectRefs, defaultFields, rowKey, rowTitle } from "./check";
+import { checkRows, collectRefs, defaultFields, rowKey, rowTitle, splitEscaped } from "./check";
 
 const company = (old_code: string, o: Partial<CompanyMap> = {}): CompanyMap => ({
   old_code, old_name: old_code, old_currency: "SEK", mode: "as_is", new_code: old_code, new_name: old_code, new_currency: "SEK", key_prefix: "", restart_numbers: false, ...o,
@@ -225,6 +225,32 @@ describe("values", () => {
     expect(used).toContainEqual({ list: "dimension_value", old_value: "Department=010", new_value: "BusinessUnit=100", count: 1 });
     expect(used).toContainEqual({ list: "dimension_value", old_value: "Department=020", new_value: null, count: 1 });
     expect(used).toContainEqual({ list: "dimension_value", old_value: "COSTCENTER=200", new_value: "CostCenter=200", count: 1 });
+  });
+
+  it("reads a D365 display value by the new system's dimension order, with an escaped delimiter inside a value", () => {
+    const c = ctx("ledger_balances", { exists: [["dimension_name", ["BusinessUnit", "Customer", "Project"]]], included: new Set<ObjectId>(["ledger_balances"]) });
+    c.dimOrder = { delimiter: "-", segments: ["BusinessUnit", "Department", "Customer", "Employee", "Item", "Project", "Vendor", "Worker"] };
+    const { records } = checkRows(rowsOf(c, [
+      ["NOR", { MAINACCOUNTID: "1930", DIMENSIONS: "--C\\-0032---P26/14--", DEBIT: 1, CREDIT: 0 }],
+      ["NOR", { MAINACCOUNTID: "1940", DIMENSIONS: "-------", DEBIT: 1, CREDIT: 0 }],
+      ["NOR", { MAINACCOUNTID: "1950", DIMENSIONS: "a-b-c-d-e-f-g-h-i", DEBIT: 1, CREDIT: 0 }],
+    ]), c);
+    expect(records[0]).toMatchObject({ state: "ready", data: { dimensions: "Customer=C-0032;Project=P26/14" } });
+    expect(records[1]).toMatchObject({ state: "ready", data: { dimensions: null } });
+    expect(records[2].state).toBe("waiting");
+    expect(records[2].problems[0].message).toContain("has 9 parts; the new system's format has 8");
+  });
+
+  it("says what is missing when a display value has no names and the order is not known", () => {
+    const c = ctx("ledger_balances", { included: new Set<ObjectId>(["ledger_balances"]) });
+    const { records } = checkRows(rowsOf(c, [["NOR", { MAINACCOUNTID: "1930", DIMENSIONS: "--C\\-0032--", DEBIT: 1, CREDIT: 0 }]]), c);
+    expect(records[0].state).toBe("waiting");
+    expect(records[0].problems[0].message).toContain("Connect the new system so the order of its dimensions is known");
+  });
+
+  it("splits only on delimiters that are not escaped", () => {
+    expect(splitEscaped("--C\\-0032---P26/14--", "-")).toEqual(["", "", "C-0032", "", "", "P26/14", "", ""]);
+    expect(splitEscaped("a\\\\-b", "-")).toEqual(["a\\", "b"]);
   });
 });
 

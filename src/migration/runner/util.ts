@@ -1,5 +1,5 @@
 import type {
-  CompanyMap, FieldRule, JobRow, JobState, ListId, Metric, ObjectId, OnlineClient, ProjectRow, RecordState, RunRow, Store, SystemRole,
+  CompanyMap, DimOrder, FieldRule, JobRow, JobState, ListId, Metric, ObjectId, OnlineClient, ProjectRow, RecordState, RunRow, Store, SystemRole,
 } from "../contract";
 import { METRICS, OnlineError } from "../contract";
 import { OBJECT_BY_ID } from "../model/objects";
@@ -51,6 +51,8 @@ export type Tick = {
   read: { job: string; lists: Map<ListId, ReadonlySet<string>> } | null;
   /** Orders that did not load, per load job of their lines. */
   orders: Map<string, Set<string>>;
+  /** The new system's default dimension order, read once per tick; undefined until asked. */
+  dimOrder?: DimOrder | null;
 };
 
 export const newTick = (deps: RunnerDeps, project: ProjectRow): Tick => ({ deps, store: deps.store, project, clients: new Map(), existing: null, taken: null, ours: null, read: null, orders: new Map() });
