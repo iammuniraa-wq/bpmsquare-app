@@ -163,6 +163,8 @@ export type CheckContext = {
   values: Map<ListId, Map<string, string>>;
   /** Codes that already exist in the new system, per list. */
   existing: Map<ListId, ReadonlySet<string>>;
+  /** Records that already exist in the new system, per object, as NEW COMPANY + SEP + NEW KEY in capitals. A record found here is not loaded again (it is "skipped"). Missing object: nothing is known, load as usual. */
+  existingKeys?: ReadonlyMap<ObjectId, ReadonlySet<string>>;
   /** Objects that are part of this project. A ref to an object outside it is passed through unchanged (with the company's prefix). */
   included: ReadonlySet<ObjectId>;
   /** Only rows that match load; the rest are skipped. */
@@ -278,10 +280,34 @@ export interface TargetAdapter {
   /** The entity entityFields reads, without asking the new system; null when there is none. */
   entityOf?(object: ObjectId): string | null;
   /** Every writable field of a public entity, by its name; used by the module steps that have no object of their own. */
-  entityFieldsByName?(client: OnlineClient, entity: string): Promise<{ entity: string; fields: ModelField[] }>;
+  entityFieldsByName?(client: OnlineClient, entity: string): Promise<{ entity: string; fields: ModelField[]; /** The OData collection of the entity, when the metadata names it. */ set?: string | null; /** The entity has dataAreaId (one company's records); false = shared by every company; null = not known. */ company?: boolean | null }>;
+  /** What the new system already has, read only: the facts the prerequisite check and the build-order levels show. */
+  facts?(client: OnlineClient, q: FactsQuery): Promise<TargetFacts>;
+  /** The records of one public collection of a company, selected fields as text; null when the collection cannot be read. Read only. */
+  records?(client: OnlineClient, q: { set: string; company: string | null; select: string[] }): Promise<Record<string, string>[] | null>;
+  /** Sends the rows of one module step as a Data management package; follow it with `poll`. Only for a step whose data entity is known. */
+  pushEntity?(client: OnlineClient, p: { step: string; entity: string; target: string; company: string; tag: string; key: string[]; columns: string[]; rows: Scalar[][] }): Promise<{ ticket: string }>;
   /** The order of the default dimensions in a display value, as the new system writes it. Null when it cannot be read. */
   dimensionOrder?(client: OnlineClient): Promise<DimOrder | null>;
 }
+
+/** A read-only look at one collection: does it hold any record, in the company (when `company` is true) or at all. */
+export type Probe = { id: string; set: string; company: boolean };
+export type FactsQuery = { companies: string[]; probes: Probe[]; sequences: string[] };
+export type CompanyFacts = {
+  exists: boolean; currency: string | null; country: string | null; chart: string | null;
+  /** The fiscal calendar of the ledger is set; null = could not be read. */
+  calendar: boolean | null;
+  /** Number sequence names found in the company; null = could not be read. */
+  sequences: string[] | null;
+  /** Probe id -> the collection holds a record (1) or not (0); null = could not be read. */
+  probes: Record<string, number | null>;
+};
+export type TargetFacts = {
+  companies: Record<string, CompanyFacts>;
+  /** The active dimension formats of the system, as the segment names in order; null = could not be read. */
+  dimensions: { ledger: string[] | null; fallback: string[] | null } | null;
+};
 
 // ---- storage ---------------------------------------------------------------------------------------------------------------------------
 
@@ -294,6 +320,10 @@ export type ProjectRow = {
   /** kind = copy: the old code of the one company copied. */
   options: {
     copy_company?: string;
+    /** kind = copy: the companies the copy goes to, the first one first. Absent in a project made before there could be several: its one target is its company map. */
+    copy_targets?: CopyTarget[];
+    /** The order of financial dimensions the client's requirements name (for example "Department-CostCenter-Project"); the prerequisite check compares it with D365. */
+    dimension_order?: string;
     /** Old account numbers whose balance arrives through open invoices, bank balances or stock. */
     control_accounts?: string[];
     /** Totals the user checked by hand, as "runId|metric|COMPANY". */
@@ -302,6 +332,7 @@ export type ProjectRow = {
   signed_off_by: string | null; signed_off_at: string | null; signed_off_run: string | null;
   created_by: string | null; created_at: string; updated_at: string;
 };
+export type CopyTarget = { code: string; name: string; currency: string };
 export type SystemRow = {
   id: string; tenant_id: string; project_id: string; role: SystemRole; product: SourceType; config: SystemConfig;
   /** Sealed JSON of SystemSecrets. */

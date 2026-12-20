@@ -149,6 +149,7 @@ const defined: StepDef[] = [
     signals: { names: ["address", "contacts?"], headings: ["addressstreet", "addresscity", "contactpersonid", "contactperson", "partyaddress"] },
     entity: {
       name: "Customer postal addresses, contacts",
+      shared: true,
       fields: [
         t("CustomerAccount", "Customer account", { key: true, required: true, max: 20 }), t("AddressDescription", "Address name", { key: true }), t("AddressStreet", "Street", { max: 250 }), t("AddressCity", "City", { max: 60 }),
         t("AddressZipCode", "Postcode", { max: 20 }), t("AddressCountryRegionId", "Country"), t("ContactName", "Contact name", { max: 100 }), t("ContactPhone", "Phone", { max: 30 }), t("ContactEmail", "E-mail", { max: 80 }),

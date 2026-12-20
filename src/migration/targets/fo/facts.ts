@@ -1,0 +1,65 @@
+import type { CompanyFacts, FactsQuery, OnlineClient, Scalar, TargetFacts } from "../../contract";
+import type { BuiltFile } from "./entities";
+import { encodeTicket, send } from "./dmf";
+import * as read from "./read";
+
+// Read-only looks at the new system for the prerequisite check, the build-order levels and the "In D365" tab; and the one write of a module step.
+// UNVERIFIED as a group: LegalEntities (country field), Ledgers (FiscalCalendar field), NumberSequences, and every collection a probe or a step names.
+// Whatever D365 does not answer comes back as null ("could not be read"), never as "missing".
+
+type Row = Record<string, unknown>;
+const str = (v: unknown): string => (v === null || v === undefined ? "" : String(v));
+const q = (s: string): string => `'${s.replace(/'/g, "''")}'`;
+
+async function hasRecord(client: OnlineClient, set: string, company: string | null): Promise<number | null> {
+  if (!/^[A-Za-z][A-Za-z0-9_]{1,59}$/.test(set)) return null;
+  const filter = company ? `&$filter=${encodeURIComponent(`dataAreaId eq ${q(company)}`)}` : "";
+  return read.soft(async () => {
+    const body = await client.get<{ value?: unknown[] }>(`/data/${set}?cross-company=true&$top=1${filter}`);
+    return body.value?.length ? 1 : 0;
+  }, null as number | null);
+}
+
+export async function facts(client: OnlineClient, query: FactsQuery): Promise<TargetFacts> {
+  const entities = await read.soft(() => read.list(client, read.path("LegalEntities")), [] as Row[]);
+  const by = new Map(entities.map((r) => [str(r.LegalEntityId).toUpperCase(), r] as const));
+  const companies: Record<string, CompanyFacts> = {};
+  for (const raw of query.companies) {
+    const code = raw.toUpperCase();
+    const le = by.get(code);
+    if (!le) {
+      companies[code] = { exists: false, currency: null, country: null, chart: null, calendar: null, sequences: null, probes: {} };
+      continue;
+    }
+    const ledgerRows = await read.soft(() => read.list(client, read.path("Ledgers", { filter: `LegalEntityId eq ${q(raw)}` })), [] as Row[]);
+    const ledger = ledgerRows.find((r) => str(r.LegalEntityId).toUpperCase() === code) ?? null;
+    const seqRows = await read.soft(() => read.list(client, read.path("NumberSequences", { company: raw })), null as Row[] | null);
+    const probes: Record<string, number | null> = {};
+    for (const p of query.probes) probes[p.id] = await hasRecord(client, p.set, p.company ? raw : null);
+    companies[code] = {
+      exists: true,
+      currency: ledger ? str(ledger.AccountingCurrency) || null : null,
+      country: str(le.Country ?? le.CountryRegionId ?? le.AddressCountryRegionId) || null,
+      chart: ledger ? str(ledger.ChartOfAccounts) || null : null,
+      calendar: !ledger ? false : "FiscalCalendar" in ledger ? !!str(ledger.FiscalCalendar) : null,
+      sequences: seqRows ? seqRows.map((r) => Object.values(r).filter((v): v is string => typeof v === "string").join(" ")) : null,
+      probes,
+    };
+  }
+  const f = await read.formats(client).catch(() => null);
+  return { companies, dimensions: f ? { ledger: f.ledger?.segments ?? null, fallback: f.fallback?.segments ?? null } : null };
+}
+
+export async function records(client: OnlineClient, p: { set: string; company: string | null; select: string[] }): Promise<Record<string, string>[] | null> {
+  if (!/^[A-Za-z][A-Za-z0-9_]{1,59}$/.test(p.set) || p.select.some((s) => !/^[A-Za-z][A-Za-z0-9_]{0,59}$/.test(s))) return null;
+  const rows = await read.soft(() => read.list(client, read.path(p.set, { company: p.company, select: p.select.length ? p.select : undefined })), null as Row[] | null);
+  return rows ? rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, str(v)]))) : null;
+}
+
+/** One module step as a package: the step's mapped rows under its verified data entity. The ticket is followed with the same poll as a run. */
+export async function pushEntity(client: OnlineClient, p: { step: string; entity: string; target: string; company: string; tag: string; key: string[]; columns: string[]; rows: Scalar[][] }): Promise<{ ticket: string }> {
+  const file: BuiltFile = { entity: p.entity, target: p.target, key: p.key.map((k) => k.toUpperCase()), columns: p.columns.map((c) => c.toUpperCase()), rows: p.rows, owner: p.rows.map(() => "all" as const) };
+  // The step is one unit: an error file hits "the step", not a single record.
+  const ticket = await send(client, { object: `step-${p.step}` as never, company: p.company, tag: p.tag, keys: [p.step], built: { files: p.rows.length ? [file] : [], skipped: [] } });
+  return { ticket: encodeTicket(ticket) };
+}
