@@ -16,7 +16,7 @@ const GENERIC: Aliases = A({
   name: "Name, Description, Name1, Search Name, Title, Text, Txt",
   group: "Group, Group Code, Class, Class Id, Category",
   currency: "Currency, Currency Code, CurrencyId, CURNCYID, Curr, Cur",
-  payment_terms: "PaymTermId, Payment Terms Code, Payment Terms, Terms, Terms Code, PYMTRMID, PmtTerms",
+  payment_terms: "PaymTermId, Payment Terms Code, Payment Terms, Terms, Terms Code, Terms Of Payment, PYMTRMID, PmtTerms",
   tax_group: "TaxGroup, Tax Group, VAT Bus. Posting Group, VAT Group, Gen. Bus. Posting Group, TAXSCHID",
   tax_number: "Tax Registration Number, VAT Registration No., VAT Reg No, VAT Number, Tax Id, TaxId, VATNum, Tax Number, GSTIN, TXRGNNUM, Tax Exempt Number",
   address: "Address, Address 1, Address1, Street, Street Address, Addr1",
@@ -51,9 +51,21 @@ const BY_OBJECT: Partial<Record<ObjectId, Aliases>> = {
     months: "NumOfMonths, Months",
     end_of_month: "End Of Month, EOM, From End Of Month, Month End",
   }),
+  customer_groups: A({
+    code: "CustGroup, Customer Group, Customer Group Id, Customer Group Code, Customer Posting Group, Customer Class, CUSTCLAS, Code, Group",
+    name: "Description, Name, Txt, Group Name",
+  }),
+  vendor_groups: A({
+    code: "VendGroup, Vendor Group, Vendor Group Id, Vendor Group Code, Vendor Posting Group, Vendor Class, VNDCLSID, Code, Group",
+    name: "Description, Name, Txt, Group Name",
+  }),
+  item_groups: A({
+    code: "ItemGroupId, Item Group, Item Group Id, Item Group Code, Inventory Posting Group, Item Category Code, Item Class, ITMCLSCD, Code, Group",
+    name: "Description, Name, Txt, Group Name",
+  }),
   customers: A({
     number: "AccountNum, CustAccount, Customer Account, Customer No., Customer No, CustomerId, Customer Number, CUSTNMBR, No., No, Number",
-    name: "Name, Customer Name, CustName, CUSTNAME, Name1",
+    name: "Name, Customer Name, CustName, CUSTNAME, Name1, Organization Name, Organisation Name",
     group: "CustGroup, Customer Group, Customer Posting Group, Customer Class, CUSTCLAS, Class, Group",
     credit_limit: "CreditMax, Credit Limit, Credit Limit (LCY), CRLMTAMT",
   }),
