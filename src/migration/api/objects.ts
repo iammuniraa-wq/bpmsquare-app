@@ -1,13 +1,22 @@
 import type { FieldRule, ObjectDef, ObjectId, RecordState } from "../contract";
-import { FIELD_RULES } from "../contract";
+import { FIELD_RULES, TRANSFORMS } from "../contract";
 import type { ApiDeps } from "./deps";
 import { ApiError, bool, list, obj, oneOf, readJson, str, strOrNull } from "./http";
 import { assertChangeable, changed, dependents, objectParam, projectOf } from "./guard";
 import { controlFromRows } from "../runner/controlFromRows";
 import { objectDetail, recordViews } from "./view";
 
-const X_NAME = /^x:[A-Za-z0-9_ ]{1,40}$/;
-const MAX_RULES = 80;
+const X_NAME = /^x:[A-Za-z0-9_ ]{1,60}$/;
+/** Room for every writable field of a large D365 entity. */
+const MAX_RULES = 400;
+const MAX_ALSO = 4;
+
+function parseTransform(r: Record<string, unknown>, field: string): Pick<FieldRule, "transform" | "param"> {
+  const out: Pick<FieldRule, "transform" | "param"> = {};
+  if (r.transform !== undefined && r.transform !== null) out.transform = oneOf(r.transform, `Clean-up of ${field}`, TRANSFORMS);
+  if (out.transform && r.param !== undefined && r.param !== null) out.param = str(r.param, `Setting of the clean-up of ${field}`, { max: 10 });
+  return out;
+}
 
 function parseRules(def: ObjectDef, v: unknown): FieldRule[] {
   const seen = new Set<string>();
@@ -20,13 +29,20 @@ function parseRules(def: ObjectDef, v: unknown): FieldRule[] {
     seen.add(field);
     const rule = oneOf(r.rule, `Rule of ${field}`, FIELD_RULES);
     const source = strOrNull(r.source, `Old column of ${field}`, 100);
-    const out: FieldRule = { field, source, rule };
+    const out: FieldRule = { field, source, rule, ...parseTransform(r, field) };
+    if (r.also !== undefined && r.also !== null) {
+      const also = list(r.also, `Other columns of ${field}`, MAX_ALSO).map((x) => {
+        const a = obj(x, "Other column");
+        return { source: str(a.source, `Other column of ${field}`, { max: 100, required: true }), ...parseTransform(a, field) };
+      });
+      if (also.length) out.also = also;
+    }
     if (rule === "map" && own && !own.list) throw new ApiError(422, `${own.label} has no list of values to map`);
     if (rule === "fixed") {
       if (r.fixed === undefined || r.fixed === null) throw new ApiError(422, `Give the fixed value of ${own?.label ?? field}`);
       out.fixed = str(r.fixed, `Fixed value of ${field}`, { max: 400 });
     }
-    if (rule === "as_is" && !source && own) throw new ApiError(422, `Choose the old column of ${own.label}`);
+    if (rule === "as_is" && !source && !out.also && own) throw new ApiError(422, `Choose the old column of ${own.label}`);
     if (!own) {
       out.target = str(r.target, `New field name of ${field}`, { max: 60, required: true });
       out.label = str(r.label, `Label of ${field}`, { max: 60, required: true });
@@ -34,6 +50,21 @@ function parseRules(def: ObjectDef, v: unknown): FieldRule[] {
     }
     return out;
   });
+}
+
+/**
+ * Our fields from `given`, else as they were. Added fields: `replaceAdded` (a full list from the Fields tab) takes exactly the given
+ * ones; otherwise (an applied proposal) the given ones replace those of the same name and the rest stay.
+ */
+export function mergeRules(def: ObjectDef, existing: readonly FieldRule[], given: readonly FieldRule[], replaceAdded: boolean): { rules: FieldRule[]; keyChanged: boolean } {
+  const byId = new Map(given.map((r) => [r.field, r]));
+  const rules: FieldRule[] = def.fields.map((f) => byId.get(f.id) ?? existing.find((r) => r.field === f.id) ?? { field: f.id, source: null, rule: "empty" as const });
+  const added = given.filter((r) => r.field.startsWith("x:"));
+  if (!replaceAdded) rules.push(...existing.filter((r) => r.field.startsWith("x:") && !byId.has(r.field)));
+  rules.push(...added);
+  if (rules.length > MAX_RULES) throw new ApiError(422, `At most ${MAX_RULES} fields`);
+  const keyChanged = def.key.some((k) => JSON.stringify(existing.find((r) => r.field === k) ?? null) !== JSON.stringify(byId.get(k) ?? existing.find((r) => r.field === k) ?? null));
+  return { rules, keyChanged };
 }
 
 export async function patchObject(deps: ApiDeps, id: string, objectText: string | undefined, request: Request): Promise<void> {
@@ -53,14 +84,9 @@ export async function patchObject(deps: ApiDeps, id: string, objectText: string 
     }
   }
   if (b.fields !== undefined) {
-    const given = parseRules(def, b.fields);
-    const existing = row?.fields ?? [];
-    const byId = new Map(given.map((r) => [r.field, r]));
-    const rules: FieldRule[] = def.fields.map((f) => byId.get(f.id) ?? existing.find((r) => r.field === f.id) ?? { field: f.id, source: null, rule: "empty" as const });
-    rules.push(...given.filter((r) => r.field.startsWith("x:")));
-    patch.fields = rules;
-    const keyChanged = def.key.some((k) => JSON.stringify(existing.find((r) => r.field === k) ?? null) !== JSON.stringify(byId.get(k) ?? existing.find((r) => r.field === k) ?? null));
-    touched = [...new Set([...touched, def.id, ...(keyChanged ? dependents(def.id) : [])])];
+    const m = mergeRules(def, row?.fields ?? [], parseRules(def, b.fields), true);
+    patch.fields = m.rules;
+    touched = [...new Set([...touched, def.id, ...(m.keyChanged ? dependents(def.id) : [])])];
   }
   if (!Object.keys(patch).length) return;
   await deps.store.saveObject(p.id, def.id, patch);

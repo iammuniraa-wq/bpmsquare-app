@@ -253,7 +253,7 @@ describe("Upload panel", () => {
 });
 
 describe("Object page", () => {
-  const detail: ObjectDetail = { object: obj({}), fields: [], source_columns: [], values: [list({})] };
+  const detail: ObjectDetail = { object: obj({}), fields: [], source_columns: [], values: [list({})], model: null, can_read_model: false, proposal: null, keep: null };
   const view = { objects, companies: [] } as unknown as ProjectView;
   const props = { id: "p1", object: "vendors" as const, view, detail, setTab: noop, act: noop, reload: async () => undefined, setView: noop };
   it("has a back arrow, the object's name and the three tabs with the undecided count", () => {

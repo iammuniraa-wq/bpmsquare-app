@@ -203,6 +203,7 @@ export async function checkStep(t: Tick, job: JobRow, run: RunRow | null): Promi
       values: chosenValues(await t.store.values(pid)),
       existing: await withoutOurs(t, job, run, object, await existingCodes(t)),
       included,
+      keep: objects.find((o) => o.object === object)?.keep ?? null,
       read: await readCodes(t, job, object, included),
       refs: new Map(),
       taken: await takenUpTo(t, job, object, cursor),

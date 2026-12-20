@@ -2,6 +2,7 @@ import { OnlineError, type ObjectId, type OnlineClient, type TargetAdapter } fro
 import { follow, encodeTicket, journalNumbers, send } from "./dmf";
 import { setting, SPECS, type Ctx } from "./entities";
 import * as read from "./read";
+import { entityFields, PUBLIC_ENTITY } from "./model";
 
 // Finance & Operations as the new system. Records go in through Data management packages (dmf.ts); OData is used only for small reads,
 // for creating a company and for reading the totals back (read.ts). Journals arrive unposted.
@@ -43,6 +44,8 @@ export const foTarget: TargetAdapter = {
   batch: 2000,
   supports: (object: ObjectId) => object in SPECS,
   fieldName: (object, field) => SPECS[object]?.fields[field] ?? null,
+  entityFields,
+  entityOf: (object) => PUBLIC_ENTITY[object] ?? null,
 
   async test(client) {
     try {

@@ -6,24 +6,28 @@ import { Button, Tabs, useUrlTab, type TabDef } from "../host/ui";
 import { api, paths, startTicker } from "./api";
 import { ErrorBox, Skeleton, undecidedCount, useLoad } from "./dataKit";
 import FieldsTab from "./FieldsTab";
+import MappingTab from "./MappingTab";
 import RecordsTab from "./RecordsTab";
 import ValuesTab from "./ValuesTab";
 import { num, pill } from "./words";
 import s from "./data.module.css";
 
-export const OBJECT_TABS = ["fields", "values", "records"] as const;
+export const OBJECT_TABS = ["fields", "mapping", "values", "records"] as const;
 export type ObjectTab = (typeof OBJECT_TABS)[number];
 
 export type ObjectScreenViewProps = {
   id: string; object: ObjectId; view: ProjectView; detail: ObjectDetail; tab: string; setTab: (t: string) => void;
   act: (a: string) => void; reload: () => Promise<void>; setView: (v: ProjectView) => void;
+  /** A tab that answers with the object as it is afterwards hands it back here. */
+  setDetail?: (d: ObjectDetail) => void;
 };
 
-export function ObjectScreenView({ id, object, view, detail, tab, setTab, act, reload, setView }: ObjectScreenViewProps) {
+export function ObjectScreenView({ id, object, view, detail, tab, setTab, act, reload, setView, setDetail }: ObjectScreenViewProps) {
   const o = view.objects.find((x) => x.id === object) ?? detail.object;
   const todo = undecidedCount(detail.values);
   const tabs: TabDef[] = [
     { id: "fields", label: "Fields" },
+    { id: "mapping", label: "AI mapping", count: (detail.proposal?.items ?? []).filter((i) => i.status === "open" && i.confidence === "check").length || undefined },
     { id: "values", label: "Values", count: todo },
     { id: "records", label: "Records" },
   ];
@@ -37,7 +41,7 @@ export function ObjectScreenView({ id, object, view, detail, tab, setTab, act, r
         {o.failed > 0 ? pill(`${num(o.failed)} not loaded`, "bad") : o.waiting > 0 ? pill(`${num(o.waiting)} waiting`, "warn") : o.total > 0 ? pill("Ready", "ok") : pill("Not read", "info")}
       </div>
       <Tabs tabs={tabs} value={tab} onChange={setTab} label={`${o.label} sections`} />
-      {tab === "values" ? <ValuesTab {...props} detail={detail} /> : tab === "records" ? <RecordsTab {...props} /> : <FieldsTab {...props} detail={detail} />}
+      {tab === "mapping" ? <MappingTab {...props} detail={detail} onDetail={(d) => { setDetail?.(d); void reload(); }} /> : tab === "values" ? <ValuesTab {...props} detail={detail} /> : tab === "records" ? <RecordsTab {...props} /> : <FieldsTab {...props} detail={detail} />}
     </div>
   );
 }
@@ -77,7 +81,7 @@ export default function ObjectScreen({ id, object }: { id: string; object: Objec
   return (
     <ObjectScreenView
       key={`${id}|${object}`} id={id} object={object} view={project.data} detail={detail.data} tab={tab} setTab={setTab}
-      act={act} reload={reload} setView={project.set}
+      act={act} reload={reload} setView={project.set} setDetail={detail.set}
     />
   );
 }

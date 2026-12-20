@@ -227,7 +227,13 @@ export async function objectDetail(deps: ApiDeps, p: ProjectRow, id: ObjectId) {
       options: options.map((o) => ({ value: o.value, label: o.label })),
     });
   }
-  return { object: objectView(def, row, target.supports(id)), fields, source_columns: row?.columns ?? [], values };
+  return {
+    object: objectView(def, row, target.supports(id)), fields, source_columns: row?.columns ?? [], values,
+    model: row?.model ? { entity: row.model.entity, read_at: row.model.read_at, fields: row.model.fields } : null,
+    can_read_model: !!target.entityFields && !!target.entityOf?.(id),
+    proposal: row?.proposal ?? null,
+    keep: row?.keep ?? null,
+  };
 }
 
 export function recordViews(def: ObjectDef, rules: FieldRule[], rows: RecordRow[]): RecordView[] {

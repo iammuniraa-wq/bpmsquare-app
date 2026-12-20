@@ -6,6 +6,7 @@ import * as bridge from "./bridge";
 import * as companies from "./companies";
 import { runCron } from "./cron";
 import * as files from "./files";
+import * as mapping from "./mapping";
 import * as objects from "./objects";
 import * as projects from "./projects";
 import * as systems from "./systems";
@@ -71,6 +72,10 @@ async function projectRoute(c: Ctx): Promise<Response> {
     if (rest.length === 3 && m === "GET" && d === "records") return pass(await objects.getRecords(deps, id, b, url));
     if (rest.length === 3 && m === "GET" && d === "template") return files.template(deps, id, b);
     if (rest.length === 3 && m === "POST" && d === "file") return pass(await files.upload(deps, id, b, request));
+    if (rest.length === 3 && m === "POST" && d === "model") return pass(await mapping.readModel(deps, id, b));
+    if (rest.length === 3 && m === "POST" && d === "propose") return pass(await mapping.propose(deps, id, b));
+    if (rest.length === 3 && m === "PATCH" && d === "proposal") return pass(await mapping.patchProposal(deps, id, b, request));
+    if (rest.length === 3 && m === "PUT" && d === "keep") return pass(await mapping.putKeep(deps, id, b, request));
     return no();
   }
   if (a === "values" && rest.length === 1 && m === "PUT") {

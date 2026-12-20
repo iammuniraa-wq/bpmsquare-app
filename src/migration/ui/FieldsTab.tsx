@@ -16,6 +16,10 @@ export const toRule = (f: FieldView): FieldRule => {
   if (f.fixed !== undefined) r.fixed = f.fixed;
   if (f.target !== undefined) r.target = f.target;
   if (f.label !== undefined) r.label = f.label;
+  // A clean-up or fallback column the AI proposal set stays when the row is changed by hand.
+  if (f.transform) r.transform = f.transform;
+  if (f.param) r.param = f.param;
+  if (f.also?.length) r.also = f.also;
   return r;
 };
 

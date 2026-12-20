@@ -79,6 +79,10 @@ export const api = {
   saveCompanies: (id: string, rows: CompanyMap[]) => request<unknown>("PUT", `${p(id)}/companies`, { rows }),
   patchObject: (id: string, object: ObjectId, patch: { included?: boolean; fields?: FieldRule[] }) => request<unknown>("PATCH", `${p(id)}/objects/${object}`, patch),
   object: (id: string, object: ObjectId) => request<ObjectDetail>("GET", `${p(id)}/objects/${object}`),
+  readModel: (id: string, object: ObjectId) => request<ObjectDetail>("POST", `${p(id)}/objects/${object}/model`),
+  propose: (id: string, object: ObjectId) => request<ObjectDetail>("POST", `${p(id)}/objects/${object}/propose`),
+  decideProposal: (id: string, object: ObjectId, d: { approve: string[]; reject: string[] }) => request<ObjectDetail>("PATCH", `${p(id)}/objects/${object}/proposal`, d),
+  putKeep: (id: string, object: ObjectId, keep: { column: string; match: "equals" | "starts_with"; values: string[] } | null) => request<ObjectDetail>("PUT", `${p(id)}/objects/${object}/keep`, { keep }),
   records: (id: string, object: ObjectId, q: RecordsQuery = {}) => {
     const qs = new URLSearchParams();
     if (q.state) qs.set("state", q.state);

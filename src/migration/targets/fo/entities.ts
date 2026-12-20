@@ -64,7 +64,9 @@ export function setting(extra: FieldRule[], name: string): string | null {
 type Entity = { entity: string; target: string; key: string[]; cols: Col[] };
 
 function rows(e: Entity, records: LoadRecord[], ctx: Ctx, extra: Col[], skipped: Built["skipped"], dead: Set<number>): BuiltFile {
-  const cols = [...e.cols, ...extra];
+  // An added field never repeats a column the entity already writes: ours wins, so the file carries each column once.
+  const own = new Set(e.cols.map((c) => c.name.toLowerCase()));
+  const cols = [...e.cols, ...extra.filter((c) => !own.has(c.name.toLowerCase()))];
   const file: BuiltFile = { entity: e.entity, target: e.target, key: e.key.map(up), columns: cols.map((c) => up(c.name)), rows: [], owner: [] };
   records.forEach((r, i) => {
     if (dead.has(i)) return;

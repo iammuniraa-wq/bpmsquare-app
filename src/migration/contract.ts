@@ -111,7 +111,31 @@ export type FieldRule = {
   /** Only for "x:" fields: the field name in the new system, and its label here. */
   target?: string | null;
   label?: string | null;
+  /** A named clean-up of the old value (engine/transforms.ts); never code from outside. */
+  transform?: TransformId | null;
+  /** The clean-up's one setting: the country code of `phone`, the number of digits of `postcode`. */
+  param?: string | null;
+  /** Columns tried in order when the value is still empty, each with its own clean-up. */
+  also?: { source: string; transform?: TransformId | null; param?: string | null }[];
 };
+
+export const TRANSFORMS = ["digits", "first_of_list", "phone", "po_box", "postcode", "tax_id_15", "upper", "lower", "yes_no"] as const;
+export type TransformId = (typeof TRANSFORMS)[number];
+
+/** Rows whose column does not match are skipped, never deleted. */
+export type KeepRule = { column: string; match: "equals" | "starts_with"; values: string[] };
+
+/** One field of the new system's own entity, read from it. */
+export type ModelField = { name: string; label: string; type: string; required: boolean; key: boolean };
+export type ObjectModel = { source: "target"; entity: string; read_at: string; fields: ModelField[] };
+
+export type Confidence = "sure" | "check";
+export type ProposalItem =
+  | { id: string; kind: "assign"; field: string; label: string; target: string | null; source: string; transform: TransformId | null; param: string | null; also: NonNullable<FieldRule["also"]>; confidence: Confidence; why: string; status: ProposalStatus }
+  | { id: string; kind: "skip"; source: string; reason: "system" | "built" | "not_a_field" | "defaults" | "no_match"; why: string; confidence: Confidence; status: ProposalStatus }
+  | { id: string; kind: "keep"; rule: KeepRule; why: string; confidence: Confidence; status: ProposalStatus };
+export type ProposalStatus = "open" | "approved" | "rejected";
+export type Proposal = { created_at: string; columns: number; empty: string[]; items: ProposalItem[]; note: string | null };
 
 // ---- checking (engine) -----------------------------------------------------------------------------------------------------------------
 
@@ -141,6 +165,8 @@ export type CheckContext = {
   existing: Map<ListId, ReadonlySet<string>>;
   /** Objects that are part of this project. A ref to an object outside it is passed through unchanged (with the company's prefix). */
   included: ReadonlySet<ObjectId>;
+  /** Only rows that match load; the rest are skipped. */
+  keep?: KeepRule | null;
   /** The old codes, upper-cased, of the set-up data this project read, per list it provides. A list not here: nothing is known. */
   read?: ReadonlyMap<ListId, ReadonlySet<string>>;
   /** refId (old company, old key) -> new key, for referenced records that exist in the copy. Missing = the record was not read. */
@@ -244,6 +270,10 @@ export interface TargetAdapter {
   unreadable?: readonly Metric[];
   /** A load this run already started for these records, when the answer of start() was lost. Only needed where sending again would add a second time. */
   findTicket?(client: OnlineClient, p: { object: ObjectId; company: string; tag: string; keys: string[] }): Promise<{ ticket: string } | null>;
+  /** The entity whose fields an added field may name, and every field of it as the new system describes it. Null: not for this object. */
+  entityFields?(client: OnlineClient, object: ObjectId): Promise<{ entity: string; fields: ModelField[] } | null>;
+  /** The entity entityFields reads, without asking the new system; null when there is none. */
+  entityOf?(object: ObjectId): string | null;
 }
 
 // ---- storage ---------------------------------------------------------------------------------------------------------------------------
@@ -280,6 +310,10 @@ export type ObjectRow = {
   id: string; tenant_id: string; project_id: string; object: ObjectId; included: boolean; fields: FieldRule[];
   /** Old columns seen in the rows read. */
   columns: string[];
+  /** The new system's field list, once read. Null until then, or while the SQL of this step has not run. */
+  model?: ObjectModel | null;
+  proposal?: Proposal | null;
+  keep?: KeepRule | null;
   total: number; ready: number; waiting: number; loaded: number; failed: number; read_at: string | null;
 };
 export type ValueRow = { id: string; tenant_id: string; project_id: string; list: ListId; old_value: string; new_value: string | null; origin: "auto" | "user"; used: number };
@@ -337,7 +371,7 @@ export interface Store {
   /** Insert or replace by old_code. */
   saveCompanies(projectId: string, rows: CompanyMap[]): Promise<void>;
   objects(projectId: string): Promise<ObjectRow[]>;
-  saveObject(projectId: string, object: ObjectId, patch: Partial<Pick<ObjectRow, "included" | "fields" | "columns" | "total" | "ready" | "waiting" | "loaded" | "failed" | "read_at">>): Promise<void>;
+  saveObject(projectId: string, object: ObjectId, patch: Partial<Pick<ObjectRow, "included" | "fields" | "columns" | "total" | "ready" | "waiting" | "loaded" | "failed" | "read_at" | "model" | "proposal" | "keep">>): Promise<void>;
   values(projectId: string, list?: ListId): Promise<ValueRow[]>;
   /** Insert or replace by (list, old_value). */
   saveValues(projectId: string, rows: Pick<ValueRow, "list" | "old_value" | "new_value" | "origin" | "used">[]): Promise<void>;
@@ -410,7 +444,14 @@ export type ProjectView = {
 };
 export type FieldView = FieldRule & { label: string; target_name: string | null; required: boolean; list: ListId | null };
 export type ValueListView = { list: ListId; label: string; rows: { old_value: string; new_value: string | null; used: number }[]; options: { value: string; label: string }[] };
-export type ObjectDetail = { object: ObjectView; fields: FieldView[]; source_columns: string[]; values: ValueListView[] };
+export type ObjectDetail = {
+  object: ObjectView; fields: FieldView[]; source_columns: string[]; values: ValueListView[];
+  model: { entity: string; read_at: string; fields: ModelField[] } | null;
+  /** Whether the new system can give its field list for this object. */
+  can_read_model: boolean;
+  proposal: Proposal | null;
+  keep: KeepRule | null;
+};
 export type RecordView = { id: string; key: string; title: string; old_company: string; new_company: string | null; new_key: string | null; state: RecordState; problems: Problem[]; rows: { label: string; old: Scalar; new: Scalar }[] };
 export type TotalsLine = { metric: Metric; label: string; company: string; old_amount: number | null; new_amount: number | null; difference: number | null; match: boolean; object: ObjectId; /** The old system gives no separate total: old_amount is the sum of the records read. */ from_rows: boolean; /** The new system cannot give this total back: the user checks it and ticks it, and `match` is that tick. */ by_hand?: boolean };
 export type TotalsView = { run: RunView | null; currency: string | null; rows: TotalsLine[]; can_sign: boolean; why_not: string | null };
@@ -442,6 +483,10 @@ export type BridgeRows = { job: string; seq: number; columns: string[]; rows: Sc
 // GET    projects/:id/objects/:object           ObjectDetail
 // GET    projects/:id/objects/:object/records   ?state=&after=&q=  -> { rows: RecordView[], next: string | null }
 // GET    projects/:id/objects/:object/template  Excel template as a download
+// POST   projects/:id/objects/:object/model     reads the field list from the new system -> ObjectDetail
+// POST   projects/:id/objects/:object/propose   AI proposal from the columns read -> ObjectDetail
+// PATCH  projects/:id/objects/:object/proposal  { approve?: string[], reject?: string[] } -> ObjectDetail
+// PUT    projects/:id/objects/:object/keep      { keep: KeepRule | null } -> ObjectDetail
 // POST   projects/:id/objects/:object/file      multipart: file, company -> { rows, columns }
 // PUT    projects/:id/values                    { rows: { list, old_value, new_value }[] }
 // POST   projects/:id/read | check | runs | stop | sign | final | clear        -> ProjectView

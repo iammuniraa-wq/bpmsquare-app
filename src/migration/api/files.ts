@@ -1,4 +1,4 @@
-import type { CompanyMap, ProjectRow, SourceRow } from "../contract";
+import type { CompanyMap, FieldRule, ProjectRow, SourceRow } from "../contract";
 import { defaultFields, rowKey, rowTitle } from "../engine/check";
 import { controlFromRows } from "../runner/controlFromRows";
 import { gunzipSync } from "node:zlib";
@@ -14,10 +14,24 @@ const CHUNK = 500;
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
+const same = (a: string, b: string | null | undefined): boolean => !!b && a.replace(/[^a-z0-9]/gi, "").toLowerCase() === b.replace(/[^a-z0-9]/gi, "").toLowerCase();
+
+/** An added field with no old column yet takes the file's column of the same name: our template heads it with the D365 name. */
+export function withAddedSources(fields: FieldRule[], columns: string[]): FieldRule[] {
+  return fields.map((r) => {
+    if (!r.field.startsWith("x:") || r.source || r.rule === "fixed") return r;
+    const c = columns.find((x) => same(x, r.target) || same(x, r.label));
+    return c ? { ...r, source: c, rule: r.rule === "empty" ? "as_is" : r.rule } : r;
+  });
+}
+
 export async function template(deps: ApiDeps, id: string, objectText: string | undefined): Promise<Response> {
-  await projectOf(deps.store, id);
+  const p = await projectOf(deps.store, id);
   const def = objectParam(objectText);
-  const bytes = await templateFile(def.id);
+  const row = (await deps.store.objects(p.id)).find((o) => o.object === def.id);
+  const added = (row?.fields ?? []).filter((r) => r.field.startsWith("x:") && r.target && r.rule !== "fixed" && r.rule !== "empty")
+    .map((r) => ({ heading: r.target as string, label: r.label ?? r.field.slice(2) }));
+  const bytes = await templateFile(def.id, added);
   return new Response(bytes as BodyInit, {
     headers: { "content-type": XLSX, "content-disposition": `attachment; filename="${def.id}-template.xlsx"`, "cache-control": "no-store" },
   });
@@ -72,7 +86,7 @@ export async function upload(deps: ApiDeps, id: string, objectText: string | und
   }
 
   const first = objectRow.columns.length === 0;
-  const fields = first ? defaultFields(def.id, matchColumns(def.id, parsed.columns)) : objectRow.fields;
+  const fields = withAddedSources(first ? defaultFields(def.id, matchColumns(def.id, parsed.columns)) : objectRow.fields, parsed.columns);
   const columns = [...new Set([...objectRow.columns, ...parsed.columns])];
 
   let numbered: SourceRow[];
