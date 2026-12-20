@@ -37,7 +37,8 @@ export function systemAction(view: ProjectView, side: "old" | "new"): { label: s
   if (side === "new") {
     const role = stage === "signed_off" ? "target_live" : "target_test";
     const known = view.systems.some((x) => x.role === role && x.status !== "new");
-    return { label: known ? "Change" : stage === "signed_off" ? "Connect production" : "Connect", action: `connect:${role}` };
+    const which = role === "target_live" ? "production" : "test";
+    return { label: known ? `Change ${which}` : `Connect ${which}`, action: `connect:${role}` };
   }
   if (view.project.access === "files") return { label: "Upload", action: "upload" };
   if (view.project.access === "bridge") return { label: view.bridge ? "Open" : "Set up", action: "bridge" };

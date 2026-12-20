@@ -146,7 +146,7 @@ describe("the overview", () => {
     expect(recordTotals(sampleView())).toEqual({ total: 23588, ready: 23512, waiting: 76 });
     expect(waitingAction(sampleView().waiting[0])).toBe("object:vendors:values");
     expect(waitingAction({ list: null, object: "customers", field: null, value: null, label: "Customer 10042", count: 1 })).toBe("object:customers:records");
-    expect(systemAction(sampleView(), "new")).toEqual({ label: "Change", action: "connect:target_test" });
+    expect(systemAction(sampleView(), "new")).toEqual({ label: "Change test", action: "connect:target_test" });
     expect(systemAction(withStage(sampleView(), "signed_off"), "new")).toEqual({ label: "Connect production", action: "connect:target_live" });
     const files = sampleView();
     files.project.access = "files";
