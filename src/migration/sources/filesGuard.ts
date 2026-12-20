@@ -4,7 +4,8 @@ import { inflateRawSync } from "node:zlib";
 export const FILE_LIMITS = {
   maxBytes: 20 * 1024 * 1024,
   maxRows: 200_000,
-  maxColumns: 300,
+  // A full D365 export is wide: CustomersV3 has about 313 columns and released products more, so 300 refused real files.
+  maxColumns: 1_000,
   /** Excel: entries in the zip, everything it expands to, and a single part of it. */
   maxZipEntries: 2_000,
   maxExpandedBytes: 120 * 1024 * 1024,
