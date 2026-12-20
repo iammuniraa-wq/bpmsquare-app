@@ -83,7 +83,7 @@ describe("the project header", () => {
     expect(frame(sampleView(), "totals")).toMatch(/<button[^>]*disabled[^>]*>Sign off/);
   });
   it("counts what the tabs hold", () => {
-    expect(projectTabs(sampleView()).map((t) => [t.id, t.count])).toEqual([["over", undefined], ["companies", 3], ["data", 76], ["runs", 1], ["totals", undefined]]);
+    expect(projectTabs(sampleView()).map((t) => [t.id, t.count])).toEqual([["over", undefined], ["companies", 3], ["data", 76], ["modules", undefined], ["runs", 1], ["totals", undefined]]);
   });
   it("shows work in progress as a progress line a screen reader hears", () => {
     const out = html(el(ProgressLine, { activity: { label: "Reading customers", done: 1200, total: 3284 } }));

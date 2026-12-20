@@ -12,6 +12,7 @@ import { TIPS } from "./tips";
 import Overview from "./Overview";
 import Companies from "./Companies";
 import DataTab from "./DataTab";
+import ModulesTab from "./ModulesTab";
 import RunsTab from "./RunsTab";
 import TotalsTab from "./TotalsTab";
 import ConnectPanel from "./ConnectPanel";
@@ -19,7 +20,7 @@ import BridgePanel from "./BridgePanel";
 import FinalPanel from "./FinalPanel";
 import s from "./migration.module.css";
 
-export const PROJECT_TABS = ["over", "companies", "data", "runs", "totals"] as const;
+export const PROJECT_TABS = ["over", "companies", "data", "modules", "runs", "totals"] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 const TAB_ALIAS: Record<string, ProjectTab> = { overview: "over", cos: "companies", match: "totals" };
 const ROLES: SystemRole[] = ["source", "target_test", "target_live"];
@@ -45,6 +46,7 @@ export function projectTabs(view: ProjectView): TabDef[] {
     { id: "over", label: "Overview" },
     { id: "companies", label: "Companies", count: moved || undefined },
     { id: "data", label: "Data", count: waiting || undefined },
+    { id: "modules", label: "Modules" },
     { id: "runs", label: "Runs", count: view.runs.length || undefined },
     { id: "totals", label: "Totals" },
   ];
@@ -300,6 +302,7 @@ export default function ProjectScreen({ id }: { id: string }) {
         {tab === "over" ? <Overview {...tabProps} /> : null}
         {tab === "companies" ? <Companies {...tabProps} /> : null}
         {tab === "data" ? <DataTab {...tabProps} /> : null}
+        {tab === "modules" ? <ModulesTab {...tabProps} /> : null}
         {tab === "runs" ? <RunsTab {...tabProps} /> : null}
         {tab === "totals" ? <TotalsTab {...tabProps} /> : null}
       </ProjectFrame>

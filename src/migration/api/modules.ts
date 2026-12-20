@@ -1,0 +1,328 @@
+import type { ObjectId, ProjectRow, SourceRow } from "../contract";
+import { FileError, parseFile } from "../sources/files";
+import { kindOfName, placeData } from "../modules/classify";
+import { MODULE_BY_ID, MODULES, isModuleId } from "../modules/defs";
+import { prereqStatus, stepStatus, summarise, loadGate, type Context } from "../modules/engine";
+import { dataEvidence, docAnswers, mayReplace, sourceChip } from "../modules/evidence";
+import { READ_SCHEMA, READ_SYSTEM, readPrompt, sectionsOf } from "../modules/ai";
+import { exactMapping, fieldsOf, mergeRules } from "../modules/entity";
+import { unzip, ZipError } from "../modules/unzip";
+import type { FileRow, ModuleStore } from "../modules/store";
+import type { Answer, ModuleDef, StepDef, StepRow } from "../modules/types";
+import type { FileView, Intake, ModuleCard, ModulesView, ModuleView, PrereqView, QuestionView, StepView } from "../modules/views";
+import type { ApiDeps } from "./deps";
+import { ApiError, idParam, oneOf, readJson, str } from "./http";
+import { assertChangeable, projectOf } from "./guard";
+import * as files from "./files";
+import { objectView } from "./view";
+import { OBJECT_BY_ID } from "../model/objects";
+import { MAX_FILE_BYTES } from "./files";
+
+// The Modules tab of a project: the files dropped on it, the module of each, its questions and steps. The steps that load data call the
+// existing object paths (upload, check, run); the module only decides the order and says when a step may go on.
+
+export const MAX_DOC = 25 * 1024 * 1024;
+
+export function modulesOf(deps: ApiDeps): ModuleStore {
+  if (!deps.modules) throw new ApiError(503, "Modules are not available here");
+  return deps.modules;
+}
+
+export async function moduleOf(deps: ApiDeps, id: string, moduleText: string | undefined): Promise<{ p: ProjectRow; def: ModuleDef; store: ModuleStore }> {
+  const p = await projectOf(deps.store, id);
+  if (!isModuleId(moduleText)) throw new ApiError(404, "Module not found");
+  const def = MODULE_BY_ID[moduleText];
+  if (!def.available) throw new ApiError(404, `${def.label} is not built yet`);
+  return { p, def, store: modulesOf(deps) };
+}
+
+export const stepOf = (def: ModuleDef, stepText: string | undefined): StepDef => {
+  const s = def.steps.find((x) => x.id === stepText);
+  if (!s) throw new ApiError(404, "Step not found");
+  return s;
+};
+
+/** Everything the engine needs to say what a module's steps are. */
+export async function contextOf(deps: ApiDeps, p: ProjectRow, def: ModuleDef, store: ModuleStore): Promise<Context & { rows: Map<string, StepRow> }> {
+  const [answers, rows, objects] = await Promise.all([store.answers(p.id, def.id), store.steps(p.id, def.id), deps.store.objects(p.id)]);
+  const adapter = deps.runner.targets[p.target_type];
+  return {
+    answers: new Map(answers.map((a) => [a.key, a])),
+    steps: new Map(rows.map((r) => [r.step, r])),
+    rows: new Map(rows.map((r) => [r.step, r])),
+    objects: new Map(objects.map((o) => [o.object, objectView(OBJECT_BY_ID[o.object], o, adapter.supports(o.object))])),
+    cutover: p.cutover,
+  };
+}
+
+const text = (e: unknown): string => (e instanceof Error ? e.message : "The file could not be read");
+
+// ---- the list ---------------------------------------------------------------------------------------------------------------------------
+
+const stepLabel = (module: string | null, step: string | null): string | null => {
+  const def = module && isModuleId(module) ? MODULE_BY_ID[module] : null;
+  return def && step ? def.steps.find((s) => s.id === step)?.label ?? null : null;
+};
+const fileView = (f: FileRow): FileView => ({
+  id: f.id, name: f.name, kind: f.kind, size: f.size, module: f.module, step: f.step, step_label: stepLabel(f.module, f.step), rows: f.row_count, columns: f.columns.length, summary: f.summary, created_at: f.created_at,
+});
+
+export async function listModules(deps: ApiDeps, id: string): Promise<ModulesView> {
+  const p = await projectOf(deps.store, id);
+  const store = modulesOf(deps);
+  const files_ = await store.files(p.id);
+  const cards: ModuleCard[] = [];
+  const sections = files_.filter((f) => f.kind === "requirements").flatMap((f) => f.summary.sections ?? []);
+  for (const def of MODULES) {
+    const section = sections.find((s) => s.module === def.id)?.number ?? null;
+    if (!def.available) {
+      cards.push({ id: def.id, label: def.label, frd: def.frd, available: false, target_ok: true, steps: 0, done: 0, open_questions: 0, from_doc: 0, from_data: 0, state: "planned", section });
+      continue;
+    }
+    const ctx = await contextOf(deps, p, def, store);
+    const sum = summarise(def, ctx, ctx.rows);
+    const started = sum.done > 0 || sum.from_doc + sum.from_data > 0 || ctx.rows.size > 0;
+    const gate = loadGate(def, ctx, ctx.rows);
+    const state = sum.needed > 0 && sum.done === sum.needed ? "done" : gate.ok ? "ready" : started ? "in_progress" : "not_started";
+    cards.push({
+      id: def.id, label: def.label, frd: def.frd, available: true, target_ok: def.targets.includes(p.target_type), steps: sum.needed, done: sum.done, open_questions: sum.open_questions,
+      from_doc: sum.from_doc, from_data: sum.from_data, state, section,
+    });
+  }
+  return { files: files_.map(fileView), modules: cards, sections, ai: !!deps.ai };
+}
+
+// ---- dropping files ---------------------------------------------------------------------------------------------------------------------
+
+
+const choices = (): Intake["choices"] => MODULES.filter((m) => m.available).flatMap((m) => m.steps.filter((s) => s.kind === "object" || s.kind === "entity").map((s) => ({ module: m.id, step: s.id, label: s.label })));
+
+async function keepAnswer(store: ModuleStore, projectId: string, module: string, a: Answer, existing: Map<string, Answer>, by: string | null): Promise<boolean> {
+  const old = existing.get(`${module}:${a.key}`);
+  if (!mayReplace(old, a)) return false;
+  await store.saveAnswer(projectId, module, a, by);
+  existing.set(`${module}:${a.key}`, a);
+  return a.value !== null;
+}
+
+async function existingAnswers(store: ModuleStore, projectId: string): Promise<Map<string, Answer>> {
+  const out = new Map<string, Answer>();
+  for (const m of MODULES.filter((x) => x.available)) for (const a of await store.answers(projectId, m.id)) out.set(`${m.id}:${a.key}`, a);
+  return out;
+}
+
+/** The old company code the files are put under: the first company that moves, else MAIN. */
+async function companyOf(deps: ApiDeps, p: ProjectRow): Promise<string> {
+  const c = (await deps.store.companies(p.id)).find((x) => x.mode !== "skip");
+  return c?.old_code ?? "MAIN";
+}
+
+async function readRequirements(deps: ApiDeps, p: ProjectRow, store: ModuleStore, name: string, bytes: Uint8Array, existing: Map<string, Answer>): Promise<Intake> {
+  if (!deps.ai || !deps.readDocument) throw new ApiError(503, "AI is not available here, so the document cannot be read");
+  if (bytes.length > MAX_DOC) throw new ApiError(413, "The document is larger than 25 MB");
+  let doc: Awaited<ReturnType<NonNullable<ApiDeps["readDocument"]>>>;
+  try {
+    doc = await deps.readDocument(name, bytes);
+  } catch (e) {
+    throw new ApiError(422, text(e));
+  }
+  const raw = await deps.ai({
+    system: READ_SYSTEM, prompt: readPrompt(MODULES, name, doc.kind === "text" ? doc.text : null), schema: READ_SCHEMA,
+    documents: doc.kind === "pdf" ? [{ pdfBase64: doc.base64 }] : undefined,
+  });
+  await store.deleteAnswersOfFile(p.id, name);
+  for (const k of [...existing.keys()]) if (existing.get(k)?.source.kind !== "user" && "file" in (existing.get(k)?.source ?? {}) && (existing.get(k)?.source as { file?: string }).file === name) existing.delete(k);
+  const read = docAnswers(MODULES, raw, name, doc.kind === "text" ? doc.text : null);
+  let taken = 0;
+  for (const a of read.answers) if (await keepAnswer(store, p.id, a.module, { key: a.key, value: a.value, source: a.source }, existing, deps.userId)) taken += 1;
+  const sections = sectionsOf(raw);
+  await store.saveFile(p.id, { name, kind: "requirements", size: bytes.length, module: null, step: null, row_count: 0, columns: [], summary: { pages: doc.kind === "pdf" ? doc.pages : null, sections, taken, refused: read.refused.length } }, deps.userId);
+  await deps.audit({ id: p.id, label: p.name, action: "update", note: `Modules: read ${name}, ${taken} answers taken, ${read.refused.length} refused for want of a quote` });
+  return { name, kind: "requirements", placed: null, rows: 0, answers: taken, refused: read.refused.length, note: null, choices: [] };
+}
+
+/** An entity step takes the rows: they are stored, and columns named like a field of the entity are mapped at once. */
+export async function putEntityRows(store: ModuleStore, projectId: string, module: string, step: Extract<StepDef, { kind: "entity" }>, name: string, parsed: { columns: string[]; rows: SourceRow[] }): Promise<void> {
+  const old = await store.step(projectId, module, step.id);
+  await store.putRows(projectId, module, step.id, { file_name: name, columns: parsed.columns, rows: parsed.rows });
+  const kept = (old?.mapping ?? []).filter((r) => r.rule !== "as_is" || (r.source && parsed.columns.includes(r.source)));
+  await store.saveStep(projectId, module, step.id, { mapping: mergeRules(exactMapping(fieldsOf(step, old?.model ?? null), parsed.columns), kept), proposal: null, extra: { ...(old?.extra ?? {}), posting: null } });
+}
+
+async function readData(deps: ApiDeps, p: ProjectRow, store: ModuleStore, name: string, bytes: Uint8Array, place: string | null, existing: Map<string, Answer>): Promise<Intake> {
+  let parsed: Awaited<ReturnType<typeof parseFile>>;
+  try {
+    parsed = await parseFile(bytes, name);
+  } catch (e) {
+    if (e instanceof FileError) return { name, kind: "data", placed: null, rows: 0, answers: 0, refused: 0, note: e.message, choices: [] };
+    throw e;
+  }
+  let target: { module: string; step: string } | null = null;
+  if (place) {
+    const [m, s] = place.split(":");
+    if (isModuleId(m) && MODULE_BY_ID[m].available && MODULE_BY_ID[m].steps.some((x) => x.id === s && (x.kind === "object" || x.kind === "entity"))) target = { module: m, step: s };
+    else throw new ApiError(422, "That step does not take a file");
+  } else {
+    const { best } = placeData(MODULES, name, parsed.columns);
+    if (best) target = { module: best.module, step: best.step };
+  }
+  if (!target) {
+    await store.saveFile(p.id, { name, kind: "data", size: bytes.length, module: null, step: null, row_count: parsed.rows.length, columns: parsed.columns, summary: { note: "Not placed yet" } }, deps.userId);
+    return { name, kind: "data", placed: null, rows: parsed.rows.length, answers: 0, refused: 0, note: "Choose the step this file belongs to.", choices: choices() };
+  }
+  const def = MODULE_BY_ID[target.module as keyof typeof MODULE_BY_ID];
+  const step = stepOf(def, target.step);
+  let note: string | null = null;
+  if (step.kind === "object") {
+    if (p.access !== "files") note = "Used as evidence only: this migration reads the old system directly.";
+    else {
+      await assertChangeable(deps.store, p);
+      const row = (await deps.store.objects(p.id)).find((o) => o.object === step.object);
+      if (!row?.included) await deps.store.saveObject(p.id, step.object, { included: true });
+      const form = new FormData();
+      form.set("file", new File([bytes as BlobPart], name));
+      form.set("company", await companyOf(deps, p));
+      await files.upload(deps, p.id, step.object, new Request("http://migration.local/upload", { method: "POST", body: form }));
+    }
+  } else if (step.kind === "entity") {
+    await putEntityRows(store, p.id, def.id, step, name, parsed);
+  }
+  let taken = 0;
+  for (const a of dataEvidence(def, step.id, name, parsed.columns, parsed.rows)) if (await keepAnswer(store, p.id, def.id, a, existing, deps.userId)) taken += 1;
+  await store.saveFile(p.id, { name, kind: "data", size: bytes.length, module: def.id, step: step.id, row_count: parsed.rows.length, columns: parsed.columns, summary: { note } }, deps.userId);
+  await deps.audit({ id: p.id, label: p.name, action: "update", note: `Modules: ${name} placed on ${def.label} / ${step.label}` });
+  return { name, kind: "data", placed: { module: def.id, step: step.id, label: step.label }, rows: parsed.rows.length, answers: taken, refused: 0, note, choices: [] };
+}
+
+async function intakeOne(deps: ApiDeps, p: ProjectRow, store: ModuleStore, name: string, bytes: Uint8Array, place: string | null, existing: Map<string, Answer>, depth: number): Promise<Intake[]> {
+  const kind = kindOfName(name);
+  const short = name.split(/[\\/]/).pop() ?? name;
+  try {
+    if (kind === "requirements") return [await readRequirements(deps, p, store, short, bytes, existing)];
+    if (kind === "data") return [await readData(deps, p, store, short, bytes, place, existing)];
+    if (kind === "archive") {
+      if (depth > 0) return [{ name: short, kind: "other", placed: null, rows: 0, answers: 0, refused: 0, note: "A zip inside a zip is not opened.", choices: [] }];
+      const out: Intake[] = [];
+      for (const e of unzip(bytes)) out.push(...(await intakeOne(deps, p, store, e.name, e.data, null, existing, depth + 1)));
+      if (!out.length) out.push({ name: short, kind: "other", placed: null, rows: 0, answers: 0, refused: 0, note: "The zip holds no files.", choices: [] });
+      return out;
+    }
+  } catch (e) {
+    if (e instanceof ApiError && e.status !== 404) return [{ name: short, kind: "other", placed: null, rows: 0, answers: 0, refused: 0, note: e.message, choices: [] }];
+    if (e instanceof ZipError) return [{ name: short, kind: "other", placed: null, rows: 0, answers: 0, refused: 0, note: e.message, choices: [] }];
+    throw e;
+  }
+  return [{ name: short, kind: "other", placed: null, rows: 0, answers: 0, refused: 0, note: "Drop a PDF, Word, Excel or CSV file, or a zip of them.", choices: [] }];
+}
+
+export async function dropFiles(deps: ApiDeps, id: string, request: Request): Promise<{ results: Intake[] }> {
+  const p = await projectOf(deps.store, id);
+  const store = modulesOf(deps);
+  if ((request.headers.get("content-type") ?? "").toLowerCase().indexOf("multipart/form-data") !== 0) throw new ApiError(415, "Send the files as a form upload");
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_DOC + 2_000_000) throw new ApiError(413, "The upload is too large (25 MB at most for each file)");
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    throw new ApiError(400, "The upload could not be read");
+  }
+  const items = form.getAll("file").filter((f): f is File => typeof f !== "string");
+  if (!items.length) throw new ApiError(422, "Choose a file");
+  if (items.length > 20) throw new ApiError(422, "At most 20 files at a time");
+  const place = typeof form.get("place") === "string" ? str(form.get("place"), "Step", { max: 40 }) || null : null;
+  const existing = await existingAnswers(store, p.id);
+  const results: Intake[] = [];
+  for (const f of items) {
+    if (f.size > Math.max(MAX_DOC, MAX_FILE_BYTES)) { results.push({ name: f.name, kind: "other", placed: null, rows: 0, answers: 0, refused: 0, note: "The file is larger than 25 MB.", choices: [] }); continue; }
+    results.push(...(await intakeOne(deps, p, store, f.name, new Uint8Array(await f.arrayBuffer()), items.length === 1 ? place : null, existing, 0)));
+  }
+  return { results };
+}
+
+export async function deleteFile(deps: ApiDeps, id: string, fileId: string): Promise<{ ok: true }> {
+  const p = await projectOf(deps.store, id);
+  const store = modulesOf(deps);
+  const gone = await store.deleteFile(p.id, idParam(fileId, "File"));
+  if (!gone) throw new ApiError(404, "File not found");
+  await store.deleteAnswersOfFile(p.id, gone.name);
+  if (gone.module && gone.step && isModuleId(gone.module)) {
+    const step = MODULE_BY_ID[gone.module].steps.find((s) => s.id === gone.step);
+    const row = await store.step(p.id, gone.module, gone.step);
+    if (step?.kind === "entity" && row?.file_name === gone.name) await store.clearStep(p.id, gone.module, gone.step);
+  }
+  await deps.audit({ id: p.id, label: p.name, action: "update", note: `Modules: removed ${gone.name}` });
+  return { ok: true };
+}
+
+// ---- one module -------------------------------------------------------------------------------------------------------------------------
+
+const stageOf = (s: StepDef, row: StepRow | undefined, status: StepView["status"]): number | null => {
+  if (s.kind !== "entity" && s.kind !== "object") return null;
+  if (status.state === "done") return 5;
+  if (s.kind === "object") return status.label === "Needs a file" ? 1 : status.label === "Ready to approve" ? 4 : 3;
+  if (!row?.file_name) return 1;
+  if (!row.mapping.length) return 2;
+  if (!row.checked) return 3;
+  return row.checked.problems ? 3 : 4;
+};
+
+export async function getModule(deps: ApiDeps, id: string, moduleText: string | undefined): Promise<ModuleView> {
+  const { p, def, store } = await moduleOf(deps, id, moduleText);
+  const ctx = await contextOf(deps, p, def, store);
+  const questions: QuestionView[] = def.questions.map((q) => {
+    const a = ctx.answers.get(q.key);
+    return { key: q.key, label: q.label, sub: q.sub ?? null, options: q.options, value: a?.value ?? null, source: sourceChip(a), verified: a?.source.kind === "doc" ? a.source.verified : null };
+  });
+  const prereqs: PrereqView[] = def.prereqs.map((pr) => {
+    const row = ctx.rows.get(`pre:${pr.id}`);
+    const st = prereqStatus(pr, ctx, row);
+    return { id: pr.id, label: pr.label, sub: pr.sub, section: pr.section ?? null, done: st.done, status: st.label, kind: pr.kind, object: pr.kind === "object" ? pr.object : null, done_by: row?.done_by ?? null, done_at: row?.done_at ?? null };
+  });
+  const steps: StepView[] = def.steps.map((s) => {
+    const status = stepStatus(def, s, ctx);
+    const row = ctx.rows.get(s.id);
+    const o = s.kind === "object" ? ctx.objects.get(s.object) : undefined;
+    return {
+      id: s.id, label: s.label, group: s.group, kind: s.kind, section: s.section ?? null, status, stage: stageOf(s, row, status),
+      object: s.kind === "object" ? s.object : null, entity: s.kind === "entity" ? s.entity.name : null,
+      file: s.kind === "entity" ? row?.file_name ?? null : null, rows: s.kind === "entity" ? row?.row_count ?? 0 : o?.total ?? 0,
+      ready: s.kind === "entity" ? (row?.checked ? row.checked.ready : null) : o ? o.ready + o.loaded : null,
+    };
+  });
+  const target_ok = def.targets.includes(p.target_type);
+  return {
+    id: def.id, label: def.label, frd: def.frd, target_ok, target_note: target_ok ? null : `${def.label} is built for Finance & Operations. It is not available for Business Central yet.`,
+    prereqs, questions, steps, summary: summarise(def, ctx, ctx.rows), gate: loadGate(def, ctx, ctx.rows), cutover: p.cutover, access: p.access,
+  };
+}
+
+export async function putAnswer(deps: ApiDeps, id: string, moduleText: string | undefined, request: Request): Promise<ModuleView> {
+  const { p, def, store } = await moduleOf(deps, id, moduleText);
+  const b = await readJson(request);
+  const key = str(b.key, "Question", { max: 40, required: true });
+  const q = def.questions.find((x) => x.key === key);
+  if (!q) throw new ApiError(404, "Question not found");
+  if (b.value === null) await store.deleteAnswer(p.id, def.id, key);
+  else await store.saveAnswer(p.id, def.id, { key, value: oneOf(b.value, q.label, q.options as [string, ...string[]]), source: { kind: "user" } }, deps.userId);
+  await deps.audit({ id: p.id, label: p.name, action: "update", note: `${def.label}: answered "${q.label}"` });
+  return getModule(deps, p.id, def.id);
+}
+
+export async function putPrereq(deps: ApiDeps, id: string, moduleText: string | undefined, prereq: string | undefined, request: Request): Promise<ModuleView> {
+  const { p, def, store } = await moduleOf(deps, id, moduleText);
+  const pr = def.prereqs.find((x) => x.id === prereq);
+  if (!pr) throw new ApiError(404, "Not found");
+  const b = await readJson(request);
+  const done = b.done === true;
+  await store.saveStep(p.id, def.id, `pre:${pr.id}`, { status: done ? "done" : "todo", done_by: done ? deps.userId : null, done_at: done ? deps.now().toISOString() : null });
+  return getModule(deps, p.id, def.id);
+}
+
+export async function load(deps: ApiDeps, id: string, moduleText: string | undefined) {
+  const { p, def, store } = await moduleOf(deps, id, moduleText);
+  const ctx = await contextOf(deps, p, def, store);
+  const gate = loadGate(def, ctx, ctx.rows);
+  if (!gate.ok) throw new ApiError(422, gate.why ?? "Not ready to load");
+  const { startRun } = await import("./actions");
+  return startRun(deps, p.id);
+}

@@ -55,6 +55,16 @@ export function createFakeDb(opts: FakeOptions) {
       failed: col(true, () => 0), message: col(),
     }, [{ name: "dm_runs_project_id_no_key", cols: ["project_id", "no"] }, { name: "dm_runs_one_running", cols: ["project_id"], where: (r) => r.status === "running" }]),
     dm_totals: child({ run_id: col(), metric: col(true), company: col(true), old_amount: col(), new_amount: col() }, [], { numeric: ["old_amount", "new_amount"] }),
+    dm_module_files: child({
+      name: col(true), kind: col(true), size: col(true, () => 0), module: col(), step: col(), row_count: col(true, () => 0), columns: col(true, () => []), summary: col(true, () => ({})), created_by: col(), created_at: col(true, iso),
+    }, [{ name: "dm_module_files_project_id_name_key", cols: ["project_id", "name"] }]),
+    dm_module_answers: child({
+      module: col(true), key: col(true), value: col(), source: col(true), answered_by: col(), answered_at: col(true, iso),
+    }, [{ name: "dm_module_answers_project_id_module_key_key", cols: ["project_id", "module", "key"] }]),
+    dm_module_steps: child({
+      module: col(true), step: col(true), status: col(true, () => "todo"), file_name: col(), columns: col(true, () => []), row_count: col(true, () => 0), rows_sealed: col(), mapping: col(true, () => []),
+      proposal: col(), model: col(), checked: col(), extra: col(true, () => ({})), done_by: col(), done_at: col(), updated_at: col(true, iso),
+    }, [{ name: "dm_module_steps_project_id_module_step_key", cols: ["project_id", "module", "step"] }]),
     dm_jobs: child({
       run_id: col(), seq: col(true, () => ++seq), kind: col(true), worker: col(true, () => "server"), object: col(), company: col(), metric: col(), status: col(true, () => "queued"),
       attempts: col(true, () => 0), not_before: col(true, iso), state: col(true, () => ({})), message: col(), created_at: col(true, iso),
@@ -145,7 +155,8 @@ export function createFakeDb(opts: FakeOptions) {
     }
     eq(c: string, v: unknown) {
       this.eqs[c] = v;
-      this.filters.push((r) => (r[c] ?? null) === (v ?? null));
+      const path = c.split("->>");
+      this.filters.push((r) => (path.length === 2 ? String((r[path[0]] as Row | null)?.[path[1]] ?? "") === String(v ?? "") : (r[c] ?? null) === (v ?? null)));
       return this;
     }
     neq(c: string, v: unknown) {
