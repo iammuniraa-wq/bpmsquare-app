@@ -173,7 +173,10 @@ export type CheckContext = {
   refs: Map<string, string>;
   /** new_company + SEP + new_key -> old_company + SEP + old_key of records of this object seen so far; the engine adds to it. */
   taken: Map<string, string>;
+  /** The order of the new system's default dimensions, for a value written by position ("--C\-0032---P26/14--"). Null: not known. */
+  dimOrder?: DimOrder | null;
 };
+export type DimOrder = { delimiter: string; segments: string[] };
 
 // ---- reading ---------------------------------------------------------------------------------------------------------------------------
 
@@ -274,6 +277,8 @@ export interface TargetAdapter {
   entityFields?(client: OnlineClient, object: ObjectId): Promise<{ entity: string; fields: ModelField[] } | null>;
   /** The entity entityFields reads, without asking the new system; null when there is none. */
   entityOf?(object: ObjectId): string | null;
+  /** The order of the default dimensions in a display value, as the new system writes it. Null when it cannot be read. */
+  dimensionOrder?(client: OnlineClient): Promise<DimOrder | null>;
 }
 
 // ---- storage ---------------------------------------------------------------------------------------------------------------------------

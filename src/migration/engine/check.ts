@@ -201,9 +201,44 @@ function mapValue(run: Run, list: ListId, old: string): string | null {
 
 const noValue = (field: string, list: ListId, old: string): Problem => ({ code: "no_value", field, list, value: old, message: `${old} has no new value` });
 
-/** "Department=010;CostCenter=200": the name and the pair each go through their value list, then the text is put together again in the same order. */
-function mapDimensions(run: Run, text: string, problems: Problem[]): string | null {
+/** Splits on the delimiter where it is not escaped with a backslash; the backslash goes, the escaped character stays. */
+export function splitEscaped(text: string, delimiter: string): string[] {
   const out: string[] = [];
+  let cur = "";
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "\\" && i + 1 < text.length) { cur += text[++i]; continue; }
+    if (c === delimiter) { out.push(cur); cur = ""; continue; }
+    cur += c;
+  }
+  out.push(cur);
+  return out;
+}
+
+/**
+ * "--C\-0032---P26/14--" as D365 exports it: one value per dimension, in the order of the default dimension format, no names. Turned into
+ * "Name=Value;..." with the new system's order; empty positions are skipped.
+ */
+function byPosition(run: Run, text: string, problems: Problem[]): string | null {
+  const order = run.ctx.dimOrder;
+  if (!order || !order.segments.length) {
+    problems.push({ code: "no_value", field: DIMENSIONS, value: text, message: `Dimensions: "${text}" has no names. Connect the new system so the order of its dimensions is known` });
+    return null;
+  }
+  const values = splitEscaped(text, order.delimiter);
+  if (values.length > order.segments.length) {
+    problems.push({ code: "no_value", field: DIMENSIONS, value: text, message: `Dimensions: "${text}" has ${values.length} parts; the new system's format has ${order.segments.length} (${order.segments.join(order.delimiter)})` });
+    return null;
+  }
+  const pairs = values.map((v, i) => [order.segments[i], v.trim()] as const).filter(([, v]) => v);
+  return pairs.length ? pairs.map(([n, v]) => `${n}=${v}`).join(";") : "";
+}
+
+/** "Department=010;CostCenter=200": the name and the pair each go through their value list, then the text is put together again in the same order. */
+function mapDimensions(run: Run, given: string, problems: Problem[]): string | null {
+  const out: string[] = [];
+  const text = given.includes("=") ? given : byPosition(run, given.trim(), problems);
+  if (!text) return null;
   for (const part of text.split(";").map((p) => p.trim()).filter(Boolean)) {
     const at = part.indexOf("=");
     if (at <= 0) {

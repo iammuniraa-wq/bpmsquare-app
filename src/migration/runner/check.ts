@@ -1,4 +1,4 @@
-import type { CheckContext, JobRow, ListId, Metric, ObjectId, RecordRow, RunRow, ValueRow } from "../contract";
+import type { CheckContext, DimOrder, JobRow, ListId, Metric, ObjectId, RecordRow, RunRow, ValueRow } from "../contract";
 import { LIST_IDS, SEP } from "../contract";
 import { OBJECTS, OBJECT_BY_ID, usesList } from "../model/objects";
 import type { UsedValue } from "../engine/check";
@@ -183,6 +183,27 @@ async function metricsFromRows(t: Tick, object: ObjectId, company: string): Prom
   return metrics.filter((m) => pack.totalSql(m, { company, schema: bridge?.schema ?? {}, cutover: t.project.cutover }) === null);
 }
 
+/**
+ * The new system's default dimension order, for files that carry dimensions by position (a D365 export). Asked once per tick and only when
+ * a rule takes dimensions; a system that is not connected or cannot say gives null, and the check then says what is missing.
+ */
+async function dimOrder(t: Tick, run: RunRow | null, fields: readonly { field: string; source?: string | null }[]): Promise<DimOrder | null> {
+  if (t.dimOrder !== undefined) return t.dimOrder;
+  if (!fields.some((f) => f.field === "dimensions" && f.source)) return null;
+  const adapter = t.deps.targets[t.project.target_type];
+  const role = targetRole(run);
+  const system = (await t.store.systems(t.project.id)).find((s) => s.role === role);
+  t.dimOrder = null;
+  if (!adapter.dimensionOrder || !system || system.status !== "ok") return null;
+  try {
+    t.dimOrder = await adapter.dimensionOrder(await clientFor(t, role));
+  } catch (e) {
+    if (refused(e)) throw e;
+    console.error("migration check: dimension order not read", e instanceof Error ? e.message : e);
+  }
+  return t.dimOrder;
+}
+
 /** One page of one object. Writing the same page twice writes the same thing, so the cursor is saved last. */
 export async function checkStep(t: Tick, job: JobRow, run: RunRow | null): Promise<StepResult> {
   const object = job.object;
@@ -196,10 +217,11 @@ export async function checkStep(t: Tick, job: JobRow, run: RunRow | null): Promi
   if (cursor === null && state.reset) await resetUsed(t);
   const page = included.has(object) ? await t.store.records(pid, { object, after: cursor, limit: CHECK_PAGE }) : [];
   if (page.length) {
+    const fields = await ensureFields(t, object);
     const ctx: CheckContext = {
       object, target: t.project.target_type,
       companies: await t.store.companies(pid),
-      fields: await ensureFields(t, object),
+      fields,
       values: chosenValues(await t.store.values(pid)),
       existing: await withoutOurs(t, job, run, object, await existingCodes(t)),
       included,
@@ -207,6 +229,7 @@ export async function checkStep(t: Tick, job: JobRow, run: RunRow | null): Promi
       read: await readCodes(t, job, object, included),
       refs: new Map(),
       taken: await takenUpTo(t, job, object, cursor),
+      dimOrder: await dimOrder(t, run, fields),
     };
     const rows = page.map((r) => ({ old_company: r.old_company, old_key: r.old_key, raw: r.raw }));
     ctx.refs = await t.store.lookupRefs(pid, collectRefs(rows, ctx));
