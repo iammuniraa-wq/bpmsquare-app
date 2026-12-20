@@ -25,6 +25,18 @@ export const TIPS = {
   waiting: "Records that cannot move until someone decides. Each line opens the place to decide.",
   records: "Ready records passed every check. Waiting records need a decision first.",
   final: "This happens once. Journals arrive unposted, and your accountant posts them.",
+  modulesDrop: "Drop the client's requirements document, the exports of the old system, or a zip of them. Each file finds its place; nothing is loaded.",
+  modulesAi: "The AI reads the document and takes an answer only where it can quote it. Every answer shows the section it came from.",
+  modulesOrder: "Modules are listed in the order D365 needs them. A module opens as soon as it is built.",
+  moduleQuestions: "Answers decide which steps are needed and how D365 is set up. Answers taken from the document or the data can be changed.",
+  modulePrereqs: "Set up in the GL module. Receivables can only be loaded when these are done.",
+  moduleFlow: "Every data step has the same five parts: a template, the client's file, the AI mapping, a check and the approval.",
+  moduleFields: "The fields we know. Read every field takes the full list from the new system.",
+  moduleProposal: "The AI proposes each match. Nothing is used until you approve it.",
+  moduleManual: "Set-up that is not data. Tick each one when it is done in D365; the name and date are kept.",
+  moduleRecon: "Open invoices must add up to the receivables accounts in the ledger. The module closes only when they match, or the difference is accepted with a reason.",
+  moduleLoad: "Loads what is approved through the test run. Steps that are not data are done in D365.",
+  moduleSource: "Where the answer came from: a section of the document, or a column of a file. Not found means nobody has answered it yet.",
   clear: "Removes the copied records, the values, the secrets and the bridge token. Runs and totals stay as proof.",
 } as const;
 

@@ -7,6 +7,8 @@ import * as companies from "./companies";
 import { runCron } from "./cron";
 import * as files from "./files";
 import * as mapping from "./mapping";
+import * as modules from "./modules";
+import * as steps from "./moduleSteps";
 import * as objects from "./objects";
 import * as projects from "./projects";
 import * as systems from "./systems";
@@ -78,6 +80,7 @@ async function projectRoute(c: Ctx): Promise<Response> {
     if (rest.length === 3 && m === "PUT" && d === "keep") return pass(await mapping.putKeep(deps, id, b, request));
     return no();
   }
+  if (a === "modules") return modulesRoute(c);
   if (a === "values" && rest.length === 1 && m === "PUT") {
     await values.saveValues(deps, id, request);
     return pass(await projects.getProject(deps, id));
@@ -96,6 +99,48 @@ async function projectRoute(c: Ctx): Promise<Response> {
       case "tick": return pass(await actions.tickProject(deps, id));
     }
   }
+  return no();
+}
+
+// projects/:id/modules ...  Every address names the module and the step in the path; the handlers look both up in the module definitions.
+async function modulesRoute(c: Ctx): Promise<Response> {
+  const { deps, request, id, rest } = c;
+  const m = request.method;
+  const [, a, b, d, e, f] = rest;
+  const no = (): never => {
+    throw new ApiError(404, "Not found");
+  };
+  if (!a) return m === "GET" ? pass(await modules.listModules(deps, id)) : no();
+  if (a === "files") {
+    if (!b && m === "POST") return pass(await modules.dropFiles(deps, id, request));
+    if (b && !d && m === "DELETE") return pass(await modules.deleteFile(deps, id, b));
+    return no();
+  }
+  if (!b) return m === "GET" ? pass(await modules.getModule(deps, id, a)) : no();
+  if (b === "answers" && m === "PUT") return pass(await modules.putAnswer(deps, id, a, request));
+  if (b === "load" && m === "POST") return pass(await modules.load(deps, id, a));
+  if (b === "prereqs" && d && m === "PUT") return pass(await modules.putPrereq(deps, id, a, d, request));
+  if (b !== "steps" || !d) return no();
+  if (!e) return m === "GET" ? pass(await steps.getStep(deps, id, a, d)) : no();
+  if (f) return no();
+  if (e === "template" && m === "GET") return steps.template(deps, id, a, d);
+  if (e === "data" && m === "GET") return steps.dataFile(deps, id, a, d);
+  if (m === "POST") {
+    switch (e) {
+      case "file": return pass(await steps.stepFile(deps, id, a, d, request));
+      case "fields": return pass(await steps.readFields(deps, id, a, d, request));
+      case "propose": return pass(await steps.propose(deps, id, a, d));
+      case "check": return pass(await steps.check(deps, id, a, d));
+      case "approve": return pass(await steps.approve(deps, id, a, d));
+      case "tick": return pass(await steps.tick(deps, id, a, d, request));
+      case "posting": return pass(await steps.proposePosting(deps, id, a, d));
+      case "confirm": return pass(await steps.confirmPosting(deps, id, a, d));
+    }
+  }
+  if (m === "PATCH" && e === "proposal") return pass(await steps.patchProposal(deps, id, a, d, request));
+  if (m === "PUT" && e === "account") return pass(await steps.setPostingAccount(deps, id, a, d, request));
+  if (m === "PUT" && e === "recon") return pass(await steps.putRecon(deps, id, a, d, request));
+  if (m === "DELETE" && e === "approve") return pass(await steps.reopen(deps, id, a, d));
   return no();
 }
 

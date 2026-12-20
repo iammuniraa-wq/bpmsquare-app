@@ -37,3 +37,10 @@ export async function entityFields(client: OnlineClient, object: ObjectId): Prom
   const props = r?.Properties ?? r?.value?.[0]?.Properties ?? [];
   return { entity, fields: modelFields(props) };
 }
+
+/** The same read by the entity's own name (a module step that has no object of the common model). A name that is not a plain identifier is refused. */
+export async function entityFieldsByName(client: OnlineClient, entity: string): Promise<{ entity: string; fields: ModelField[] }> {
+  if (!/^[A-Za-z][A-Za-z0-9_]{1,59}$/.test(entity)) throw new Error("That is not an entity name");
+  const r = await client.get<{ Properties?: Prop[]; value?: { Properties?: Prop[] }[] }>(`/Metadata/PublicEntities('${entity}')`);
+  return { entity, fields: modelFields(r?.Properties ?? r?.value?.[0]?.Properties ?? []) };
+}

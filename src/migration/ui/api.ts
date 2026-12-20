@@ -7,6 +7,9 @@ import type {
   SystemRole, TargetType, TotalsView,
 } from "../contract";
 
+import type { Intake, ModulesView, ModuleView, StepDetail } from "../modules/views";
+
+export type { Intake };
 export const API_BASE = "/api/migration";
 
 /** Where the screens live. The page files (package N) mount the components on these addresses. */
@@ -61,6 +64,44 @@ export type RecordsPage = { rows: RecordView[]; next: string | null };
 export type RecordsQuery = { state?: RecordState | ""; after?: string | null; q?: string };
 
 const p = (id: string): string => `projects/${encodeURIComponent(id)}`;
+
+const m = (id: string, module: string): string => `${p(id)}/modules/${encodeURIComponent(module)}`;
+const st = (id: string, module: string, step: string): string => `${m(id, module)}/steps/${encodeURIComponent(step)}`;
+
+export const modulesApi = {
+  list: (id: string) => request<ModulesView>("GET", `${p(id)}/modules`),
+  /** One file per request: the host refuses bodies above 4.5 MB. `place` = "module:step" for a data file that was not placed. */
+  drop: (id: string, file: File, place?: string) => {
+    const form = new FormData();
+    form.set("file", file);
+    if (place) form.set("place", place);
+    return request<{ results: Intake[] }>("POST", `${p(id)}/modules/files`, form);
+  },
+  removeFile: (id: string, fileId: string) => request<{ ok: true }>("DELETE", `${p(id)}/modules/files/${encodeURIComponent(fileId)}`),
+  module: (id: string, module: string) => request<ModuleView>("GET", m(id, module)),
+  answer: (id: string, module: string, key: string, value: string | null) => request<ModuleView>("PUT", `${m(id, module)}/answers`, { key, value }),
+  prereq: (id: string, module: string, prereq: string, done: boolean) => request<ModuleView>("PUT", `${m(id, module)}/prereqs/${encodeURIComponent(prereq)}`, { done }),
+  load: (id: string, module: string) => request<ProjectView>("POST", `${m(id, module)}/load`),
+  step: (id: string, module: string, step: string) => request<StepDetail>("GET", st(id, module, step)),
+  templateUrl: (id: string, module: string, step: string): string => `${API_BASE}/${st(id, module, step)}/template`,
+  dataUrl: (id: string, module: string, step: string): string => `${API_BASE}/${st(id, module, step)}/data`,
+  stepFile: (id: string, module: string, step: string, file: File) => {
+    const form = new FormData();
+    form.set("file", file);
+    return request<StepDetail>("POST", `${st(id, module, step)}/file`, form);
+  },
+  readFields: (id: string, module: string, step: string, entity?: string) => request<StepDetail>("POST", `${st(id, module, step)}/fields`, entity ? { entity } : {}),
+  propose: (id: string, module: string, step: string) => request<StepDetail>("POST", `${st(id, module, step)}/propose`),
+  decide: (id: string, module: string, step: string, d: { approve: string[]; reject: string[] }) => request<StepDetail>("PATCH", `${st(id, module, step)}/proposal`, d),
+  check: (id: string, module: string, step: string) => request<StepDetail>("POST", `${st(id, module, step)}/check`),
+  approve: (id: string, module: string, step: string) => request<StepDetail>("POST", `${st(id, module, step)}/approve`),
+  reopen: (id: string, module: string, step: string) => request<StepDetail>("DELETE", `${st(id, module, step)}/approve`),
+  tick: (id: string, module: string, step: string, item: string, done: boolean) => request<StepDetail>("POST", `${st(id, module, step)}/tick`, { item, done }),
+  proposePosting: (id: string, module: string, step: string) => request<StepDetail>("POST", `${st(id, module, step)}/posting`),
+  postingAccount: (id: string, module: string, step: string, group: string | null, account: string) => request<StepDetail>("PUT", `${st(id, module, step)}/account`, { group, account }),
+  confirmPosting: (id: string, module: string, step: string) => request<StepDetail>("POST", `${st(id, module, step)}/confirm`),
+  recon: (id: string, module: string, step: string, body: { gl?: Record<string, number>; accept?: { reason: string } | null }) => request<StepDetail>("PUT", `${st(id, module, step)}/recon`, body),
+};
 
 export const api = {
   projects: () => request<ProjectListItem[]>("GET", "projects"),

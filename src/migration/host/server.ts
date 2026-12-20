@@ -69,7 +69,7 @@ export async function audit(s: Session, p: { id: string; label: string; action: 
 }
 
 /** The workspace's AI, metered against its monthly allowance. Off when the workspace does not have the AI module. */
-export async function askAi(s: Session, call: { system: string; prompt: string; schema: Record<string, unknown> }): Promise<unknown> {
+export async function askAi(s: Session, call: { system: string; prompt: string; schema: Record<string, unknown>; documents?: { pdfBase64: string }[] }): Promise<unknown> {
   const { data } = await s.db.from("tenants").select("features, config").eq("id", s.tenantId).maybeSingle();
   const features = (data?.features ?? {}) as Record<string, unknown>;
   if (features.ai_assistant !== true) throw new HostError("AI is switched off for this workspace", 403);
@@ -78,6 +78,7 @@ export async function askAi(s: Session, call: { system: string; prompt: string; 
     return await askStructuredMetered({
       tenantId: s.tenantId, userId: s.userId, surface: "migration_mapping", budget: resolveMonthlyBudget(config.ai_assistant?.monthly_token_budget),
       system: call.system, prompt: call.prompt, schema: call.schema, effort: "medium", maxTokens: 16000, stream: true,
+      extra: call.documents?.map((d) => ({ type: "document" as const, source: { type: "base64" as const, media_type: "application/pdf" as const, data: d.pdfBase64 } })),
     });
   } catch (e) {
     if (e instanceof AiError) throw new HostError(e.message, e.status);

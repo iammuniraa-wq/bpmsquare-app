@@ -1,0 +1,91 @@
+/* Migration cockpit, modules. Theme variables only; the base classes (card, note, pill, table) come from migration.module.css. */
+.drop { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; margin: 4px 18px 16px; padding: 16px; border: 1.5px dashed var(--line); border-radius: 14px; background: var(--panel2); }
+.drop[data-over="true"] { border-color: var(--mig-accent); background: var(--mig-soft); }
+.drop .glyph { width: 44px; height: 44px; border-radius: 11px; display: grid; place-items: center; background: var(--card-bg, var(--panel)); border: 1px solid var(--line); font-weight: 700; font-size: 12px; color: var(--muted); }
+.drop b { display: block; }
+.fileRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 18px; border-top: 1px solid var(--mig-rule); }
+.fileRow small { display: block; color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.fileRow b { overflow-wrap: anywhere; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 4px 18px 18px; }
+.mod { text-align: left; border: 1px solid var(--line); background: var(--card-bg, var(--panel)); border-radius: 13px; padding: 13px 14px; cursor: pointer; display: grid; gap: 6px; font: inherit; color: var(--ink); min-height: 92px; min-width: 0; }
+.mod:hover:not(:disabled) { border-color: var(--muted); }
+.mod:disabled { cursor: default; opacity: 0.7; }
+.mod .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: space-between; }
+.mod small { color: var(--muted); font-size: 12.5px; }
+.segs { display: flex; gap: 3px; flex-wrap: wrap; }
+.segs i { width: 9px; height: 6px; border-radius: 2px; background: var(--line); }
+.segs i.d { background: var(--mig-accent); }
+.kv { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 4px 18px 16px; }
+.kv > div { border: 1px solid var(--line); border-radius: 13px; padding: 10px 13px; min-width: 0; }
+.kv small { color: var(--muted); font-size: 12px; display: block; }
+.kv b { font-size: 17px; }
+.lay { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 14px; align-items: start; }
+.lay > * { min-width: 0; }
+.group { font-size: 12px; font-weight: 700; color: var(--muted); padding: 12px 18px 4px; letter-spacing: 0.02em; display: flex; align-items: center; gap: 4px; }
+.st { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; align-items: center; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--mig-rule); padding: 9px 18px; cursor: pointer; font: inherit; color: var(--ink); min-height: 48px; }
+.st[aria-current="true"] { background: var(--mig-soft); box-shadow: inset 3px 0 0 var(--mig-accent); }
+.st small { display: block; color: var(--muted); font-size: 12.5px; }
+.st b { font-weight: 600; overflow-wrap: anywhere; }
+.st[data-off="true"] b { color: var(--muted); font-weight: 500; }
+.dot { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 11.5px; font-weight: 700; background: var(--panel2); color: var(--muted); }
+.dot_done { background: var(--greenbg); color: var(--greenink); }
+.dot_doing { background: var(--amberbg); color: var(--amberink); }
+.dot_todo { background: var(--bluebg); color: var(--blueink); }
+.dh { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 18px 8px; }
+.dh h2 { margin: 0; font-size: 16px; }
+.dh .r { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.body { padding: 4px 18px 18px; display: grid; gap: 14px; }
+.src { display: inline-flex; align-items: center; border: 1px solid var(--line); background: var(--panel2); color: var(--muted); border-radius: 999px; padding: 2px 10px; font-size: 12px; cursor: pointer; font-family: inherit; min-height: 26px; max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+.src[data-kind="doc"] { background: var(--bluebg); color: var(--blueink); border-color: transparent; }
+.src[data-kind="data"] { background: var(--greenbg); color: var(--greenink); border-color: transparent; }
+.src[data-kind="none"] { cursor: default; }
+.q { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--mig-rule); }
+.q:first-child { border-top: 0; }
+.q small { display: block; color: var(--muted); font-size: 12.5px; }
+.q[data-open="true"] > div:first-child b::after { content: " •"; color: var(--amberink); }
+.opts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.opts button { border: 1px solid var(--line); background: var(--card-bg, var(--panel)); border-radius: 11px; padding: 6px 12px; min-height: 40px; cursor: pointer; color: var(--ink); font: inherit; }
+.opts button[aria-pressed="true"] { background: var(--mig-soft); border-color: var(--mig-accent); font-weight: 600; }
+.parts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12.5px; color: var(--muted); padding: 0 18px; }
+.parts span { padding: 4px 10px; border-radius: 999px; background: var(--panel2); }
+.parts .d { background: var(--greenbg); color: var(--greenink); }
+.parts .c { background: var(--mig-soft); color: var(--ink); font-weight: 600; }
+.boxes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 0 18px; }
+.box { border: 1px solid var(--line); border-radius: 13px; padding: 10px 13px; display: grid; gap: 4px; align-content: start; min-width: 0; }
+.box[data-on="true"] { border-color: var(--mig-accent); background: var(--mig-soft); }
+.box small { color: var(--muted); font-size: 12px; }
+.box b { overflow-wrap: anywhere; }
+.chk { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--mig-rule); min-height: 52px; cursor: pointer; }
+.chk:first-child { border-top: 0; }
+.chk input { width: 20px; height: 20px; accent-color: var(--mig-accent); }
+.chk small { display: block; color: var(--muted); font-size: 12.5px; }
+.big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.big > div { border: 1px solid var(--line); border-radius: 13px; padding: 12px 14px; min-width: 0; }
+.big small { color: var(--muted); font-size: 12px; display: block; }
+.big b { font-size: 18px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.big .ok { background: var(--greenbg); color: var(--greenink); border-color: transparent; }
+.big .bad { background: var(--redbg); color: var(--redink); border-color: transparent; }
+.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
+.pre { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 9px 18px; border-top: 1px solid var(--mig-rule); }
+.pre label { display: flex; gap: 10px; align-items: center; min-height: 40px; cursor: pointer; min-width: 0; }
+.pre label input { width: 18px; height: 18px; accent-color: var(--mig-accent); }
+.pre small { color: var(--muted); font-size: 12.5px; display: block; }
+.ptab { display: none; }
+.inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.quote { border-left: 3px solid var(--mig-accent); padding: 6px 12px; background: var(--panel2); border-radius: 0 10px 10px 0; overflow-wrap: anywhere; }
+.numIn { width: 140px; }
+
+@media (max-width: 900px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lay { grid-template-columns: minmax(0, 1fr); }
+  .lay[data-detail="true"] .stepcard, .lay[data-detail="false"] .detailcard { display: none; }
+  .ptab { display: flex; gap: 6px; margin-bottom: 10px; }
+  .ptab button { flex: 1; min-height: 44px; border: 1px solid var(--line); background: var(--card-bg, var(--panel)); border-radius: 11px; cursor: pointer; color: var(--ink); font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 8px; }
+  .ptab button[aria-selected="true"] { background: var(--mig-soft); border-color: var(--mig-accent); font-weight: 600; }
+  .boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .big { grid-template-columns: minmax(0, 1fr); }
+  .q { grid-template-columns: minmax(0, 1fr); }
+  .drop { grid-template-columns: minmax(0, 1fr); }
+  .st, .opts button, .chk { min-height: 44px; }
+}

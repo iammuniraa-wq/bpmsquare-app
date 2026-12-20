@@ -277,6 +277,8 @@ export interface TargetAdapter {
   entityFields?(client: OnlineClient, object: ObjectId): Promise<{ entity: string; fields: ModelField[] } | null>;
   /** The entity entityFields reads, without asking the new system; null when there is none. */
   entityOf?(object: ObjectId): string | null;
+  /** Every writable field of a public entity, by its name; used by the module steps that have no object of their own. */
+  entityFieldsByName?(client: OnlineClient, entity: string): Promise<{ entity: string; fields: ModelField[] }>;
   /** The order of the default dimensions in a display value, as the new system writes it. Null when it cannot be read. */
   dimensionOrder?(client: OnlineClient): Promise<DimOrder | null>;
 }
@@ -495,6 +497,9 @@ export type BridgeRows = { job: string; seq: number; columns: string[]; rows: Sc
 // POST   projects/:id/objects/:object/file      multipart: file, company -> { rows, columns }
 // PUT    projects/:id/values                    { rows: { list, old_value, new_value }[] }
 // POST   projects/:id/read | check | runs | stop | sign | final | clear        -> ProjectView
+// Modules (modules/): GET projects/:id/modules, POST projects/:id/modules/files (multipart), DELETE projects/:id/modules/files/:file,
+//   GET projects/:id/modules/:module, PUT .../:module/answers, and per step .../:module/steps/:step/(template|file|fields|propose|proposal|check|approve|tick|data|...)
+//   see api/router.ts; the shapes are in modules/views.ts. 503 { needs_update } until 0284_dm_modules.sql has run.
 // GET    projects/:id/totals                    TotalsView
 // POST   projects/:id/tick                      does a slice of the waiting work, then ProjectView
 // GET    cron                                   CRON_SECRET; a slice for every workspace
