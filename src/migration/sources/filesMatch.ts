@@ -173,7 +173,14 @@ const BY_OBJECT: Partial<Record<ObjectId, Aliases>> = {
 };
 
 /** How a column is recognised, best first. Lower is better. */
-const LABEL = 0, ID = 1, OBJECT_ALIAS = 2, GENERIC_ALIAS = 3;
+// The record's own name in its source system beats our label: a D365 customer export has a "Customer account" column AND an unrelated
+// "Number" and "Name" (the party's), so the label "Number" must not win there.
+const PREFERRED: Partial<Record<ObjectId, Aliases>> = {
+  customers: A({ number: "Customer account, CustAccount, AccountNum, Customer No., CUSTNMBR", name: "Organization name, Organisation name, Customer name, CustName, CUSTNAME" }),
+  vendors: A({ number: "Vendor account, VendAccount, Vendor No., VENDORID", name: "Organization name, Organisation name, Vendor name, VendName, VENDNAME" }),
+  items: A({ number: "Item number, ItemId, Item No., ITEMNMBR", name: "Product name, Item name, ItemName" }),
+};
+const PREFER = -1, LABEL = 0, ID = 1, OBJECT_ALIAS = 2, GENERIC_ALIAS = 3, NONE = 99;
 
 /**
  * For each field of the object, the heading of the file that is meant for it, or null. A heading belongs to one field only: the best match wins, and for equal
@@ -187,10 +194,11 @@ export function matchColumns(object: ObjectId, columns: string[]): Record<string
   const cands: { field: string; column: string; score: number; order: number }[] = [];
   def.fields.forEach((f, order) => {
     const ownAlias = own[f.id] ?? [];
+    const preferred = PREFERRED[object]?.[f.id] ?? [];
     const genAlias = GENERIC[f.id] ?? [];
     for (const h of heads) {
-      const score = h.key === norm(f.label) ? LABEL : h.key === norm(f.id) ? ID : ownAlias.includes(h.key) ? OBJECT_ALIAS : genAlias.includes(h.key) ? GENERIC_ALIAS : -1;
-      if (score >= 0) cands.push({ field: f.id, column: h.column, score, order });
+      const score = preferred.includes(h.key) ? PREFER : h.key === norm(f.label) ? LABEL : h.key === norm(f.id) ? ID : ownAlias.includes(h.key) ? OBJECT_ALIAS : genAlias.includes(h.key) ? GENERIC_ALIAS : NONE;
+      if (score !== NONE) cands.push({ field: f.id, column: h.column, score, order });
     }
   });
   cands.sort((a, b) => a.score - b.score || a.order - b.order);

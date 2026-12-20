@@ -757,3 +757,13 @@ describe("file headings for groups", () => {
     expect(filled[1]).toMatchObject({ rule: "fixed", fixed: "X" });
   });
 });
+
+describe("file headings for a D365 customer export", () => {
+  it("takes Customer account and Organization name over the party's Number and Name", async () => {
+    const { matchColumns } = await import("../sources/filesMatch");
+    const m = matchColumns("customers", ["Company", "Customer account", "Organization name", "Number", "Name", "Customer group"]);
+    expect(m.number).toBe("Customer account");
+    expect(m.name).toBe("Organization name");
+    expect(matchColumns("customers", ["No.", "Name"]).number).toBe("No.");
+  });
+});
