@@ -155,6 +155,15 @@ export async function patchProject(deps: ApiDeps, id: string, request: Request):
       patch.options = { ...p.options, control_accounts: next };
     }
   }
+  if (b.dimension_order !== undefined) {
+    // The client's order of financial dimensions; the prerequisite check compares it with D365. It changes no record.
+    const order = b.dimension_order === null ? "" : str(b.dimension_order, "Dimension order", { max: 200 });
+    if (order !== (p.options.dimension_order ?? "")) patch.options = { ...(patch.options ?? p.options), dimension_order: order || undefined };
+    if (patch.options && b.control_accounts === undefined && b.cutover === undefined) {
+      await deps.store.updateProject(p.id, { options: patch.options });
+      return;
+    }
+  }
   if (!Object.keys(patch).length) return;
   await deps.store.updateProject(p.id, patch);
   if (patch.cutover !== undefined || patch.options) {

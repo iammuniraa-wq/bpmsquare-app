@@ -3,6 +3,7 @@ import { realGate } from "./gate";
 import { ApiError, errorResponse, json } from "./http";
 import * as actions from "./actions";
 import * as bridge from "./bridge";
+import * as build from "./build";
 import * as companies from "./companies";
 import { runCron } from "./cron";
 import * as files from "./files";
@@ -78,6 +79,12 @@ async function projectRoute(c: Ctx): Promise<Response> {
     if (rest.length === 3 && m === "POST" && d === "propose") return pass(await mapping.propose(deps, id, b));
     if (rest.length === 3 && m === "PATCH" && d === "proposal") return pass(await mapping.patchProposal(deps, id, b, request));
     if (rest.length === 3 && m === "PUT" && d === "keep") return pass(await mapping.putKeep(deps, id, b, request));
+    return no();
+  }
+  if (a === "build") {
+    if (rest.length === 1 && m === "GET") return pass(await build.getBuild(deps, id));
+    if (rest.length === 2 && b === "check" && m === "POST") return pass(await build.checkBuild(deps, id));
+    if (rest.length === 3 && b === "levels" && m === "PUT") return pass(await build.markLevel(deps, id, d, request));
     return no();
   }
   if (a === "modules") return modulesRoute(c);

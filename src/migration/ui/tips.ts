@@ -37,6 +37,10 @@ export const TIPS = {
   moduleRecon: "Open invoices must add up to the receivables accounts in the ledger. The module closes only when they match, or the difference is accepted with a reason.",
   moduleLoad: "Loads what is approved through the test run. Steps that are not data are done in D365.",
   moduleSource: "Where the answer came from: a section of the document, or a column of a file. Not found means nobody has answered it yet.",
+  prereqs: "What D365 must have before anything is loaded. We only read it; nothing is changed.",
+  levels: "D365 is set up from the core upward. A level opens when the one below it is done.",
+  levelMark: "For a level we cannot read, say it is done in D365 yourself. The date is kept.",
+  dimOrder: "The order of financial dimensions the client's requirements name, for example Department-CostCenter. It is compared with D365; it changes nothing.",
   clear: "Removes the copied records, the values, the secrets and the bridge token. Runs and totals stay as proof.",
 } as const;
 
