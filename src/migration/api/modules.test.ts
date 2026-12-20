@@ -106,7 +106,7 @@ describe("the modules list", () => {
     const r = await call("GET", `projects/${id}/modules`);
     expect(r.status).toBe(200);
     const ar = r.body.modules.find((m: any) => m.id === "ar");
-    expect(ar).toMatchObject({ available: true, state: "not_started", open_questions: 11 });
+    expect(ar).toMatchObject({ available: true, state: "not_started", open_questions: 17 });
     expect(r.body.modules.filter((m: any) => !m.available).map((m: any) => m.id).sort()).toEqual(["ap", "budget", "cash", "fa", "gl"]);
     expect(ai).not.toHaveBeenCalled();
   });

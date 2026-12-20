@@ -1,4 +1,4 @@
-import type { EntityField, ModuleDef, StepDef } from "../types";
+import type { CoverageItem, CoverageState, EntityField, ModuleDef, StepDef } from "../types";
 
 // Accounts receivable on Finance & Operations. Questions, then the steps in the order D365 needs them (the order of `steps` IS the load order).
 // Entity names are as Data management shows them. The field lists are what we know without asking D365; every name is UNVERIFIED against a
@@ -10,14 +10,24 @@ const b = (name: string, label: string, o: Partial<EntityField> = {}): EntityFie
 const d = (name: string, label: string, o: Partial<EntityField> = {}): EntityField => ({ name, label, type: "date", ...o });
 
 const YN = ["Yes", "No"];
+
+// UNVERIFIED, every step made by codes() below: the entity name (as Data management would show it) and its field names are best guesses from the D365 menu
+// names, NOT read from a system. Each stays unverified until "Read every field" (entityFieldsByName) has read the entity from the project's D365 test
+// system, which replaces the field list; an entity that does not exist there becomes a manual item. Do not treat these names as facts.
+const words = (label: string): string => label.toLowerCase().replace(/[^a-z0-9]+/g, ".?");
+const codes = (id: string, label: string, group: string, part: string | undefined, entity: string, key: string, keyLabel: string, o: { on?: string; extra?: EntityField[]; section?: string } = {}): StepDef => ({
+  id, kind: "entity", label, group, part, on: o.on, section: o.section,
+  signals: { names: [words(label)], headings: [key.toLowerCase()] },
+  entity: { name: entity, fields: [t(key, keyLabel, { key: true, required: true, max: 20 }), t("Description", "Description", { max: 60 }), ...(o.extra ?? [])] },
+});
 const SET = "AR set-up";
 const MASTERS = "AR masters";
 const OPENING = "Opening balances";
 
-const steps: StepDef[] = [
+const defined: StepDef[] = [
   { id: "q", kind: "questions", label: "AR questions", group: SET },
   {
-    id: "par", kind: "entity", label: "AR parameters and number sequences", group: SET, section: "6.1",
+    id: "par", part: "Parameters", kind: "entity", label: "AR parameters and number sequences", group: SET, section: "6.1",
     entity: {
       name: "Accounts receivable parameters",
       fields: [
@@ -29,11 +39,11 @@ const steps: StepDef[] = [
     },
   },
   {
-    id: "terms", kind: "object", object: "payment_terms", label: "Terms of payment", group: SET, section: "6.1", needs: [],
+    id: "terms", part: "Payments setup", kind: "object", object: "payment_terms", label: "Terms of payment", group: SET, section: "6.1", needs: [],
     signals: { names: ["terms?.?of.?payment", "payment.?terms?"], headings: ["paymenttermid", "paymtermid", "termsofpayment", "numberofdays", "numofdays", "paymentmethod"] },
   },
   {
-    id: "mop", kind: "entity", label: "Methods of payment", group: SET, section: "6.1",
+    id: "mop", part: "Payments setup", kind: "entity", label: "Methods of payment", group: SET, section: "6.1",
     signals: { names: ["(methods?|modes?).?of.?payment", "payment.?(methods?|modes?)"], headings: ["methodofpayment", "paymmode", "paymenttype", "paymentstatus"] },
     entity: {
       name: "Customer methods of payment",
@@ -44,7 +54,7 @@ const steps: StepDef[] = [
     },
   },
   {
-    id: "pp", kind: "entity", label: "Customer posting profiles", group: SET, section: "6.1", needs: ["pp"], propose: "posting_profiles",
+    id: "pp", part: "Groups and profiles", kind: "entity", label: "Customer posting profiles", group: SET, section: "6.1", needs: ["pp"], propose: "posting_profiles",
     signals: { names: ["posting.?profiles?"], headings: ["postingprofile", "summaryaccount", "accountrelation"] },
     entity: {
       name: "Customer posting profiles",
@@ -55,11 +65,11 @@ const steps: StepDef[] = [
     },
   },
   {
-    id: "grp", kind: "object", object: "customer_groups", label: "Customer groups", group: SET, section: "6.1", needs: [],
+    id: "grp", part: "Groups and profiles", kind: "object", object: "customer_groups", label: "Customer groups", group: SET, section: "6.1", needs: [],
     signals: { names: ["customer.?groups?"], headings: ["customergroup", "customergroupid", "clearingperiod", "termsofpayment", "taxgroup"] },
   },
   {
-    id: "chg", kind: "entity", label: "Charge codes", group: SET, section: "6.4", on: "charges",
+    id: "chg", part: "Codes, forms and retention", kind: "entity", label: "Charge codes", group: SET, section: "6.4", on: "charges",
     signals: { names: ["charges?.?codes?", "^charges?$"], headings: ["chargescode", "chargecode", "chargescategory", "chargetype"] },
     entity: {
       name: "Charges codes",
@@ -70,7 +80,7 @@ const steps: StepDef[] = [
     },
   },
   {
-    id: "cred", kind: "entity", label: "Credit management", group: SET, section: "6.5", on: "credit",
+    id: "cred", part: "Credit management", kind: "entity", label: "Credit management", group: SET, section: "6.5", on: "credit",
     signals: { names: ["credit"], headings: ["creditlimittype", "blockingrule", "creditratingcode"] },
     entity: {
       name: "Credit management parameters, blocking rules",
@@ -81,7 +91,7 @@ const steps: StepDef[] = [
     },
   },
   {
-    id: "aging", kind: "entity", label: "Ageing periods", group: SET, section: "6.3",
+    id: "aging", part: "Parameters", kind: "entity", label: "Ageing periods", group: SET, section: "6.3",
     signals: { names: ["ag(e)?ing"], headings: ["agingperioddefinition", "agingperiod", "numberofdays", "periodlength"] },
     entity: {
       name: "Aging period definitions",
@@ -98,7 +108,7 @@ const steps: StepDef[] = [
     },
   },
   {
-    id: "letters", kind: "entity", label: "Collection letters", group: SET, section: "6.3", on: "letters",
+    id: "letters", part: "Codes, forms and retention", kind: "entity", label: "Collection letters", group: SET, section: "6.3", on: "letters",
     signals: { names: ["collection"], headings: ["collectionletter", "collectionlettercode", "daysbeforesending"] },
     entity: {
       name: "Collection letter codes",
@@ -106,7 +116,7 @@ const steps: StepDef[] = [
     },
   },
   {
-    id: "int", kind: "entity", label: "Interest codes", group: SET, on: "interest",
+    id: "int", part: "Codes, forms and retention", kind: "entity", label: "Interest codes", group: SET, on: "interest",
     signals: { names: ["interest"], headings: ["interestcode", "interestrate", "interestpercent"] },
     entity: {
       name: "Interest codes",
@@ -114,7 +124,7 @@ const steps: StepDef[] = [
     },
   },
   {
-    id: "ret", kind: "entity", label: "Retention terms", group: SET, section: "6.8", on: "retention",
+    id: "ret", part: "Codes, forms and retention", kind: "entity", label: "Retention terms", group: SET, section: "6.8", on: "retention",
     signals: { names: ["retention"], headings: ["retentionterms", "retentionpercent", "retentionterm"] },
     entity: {
       name: "Retention terms",
@@ -171,11 +181,172 @@ const steps: StepDef[] = [
       ],
     },
   },
+  // ---- new steps, one for each item of D365 that the cockpit loads (docs/design/migration-lean.md, "D365 coverage") -------------------------------------
+  codes("payd", "Payment days", SET, "Payments setup", "Payment days", "PaymentDayId", "Payment day"),
+  codes("psch", "Payment schedules", SET, "Payments setup", "Payment schedules", "PaymentSchedule", "Payment schedule", { on: "instalments" }),
+  codes("cdisc", "Cash discounts", SET, "Payments setup", "Cash discounts", "CashDiscountCode", "Cash discount", { on: "cashdisc", extra: [n("Percent", "Percent"), n("NumberOfDays", "Days")] }),
+  codes("nag", "Netting agreements", SET, "Payments setup", "Netting agreements", "NettingAgreement", "Netting agreement", { on: "netting" }),
+  codes("nrul", "Netting rules", SET, "Payments setup", "Netting rules", "NettingRule", "Netting rule", { on: "netting" }),
+  codes("reason", "Customer reason codes", SET, "Codes, forms and retention", "Customer reason codes", "ReasonCode", "Reason code"),
+  codes("wo", "Customer write-off reason codes", SET, "Codes, forms and retention", "Customer write-off reason codes", "WriteOffReasonCode", "Write-off reason code"),
+  codes("origin", "Invoice origin codes", SET, "Codes, forms and retention", "Invoice origin codes", "InvoiceOriginCode", "Invoice origin code"),
+  codes("fnotes", "Form notes", SET, "Codes, forms and retention", "Form notes", "FormNoteCode", "Form note", { extra: [t("Note", "Note text", { max: 250 })] }),
+  codes("edoc", "Electronic document property types", SET, "Codes, forms and retention", "Electronic document property types", "PropertyType", "Property type", { on: "zatca" }),
+  codes("bcls", "Billing classifications", SET, "Codes, forms and retention", "Billing classifications", "BillingClassification", "Billing classification", { on: "billing" }),
+  codes("bcode", "Billing codes", SET, "Codes, forms and retention", "Billing codes", "BillingCode", "Billing code", { on: "billing" }),
+  codes("bfld", "Billing code custom fields", SET, "Codes, forms and retention", "Billing code custom fields", "CustomFieldName", "Custom field", { on: "billing" }),
+  codes("achg", "Auto charges", SET, "Codes, forms and retention", "Auto charges", "AutoChargeCode", "Auto charge", { on: "charges" }),
+  codes("cchg", "Customer charge groups", SET, "Codes, forms and retention", "Customer charge groups", "CustomerChargeGroup", "Customer charge group", { on: "charges" }),
+  codes("dchg", "Delivery charges groups", SET, "Codes, forms and retention", "Delivery charges groups", "DeliveryChargeGroup", "Delivery charge group", { on: "charges" }),
+  codes("ichg", "Item charge groups", SET, "Codes, forms and retention", "Item charge groups", "ItemChargeGroup", "Item charge group", { on: "charges" }),
+  codes("pool", "Customer pools", SET, "Codes, forms and retention", "Customer pools", "CustomerPool", "Customer pool", { on: "collections" }),
+  codes("cagent", "Collections agents", SET, "Codes, forms and retention", "Collections agents", "CollectionsAgent", "Collections agent", { on: "collections" }),
+  {
+    id: "ccpar", part: "Parameters", kind: "entity", label: "Credit and collections parameters", group: SET,
+    signals: { names: ["credit.?(and)?.?collections?.?parameters?"], headings: ["collectionsparameters", "creditparameters"] },
+    // UNVERIFIED: the entity name and every field below.
+    entity: { name: "Credit and collections parameters", fields: [t("ParametersKey", "Key", { key: true, required: true }), t("InterestCode", "Default interest code"), t("CollectionLetterSequence", "Collection letter sequence"), b("ActivateCreditManagement", "Credit management on")] },
+  },
+  codes("rkterm", "Rank payment terms", SET, "Credit management", "Rank payment terms", "PaymentTerm", "Payment terms", { on: "credit", extra: [n("Rank", "Rank")] }),
+  codes("cmr", "Credit management reasons", SET, "Credit management", "Credit management reasons", "CreditManagementReason", "Reason", { on: "credit" }),
+  codes("cmg", "Credit management groups", SET, "Credit management", "Credit management groups", "CreditManagementGroup", "Credit management group", { on: "credit" }),
+  codes("acst", "Account statuses", SET, "Credit management", "Account statuses", "AccountStatus", "Account status", { on: "credit", extra: [b("Blocked", "Blocked")] }),
+  codes("rkdisc", "Rank settlement discounts", SET, "Credit management", "Rank settlement discounts", "CashDiscountCode", "Cash discount", { on: "cashdisc", extra: [n("Rank", "Rank")] }),
+  {
+    id: "hand", kind: "manual", label: "Set by hand in D365", group: SET,
+    items: [
+      { id: "fsetup", label: "Form setup", detail: "Which print form each document uses", d365: "Accounts receivable > Setup > Forms > Form setup" },
+      { id: "fsort", label: "Form sorting", detail: "How documents are sorted on the printed forms", d365: "Accounts receivable > Setup > Forms > Form sorting" },
+      { id: "pcal", label: "Payment calendar", detail: "Days on which a payment may fall due", d365: "Accounts receivable > Setup > Payments setup > Payment calendar" },
+      { id: "pcalc", label: "Payment calendar configuration", detail: "Which calendar a terms-of-payment code uses", d365: "Accounts receivable > Setup > Payments setup > Payment calendar configuration" },
+    ],
+  },
   { id: "rec", kind: "reconcile", label: "AR ageing = GL receivables", group: "Sign-off" },
+];
+
+// The order of `steps` IS the order D365 needs the records in: A set-up (payments setup, groups and profiles, codes forms and retention, parameters,
+// credit management), B masters, C opening balances, D sign-off. Questions and the manual checklists come first and are never pushed.
+const ORDER = [
+  "q", "wf", "hand",
+  "terms", "mop", "payd", "psch", "cdisc", "nag", "nrul",
+  "grp", "pp",
+  "reason", "wo", "origin", "fnotes", "edoc", "bcls", "bcode", "bfld", "chg", "achg", "cchg", "dchg", "ichg", "int", "ret", "letters", "pool", "cagent",
+  "par", "ccpar", "aging",
+  "cred", "rkterm", "cmr", "cmg", "acst", "rkdisc",
+  "cust", "addr", "bank",
+  "open", "reth",
+  "rec",
+];
+const byId = new Map(defined.map((x) => [x.id, x]));
+const steps: StepDef[] = ORDER.map((id) => {
+  const x = byId.get(id);
+  if (!x) throw new Error(`AR step ${id} is not defined`);
+  return x;
+});
+if (steps.length !== defined.length) throw new Error("AR: a step is defined but not in the load order");
+
+const L = (id: string, label: string, path: string, how: CoverageState): CoverageItem => ({ id, label, path, ...how });
+const AR_SETUP = "Accounts receivable > Setup";
+const FORMS = "Accounts receivable > Setup > Forms";
+const ADV = "Accounts receivable > Setup > Advanced notes";
+const CHARGES = "Accounts receivable > Setup > Charges setup";
+const PAY = "Accounts receivable > Setup > Payments setup";
+const NET = "Accounts receivable > Payments > Netting";
+const CC = "Credit and collections > Setup";
+const CM = "Credit and collections > Setup > Credit management setup";
+const RISK = "Credit and collections > Setup > Risk";
+const INS = "Credit and collections > Setup > Insurance and guarantees";
+const NOT_USED = (what: string): string => `${what} is not part of this migration; it can be set up in D365 when the client asks for it.`;
+
+// The read of PCBS UAT on 2026-12-20 gave this list. Every item of it is here once, with what we do about it (no gap, nothing silently left out).
+const coverage: CoverageItem[] = [
+  L("par", "Accounts receivable parameters", AR_SETUP, { state: "load", step: "par" }),
+  L("arwf", "Accounts receivable workflows", AR_SETUP, { state: "manual", step: "wf", tick: "customer" }),
+  L("grp", "Customer groups", AR_SETUP, { state: "load", step: "grp" }),
+  L("pp", "Customer posting profiles", AR_SETUP, { state: "load", step: "pp" }),
+  L("reason", "Customer reason codes", AR_SETUP, { state: "load", step: "reason" }),
+  L("wo", "Customer write-off reason codes", AR_SETUP, { state: "load", step: "wo" }),
+  L("edoc", "Electronic document property types", AR_SETUP, { state: "ifYes", step: "edoc", question: "zatca" }),
+  L("tradej", "Trade agreement journals", AR_SETUP, { state: "otherModule", module: "Sales and marketing" }),
+  L("sacls", "Sales agreement classifications", AR_SETUP, { state: "otherModule", module: "Sales and marketing" }),
+  L("origin", "Invoice origin codes", AR_SETUP, { state: "load", step: "origin" }),
+  L("bcls", "Billing classifications", AR_SETUP, { state: "ifYes", step: "bcls", question: "billing" }),
+  L("bcode", "Billing codes", AR_SETUP, { state: "ifYes", step: "bcode", question: "billing" }),
+  L("bfld", "Billing code custom fields", AR_SETUP, { state: "ifYes", step: "bfld", question: "billing" }),
+  L("duedate", "Set up calculation for invoice issue due date", AR_SETUP, { state: "notUsed", reason: NOT_USED("The invoice issue due date calculation") }),
+
+  L("fnotes", "Form notes", FORMS, { state: "load", step: "fnotes" }),
+  L("fsetup", "Form setup", FORMS, { state: "manual", step: "hand", tick: "fsetup" }),
+  L("fsort", "Form sorting", FORMS, { state: "manual", step: "hand", tick: "fsort" }),
+
+  L("angr", "Advanced notes groups", ADV, { state: "notUsed", reason: NOT_USED("Advanced notes") }),
+  L("ansetup", "Advanced notes setup", ADV, { state: "notUsed", reason: NOT_USED("Advanced notes") }),
+
+  L("achg", "Auto charges", CHARGES, { state: "ifYes", step: "achg", question: "charges" }),
+  L("chg", "Charges code", CHARGES, { state: "ifYes", step: "chg", question: "charges" }),
+  L("cchg", "Customer charge groups", CHARGES, { state: "ifYes", step: "cchg", question: "charges" }),
+  L("dchg", "Delivery charges groups", CHARGES, { state: "ifYes", step: "dchg", question: "charges" }),
+  L("ichg", "Item charge groups", CHARGES, { state: "ifYes", step: "ichg", question: "charges" }),
+  L("pchg", "Period charge rule", CHARGES, { state: "notUsed", reason: NOT_USED("Period charge rules") }),
+
+  L("mop", "Methods of payment", PAY, { state: "load", step: "mop" }),
+  L("payd", "Payment days", PAY, { state: "load", step: "payd" }),
+  L("terms", "Terms of payment", PAY, { state: "load", step: "terms" }),
+  L("psch", "Payment schedules", PAY, { state: "ifYes", step: "psch", question: "instalments" }),
+  L("cdisc", "Cash discounts", PAY, { state: "ifYes", step: "cdisc", question: "cashdisc" }),
+  L("pfee", "Payment fee", PAY, { state: "notUsed", reason: NOT_USED("Payment fees") }),
+  L("psvc", "Payment services", PAY, { state: "notUsed", reason: NOT_USED("Payment services") }),
+  L("pid", "Payment ID", PAY, { state: "notUsed", reason: NOT_USED("Payment ID") }),
+  L("pfmt", "Payment format code sets", PAY, { state: "notUsed", reason: NOT_USED("Payment format code sets") }),
+  L("pcal", "Payment calendar", PAY, { state: "manual", step: "hand", tick: "pcal" }),
+  L("pcalc", "Payment calendar configuration", PAY, { state: "manual", step: "hand", tick: "pcalc" }),
+
+  L("nag", "Netting agreements", NET, { state: "ifYes", step: "nag", question: "netting" }),
+  L("nrul", "Netting rules", NET, { state: "ifYes", step: "nrul", question: "netting" }),
+
+  L("ccpar", "Credit and collections parameters", CC, { state: "load", step: "ccpar" }),
+  L("cmwf", "Credit management workflows", CC, { state: "manual", step: "wf", tick: "credit" }),
+  L("ccreason", "Reason codes", CC, { state: "sameAs", item: "reason" }),
+  L("ccgrp", "Customer groups", CC, { state: "sameAs", item: "grp" }),
+  L("ccpp", "Customer posting profiles", CC, { state: "sameAs", item: "pp" }),
+  L("ccforms", "Forms", CC, { state: "sameAs", item: "fnotes" }),
+  L("int", "Interest codes", CC, { state: "ifYes", step: "int", question: "interest" }),
+  L("letters", "Collection letter sequence", CC, { state: "ifYes", step: "letters", question: "letters" }),
+  L("pool", "Customer pools", CC, { state: "ifYes", step: "pool", question: "collections" }),
+  L("cagent", "Collections agents", CC, { state: "ifYes", step: "cagent", question: "collections" }),
+  L("aging", "Aging period definitions", CC, { state: "ifYes", step: "aging", question: "aging" }),
+
+  L("cred", "Blocking rules", CM, { state: "ifYes", step: "cred", question: "credit" }),
+  L("rkterm", "Rank payment terms", CM, { state: "ifYes", step: "rkterm", question: "credit" }),
+  L("cmr", "Credit management reasons", CM, { state: "ifYes", step: "cmr", question: "credit" }),
+  L("cmg", "Credit management groups", CM, { state: "ifYes", step: "cmg", question: "credit" }),
+  L("acst", "Account statuses", CM, { state: "ifYes", step: "acst", question: "credit" }),
+  L("rkdisc", "Rank settlement discounts", CM, { state: "ifYes", step: "rkdisc", question: "cashdisc" }),
+
+  L("score", "Scoring groups", RISK, { state: "notUsed", reason: NOT_USED("Credit risk scoring") }),
+  L("risk", "Risk classification", RISK, { state: "notUsed", reason: NOT_USED("Credit risk classification") }),
+  L("autolim", "Automatic credit limits", RISK, { state: "notUsed", reason: NOT_USED("Automatic credit limits") }),
+  L("instype", "Insurance types", INS, { state: "notUsed", reason: NOT_USED("Credit insurance") }),
+  L("covtype", "Coverage types", INS, { state: "notUsed", reason: NOT_USED("Credit insurance") }),
+  L("proc", "Process automations", "Credit and collections > Setup > Collections process setup", { state: "notUsed", reason: NOT_USED("Collections process automation") }),
+
+  L("ret", "Retention terms", "Project management and accounting", { state: "ifYes", step: "ret", question: "retention" }),
+
+  L("cust", "Customers", "Accounts receivable > Customers", { state: "load", step: "cust" }),
+  L("addr", "Addresses and contacts", "Accounts receivable > Customers", { state: "load", step: "addr" }),
+  L("bank", "Customer bank accounts", "Accounts receivable > Customers", { state: "load", step: "bank" }),
+
+  L("open", "Open invoices and advances", "Opening balances", { state: "load", step: "open" }),
+  L("reth", "Retentions held", "Opening balances", { state: "ifYes", step: "reth", question: "retention" }),
+  L("rec", "AR ageing = GL receivables", "Sign-off", { state: "load", step: "rec" }),
+
+  L("daily", "Orders, invoices, payment journals, periodic tasks and inquiries", "Accounts receivable > Orders, Invoices, Payments, Periodic tasks, Inquiries", { state: "dailyWork" }),
 ];
 
 export const AR_MODULE: ModuleDef = {
   id: "ar", label: "Accounts receivable", frd: "6", find: "accounts receivable, customers, credit and collections, customer invoices, retention", available: true, targets: ["fo"],
+  sequences: ["Customer account", "Free text invoice", "Customer payment journal"],
+  coverage,
   prereqs: [
     { id: "cur", kind: "confirm", label: "Currencies and rates", sub: "GL module", section: "3.5" },
     { id: "coa", kind: "object", object: "main_accounts", label: "Chart of accounts", sub: "GL module", section: "3.1" },
@@ -200,6 +371,12 @@ export const AR_MODULE: ModuleDef = {
     { key: "pp", label: "Receivables account: one for all, or one per customer group?", sub: "A requirements document often asks for posting profiles without saying how many.", options: ["One for all", "Per customer group"], find: "customer posting profiles and the receivables account, one for all or per customer group" },
     { key: "interest", label: "Interest on overdue invoices?", options: YN, find: "interest charged on overdue customer invoices" },
     { key: "aging", label: "Ageing buckets", sub: "Often only 'configurable'.", options: ["30 / 60 / 90 / 180 / 180+", "30 / 60 / 90 / 90+"], find: "ageing periods or buckets of the customer ageing" },
+    { key: "zatca", label: "ZATCA e-invoicing from D365?", options: YN, find: "ZATCA or electronic invoicing (e-invoice) sent from the system to the tax authority" },
+    { key: "billing", label: "Free text invoices with billing codes?", options: YN, find: "free text invoices and billing codes or billing classifications" },
+    { key: "instalments", label: "Payment in instalments?", options: YN, find: "customers paying an invoice in instalments or on a payment schedule" },
+    { key: "cashdisc", label: "Cash discounts for early payment?", options: YN, find: "cash discounts for early payment of customer invoices" },
+    { key: "netting", label: "Net customer against vendor balances?", options: YN, find: "netting a customer's balance against the same party as a vendor" },
+    { key: "collections", label: "Collections team works in D365?", options: YN, find: "a collections team that follows overdue customers in the system (customer pools, collections agents)" },
     { key: "number", label: "Customer numbers", sub: "Keep the old numbers or start a new sequence.", options: ["Keep old numbers", "New sequence"], find: "customer account numbering and number sequences" },
   ],
   steps,
