@@ -17,6 +17,8 @@ export default function FiltersDrawer() {
   const board = ui.view === "plan" ? ui.board : "precast";
   const thick = useMemo(() => [...new Set(data.items.filter((i) => i.board === board && i.shape.thickness_mm).map((i) => i.shape.thickness_mm as number))].sort((a, b) => a - b), [data.items, board]);
   const tables = useMemo(() => new Set(data.moulds.filter((m) => m.board === "precast" && m.table_no !== null).map((m) => m.table_no)).size, [data.moulds]);
+  // Only projects that have pieces, and the one chosen: a workspace has many projects without a single element yet.
+  const projects = useMemo(() => { const has = new Set(data.items.map((i) => i.project_id)); return data.projects.filter((p) => has.has(p.id) || p.id === ui.projectId); }, [data.items, data.projects, ui.projectId]);
   const fresh = (w: number) => suggestions.filter((x) => data.weeks[w]?.includes(x.plan_date)).length;
   return (
     <div className={v.fil}>
@@ -25,7 +27,7 @@ export default function FiltersDrawer() {
       </div>
       {hc && <div><b>Day</b><Chips guide="day" now={ui.day} on={(d) => setUi({ day: d })} list={(data.weeks[ui.week] ?? []).map((d): Chip<string> => [d, dayName(d, data.today)])} /></div>}
       <div><b>Project</b>
-        <Chips guide="project" now={ui.projectId} on={(p) => setUi({ projectId: p })} list={[[null, "All"], ...data.projects.map((p): Chip<string | null> => [p.id, p.name])]} />
+        <Chips guide="project" now={ui.projectId} on={(p) => setUi({ projectId: p })} list={[[null, "All"], ...projects.map((p): Chip<string | null> => [p.id, p.name])]} />
       </div>
       <div><b>Thickness</b>
         <Chips guide="thickness" now={ui.thickness} on={(t) => setUi({ thickness: t })} list={[[null, "All"], ...thick.map((t): Chip<number | null> => [t, `${t} mm`])]} />

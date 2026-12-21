@@ -1,6 +1,6 @@
-import { fmtDay, findMould } from "./ask";
-import { fillLines, groupItems, plannableDays, suggestPrecast, type Board } from "./planners";
-import { mouldLabel, placementProblem, type OnBoard } from "./rules";
+import { fmtDay, findMould } from "./words";
+import { fillLines, groupItems, plannableDays, suggestedOnBoard, suggestPrecast, type Board } from "./planners";
+import { mouldLabel, placementProblem } from "./rules";
 import type { ListRow } from "./importList";
 import type { PlanItem, Suggestion } from "./types";
 
@@ -9,6 +9,8 @@ import type { PlanItem, Suggestion } from "./types";
 
 export type ListPlan = { suggestions: Suggestion[]; /** Pieces that got a place. */ placed: number; /** Rows (or part of a row) that got none, with the reason. */ left: { row: number; sku: string; pieces: number; why: string }[]; message: string };
 
+/** A rule names a day as 2026-12-25; people read Fri 25 Dec. */
+const dayWords = (why: string, day: string) => why.replaceAll(day, fmtDay(day));
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 let seq = 0;
 const key = () => `x${Date.now().toString(36)}${++seq}`;
@@ -17,14 +19,8 @@ export function planFromList(rows: readonly ListRow[], items: ReadonlyMap<string
   const out: Suggestion[] = [], left: ListPlan["left"] = [];
   const days = b.weeks.flat(), open = plannableDays(days, b.today, b.settings);
   const asked = new Map<string, number>();
-  const onBoard = (): OnBoard[] => {
-    const slot = new Map<string, number>();
-    return [...taken, ...out].map((s) => {
-      const i = items.get(s.element_item_id), k = `${s.mould_id}|${s.plan_date}`, n = (slot.get(k) ?? 0) + 1;
-      slot.set(k, n);
-      return { id: s.key, mould_id: s.mould_id, plan_date: s.plan_date, slot_no: n, length_m: i?.board === "hollow_core" ? (i.shape.width_mm ?? 0) / 1000 : null, thickness_mm: i?.shape.thickness_mm ?? null, strands: i?.shape.strands ?? null };
-    });
-  };
+  const onBoard = () => suggestedOnBoard([...taken, ...out], items);
+  const later: string[] = [];
 
   const auto: { item: PlanItem; qty: number; date: string | null; row: number }[] = [];
   for (const r of rows) {
@@ -40,10 +36,16 @@ export function planFromList(rows: readonly ListRow[], items: ReadonlyMap<string
     const mould = r.mould ? findMould(r.mould, b.moulds) : null;
     if (r.mould && !mould) { left.push({ row: r.row, sku: item.sku, pieces: qty, why: `no mould called "${r.mould}"` }); continue; }
     if (mould && r.date) {
+      const date = r.date;
       for (let k = 0; k < qty; k++) {
-        const why = placementProblem({ element: item, mould, day: r.date, today: b.today, settings: b.settings, entries: [...b.entries, ...onBoard()] });
-        if (why) { left.push({ row: r.row, sku: item.sku, pieces: qty - k, why: `${mouldLabel(mould)} on ${fmtDay(r.date)}: ${why}` }); break; }
-        out.push({ key: key(), element_item_id: item.id, mould_id: mould.id, plan_date: r.date, group: "excel", group_label: "From your list", why: "Your list names this mould and day." });
+        const entries = [...b.entries, ...onBoard()];
+        const blocks = (day: string) => placementProblem({ element: item, mould, day, today: b.today, settings: b.settings, entries });
+        const why = blocks(date);
+        // A later day only when the day asked for is still to come: an old list must not fill next week by itself.
+        const day = !why ? date : date > b.today ? open.find((d) => d > date && !blocks(d)) : undefined;
+        if (!day) { left.push({ row: r.row, sku: item.sku, pieces: qty - k, why: `${mouldLabel(mould)} on ${fmtDay(date)}: ${dayWords(why!, date)}` }); break; }
+        if (why) later.push(`${item.sku} on ${mouldLabel(mould)}, ${fmtDay(day)}`);
+        out.push({ key: key(), element_item_id: item.id, mould_id: mould.id, plan_date: day, group: "excel", group_label: "From your list", why: why ? `Your list says ${fmtDay(date)}, but that place cannot be used. This is the next free day of the same mould.` : "Your list names this mould and day." });
       }
       continue;
     }
@@ -77,9 +79,10 @@ export function planFromList(rows: readonly ListRow[], items: ReadonlyMap<string
   }
 
   const pieces = left.reduce((s, l) => s + l.pieces, 0);
-  const names = [...new Set(left.map((l) => l.sku))].slice(0, 3).join(", ");
+  const some = (list: readonly string[]) => `${list.slice(0, 2).join("; ")}${list.length > 2 ? `; and ${list.length - 2} more` : ""}`;
+  const reasons = some(left.map((l) => `${l.sku} (${l.why})`));
   const message = out.length === 0
     ? `Nothing could be placed from the list.${left[0] ? ` ${left[0].sku}: ${left[0].why}.` : ""}`
-    : `${plural(out.length, "place")} suggested from your list.${pieces ? ` ${plural(pieces, "piece")} could not be placed (${names}${new Set(left.map((l) => l.sku)).size > 3 ? " and more" : ""}).` : ""}`;
+    : `${plural(out.length, "place")} suggested from your list.${later.length ? ` ${plural(later.length, "piece")} moved to the next free day: ${some(later)}.` : ""}${pieces ? ` ${plural(pieces, "piece")} could not be placed: ${reasons}.` : ""}`;
   return { suggestions: out, placed: out.length, left, message };
 }

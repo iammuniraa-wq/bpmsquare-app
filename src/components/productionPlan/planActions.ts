@@ -35,6 +35,20 @@ export function createCore(host: Host) {
     try { return await fn(); } finally { inflight--; host.busy(-1); }
   };
 
+  /** What is where, as one text: tells whether a reload brought a change made by someone else. */
+  const placesOf = (d: PlanBoard) => d.entries.map((e) => `${e.element_item_id}/${e.piece_no}@${e.mould_id}/${e.plan_date}/${e.status}`).sort().join();
+  /** Looks whether the plan changed on the server and loads it when it did. True = other people's changes are now on the screen. Quiet when there is no connection. */
+  const sync = async (): Promise<boolean> => {
+    const l = L();
+    if (inflight > 0 || l.ui.pick || !l.data.stamp) return false;
+    const r = await api<{ stamp: string | null }>("GET", "/stamp");
+    if (!r.ok || !r.data.stamp || inflight > 0 || r.data.stamp === L().data.stamp) return false;
+    const before = placesOf(L().data);
+    await refresh();
+    const now = L().data;
+    return now.stamp === r.data.stamp && placesOf(now) !== before;
+  };
+
   const refresh = async (day?: string): Promise<void> => {
     const l = L(), mine = ++rseq;
     const q = new URLSearchParams({ week: day && weekOf(l.data.weeks, day) < 0 ? day : l.data.weekStart });
@@ -180,7 +194,7 @@ export function createCore(host: Host) {
     void refresh();
   };
 
-  return { L, track, refresh, accept, drop, placeMany, takeOff, markCast, removeSuggestions };
+  return { L, track, refresh, sync, accept, drop, placeMany, takeOff, markCast, removeSuggestions };
 }
 export type Core = ReturnType<typeof createCore>;
 

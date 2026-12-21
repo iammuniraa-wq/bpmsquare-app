@@ -148,7 +148,8 @@ export function TabsProvider({ children, trackTabs = true }: { children: React.R
   useEffect(() => {
     if (!trackTabs || initRef.current) return;
     initRef.current = true;
-    const stored = load();
+    // A tab opened before its page had a name was stored under the last part of its address: it takes the name now.
+    const stored = load().map((t) => (t.title === t.href.split("?")[0].split("/").filter(Boolean).pop() ? { ...t, ...tabMeta(t.href) } : t));
     tabsRef.current = stored.length ? stored : [];
     setTabs(tabsRef.current);
   }, [trackTabs]);

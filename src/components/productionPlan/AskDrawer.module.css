@@ -7,9 +7,13 @@
 .input:focus-visible { outline: 2px solid var(--pp-acc); outline-offset: 2px; }
 .send { border: 1px solid var(--pp-navy); background: var(--pp-navy); color: var(--pp-onnavy); border-radius: 999px; min-height: 44px; padding: 0 18px; font-weight: 600; cursor: pointer; flex: none; }
 .send:disabled { opacity: .45; cursor: not-allowed; }
+.told { display: flex; align-items: center; gap: 10px 16px; padding: 4px 8px 4px 16px; }
+.told p { flex: 1; min-width: 0; margin: 0; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.bad { background: var(--pp-badbg); border-radius: 14px; padding-block: 10px; }
 .ideas { display: flex; flex-wrap: wrap; gap: 6px; }
 .idea { border: 0; background: var(--pp-soft); color: var(--pp-ink); border-radius: 999px; min-height: 44px; padding: 0 14px; font-size: 13.5px; cursor: pointer; text-align: left; }
 .idea:disabled { opacity: .5; cursor: progress; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (min-width: 861px) { .idea { min-height: 36px; } }
+@media (max-width: 860px) { .told { flex-direction: column; align-items: stretch; padding-inline: 8px; } .told p { flex: none; } }
 @media (prefers-reduced-motion: reduce) { .bar, .idea { transition: none; } }

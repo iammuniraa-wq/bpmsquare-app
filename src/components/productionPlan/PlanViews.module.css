@@ -80,7 +80,7 @@
 .todo small { display: block; font-size: 13px; color: var(--pp-ink2); }
 .todo > span:nth-child(2) { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .todo .q { margin-left: auto; font-size: 13px; white-space: nowrap; flex: none; }
-.todo .two { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.todo .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .thumb { flex: none; width: 72px; display: grid; place-items: center; }
 .sug { border-top: 1px solid var(--pp-line); padding: 10px 0 4px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .sug p { margin: 0; font-size: 14px; color: var(--pp-ink2); }

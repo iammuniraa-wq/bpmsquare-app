@@ -23,19 +23,27 @@ describe("planFromList", () => {
     expect(p.suggestions[0]).toMatchObject({ element_item_id: "i1", mould_id: "m14b", plan_date: "2026-12-27" });
   });
   it("says why a place is refused", () => {
-    const taken = planFromList([row({ mould: "14A", date: "2026-12-27" })], items, board(), 3);
-    expect(taken.suggestions).toHaveLength(0);
-    expect(taken.left[0].why).toContain("taken");
+    const other = planFromList([row({ item_id: "h1", mould: "14A", date: "2026-12-28" })], items, board(), 3);
+    expect(other.suggestions).toHaveLength(0);
+    expect(other.left[0].why).toContain("needs a line");
     const past = planFromList([row({ mould: "14B", date: "2026-12-20" })], items, board(), 3);
     expect(past.left[0].why).toContain("passed");
     const unknown = planFromList([row({ mould: "99Z", date: "2026-12-27" })], items, board(), 3);
     expect(unknown.left[0].why).toContain("no mould called");
-    expect(taken.message).toContain("Nothing could be placed");
+    expect(other.message).toContain("Nothing could be placed");
   });
-  it("two pieces of one row do not share a one-casting mould", () => {
+  it("a taken place or a second piece goes to the next free day of the same mould, and it is said", () => {
     const p = planFromList([row({ qty: 2, mould: "14B", date: "2026-12-28" })], items, board(), 3);
+    expect(p.suggestions.map((s) => [s.mould_id, s.plan_date])).toEqual([["m14b", "2026-12-28"], ["m14b", "2026-12-29"]]);
+    expect(p.left).toEqual([]);
+    expect(p.message).toContain("1 piece moved to the next free day: IPL-1 on 14B, Tue 29 Dec");
+    const taken = planFromList([row({ mould: "14A", date: "2026-12-27" })], items, board(), 3);
+    expect(taken.suggestions[0].plan_date).toBe("2026-12-28");
+  });
+  it("never moves a day that has passed, and says every reason with the day in words", () => {
+    const p = planFromList([row({ mould: "14B", date: "2026-12-20" }), row({ mould: "14B", date: "2026-12-28" })], items, board(), 3);
     expect(p.suggestions).toHaveLength(1);
-    expect(p.left[0]).toMatchObject({ pieces: 1 });
+    expect(p.message).toMatch(/could not be placed: IPL-1 \(14B on Sun 20 Dec: That day has passed/);
   });
   it("rows without a place get one from the planner, for just their quantity", () => {
     const p = planFromList([row({ qty: 2 }), row({ row: 3, item_id: "i2", qty: 1 })], items, board(), 2);

@@ -83,6 +83,8 @@ export type PlanBoard = {
   ordersWired: boolean;
   /** This workspace can use the AI in the Ask bar and the drawing reader. */
   aiReady: boolean;
+  /** Changes whenever a piece, a mould, a need or an item's details change. The screen asks for it now and then, and loads the board again when it differs. */
+  stamp?: string | null;
 };
 
 /** A place the planner proposes. Nothing is stored until a person accepts it. `entry_id` = an existing piece that moves. */
@@ -100,6 +102,9 @@ export type AskAction =
   | { kind: "fill_lines"; day?: string | null }
   | { kind: "mould_down"; mould_id: string; from: string; to?: string | null }
   | { kind: "find"; element_item_id: string }
+  /** One piece per place. `entry_id` = the planned piece that moves (then there is one place). */
+  | { kind: "place"; element_item_id: string; places: { mould_id: string; day: string }[]; entry_id?: string }
+  | { kind: "todo"; board: BoardKind; project_id?: string }
   | { kind: "answer" };
 export type AskAnswer = { say: string; action: AskAction };
 

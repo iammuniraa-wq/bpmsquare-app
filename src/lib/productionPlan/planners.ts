@@ -16,6 +16,16 @@ export const weekFirstDay = (s: Pick<PlanSettings, "workingDays">): number => fi
 /** The days a new casting may go on: after today, worked, not closed. */
 export const plannableDays = (days: readonly string[], today: string, s: Pick<PlanSettings, "workingDays" | "closedDays">): string[] => days.filter((d) => d > today && isWorkday(d, s));
 
+/** Suggested pieces as if they were on the board, for the rules: a place offered to one piece is not free for another. */
+export function suggestedOnBoard(list: readonly Suggestion[], items: ReadonlyMap<string, PlanItem>): OnBoard[] {
+  const slot = new Map<string, number>();
+  return list.map((s) => {
+    const i = items.get(s.element_item_id), k = `${s.mould_id}|${s.plan_date}`, n = (slot.get(k) ?? 0) + 1;
+    slot.set(k, n);
+    return { id: s.key, mould_id: s.mould_id, plan_date: s.plan_date, slot_no: n, length_m: i?.board === "hollow_core" ? (i.shape.width_mm ?? 0) / 1000 : null, thickness_mm: i?.shape.thickness_mm ?? null, strands: i?.shape.strands ?? null };
+  });
+}
+
 // ── Groups ───────────────────────────────────────────────────────────────
 
 const typeText = (i: Pick<PlanItem, "type_name" | "type_code">) => i.type_name ?? i.type_code ?? "No type";

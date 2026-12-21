@@ -41,13 +41,13 @@ export function usePlanState(initial: PlanBoard, projectProp: string | null) {
 
   const [voice] = useState(() => new Voice(setMsg));
   useEffect(() => () => voice.dispose(), [voice]);
-  const { say, fail, undoable, dismiss, undoLast } = voice;
+  const { say, ask, fail, undoable, dismiss, undoLast } = voice;
 
   const setUi = useCallback((patch: Partial<PlanUi>) => setUiState((prev) => applyUi(prev, patch, getLive().data)), [getLive]);
   const busy = useCallback((d: 1 | -1) => setBusyN((n) => Math.max(0, n + d)), []);
 
   const [parts] = useState(() => {
-    const host: Host = { live: getLive, setData, setSuggestions, setUi, setOpened, busy, say, fail, undoable };
+    const host: Host = { live: getLive, setData, setSuggestions, setUi, setOpened, busy, say, ask, fail, undoable };
     const core = createCore(host);
     return { core, items: createItemActions(host, core), plan: createProposals(host, core), host };
   });
@@ -68,6 +68,22 @@ export function usePlanState(initial: PlanBoard, projectProp: string | null) {
       saveItem: items.saveItem, readDrawing: items.readDrawing, saveNeed: items.saveNeed, saveSettings: items.saveSettings, release: plan.release, takeBack: plan.takeBack,
     };
   }, [parts, say, fail]);
+
+  // A question is about the week, board and project on the screen: it goes when they change.
+  useEffect(() => { voice.dropQuestion(); }, [voice, ui.view, ui.board, ui.week, ui.projectId]);
+
+  // Several planners work on one plan: what another one changed comes in by itself, while this window is looked at.
+  useEffect(() => {
+    let on = false;
+    const look = async () => {
+      if (on || document.hidden) return;
+      on = true;
+      try { if (await parts.core.sync()) voice.changed("Someone changed the plan. You see the latest."); } finally { on = false; }
+    };
+    const every = setInterval(() => void look(), 20_000), back = () => void look();
+    document.addEventListener("visibilitychange", back);
+    return () => { clearInterval(every); document.removeEventListener("visibilitychange", back); };
+  }, [parts, voice]);
 
   const visible = useCallback(
     (i: PlanItem | undefined) => !i || ((ui.projectId === null || i.project_id === ui.projectId) && (ui.thickness === null || i.shape.thickness_mm === ui.thickness)),

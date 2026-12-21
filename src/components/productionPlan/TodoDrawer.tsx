@@ -20,7 +20,8 @@ export default function TodoDrawer() {
   const field = useRef<HTMLInputElement>(null);
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
-  useEffect(() => { if (window.innerWidth > 860) field.current?.focus(); }, []);
+  const shownNow = ui.drawer === "todo";
+  useEffect(() => { if (shownNow && window.innerWidth > 860) field.current?.focus(); }, [shownNow]);
 
   const q = ui.find.trim().toLowerCase();
   const list = useMemo(() => data.items.filter((i) => i.board === (hc ? "hollow_core" : "precast") && i.remaining > 0 && visible(i) && `${i.sku} ${i.project_name}`.toLowerCase().includes(q))
@@ -46,7 +47,8 @@ export default function TodoDrawer() {
       <button key={i.id} type="button" className={`${v.todo} ${picked ? v.todoPick : ""} ${i.lock ? v.todoLocked : ""}`} aria-pressed={picked} data-guide="plan.todo.row" title={i.lock_why ?? undefined}
         {...(i.lock ? {} : { "data-drag": `${hc ? "line" : "item"}:${i.id}`, "data-lens": `${i.id}|||` })} onClick={() => choose(i)}>
         <span className={v.thumb}><PieceThumb look={lookOf(i)} pxPerM={hc ? 4 : 8.5} /></span>
-        <span><b>{i.sku}</b><small className={v.two}>{i.project_name}{hc && i.shape.width_mm ? `, ${(i.shape.width_mm / 1000).toFixed(1)} m` : ""}{!sizeKnown(i) ? ", size not known" : ""}{i.lock ? `, ${i.lock.toLowerCase()}` : ""}</small></span>
+        <span><b>{i.sku}</b><small className={v.one}>{hc && i.shape.width_mm ? `${(i.shape.width_mm / 1000).toFixed(1)} m, ` : ""}{i.project_name}</small>
+          {(i.lock || !sizeKnown(i)) && <small>{[i.lock, !sizeKnown(i) && (i.lock ? "size not known" : "Size not known")].filter(Boolean).join(", ")}</small>}</span>
         <span className={v.q}>{i.remaining} of {i.pieces} left</span>
       </button>
     );

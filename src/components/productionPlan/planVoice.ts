@@ -9,17 +9,26 @@ export const stayMs = (text: string, actions: number, bad: boolean): number => M
 export class Voice {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private n = 0;
+  private asking = false;
+  private showing = false;
   private backs: { back: () => Promise<void> | void }[] = [];
   constructor(private show: (m: Msg | null) => void) {}
 
-  private put = (text: string, actions: SayAction[], bad: boolean): void => {
+  private put = (text: string, actions: SayAction[], bad: boolean, stays = false): void => {
     if (this.timer) clearTimeout(this.timer);
+    this.asking = stays;
+    this.showing = true;
     this.show({ id: ++this.n, text, actions, bad });
-    this.timer = setTimeout(() => this.show(null), stayMs(text, actions.length, bad));
+    this.timer = stays ? null : setTimeout(this.dismiss, stayMs(text, actions.length, bad));
   };
   say = (text: string, actions: SayAction[] = []): void => this.put(text, actions, false);
   fail = (text: string): void => this.put(text, [], true);
-  dismiss = (): void => { if (this.timer) clearTimeout(this.timer); this.show(null); };
+  /** A question that changes something when answered: it stays until a person answers it, says something else, or leaves what it was about. */
+  ask = (text: string, actions: SayAction[]): void => this.put(text, actions, false, true);
+  dropQuestion = (): void => { if (this.asking) this.dismiss(); };
+  /** Someone else changed the plan. An open question counted the old one, so it goes; any other message stays. */
+  changed = (text: string): void => { if (this.asking || !this.showing) this.put(text, [], false); };
+  dismiss = (): void => { if (this.timer) clearTimeout(this.timer); this.asking = false; this.showing = false; this.show(null); };
   dispose = (): void => { if (this.timer) clearTimeout(this.timer); };
 
   undoable = (back: () => Promise<void> | void): SayAction => {

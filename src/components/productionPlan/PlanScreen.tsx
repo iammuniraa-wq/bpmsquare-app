@@ -80,7 +80,7 @@ export default function PlanScreen({ initial, projectId }: { initial: PlanBoard;
       <div ref={root} className={`${s.root} ${ui.folded ? s.folded : ""} ${ui.full ? s.full : ""}`} data-guide="plan.root" aria-busy={store.busy}>
         <TopBar peek={peek} setPeek={setPeek} />
         <Edges peek={peek}>{page}</Edges>
-        <div className={`${s.say} ${msg ? s.sayOn : ""} ${msg?.bad ? s.sayBad : ""}`} role={msg?.bad ? "alert" : "status"} data-guide="plan.say">
+        <div className={`${s.say} ${ui.drawer ? s.sayUp : ""} ${ui.drawer === "ask" || ui.drawer === "filters" || ui.drawer === "colours" ? s.sayTop : ""} ${msg ? s.sayOn : ""} ${msg?.bad ? s.sayBad : ""}`} role={msg?.bad ? "alert" : "status"} data-guide="plan.say">
           {msg && <>
             <span>{msg.text}</span>
             {msg.actions.map((a, i) => <button key={a.label} type="button" className={i ? s.quiet : undefined} data-guide={`plan.say.${i}`} onClick={() => { dismiss(); a.run(); }}>{a.label}</button>)}

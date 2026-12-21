@@ -416,15 +416,27 @@ export async function planAiReady(ctx: Pick<PlanCtx, "supabase" | "tenantId">): 
   return aiConfigured() && (await tenantHasFeature(ctx.supabase, ctx.tenantId, "ai_assistant"));
 }
 
+const STAMPED = ["production_plan_entries", "production_moulds", "production_site_needs", "production_item_details"] as const;
+
+/** How many rows each plan table holds and when one last changed. Null when it cannot be read: the screen then keeps the board it has. */
+export async function loadStamp(admin: SupabaseClient, tenantId: string): Promise<string | null> {
+  const parts = await Promise.all(STAMPED.map(async (t) => {
+    const { data, count, error } = await admin.from(t).select("updated_at", { count: "exact" }).eq("tenant_id", tenantId).order("updated_at", { ascending: false }).limit(1);
+    return error ? null : `${count ?? 0}@${(data?.[0] as { updated_at?: string } | undefined)?.updated_at ?? ""}`;
+  }));
+  return parts.includes(null) ? null : parts.join("|");
+}
+
 export async function loadBoard(ctx: PlanCtx, opts: { week?: string | null } = {}): Promise<PlanBoard> {
-  const cfg = await loadPlanConfig(ctx.admin, ctx.tenantId);
+  // The stamp is read before the rest: a change made while the board loads leaves the stamp old, and the next check loads it again.
+  const [cfg, stamp] = await Promise.all([loadPlanConfig(ctx.admin, ctx.tenantId), loadStamp(ctx.admin, ctx.tenantId)]);
   const today = todayIso();
   const weekStart = weekStartOf(opts.week ?? today, firstWeekday(cfg.settings.workingDays));
   const weeks = boardWeeks(weekStart, cfg.settings, WINDOW_WEEKS);
   const [writer, aiReady] = await Promise.all([orderWriterFor(ctx.admin, ctx.tenantId), planAiReady(ctx)]);
   const empty: PlanBoard = {
     pending: false, moulds: [], entries: [], items: [], projects: [], needs: [], settings: cfg.settings, today, weekStart, weeks,
-    canEdit: ctx.canEdit, isAdmin: ctx.role === "admin", ordersWired: writer.wired, aiReady,
+    canEdit: ctx.canEdit, isAdmin: ctx.role === "admin", ordersWired: writer.wired, aiReady, stamp,
   };
   const [{ pending, moulds }, ent] = await Promise.all([
     loadMoulds(ctx.admin, ctx.tenantId),

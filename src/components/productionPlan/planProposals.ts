@@ -6,7 +6,7 @@ import { api } from "./planApi";
 import type { Host } from "./planHost";
 import type { Core } from "./planActions";
 import type { PlanActions, PlanUi } from "./planStore";
-import { dayLong, dayShort, plural } from "./planUi";
+import { dayLong, dayShort, plural, weekLabel } from "./planUi";
 import { weekOf } from "./planPlace";
 
 // What the planner proposes: places shown as suggestions (nothing stored until a person accepts), a mould that goes down, and the release of a week.
@@ -129,7 +129,8 @@ export function createProposals(host: Host, core: Core) {
       const out = new Set(o.left.map((x) => x.id)), fresh = list.filter((e) => e.status === "planned" && !out.has(e.id)).map((e) => e.id);
       host.say(`${parts.join(", ")}.${o.wired ? "" : " D365 does not take orders from here yet."}${left}`, o.created === 0 && fresh.length ? [host.undoable(async () => { await sendBack(fresh); })] : []);
     };
-    host.say(wired ? `Send ${plural(list.length, "piece")} of this week to D365 as production orders?` : `Release ${plural(list.length, "piece")} of this week? D365 does not take orders from here yet, so they wait there.`,
+    const label = weekLabel(l.data, l.ui.week), when = label === "This week" ? "this week" : `the week ${label.toLowerCase().startsWith("from") ? `f${label.slice(1)}` : label}`;
+    host.ask(wired ? `Send ${plural(list.length, "piece")} of ${when} to D365 as production orders?` : `Release ${plural(list.length, "piece")} of ${when}? D365 does not take orders from here yet, so they wait here.`,
       [{ label: wired ? "Send" : "Release", run: () => void go() }, { label: "Not now", run: () => {} }]);
   };
 
