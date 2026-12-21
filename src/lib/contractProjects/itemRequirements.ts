@@ -23,6 +23,8 @@ export type RequirementLine = {
   sent_at: string | null;
   drawing_id: string | null;
   revision_id: string | null;
+  /** Written from the production plan (0288): the plan keeps it up to date until it is sent. */
+  from_plan?: boolean;
 };
 
 export const TABLE_BAY_NOT_SENT = "Not sent yet: D365 does not offer these fields to other systems. Enter them in D365 after the push.";
@@ -40,6 +42,12 @@ export function tableBaySent(cfg: Pick<ItemPushConfig, "entities">): { table: bo
 export function requirementHold(cfg: Pick<ItemPushConfig, "entities" | "requirement_needs">): string | null {
   const sent = tableBaySent(cfg);
   return cfg.requirement_needs.some((k) => !sent[k]) ? "D365 needs Table and Bay on every line and does not accept them from outside yet. Plan these items in D365; their production orders show on the Production tab." : null;
+}
+
+/** What D365 insists on that this line does not have yet, in words; null = it can go. */
+export function lineMissing(l: Pick<RequirementLine, "table_ref" | "bay_ref">, needs: readonly string[]): string | null {
+  const gone = [needs.includes("table") && !l.table_ref ? "a table" : null, needs.includes("bay") && !l.bay_ref ? "a bay" : null].filter(Boolean);
+  return gone.length ? `Needs ${gone.join(" and ")} first.` : null;
 }
 
 export type LineInput = { qty?: number; plan_date?: string | null; table_ref?: string | null; bay_ref?: string | null };

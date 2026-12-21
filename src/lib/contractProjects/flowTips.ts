@@ -6,7 +6,7 @@ export const FLOW_TIPS = {
   drawn: "Size per piece × pieces, from the drawings of this line.",
   approval: "Optional. Empty means nobody asked for one.",
   dealDrawings: "Drawings made while estimating. They move into the project when it is created.",
-  requirements: "What production has to make and when. A line appears by itself when a drawing is pushed to D365.",
+  requirements: "What production has to make and when. Pieces in the production plan take their day, table and bay from it.",
   d365: "The project in D365 that this project is. Item requirements are sent to it.",
   contractNo: "The customer's order number, as D365 keeps it on the project contract.",
   d365Create: "The customer, contract and project, then each checked drawing with its item, BOM and route. What D365 already has is left as it is.",

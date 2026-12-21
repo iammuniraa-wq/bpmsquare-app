@@ -4,7 +4,7 @@ import type { BoardKind, PlanMould } from "./types";
 // The fields of a mould a request may set, cleaned. An explicit list: nothing else in the body is ever read (bpmsquarecore §3b).
 
 export type MouldFields = {
-  name?: string; kind?: string; accepts?: string[]; capacity_hours?: number; erp_id?: string | null; sort_order?: number; active?: boolean;
+  name?: string; kind?: string; accepts?: string[]; capacity_hours?: number; erp_id?: string | null; erp_bay?: string | null; sort_order?: number; active?: boolean;
   board?: BoardKind; table_no?: number | null; slot?: string | null; bay?: string | null; casts_per_day?: number; length_m?: number | null;
   down_from?: string | null; down_to?: string | null; down_note?: string | null;
 };
@@ -50,6 +50,7 @@ export function mouldFields(body: Record<string, unknown>, create: boolean, curr
     out.capacity_hours = Math.round(h * 100) / 100;
   }
   if ("erp_id" in body) out.erp_id = text(body.erp_id, 60);
+  if ("erp_bay" in body) out.erp_bay = text(body.erp_bay, 60);
   if ("sort_order" in body) {
     const n = Number(body.sort_order);
     if (!Number.isInteger(n) || n < 0 || n > 10_000) return { ok: false, error: "Order must be a whole number" };

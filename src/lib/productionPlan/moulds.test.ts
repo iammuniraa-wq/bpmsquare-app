@@ -48,6 +48,6 @@ describe("the Production plan explanations", () => {
     for (const [key, text] of Object.entries(PLAN_TIPS)) expect(tipTextProblems(text), key).toEqual([]);
   });
   it("hold the keys the screens use", () => {
-    for (const k of ["board", "casting", "line", "moulds", "toPlan", "suggested", "need", "plant", "accepts", "castsPerDay", "lineLength", "down", "workingDays", "closedDays", "hollowTypes", "erpId", "release", "waiting", "projectTab", "size", "openings", "strands", "side", "building", "ask", "excel"]) expect(PLAN_TIPS, k).toHaveProperty(k);
+    for (const k of ["board", "casting", "line", "moulds", "toPlan", "suggested", "need", "plant", "accepts", "castsPerDay", "lineLength", "down", "workingDays", "closedDays", "hollowTypes", "orders", "release", "waiting", "projectTab", "size", "openings", "strands", "side", "building", "ask", "excel"]) expect(PLAN_TIPS, k).toHaveProperty(k);
   });
 });

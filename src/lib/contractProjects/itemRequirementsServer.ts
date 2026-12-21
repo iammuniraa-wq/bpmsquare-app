@@ -8,7 +8,8 @@ import { itemPrefix } from "@/lib/connectors/d365/itemPush/config";
 import { plainError, readItemPushSettings } from "@/lib/connectors/d365/itemPush/server";
 import { refreshFoState } from "@/lib/drawings/foStateServer";
 import { isMissingSchema } from "@/lib/tender/server";
-import { requirementHold, requirementVars, tableBaySent, type RequirementLine } from "./itemRequirements";
+import { readAllPages } from "@/lib/pagedRead";
+import { lineMissing, requirementHold, requirementVars, tableBaySent, type RequirementLine } from "./itemRequirements";
 
 // Item requirements of a contract project: the lines a person keeps (item, quantity, plan date, Table, Bay), the send to D365's project item
 // requirement, and the read-back of its state. Every query names the tenant (service-role client); the project comes from the caller's workspace
@@ -18,12 +19,18 @@ export const REQUIREMENTS_MIGRATION = "supabase/migrations/0273_fo_chain.sql";
 export type Failure = { ok: false; status: number; error: string };
 const fail = (status: number, error: string): Failure => ({ ok: false, status, error });
 const COLS = "id, project_id, sku, qty, unit, plan_date, table_ref, bay_ref, status, fo_key, fo_state, fo_state_at, message, sent_at, drawing_id, revision_id";
+const COLS_PLAN = `${COLS}, from_plan`;
 const cast = (rows: unknown): RequirementLine[] => ((rows ?? []) as Record<string, unknown>[]).map((r) => ({ ...(r as unknown as RequirementLine), qty: Number(r.qty) }));
 
-export async function listRequirements(admin: SupabaseClient, tenantId: string, projectId: string): Promise<{ pending: boolean; lines: RequirementLine[] }> {
-  const { data, error } = await admin.from("project_item_requirements").select(COLS).eq("tenant_id", tenantId).eq("project_id", projectId).order("sku", { ascending: true }).order("created_at", { ascending: true }).limit(1000);
-  if (error) return { pending: isMissingSchema(error), lines: [] };
-  return { pending: false, lines: cast(data) };
+export async function listRequirements(admin: SupabaseClient, tenantId: string, projectId: string): Promise<{ pending: boolean; lines: RequirementLine[]; /** 0288 is applied: lines can be written from the production plan. */ planReady: boolean }> {
+  const read = (cols: string) => readAllPages<Record<string, unknown>>((lo, hi) => admin.from("project_item_requirements").select(cols).eq("tenant_id", tenantId).eq("project_id", projectId)
+    .order("sku", { ascending: true }).order("plan_date", { ascending: true, nullsFirst: false }).order("created_at", { ascending: true }).order("id").range(lo, hi) as never);
+  const first = await read(COLS_PLAN);
+  if (!first.error) return { pending: false, lines: cast(first.data), planReady: true };
+  if (!isMissingSchema(first.error)) return { pending: false, lines: [], planReady: false };
+  const { data, error } = await read(COLS);
+  if (error) return { pending: isMissingSchema(error), lines: [], planReady: false };
+  return { pending: false, lines: cast(data), planReady: false };
 }
 
 /** One draft line per released element item of the project that has none yet: quantity = its pieces, unit = the product's. Returns how many were added. */
@@ -58,6 +65,14 @@ export async function requirementAfterPush(admin: SupabaseClient, tenantId: stri
   if (pending) return "none";
   const have = lines.filter((l) => l.sku === i.sku);
   const qty = Number(item.pieces) > 0 ? Number(item.pieces) : 1;
+  // Lines the production plan wrote: the difference goes on one open line, and the next look at the plan divides it again.
+  if (have.some((l) => l.from_plan)) {
+    const open = have.filter((l) => l.status !== "sent"), users = open.filter((l) => !l.from_plan), on = users[0] ?? open[0];
+    const next = on ? on.qty + qty - have.reduce((a, l) => a + l.qty, 0) : 0;
+    if (users.length > 1 || !on || next <= 0 || next === on.qty) return "kept";
+    const { error } = await admin.from("project_item_requirements").update({ qty: next, updated_at: new Date().toISOString() }).eq("id", on.id).eq("tenant_id", tenantId).eq("project_id", projectId).neq("status", "sent");
+    return error ? "none" : "updated";
+  }
   if (have.length > 1 || have[0]?.status === "sent") return "kept";
   if (have.length === 1) {
     const { error } = await admin.from("project_item_requirements").update({ qty, drawing_id: i.drawingId, revision_id: i.revisionId, status: "draft", message: null, updated_at: new Date().toISOString() }).eq("id", have[0].id).eq("tenant_id", tenantId).eq("project_id", projectId).neq("status", "sent");
@@ -70,8 +85,12 @@ export async function requirementAfterPush(admin: SupabaseClient, tenantId: stri
   return error ? "none" : "added";
 }
 
+const FROM_PLAN = "This line comes from the production plan. Change it there.";
+
 async function lineOf(admin: SupabaseClient, tenantId: string, projectId: string, id: string): Promise<RequirementLine | null> {
-  const { data } = await admin.from("project_item_requirements").select(COLS).eq("tenant_id", tenantId).eq("project_id", projectId).eq("id", id).maybeSingle();
+  const read = (cols: string) => admin.from("project_item_requirements").select(cols).eq("tenant_id", tenantId).eq("project_id", projectId).eq("id", id).maybeSingle();
+  const first = await read(COLS_PLAN);
+  const { data } = isMissingSchema(first.error) ? await read(COLS) : first;
   return data ? cast([data])[0] : null;
 }
 
@@ -79,8 +98,9 @@ export async function updateLine(admin: SupabaseClient, tenantId: string, projec
   const line = await lineOf(admin, tenantId, projectId, id);
   if (!line) return fail(404, "That line was not found.");
   if (line.status === "sent") return fail(409, "A sent line is not changed from here. Change it in D365.");
+  if (line.from_plan) return fail(409, FROM_PLAN);
   const { error } = await admin.from("project_item_requirements").update({ ...patch, status: "draft", message: null, updated_at: new Date().toISOString() }).eq("id", id).eq("tenant_id", tenantId).eq("project_id", projectId);
-  if (error) return error.code === "23505" ? fail(409, "A line with that item, Table and Bay is already there.") : fail(500, "The line could not be saved.");
+  if (error) return error.code === "23505" ? fail(409, "A line with that item, Table, Bay and day is already there.") : fail(500, "The line could not be saved.");
   return { ok: true };
 }
 
@@ -88,6 +108,7 @@ export async function removeLine(admin: SupabaseClient, tenantId: string, projec
   const line = await lineOf(admin, tenantId, projectId, id);
   if (!line) return fail(404, "That line was not found.");
   if (line.status === "sent") return fail(409, "A sent line cannot be removed here. It is in D365.");
+  if (line.from_plan) return fail(409, FROM_PLAN);
   const { error } = await admin.from("project_item_requirements").delete().eq("id", id).eq("tenant_id", tenantId).eq("project_id", projectId);
   return error ? fail(500, "The line could not be removed.") : { ok: true };
 }
@@ -126,7 +147,11 @@ export async function sendLines(admin: SupabaseClient, session: SupabaseClient, 
   try { client = await clientFor(admin, tenantId, c.cfg, c.creds, Date.now() + 100_000); } catch (e) { return fail(502, plainError(e)); }
   const now = () => new Date().toISOString();
   const mark = (l: RequirementLine, patch: Record<string, unknown>) => admin.from("project_item_requirements").update({ ...patch, updated_at: now() }).eq("id", l.id).eq("tenant_id", tenantId).in("status", ["draft", "failed"]);
+  // Where the connection names the field for Table, a line D365 already holds is only the same one when it stands on the same table.
+  const tableField = Object.entries(E.field_map).find(([, t]) => t.trim() === "{table}")?.[0];
   for (const l of todo) {
+    const missing = lineMissing(l, c.conf.requirement_needs);
+    if (missing) { outcomes.push({ id: l.id, sku: l.sku, status: "skipped", message: missing }); continue; }
     const itemNumber = itemNumberOf(l.sku, c.prefix);
     try {
       const have = (await client.get("ReleasedProductsV2", { $select: "ItemNumber", $filter: `dataAreaId eq ${odataString(c.area)} and ItemNumber eq ${odataString(itemNumber)}`, "cross-company": "true" })) as { value?: unknown[] };
@@ -140,7 +165,7 @@ export async function sendLines(admin: SupabaseClient, session: SupabaseClient, 
       let key: string | null = null;
       let existed = false;
       if (!siblingSent) {
-        const found = (await client.get(E.entity_set, { $select: [...new Set(["ProjectId", "ItemId", keyField])].join(","), $filter: `dataAreaId eq ${odataString(c.area)} and ProjectId eq ${odataString(c.erpId)} and ItemId eq ${odataString(itemNumber)}`, $top: "1", "cross-company": "true" })) as { value?: Record<string, unknown>[] };
+        const found = (await client.get(E.entity_set, { $select: [...new Set(["ProjectId", "ItemId", keyField])].join(","), $filter: `dataAreaId eq ${odataString(c.area)} and ProjectId eq ${odataString(c.erpId)} and ItemId eq ${odataString(itemNumber)}${tableField && l.table_ref ? ` and ${tableField} eq ${odataString(l.table_ref)}` : ""}`, $top: "1", "cross-company": "true" })) as { value?: Record<string, unknown>[] };
         const row = found.value?.[0];
         if (row) { existed = true; key = typeof row[keyField] === "string" ? (row[keyField] as string) : `${c.erpId}|${itemNumber}`; }
       }
@@ -209,7 +234,7 @@ export async function refreshLines(admin: SupabaseClient, tenantId: string, proj
 }
 
 /** What the panel needs to say about Table and Bay, and whether sending is possible at all (a connection, a linked project). */
-export async function requirementSettings(admin: SupabaseClient, tenantId: string): Promise<{ table_bay: { table: boolean; bay: boolean }; connected: boolean; hold: string | null }> {
+export async function requirementSettings(admin: SupabaseClient, tenantId: string): Promise<{ table_bay: { table: boolean; bay: boolean }; connected: boolean; hold: string | null; needs: string[] }> {
   const s = await readItemPushSettings(admin, tenantId);
-  return s.ok ? { table_bay: tableBaySent(s.resolved), connected: true, hold: requirementHold(s.resolved) } : { table_bay: { table: false, bay: false }, connected: false, hold: null };
+  return s.ok ? { table_bay: tableBaySent(s.resolved), connected: true, hold: requirementHold(s.resolved), needs: [...s.resolved.requirement_needs] } : { table_bay: { table: false, bay: false }, connected: false, hold: null, needs: [] };
 }

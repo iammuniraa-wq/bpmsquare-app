@@ -6,6 +6,7 @@ import { firstWeekday, isDown, mouldLabel } from "@/lib/productionPlan/rules";
 import type { PlanMould } from "@/lib/productionPlan/types";
 import MouldAdd from "./MouldAdd";
 import MouldEditor from "./MouldEditor";
+import MouldLinks from "./MouldLinks";
 import { SCREEN_TIPS } from "./planTips";
 import { usePlan } from "./planStore";
 import { dayShort } from "./planUi";
@@ -22,6 +23,7 @@ export default function PlantDrawer() {
   const { data, mouldById, act } = usePlan();
   const [edit, setEdit] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [linking, setLinking] = useState(false);
   const [find, setFind] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [codes, setCodes] = useState<string | null>(null);
@@ -43,6 +45,7 @@ export default function PlantDrawer() {
   const editing = edit ? mouldById.get(edit) : undefined;
   if (editing) return <MouldEditor key={editing.id} mould={editing} onBack={() => setEdit(null)} />;
   if (adding) return <MouldAdd onBack={() => setAdding(false)} />;
+  if (linking) return <MouldLinks onBack={() => setLinking(false)} />;
 
   const q = find.trim().toLowerCase();
   const pill = (m: PlanMould) => (
@@ -81,6 +84,7 @@ export default function PlantDrawer() {
             </div>
           );
         })}
+        {admin && groups.length > 0 && <button type="button" className={v.more} data-guide="plan.plant.link" onClick={() => setLinking(true)}>D365 tables: {data.moulds.filter((m) => m.erp_id).length} of {data.moulds.length} linked</button>}
         {!groups.length && <p className={s.note}>No moulds are set up yet.{admin ? " Use Add moulds." : ""}</p>}
       </section>
       <section>

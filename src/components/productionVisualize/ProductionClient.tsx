@@ -315,7 +315,7 @@ function OrderPanel({ base, loaded, close, showProgress = true }: { base: (VOrde
   const o: VOrder | undefined = d?.order ?? base;
   const late = d?.late ?? base?.late ?? false;
   const stage = o ? stageOf(o.status) : null;
-  const row = (k: string, v: React.ReactNode) => (
+  const row = (k: React.ReactNode, v: React.ReactNode) => (
     <div style={{ display: "flex", gap: 10, alignItems: "center", minHeight: 44, borderBottom: `1px solid ${c.line}`, fontSize: 14 }}>
       <span style={{ flex: 1, color: c.muted }}>{k}</span><span style={{ fontWeight: 600, textAlign: "right" }}>{v}</span>
     </div>
@@ -351,6 +351,7 @@ function OrderPanel({ base, loaded, close, showProgress = true }: { base: (VOrde
               <div>
                 <div style={{ fontSize: 12, fontWeight: 700, color: c.muted, textTransform: "uppercase", letterSpacing: ".06em" }}>Details</div>
                 {row("Casting bed", part(d?.bedLabel ?? "—"))}
+                {d?.plan && row(<>In the plan <InfoTip label="In the plan">{PV_TIPS.plan}</InfoTip></>, <PlanPlaces plan={d.plan} />)}
                 {row("Operation", part(d?.op ?? NOT_LOADED))}
                 {row("Planned time", part(d?.hours != null ? `${qty(d.hours)} h` : NOT_LOADED))}
                 {row("Status in D365", d365Status(o.status))}
@@ -372,6 +373,15 @@ function OrderPanel({ base, loaded, close, showProgress = true }: { base: (VOrde
       <div style={{ fontSize: 12, color: c.hint }}>D365 copy · read-only</div>
     </aside>
   );
+}
+
+/** The places the production plan gives an order: "T301A, BAY-3, 22 Dec". */
+function PlanPlaces({ plan }: { plan: NonNullable<OrderDetail["plan"]> }) {
+  const text = (p: (typeof plan.places)[number]) => [p.table ?? `mould ${p.mould}`, p.bay, new Date(`${p.date}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }), p.pieces > 1 ? `${p.pieces} pieces` : null].filter(Boolean).join(", ");
+  return <Link href={ROUTES.productionPlan} data-guide="pv-plan" style={{ color: c.accent, fontWeight: 600, textDecoration: "none" }}>
+    {plan.places.slice(0, 3).map((p) => <span key={`${p.date}|${p.mould}`} style={{ display: "block" }}>{text(p)}</span>)}
+    {plan.places.length > 3 && <span style={{ display: "block" }}>and {plan.places.length - 3} more</span>}
+  </Link>;
 }
 
 function Note({ text, tip }: { text: string; tip?: string }) {

@@ -6,6 +6,8 @@ import InfoTip from "@/components/ui/InfoTip";
 import { ROUTES } from "@/lib/constants";
 import { PLAN_TIPS } from "@/lib/productionPlan/tips";
 import type { DetailField, DetailSource, Opening, PlanItem } from "@/lib/productionPlan/types";
+import type { PieceOrder } from "@/lib/productionPlan/orderPlacesServer";
+import { api } from "./planApi";
 import PieceDrawing, { UnknownPlate } from "./PieceDrawing";
 import { lookOf, STATE_LABEL, usePlan, type ItemPatch, type PieceLook } from "./planStore";
 import { knownShape } from "./three/shapes";
@@ -74,6 +76,16 @@ function Panel() {
     return () => { cancelAnimationFrame(id); ro?.disconnect(); };
   }, [show3d, redraw, version, look?.key]);
 
+  // The production orders D365 holds for a planned piece, asked for when it is opened.
+  const openEntry = !opened ? null : opened.entryId ?? (opened.pieceNo ? data.entries.find((e) => e.element_item_id === opened.itemId && e.piece_no === opened.pieceNo)?.id ?? null : null);
+  const [orders, setOrders] = useState<{ entry: string; list: PieceOrder[]; open: boolean } | null>(null);
+  useEffect(() => {
+    if (!openEntry) return;
+    let live = true;
+    void api<{ orders: PieceOrder[]; open: boolean }>("GET", `/entries/${openEntry}/orders`).then((r) => { if (live) setOrders({ entry: openEntry, list: r.ok ? r.data.orders : [], open: r.ok && r.data.open }); });
+    return () => { live = false; };
+  }, [openEntry]);
+
   if (!opened || !item || !look) return null;
 
   const entry = opened.entryId ? entryById.get(opened.entryId) : opened.pieceNo ? data.entries.find((e) => e.element_item_id === item.id && e.piece_no === opened.pieceNo) : undefined;
@@ -118,6 +130,7 @@ function Panel() {
   const sizeSrc = (["width_mm", "height_mm", "thickness_mm"] as const).find((f) => item.sources[f]);
   const where = [item.building, item.level ? `level ${item.level}` : null, item.side].filter(Boolean).join(", ");
   const d365 = entry?.erp_state === "created" ? (entry.erp_order_ref ?? "Created") : entry?.erp_state === "failed" ? (entry.erp_error ?? "D365 refused it") : entry?.erp_state === "waiting" ? "Waiting for D365" : null;
+  const found = orders && orders.entry === openEntry ? orders.list : [];
   const back = canEdit && !!entry && entry.status === "released" && entry.erp_state !== "created";
   const canTakeOff = canEdit && !!entry && (entry.status === "planned" || entry.status === "repair"), canMove = canTakeOff || back;
   const canRead = canEdit && data.aiReady && !!item.drawing_id;
@@ -163,8 +176,10 @@ function Panel() {
           <dt>Building <InfoTip label="Building">{PLAN_TIPS.building}</InfoTip></dt><dd>{where || "Not set"}{item.side ? <Src item={item} field="side" /> : null}</dd>
           <dt>Drawing</dt>
           <dd>{item.drawing_id ? <Link href={ROUTES.drawing(item.drawing_id)} data-guide="plan.piece.drawing.open">{item.drawing_no ?? "Open"}{item.rev_label ? ` rev ${item.rev_label}` : ""}</Link> : "No drawing"}</dd>
-          {(entry || sug) && <><dt>Mould</dt><dd>{mould?.name ?? "Not found"}</dd><dt>Casting day</dt><dd>{dayLong((entry?.plan_date ?? sug?.plan_date) as string)}</dd></>}
+          {(entry || sug) && <><dt>Mould</dt><dd>{mould?.name ?? "Not found"}{mould?.erp_id && <> ({[mould.erp_id, mould.erp_bay].filter(Boolean).join(", ")} in D365)</>}</dd><dt>Casting day</dt><dd>{dayLong((entry?.plan_date ?? sug?.plan_date) as string)}</dd></>}
           <dt>State</dt><dd>{stateName}</dd>
+          {found.length > 0 && <><dt>{found[0].sure ? "D365 order" : "D365 orders"}{!found[0].sure && <> <InfoTip label="D365 orders">{PLAN_TIPS.orders}</InfoTip></>}</dt>
+            <dd>{found.slice(0, 4).map((o, i) => <span key={o.id}>{i ? ", " : ""}{orders?.open ? <Link href={`${ROUTES.productionOrders}?tab=list&order=${o.id}`} data-guide="plan.piece.order">{o.order_ref}</Link> : o.order_ref}{o.status ? ` ${o.status}` : ""}</span>)}{found.length > 4 ? ` and ${found.length - 4} more` : ""}</dd></>}
           {d365 && <><dt>D365</dt><dd className={entry?.erp_state === "failed" ? css.bad : ""}>{d365}</dd></>}
         </dl>
         {sug && <p className={css.why}>{sug.why}</p>}

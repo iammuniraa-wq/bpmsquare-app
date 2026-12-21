@@ -1,3 +1,4 @@
+import { GROUP_TYPE, groupExternalId } from "@/lib/productionPlan/erpPlaces";
 import { dateOnly, isLate, numberOrNull, statusIn, DEFAULT_FINISHED_STATUSES } from "@/lib/erpInsights/pure";
 
 // Visualize production orders (first draft): everything that needs no database, so it is testable and client-safe.
@@ -96,7 +97,8 @@ export type BedSlot = Bed & { col: number; row: number; x: number; z: number };
  * Beds: the resources of type Machine that a route job names (people and tools are not beds). A resource list with no type kept (or none read)
  * falls back to every listed resource, and with no list at all to the resources the route jobs name. Sorted, so the grid does not jump between reads.
  */
-export function bedsFrom(resources: readonly VResource[], ops: readonly Pick<VOperation, "resource_ref">[]): Bed[] {
+export function bedsFrom(all: readonly VResource[], ops: readonly Pick<VOperation, "resource_ref">[]): Bed[] {
+  const resources = all.filter((r) => r.type !== GROUP_TYPE);
   const used = new Set(ops.map((o) => o.resource_ref).filter((x): x is string => !!x));
   const typed = resources.some((r) => r.type);
   const seen = new Map<string, string>();
@@ -196,6 +198,12 @@ export function mapResource(row: Raw, map: Record<string, string>): VResource | 
   const resource_ref = text(pick(row, map, "resource_ref"), 60);
   if (!resource_ref) return null;
   return { external_id: resource_ref, resource_ref, name: text(pick(row, map, "name")), type: text(pick(row, map, "type"), 60), resource_group: text(pick(row, map, "resource_group"), 60) };
+}
+
+/** A resource group (the bay of an item requirement), kept beside the resources and told apart by its type. */
+export function mapResourceGroup(row: Raw, map: { id: string; name: string }): VResource | null {
+  const id = text(row[map.id], 60);
+  return id ? { external_id: groupExternalId(id), resource_ref: id, name: text(row[map.name]), type: GROUP_TYPE, resource_group: null } : null;
 }
 
 /** OData filter for a set of order numbers (a long list is read in chunks by the caller). */

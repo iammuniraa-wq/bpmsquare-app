@@ -14,6 +14,8 @@ export const BOARD_LABEL: Record<BoardKind, string> = { precast: "Precast", holl
 
 export type PlanMould = {
   id: string; name: string; kind: string; accepts: string[]; capacity_hours: number; erp_id: string | null; sort_order: number; active: boolean;
+  /** The D365 bay (resource group) of the mould; erp_id is its D365 table (resource). Null until 0288 is applied. */
+  erp_bay?: string | null;
   board: BoardKind;
   /** Mould B of casting table 14 = 14 and "B". Null on a mould that is not on a numbered table. */
   table_no: number | null; slot: string | null; bay: string | null;

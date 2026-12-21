@@ -10,7 +10,7 @@ import {
 import { DEFAULT_FINISHED_STATUSES, chunk, formatDone, insightsSettings, statusIn } from "@/lib/erpInsights/pure";
 import { missingProperty } from "@/lib/erpInsights/readback";
 import { isSchemaPending } from "@/lib/marketing/pending";
-import { PRODUCTION_VISUALIZE_PENDING, mapBomLine, mapOperation, mapResource, orderNumbersFilter } from "./pure";
+import { PRODUCTION_VISUALIZE_PENDING, mapBomLine, mapOperation, mapResource, mapResourceGroup, orderNumbersFilter } from "./pure";
 
 // The three "Visualize production orders" read-backs (route operations, BOM lines, resources). GET only: nothing is written to the ERP. DRAFT:
 // the entity sets and field names in the catalog are unverified guesses and are corrected under Mapping. Operations and BOM are read for the OPEN
@@ -26,6 +26,9 @@ const VERSIONS_SET = "BillOfMaterialsVersionsV3";
 const VERSION_ITEM = "ManufacturedItemNumber";
 const VERSION_BOM = "BOMId";
 const VERSION_ACTIVE = "IsActive";
+// Verified on PCBS UAT 2026-12-21: the resource groups ("Bay" on an item requirement).
+const GROUPS_SET = "DimAttributeWrkCtrResourceGroups";
+const GROUP_FIELDS = { id: "Value", name: "Name" };
 
 export async function runVisualizeRead(admin: SupabaseClient, tenantId: string, key: D365VisualizeKey, opts: {
   trigger: "manual" | "schedule"; userId: string | null; deadline?: number; hardDeadline?: number; select?: unknown; client?: Pick<import("@/lib/connectors/d365/odata").D365Client, "list">;
@@ -161,6 +164,20 @@ export async function runVisualizeRead(admin: SupabaseClient, tenantId: string, 
           take({ ...raw, [orderField]: item }, map);
           if (batch.length >= BATCH) await flush();
         }
+      }
+    }
+    if (key === "production_resources") {
+      try {
+        for await (const raw of client.list(GROUPS_SET, { select: Object.values(GROUP_FIELDS), filter: q.filter || undefined, pageSize: 1000, maxRows: 5000, extraQuery: q.extraQuery })) {
+          counts.read++;
+          const g = mapResourceGroup(raw as Row, GROUP_FIELDS);
+          if (!g || seen.has(g.external_id)) { counts.skipped++; continue; }
+          seen.add(g.external_id);
+          batch.push({ tenant_id: tenantId, connection_id: CONNECTOR_ID, run_id: runId, as_of: nowIso, ...g });
+        }
+      } catch {
+        complete = false;
+        issues.push("The resource groups (bays) could not be read. The ones read before are kept.");
       }
     }
     await flush();

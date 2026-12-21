@@ -16,7 +16,7 @@ export const PLAN_TIPS = {
   workingDays: "The days of the week the plant works. Closed days are skipped in planning but still shown.",
   closedDays: "Holidays and stops. Nothing new is planned on these days.",
   hollowTypes: "Element type codes that are hollow-core slabs. They go on a line, not on a casting table.",
-  erpId: "The D365 Table or Bay this mould is. Optional until D365 lets us read them.",
+  orders: "D365 holds more than one production order for this item, on more than one table or day. Any of them can be this piece.",
   release: "Makes one production order in D365 for each planned piece, on the day and mould you chose. Until D365 is connected for this, they wait.",
   waiting: "Released here and queued. D365 has not made the order yet, because the production order call is not connected for this workspace.",
   projectTab: "Every piece of this project: planned, released to D365, cast, or still to plan. Open the board to move them.",

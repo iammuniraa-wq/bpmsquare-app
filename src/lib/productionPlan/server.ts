@@ -92,14 +92,21 @@ export async function loadPlanConfig(admin: SupabaseClient, tenantId: string): P
 
 // ── Moulds ───────────────────────────────────────────────────────────────
 
-export const MOULD_COLS = "id, name, kind, accepts, capacity_hours, erp_id, sort_order, active, board, table_no, slot, bay, casts_per_day, length_m, down_from, down_to, down_note";
+const MOULD_BASE = "id, name, kind, accepts, capacity_hours, erp_id, sort_order, active, board, table_no, slot, bay, casts_per_day, length_m, down_from, down_to, down_note";
+export const MOULD_COLS = `${MOULD_BASE}, erp_bay`;
+
+/** Runs a mould query with the D365 bay (0288), and once more without it while that column is not there yet. Safe for writes: a refused statement writes nothing. */
+export async function withBay<T extends { error: { code?: string; message?: string } | null }>(run: (cols: string) => PromiseLike<T>): Promise<T> {
+  const first = await run(MOULD_COLS);
+  return first.error && isMissingSchema(first.error) && /erp_bay/.test(first.error.message ?? "") ? run(MOULD_BASE) : first;
+}
 
 const numOrNull = (v: unknown): number | null => (v === null || v === undefined || v === "" ? null : Number(v));
 const dayOrNull = (v: unknown): string | null => (typeof v === "string" && v ? v.slice(0, 10) : null);
 
 export const normaliseMould = (r: Record<string, unknown>): PlanMould => ({
   id: String(r.id), name: String(r.name), kind: String(r.kind ?? ""), accepts: Array.isArray(r.accepts) ? (r.accepts as unknown[]).map(String) : [],
-  capacity_hours: Number(r.capacity_hours ?? 8), erp_id: (r.erp_id as string | null) ?? null, sort_order: Number(r.sort_order ?? 0), active: r.active !== false,
+  capacity_hours: Number(r.capacity_hours ?? 8), erp_id: (r.erp_id as string | null) ?? null, erp_bay: (r.erp_bay as string | null) ?? null, sort_order: Number(r.sort_order ?? 0), active: r.active !== false,
   board: r.board === "hollow_core" ? "hollow_core" : "precast",
   table_no: numOrNull(r.table_no), slot: (r.slot as string | null) ?? null, bay: (r.bay as string | null) ?? null,
   casts_per_day: Math.max(1, Number(r.casts_per_day ?? 1)), length_m: numOrNull(r.length_m),
@@ -107,7 +114,7 @@ export const normaliseMould = (r: Record<string, unknown>): PlanMould => ({
 });
 
 export async function loadMoulds(admin: SupabaseClient, tenantId: string): Promise<{ pending: boolean; moulds: PlanMould[] }> {
-  const { data, error } = await readAllPages<Record<string, unknown>>((lo, hi) => admin.from("production_moulds").select(MOULD_COLS).eq("tenant_id", tenantId).order("sort_order").order("name").order("id").range(lo, hi));
+  const { data, error } = await withBay((cols) => readAllPages<Record<string, unknown>>((lo, hi) => admin.from("production_moulds").select(cols).eq("tenant_id", tenantId).order("sort_order").order("name").order("id").range(lo, hi) as never));
   if (error) {
     if (isMissingSchema(error)) return { pending: true, moulds: [] };
     return readFailed(error, "moulds");
@@ -118,18 +125,18 @@ export async function loadMoulds(admin: SupabaseClient, tenantId: string): Promi
 /** One mould of this workspace, or null when it is not there. A foreign id from a request body never reaches a write without this. */
 export async function loadMould(admin: SupabaseClient, tenantId: string, id: unknown): Promise<PlanMould | null> {
   if (typeof id !== "string" || !UUID_RE.test(id)) return null;
-  const { data, error } = await admin.from("production_moulds").select(MOULD_COLS).eq("id", id).eq("tenant_id", tenantId).maybeSingle();
+  const { data, error } = await withBay((cols) => admin.from("production_moulds").select(cols).eq("id", id).eq("tenant_id", tenantId).maybeSingle());
   if (error) readFailed(error, "mould");
-  return data ? normaliseMould(data as Record<string, unknown>) : null;
+  return data ? normaliseMould(data as unknown as Record<string, unknown>) : null;
 }
 
 /** The moulds of these ids that belong to this workspace. */
 export async function loadMouldsByIds(admin: SupabaseClient, tenantId: string, ids: readonly string[]): Promise<Map<string, PlanMould>> {
   const out = new Map<string, PlanMould>();
   for (const part of chunk([...new Set(ids)].filter((x) => UUID_RE.test(x)), 100)) {
-    const { data, error } = await admin.from("production_moulds").select(MOULD_COLS).eq("tenant_id", tenantId).in("id", part);
+    const { data, error } = await withBay((cols) => admin.from("production_moulds").select(cols).eq("tenant_id", tenantId).in("id", part));
     if (error) readFailed(error, "moulds");
-    for (const r of (data ?? []) as Record<string, unknown>[]) out.set(String(r.id), normaliseMould(r));
+    for (const r of (data ?? []) as unknown as Record<string, unknown>[]) out.set(String(r.id), normaliseMould(r));
   }
   return out;
 }

@@ -2,6 +2,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readTable } from "@/lib/erpInsights/rows";
 import { chunk } from "@/lib/erpInsights/pure";
+import { tableOf, type OrderPlace } from "@/lib/productionPlan/orderPlaces";
+import { planPlacesOfOrders } from "@/lib/productionPlan/orderPlacesServer";
 import {
   STAGES, bedOfOrder, bedsFrom, groupByProject, isLateOrder, layoutBeds, matchDrawing, operationLabel, plannedHours, stageOf,
   type BedSlot, type ProjectGroup, type StageIndex, type VBomLine, type VOperation, type VOrder, type VResource,
@@ -34,6 +36,8 @@ export type ListParams = { project: string | null; stage: StageIndex | null; lat
 export type OrderDetail = {
   order: VOrder; late: boolean; projectLabel: string | null; drawing: { id: string; drawing_no: string } | null;
   ops: VOperation[]; opsRead: boolean; bom: VBomLine[]; bomRead: boolean; hours: number | null; op: string | null; bed: string | null; bedLabel: string | null;
+  /** Where the production plan puts it: one place when it is certain, else every place its item is planned at. Null = not planned here. */
+  plan: { sure: boolean; places: OrderPlace[] } | null;
 };
 
 export type VisualizeData = {
@@ -138,14 +142,19 @@ export async function loadVisualize(admin: SupabaseClient, tenantId: string, p: 
     for (const r of (data ?? []) as { id: string; name: string | null; ref: string | null }[]) labels.set(r.id, r.name ?? r.ref ?? "Project");
   }
 
-  const ops = await opsFor(admin, tenantId, floorBase.map((o) => o.order_ref));
-  const beds = bedsFrom(res.rows, ops);
+  const [ops, planned] = await Promise.all([opsFor(admin, tenantId, floorBase.map((o) => o.order_ref)), planPlacesOfOrders(admin, tenantId, floorBase)]);
+  // D365's route job names a work centre; the table a piece is really cast on comes from the production plan.
+  const tableNames = new Map(res.rows.map((r) => [r.resource_ref, r.name?.trim() || r.resource_ref]));
+  const planTables = [...new Set(floorBase.map((o) => tableOf(planned.get(o.id))).filter((x): x is string => !!x))].map((id) => ({ id, label: tableNames.get(id) ?? id }));
+  const routeBeds = bedsFrom(res.rows, ops), planIds = new Set(planTables.map((b) => b.id));
+  const beds = [...planTables.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true })), ...routeBeds.filter((b) => !planIds.has(b.id))];
   const bedIds = new Set(beds.map((b) => b.id));
   const perBed = new Map<string, number>();
   let hidden = 0, unassigned = 0;
   const floor: FloorOrder[] = [];
   for (const o of floorBase) {
-    const bedId = bedOfOrder(o.order_ref, ops, bedIds);
+    const table = tableOf(planned.get(o.id));
+    const bedId = table ?? bedOfOrder(o.order_ref, ops, bedIds);
     const base = { ...o, stage: stageOf(o.status) as StageIndex, late: isLateOrder(o, today), hours: plannedHours(o.order_ref, ops), op: operationLabel(o.order_ref, ops) };
     if (!bedId) {
       unassigned++;
@@ -181,23 +190,26 @@ export async function loadOrderDetail(admin: SupabaseClient, tenantId: string, i
   const parts = itemRef.trim().split("-");
   for (let i = 1; i < parts.length; i++) suffixes.push(parts.slice(i).join("-"));
 
-  const [opsRes, bomRes, dwRes, projRes, resRes] = await Promise.all([
+  const [opsRes, bomRes, dwRes, projRes, resRes, planned] = await Promise.all([
     admin.from("erp_production_operations").select("external_id, order_ref, operation_no, operation_id, operation_name, resource_ref, resource_group, hours, status").eq("tenant_id", tenantId).eq("order_ref", order.order_ref).limit(500),
     itemRef ? admin.from("erp_production_bom_lines").select("external_id, order_ref, line_no, item_ref, item_name, qty, unit, qty_remaining").eq("tenant_id", tenantId).eq("order_ref", itemRef).limit(500) : Promise.resolve({ data: [], error: null }),
     suffixes.length ? admin.from("drawings").select("id, drawing_no").eq("tenant_id", tenantId).is("archived_at", null).in("drawing_no", suffixes).limit(50) : Promise.resolve({ data: [], error: null }),
     order.project_id ? admin.from("contract_projects").select("name, ref").eq("tenant_id", tenantId).eq("id", order.project_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
     admin.from("erp_production_resources").select("resource_ref, name, type").eq("tenant_id", tenantId).limit(5000),
+    planPlacesOfOrders(admin, tenantId, [order]),
   ]);
   const ops = opsRes.error ? [] : ((opsRes.data ?? []) as VOperation[]);
   const bom = bomRes.error ? [] : ((bomRes.data ?? []) as VBomLine[]);
   const resources = resRes.error ? [] : ((resRes.data ?? []) as VResource[]);
   const bedList = bedsFrom(resources.map((r) => ({ ...r, external_id: r.resource_ref, resource_group: null })), ops);
-  const bed = bedOfOrder(order.order_ref, ops, new Set(bedList.map((b) => b.id)));
+  const place = planned.get(order.id) ?? null, table = tableOf(place ?? undefined);
+  const bed = table ?? bedOfOrder(order.order_ref, ops, new Set(bedList.map((b) => b.id)));
   const proj = projRes.data as { name: string | null; ref: string | null } | null;
   return {
     order, late: isLateOrder(order, today), projectLabel: proj ? proj.name ?? proj.ref : null,
     drawing: matchDrawing(order.item_ref, (dwRes.data ?? []) as { id: string; drawing_no: string }[]),
     ops: ops.sort((a, b) => Number(a.operation_no ?? 0) - Number(b.operation_no ?? 0)), opsRead: ops.length > 0, bom, bomRead: bom.length > 0,
-    hours: plannedHours(order.order_ref, ops), op: operationLabel(order.order_ref, ops), bed, bedLabel: bed ? bedList.find((b) => b.id === bed)?.label ?? bed : null,
+    hours: plannedHours(order.order_ref, ops), op: operationLabel(order.order_ref, ops), bed, bedLabel: bed ? bedList.find((b) => b.id === bed)?.label ?? resources.find((r) => r.resource_ref === bed)?.name?.trim() ?? bed : null,
+    plan: place ? { sure: place.sure, places: place.places } : null,
   };
 }
