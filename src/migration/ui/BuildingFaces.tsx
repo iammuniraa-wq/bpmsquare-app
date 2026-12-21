@@ -70,7 +70,7 @@ export function LoadingCard({ run, onStop, busy }: { run: NonNullable<BuildingVi
   );
 }
 
-export function HoldCard({ view, busy, onHold, onUndo }: { view: BuildingView; busy: boolean; onHold: () => void; onUndo: () => void }) {
+export function HoldCard({ view, address, busy, onHold, onUndo }: { view: BuildingView; /** The host of the system the load goes into, when it is known. */ address: string | null; busy: boolean; onHold: () => void; onUndo: () => void }) {
   const company = view.company ?? "";
   const live = view.system === "live";
   const title = `Everything is ready for ${company || "the company"}.`;
@@ -80,6 +80,7 @@ export function HoldCard({ view, busy, onHold, onUndo }: { view: BuildingView; b
       <Dots dots={view.dots} />
       <Title>{title}</Title>
       <p className={s.why}>{sentence}<InfoTip label="loading">{TIPS.buildLoad}</InfoTip></p>
+      {address ? <p className={s.addr}>{address}</p> : null}
       <HoldButton company={company} system={view.system} disabled={!view.may_load || !company} reason={view.may_load ? null : view.why_not} busy={busy} onComplete={onHold} />
       {view.undo ? <div className={s.foot}><button type="button" className={s.lnk} disabled={busy} onClick={onUndo}>Undo: {view.undo.label}</button></div> : null}
     </section>

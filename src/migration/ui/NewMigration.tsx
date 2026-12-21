@@ -32,22 +32,23 @@ export default function NewMigration() {
   const [access, setAccess] = useState<AccessMode>(SOURCE_INFO.ax2012.access[0]);
   const [name, setName] = useState<string | null>(null);
   const [cutover, setCutover] = useState("");
+  const [fresh, setFresh] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // "Fresh set-up" arrives with the files route chosen: there is no old system to read.
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("way") === "fresh") { setSource("files"); setAccess("files"); setName("Fresh set-up"); }
+    if (new URLSearchParams(window.location.search).get("way") === "fresh") { setSource("files"); setAccess("files"); setName("Fresh set-up"); setFresh(true); }
   }, []);
   const shownName = name ?? defaultName(source, target);
-  const pickSource = (id: SourceType) => { setSource(id); setAccess(SOURCE_INFO[id].access[0]); };
+  const pickSource = (id: SourceType) => { setSource(id); setAccess(SOURCE_INFO[id].access[0]); setFresh(false); };
 
   const create = async () => {
     if (!shownName.trim()) { setError("Give the migration a name."); return; }
     setBusy(true);
     setError(null);
     try {
-      const { id } = await api.createProject({ name: shownName.trim(), kind: "full", source_type: source, target_type: target, access, cutover: cutover || null });
+      const { id } = await api.createProject({ name: shownName.trim(), kind: "full", source_type: source, target_type: target, access, cutover: cutover || null, start: fresh ? "fresh" : "move" });
       router.push(paths.project(id));
     } catch (e) {
       setError(errorText(e));

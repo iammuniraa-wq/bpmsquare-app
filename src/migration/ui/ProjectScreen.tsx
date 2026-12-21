@@ -55,13 +55,13 @@ export function ProgressLine({ activity }: { activity: NonNullable<ProjectView["
 }
 
 /** Everything of the project screen that is not its body: one header, one primary button, the More menu and the progress line. */
-export function ProjectFrame({ view, primary, busy, menu, problem, onDismiss, onAct, children }: {
-  view: ProjectView; primary: Primary | null; busy: string | null;
+export function ProjectFrame({ view, primary, busy, menu, problem, onDismiss, onAct, compact, children }: {
+  view: ProjectView; primary: Primary | null; busy: string | null; /** A slimmer header on phones, for the building screen. */ compact?: boolean;
   menu: React.ReactNode; problem: string | null; onDismiss: () => void; onAct: (action: string) => void; children: React.ReactNode;
 }) {
   const stage = STAGE[view.project.stage];
   return (
-    <div className={s.page}>
+    <div className={`${s.page} ${compact ? s.compact : ""}`}>
       <div className={`bpm-page-header ${s.head}`}>
         <div className={s.headMain}>
           <Link className={s.back} href={paths.list} aria-label="Back to the list">←</Link>

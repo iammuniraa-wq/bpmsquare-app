@@ -54,7 +54,7 @@ export default function Building({ floors, pins, active, selected, skeleton, onO
             <polygon className={`${s.o} ${s.ot} ${s.edge}`} points={out.top} />
             {ready ? <><polygon className={`${s.r} ${s.rl}`} points={ready.left} /><polygon className={`${s.r} ${s.rr}`} points={ready.right} /><polygon className={`${s.r} ${s.rt}`} points={ready.top} /></> : null}
             {done ? <><polygon className={`${s.d} ${s.dl}`} points={done.left} /><polygon className={`${s.d} ${s.dr}`} points={done.right} /><polygon className={`${s.d} ${s.dt}`} points={done.top} /></> : null}
-            <text className={`${s.name} ${!skeleton && floor.available && solidLabel(floor) ? s.onSolid : ""}`} transform={label.transform}>{floor.short}</text>
+            <text className={`${s.name} ${!skeleton && floor.available && solidLabel(floor) ? s.onSolid : ""} ${box.w < 4 ? s.tiny : ""}`} transform={label.transform}>{floor.short}</text>
             {n > 0 && !skeleton ? (
               <g className={s.pin} aria-hidden="true">
                 <circle cx={pin[0]} cy={pin[1]} r={13} />
