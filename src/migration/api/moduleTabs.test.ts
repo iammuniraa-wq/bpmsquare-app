@@ -24,8 +24,8 @@ const target: TargetAdapter = {
   facts: async () => facts,
   records: async (_c, q) => { gets.push(`${q.set}|${q.company}|${q.select.join(",")}`); return there; },
   entityFieldsByName: async (_c, entity) => ({
-    entity, set: "CustomerMethodOfPayments", company: true,
-    fields: [{ name: "MethodOfPayment", label: "Method of payment", type: "String", required: true, key: true }, { name: "Description", label: "Description", type: "String", required: false, key: false }],
+    entity, set: "CustomerPaymentMethods", company: true,
+    fields: [{ name: "Name", label: "Method of payment", type: "String", required: true, key: true }, { name: "Description", label: "Description", type: "String", required: false, key: false }],
   }),
 };
 
@@ -66,7 +66,7 @@ beforeEach(async () => {
 });
 
 describe("corrections", () => {
-  const upload = () => call("POST", `projects/${id}/modules/ar/steps/mop/file`, csvFile("mop.csv", [["MethodOfPayment", "Description"], ["CASH", "Cash"], ["WAYTOOLONGCODE", "Long"], ["", "Empty"], ["BANK", "Bank"], ["CASH", "Again"]]));
+  const upload = () => call("POST", `projects/${id}/modules/ar/steps/mop/file`, csvFile("mop.csv", [["Name", "Description"], ["CASH", "Cash"], ["WAYTOOLONGCODE", "Long"], ["", "Empty"], ["BANK", "Bank"], ["CASH", "Again"]]));
 
   it("lists only what D365 would refuse, with the line and the value", async () => {
     await upload();
@@ -80,7 +80,7 @@ describe("corrections", () => {
 
   it("fixes one row in the file, the step is checked again and the others stay", async () => {
     await upload();
-    const r = await call("POST", `projects/${id}/modules/ar/steps/mop/fix`, { field: "MethodOfPayment", to: "LONG", row: 1 });
+    const r = await call("POST", `projects/${id}/modules/ar/steps/mop/fix`, { field: "Name", to: "LONG", row: 1 });
     expect(r.status).toBe(200);
     expect(r.body.steps[0].problems).toBe(2);
     const detail = (await call("GET", `projects/${id}/modules/ar/steps/mop`)).body;
@@ -88,8 +88,8 @@ describe("corrections", () => {
   });
 
   it("fixes every row with the same wrong value at once", async () => {
-    await call("POST", `projects/${id}/modules/ar/steps/mop/file`, csvFile("mop.csv", [["MethodOfPayment", "Description"], ["A", "x"], ["B", "y"], ["TOOLONGCODEHERE", "p"], ["TOOLONGCODEHERE", "q"]]));
-    const r = await call("POST", `projects/${id}/modules/ar/steps/mop/fix`, { field: "MethodOfPayment", to: "SHORT", from: "TOOLONGCODEHERE" });
+    await call("POST", `projects/${id}/modules/ar/steps/mop/file`, csvFile("mop.csv", [["Name", "Description"], ["A", "x"], ["B", "y"], ["TOOLONGCODEHERE", "p"], ["TOOLONGCODEHERE", "q"]]));
+    const r = await call("POST", `projects/${id}/modules/ar/steps/mop/fix`, { field: "Name", to: "SHORT", from: "TOOLONGCODEHERE" });
     expect(r.status).toBe(200);
     expect(r.body.steps).toHaveLength(1);
     expect(r.body.steps[0].issues.map((i: any) => i.kind)).toEqual(["duplicate"]);
@@ -97,7 +97,7 @@ describe("corrections", () => {
 
   it("refuses a fix for a row without a problem, and one for a step that is not a file", async () => {
     await upload();
-    expect((await call("POST", `projects/${id}/modules/ar/steps/mop/fix`, { field: "MethodOfPayment", to: "X", row: 0 })).status).toBe(422);
+    expect((await call("POST", `projects/${id}/modules/ar/steps/mop/fix`, { field: "Name", to: "X", row: 0 })).status).toBe(422);
     expect((await call("POST", `projects/${id}/modules/ar/steps/cust/fix`, { field: "x", to: "X", row: 0 })).status).toBe(422);
   });
 });
@@ -105,7 +105,7 @@ describe("corrections", () => {
 describe("what D365 already has", () => {
   it("says a step cannot be compared before its fields were read, and never calls D365 for it", async () => {
     await connect();
-    await call("POST", `projects/${id}/modules/ar/steps/mop/file`, csvFile("mop.csv", [["MethodOfPayment", "Description"], ["CASH", "Cash"]]));
+    await call("POST", `projects/${id}/modules/ar/steps/mop/file`, csvFile("mop.csv", [["Name", "Description"], ["CASH", "Cash"]]));
     const v = (await call("POST", `projects/${id}/modules/ar/exists`, {})).body;
     const mop = v.steps.find((s: any) => s.id === "mop");
     expect(mop).toMatchObject({ state: "unreadable" });
@@ -115,15 +115,15 @@ describe("what D365 already has", () => {
 
   it("compares rows with the records of D365: already there, differs, new", async () => {
     await connect();
-    await call("POST", `projects/${id}/modules/ar/steps/mop/file`, csvFile("mop.csv", [["MethodOfPayment", "Description"], ["CASH", "Cash"], ["BANK", "Bank transfer"], ["CARD", "Card"]]));
-    await call("POST", `projects/${id}/modules/ar/steps/mop/fields`, { entity: "CustomerMethodOfPayment" });
-    there = [{ MethodOfPayment: "cash", Description: "Cash" }, { MethodOfPayment: "BANK", Description: "Bank" }];
+    await call("POST", `projects/${id}/modules/ar/steps/mop/file`, csvFile("mop.csv", [["Name", "Description"], ["CASH", "Cash"], ["BANK", "Bank transfer"], ["CARD", "Card"]]));
+    await call("POST", `projects/${id}/modules/ar/steps/mop/fields`, { entity: "CustomerPaymentMethod" });
+    there = [{ Name: "cash", Description: "Cash" }, { Name: "BANK", Description: "Bank" }];
     const v = (await call("POST", `projects/${id}/modules/ar/exists`, {})).body;
     const mop = v.steps.find((s: any) => s.id === "mop");
     expect(mop.state).toBe("read");
     expect(mop.summary).toEqual({ in_file: 3, already: 1, new: 1, differs: 1 });
     expect(mop.rows.map((r: any) => [r.key, r.state, r.differs])).toEqual([["CASH", "already", []], ["BANK", "differs", ["Description"]]]);
-    expect(gets).toEqual(["CustomerMethodOfPayments|PCBC|MethodOfPayment,Description"]);
+    expect(gets).toEqual(["CustomerPaymentMethods|PCBC|Name,Description"]);
     expect(v.company).toBe("PCBC");
   });
 
@@ -135,8 +135,8 @@ describe("what D365 already has", () => {
 
   it("D365 that cannot answer is not a mistake of the file", async () => {
     await connect();
-    await call("POST", `projects/${id}/modules/ar/steps/mop/file`, csvFile("mop.csv", [["MethodOfPayment", "Description"], ["CASH", "Cash"]]));
-    await call("POST", `projects/${id}/modules/ar/steps/mop/fields`, { entity: "CustomerMethodOfPayment" });
+    await call("POST", `projects/${id}/modules/ar/steps/mop/file`, csvFile("mop.csv", [["Name", "Description"], ["CASH", "Cash"]]));
+    await call("POST", `projects/${id}/modules/ar/steps/mop/fields`, { entity: "CustomerPaymentMethod" });
     there = null;
     const mop = (await call("POST", `projects/${id}/modules/ar/exists`, {})).body.steps.find((s: any) => s.id === "mop");
     expect(mop).toMatchObject({ state: "unreadable", note: "D365 could not be read for this" });
@@ -149,7 +149,7 @@ describe("push", () => {
     expect(v.lock).toBe("Connect the new system first");
     await connect();
     v = (await call("GET", `projects/${id}/modules/ar/push`)).body;
-    expect(v.lock).toBe("17 questions to answer first");
+    expect(v.lock).toBe("18 questions to answer first");
     const ar = (await call("GET", `projects/${id}/modules/ar`)).body;
     for (const q of ar.questions) await call("PUT", `projects/${id}/modules/ar/answers`, { key: q.key, value: q.options[q.options.length - 1] === "No" ? "No" : q.options[0] });
     v = (await call("GET", `projects/${id}/modules/ar/push`)).body;
@@ -187,7 +187,7 @@ describe("push", () => {
   });
 
   it("does not know a module that is not built or a project of another workspace", async () => {
-    expect((await call("GET", `projects/${id}/modules/gl/push`)).status).toBe(404);
+    expect((await call("GET", `projects/${id}/modules/ap/push`)).status).toBe(404);
     d = { ...deps(), store: memoryStore("tenant-b", { world, now: () => clock }) } as ApiDeps;
     d.modules = memoryModuleStore(d.store);
     expect((await call("GET", `projects/${id}/modules/ar/corrections`)).status).toBe(404);

@@ -1,4 +1,5 @@
-import type { CopyTarget, TargetType } from "../contract";
+import type { CopyTarget, ModelField, TargetType } from "../contract";
+import type { EntityDef, Scope } from "./types";
 
 // Copying or splitting a company, as pure rules. Where D365 keeps a record decides what a copy does with it: a shared record is already visible
 // to the new company, so it is left in place; a record of one company is copied, as it is or with changes.
@@ -12,6 +13,19 @@ const FO_CODE_MAX = 4;
 export function isShared(d365: { company: boolean | null } | null, hint: boolean | undefined): boolean {
   if (d365 && d365.company !== null) return !d365.company;
   return !!hint;
+}
+
+/**
+ * Where D365 keeps an item: the definition's own `scope` when it was read from a live system; else what the field list says (dataAreaId present = per company;
+ * a LegalEntityId or Company key = per company through that field; neither = shared); else the older hint.
+ */
+export function scopeOf(entity: Pick<EntityDef, "scope" | "verified" | "shared">, model: readonly ModelField[] | null, hasDataAreaId: boolean | null): Scope {
+  if (entity.scope && entity.verified) return entity.scope;
+  if (hasDataAreaId === true) return "co";
+  const key = model?.filter((f) => f.key).find((f) => /^(legalentityid|company)$/i.test(f.name));
+  if (key) return { companyField: key.name };
+  if (hasDataAreaId === false) return "shared";
+  return entity.scope ?? (entity.shared ? "shared" : "co");
 }
 
 export function targetProblem(targets: readonly CopyTarget[], system: TargetType, sourceCode: string | null): string | null {

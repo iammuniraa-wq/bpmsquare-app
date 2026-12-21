@@ -111,7 +111,7 @@ const LISTS: Partial<Record<ListId, ListSpec>> = {
   item_group: { set: "ProductGroups", value: "GroupId", label: "GroupName", company: true },
   warehouse: { set: "Warehouses", value: "WarehouseId", label: "WarehouseName", company: true },
   tax_group: { set: "TaxGroups", value: "TaxGroupCode", label: "Description", company: true },
-  item_tax_group: { set: "TaxItemGroupHeadings", value: "TaxItemGroupCode", label: "Description", company: true },
+  item_tax_group: { set: "TaxItemGroupHeadings", value: "TaxItemGroup", label: "Description", company: true },
   dimension_name: { set: "DimensionAttributes", value: "DimensionName", label: null, company: false },
 };
 

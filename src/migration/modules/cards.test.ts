@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { buildPicture, cardsOf, effectsOf, resolveEffects, type CardsInput } from "./cards";
+import { MODULES } from "./defs";
+import { emptyEvidence, type ItemEvidence } from "./plan";
+import type { Row } from "./compare";
+
+const defs = MODULES.filter((m) => m.available);
+const SRC = { code: "SRC", name: "Source company" };
+const NEW1 = { code: "NEW1", name: "New one" };
+const NEW2 = { code: "NEW2", name: "New two" };
+
+const rows = (n: number, make: (i: number) => Row): Row[] => Array.from({ length: n }, (_, i) => make(i));
+const ev = (over: Partial<ItemEvidence>): ItemEvidence => ({ ...emptyEvidence(), listFound: true, ...over });
+
+/** The split: the source has data for most lists; NEW1 has a complete set-up, NEW2 an incomplete ledger. */
+function fixture(): CardsInput {
+  const evidence: Record<string, ItemEvidence> = {};
+  for (const m of defs) for (const s of m.steps) {
+    const id = `${m.id}:${s.id}`;
+    if (s.kind === "object") evidence[id] = ev({ source: [], sourceCount: 0 });
+    else if (s.kind === "entity") evidence[id] = ev({ source: [], there: { NEW1: [], NEW2: [] } });
+  }
+  evidence["ar:cust"] = ev({ source: rows(6, (i) => ({ Account: `C${i}`, Division: i < 3 ? "NEW1" : "NEW2", Group: "G" })), sourceCount: 6 });
+  evidence["ar:terms"] = ev({ source: rows(4, (i) => ({ Code: `T${i}` })), sourceCount: 4 });
+  evidence["gl:cur"] = ev({ source: rows(2, (i) => ({ CurrencyCode: ["AED", "USD"][i] })), there: { NEW1: [], NEW2: [] } });
+  const jn = (n: number, p = "J"): Row[] => rows(n, (i) => ({ Name: `${p}${i}`, VoucherSeriesCode: `SRC-${i}` }));
+  const seq = (p: string): Row[] => rows(14, (i) => ({ NumberSequenceCode: `${p}-${i}` }));
+  evidence["gl:seq"] = ev({ source: seq("SRC"), there: { NEW1: seq("NEW1"), NEW2: seq("NEW2") } });
+  evidence["gl:jn"] = ev({ source: jn(14), there: { NEW1: jn(25), NEW2: [] } });
+  evidence["ar:pp"] = ev({
+    source: rows(3, (i) => ({ PostingProfile: `P${i}`, SummaryMainAccountIdDisplayValue: i < 2 ? "1100" : "1200" })), there: { NEW1: rows(2, (i) => ({ PostingProfile: `P${i}`, SummaryMainAccountIdDisplayValue: "1100" })), NEW2: [] },
+  });
+  evidence["gl:led"] = ev({
+    source: [{ LegalEntityId: "SRC", FiscalCalendar: "CAL", AccountingCurrency: "AED", ChartOfAccounts: "COA" }],
+    there: { NEW1: [{ LegalEntityId: "NEW1", FiscalCalendar: "CAL", AccountingCurrency: "AED", ChartOfAccounts: "COA" }], NEW2: [{ LegalEntityId: "NEW2", FiscalCalendar: "", AccountingCurrency: "AED", ChartOfAccounts: "COA" }] },
+  });
+  return {
+    defs, start: "copy", source: SRC, targets: [NEW1, NEW2], sameSystem: true,
+    setup: { sqlReady: true, connected: true, sourceConnected: true, read: true, daySet: true },
+    evidence, answers: [], decisions: [],
+  };
+}
+
+describe("cardsOf", () => {
+  it("asks setup questions before anything else and nothing after", () => {
+    const f = fixture();
+    const c = cardsOf({ ...f, setup: { ...f.setup, connected: false } });
+    expect(c).toHaveLength(1);
+    expect(c[0].rule).toBe("setup");
+    expect(cardsOf({ ...f, setup: { ...f.setup, read: false } })[0].id).toBe("setup:build:read");
+  });
+
+  it("gives the split its cards and no card for lists with no rows", () => {
+    const ids = cardsOf(fixture()).map((c) => c.id);
+    expect(ids).toContain("same:build:all");
+    expect(ids).toContain("decide:gl:history");
+    expect(ids).toContain("decide:gl:interco");
+    expect(ids).toContain("decide:ar:openonly");
+    expect(ids.some((i) => i.startsWith("split:ar:cust"))).toBe(true);
+    expect(ids.filter((i) => i.startsWith("gap:"))).toEqual([]);
+    expect(ids.some((i) => i.startsWith("fix:"))).toBe(false);
+  });
+
+  it("asks exactly the cards of the split", () => {
+    const ids = cardsOf(fixture()).map((c) => c.id).filter((i) => !i.startsWith("same:") || i === "same:build:all");
+    expect(ids.sort()).toEqual(["decide:ar:openonly", "decide:ar:pp", "decide:gl:history", "decide:gl:interco", "decide:gl:ledger:NEW2", "same:build:all", "split:ar:cust"].sort());
+  });
+  it("never writes the 11 journal names only the target has", () => {
+    const v = buildPicture(fixture()).items.find((i) => i.id === "gl:jn" && i.company === "NEW1")!;
+    expect(v.compared?.counts.extra).toBe(11);
+    expect(v.compared?.rows.some((r) => r.state === "new")).toBe(false);
+  });
+  it("is a pure function of its input", () => {
+    const f = fixture();
+    expect(cardsOf(f)).toEqual(cardsOf(f));
+  });
+
+  it("replays a decision and undo is dropping it", () => {
+    const f = fixture();
+    const card = cardsOf(f).find((c) => c.id === "decide:gl:history")!;
+    const effects = resolveEffects(card, card.options[0].id)!;
+    const d = { card: card.id, option: card.options[0].id, detail: { effects }, at: "2026-12-21T10:00:00Z" };
+    const after = cardsOf({ ...f, decisions: [d] }).map((c) => c.id);
+    expect(after).not.toContain("decide:gl:history");
+    expect(effectsOf([d])).toEqual(effects);
+    expect(cardsOf({ ...f, decisions: [] }).map((c) => c.id)).toContain("decide:gl:history");
+  });
+
+  it("puts ask-me-later cards behind the others and keeps refusals first", () => {
+    const f = fixture();
+    const first = cardsOf(f).find((c) => c.later && c.id !== "same:build:all")!;
+    const later = { card: first.id, option: null, detail: {}, at: "2026-12-21T10:00:00Z", later_at: "2026-12-21T10:00:00Z" };
+    const ordered = cardsOf({ ...f, decisions: [later] });
+    const at = ordered.findIndex((c) => c.id === first.id);
+    expect(at).toBeGreaterThan(ordered.findIndex((c) => c.id === "same:build:all"));
+    expect(at).toBe(ordered.length - 1 - ordered.slice(at + 1).length);
+  });
+
+  it("builds a picture with an item per target company", () => {
+    const p = buildPicture(fixture());
+    expect(p.items.filter((i) => i.id === "gl:cur").map((i) => i.company).sort()).toEqual(["NEW1", "NEW2"]);
+  });
+});

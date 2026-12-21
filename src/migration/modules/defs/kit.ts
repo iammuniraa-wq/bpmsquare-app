@@ -1,0 +1,46 @@
+import type { FloorId } from "../floors";
+import type { CoverageItem, CoverageState, EntityDef, EntityField, ManualItem, PrefillRow, Scope, StepDef } from "../types";
+
+export const READ_ON = "2026-12-21";
+
+const text = (name: string, o: Partial<EntityField> = {}): EntityField => ({ name, label: name.replace(/([a-z0-9])([A-Z])/g, "$1 $2"), type: /Date$/.test(name) ? "date" : "text", ...o });
+
+export type EntitySpec = {
+  id: string; label: string; floor?: FloorId; group: string; part?: string; on?: string; section?: string; after?: string[];
+  /** The entity as Data management / the metadata service names it. Without it the item stays by hand until the list answers. */
+  entity: string;
+  /** The OData list. With `keys` it marks the item as read from a live system (facts file). */
+  set?: string; keys?: string[]; scope?: Scope; shape?: "list" | "one"; required?: string[]; extra?: EntityField[];
+  shared?: boolean; verified?: boolean; write?: "never"; perCompany?: string[]; refs?: EntityDef["refs"]; lines?: EntityDef["lines"]; public?: string;
+  signals?: { names: string[]; headings: string[] };
+  prefill?: PrefillRow[]; journal?: true; cutover?: boolean; keyMax?: number;
+};
+
+/** One entity step. Key and required fields are the ones the facts file names; the full list is read from D365 by the reading job. */
+export function entityStep(s: EntitySpec): StepDef {
+  const keys = s.keys ?? [];
+  const fields: EntityField[] = [
+    ...keys.map((k) => text(k, { key: true, required: true, ...(s.keyMax ? { max: s.keyMax } : {}) })),
+    ...(s.required ?? []).filter((r) => !keys.includes(r)).map((r) => text(r, { required: true })),
+    ...(s.extra ?? []),
+  ];
+  const entity: EntityDef = {
+    name: s.entity, public: s.public ?? s.entity, fields,
+    ...(s.set ? { set: s.set } : {}), ...(s.keys ? { keys: s.keys } : {}), ...(s.scope ? { scope: s.scope } : {}), ...(s.shape ? { shape: s.shape } : {}),
+    ...(s.shared ? { shared: true } : {}), ...(s.verified ? { verified: READ_ON } : {}), ...(s.write ? { write: s.write } : {}), ...(s.perCompany ? { perCompany: s.perCompany } : {}),
+    ...(s.refs ? { refs: s.refs } : {}), ...(s.lines ? { lines: s.lines } : {}), ...(s.prefill ? { prefill: s.prefill } : {}), ...(s.journal ? { journal: true as const } : {}),
+  };
+  return {
+    id: s.id, kind: "entity", label: s.label, group: s.group, part: s.part, on: s.on, section: s.section, floor: s.floor, after: s.after, signals: s.signals, ...(s.cutover ? { cutover: true } : {}), entity,
+  } as StepDef;
+}
+
+export const line = (name: string, set: string, keys: string[], scope?: Scope): NonNullable<EntityDef["lines"]> => ({
+  name, public: name, set, keys, ...(scope ? { scope } : {}), verified: READ_ON,
+  fields: keys.map((k) => text(k, { key: true, required: true })),
+});
+
+export const manualStep = (id: string, label: string, group: string, floor: FloorId | undefined, items: ManualItem[], o: { on?: string; after?: string[] } = {}): StepDef =>
+  ({ id, kind: "manual", label, group, floor, items, ...o }) as StepDef;
+
+export const cov = (id: string, label: string, path: string, how: CoverageState): CoverageItem => ({ id, label, path, ...how });
