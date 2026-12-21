@@ -157,7 +157,7 @@ const metres = (l: readonly PlanItem[]) => l.reduce((s, i) => s + (i.shape.width
 // ── A mould that is down ─────────────────────────────────────────────────
 
 /** New places for the pieces on a mould that goes out of use: the same day on another mould first, else the nearest later day. Cast pieces stay. */
-export function rehomeMould(mouldId: string, from: string, to: string | null, items: readonly PlanItem[], b: Board & { entries: readonly PlanEntry[] }, days: readonly string[]): Proposal & { late: number } {
+export function rehomeMould(mouldId: string, from: string, to: string | null, items: readonly PlanItem[], b: Omit<Board, "entries"> & { entries: readonly PlanEntry[] }, days: readonly string[]): Proposal & { late: number } {
   const down: PlanMould[] = b.moulds.map((m) => (m.id === mouldId ? { ...m, down_from: from, down_to: to } : m));
   const by = new Map(items.map((i) => [i.id, i]));
   const board: OnBoard[] = b.entries.map((e) => ({ ...e }));
@@ -207,3 +207,28 @@ export function dayStat(day: string, entries: readonly PlanEntry[], suggestions:
 
 /** Castings the plant can take on a day: the moulds in use, each with its castings. */
 export const dayCapacity = (moulds: readonly PlanMould[], day: string): number => moulds.filter((m) => m.board === "precast" && m.active && !isDown(m, day)).reduce((s, m) => s + m.casts_per_day, 0);
+
+// ── Buildings ────────────────────────────────────────────────────────────
+
+export type PlanBuilding = { projectId: string; building: string; label: string; sides: string[]; items: PlanItem[]; pieces: number };
+const natural = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+
+/** The buildings the precast items name, the one with the most pieces first. An item with no building belongs to its project as a whole ("" as the name). */
+export function buildingsOf(items: readonly PlanItem[]): PlanBuilding[] {
+  const by = new Map<string, PlanBuilding>();
+  for (const i of items) {
+    if (i.board !== "precast") continue;
+    const building = i.building ?? "", key = `${i.project_id}|${building}`;
+    const b = by.get(key) ?? { projectId: i.project_id, building, label: building ? `${i.project_name}, ${building}` : i.project_name, sides: [], items: [], pieces: 0 };
+    b.items.push(i); b.pieces += i.pieces;
+    if (i.side && !b.sides.includes(i.side)) b.sides.push(i.side);
+    by.set(key, b);
+  }
+  return [...by.values()].map((b) => ({ ...b, sides: b.sides.sort(natural.compare) })).sort((a, b) => Number(b.sides.length > 0) - Number(a.sides.length > 0) || b.pieces - a.pieces || a.label.localeCompare(b.label));
+}
+
+/** The building the screen is on: the picked one, else the first of the picked project, else the first. */
+export function currentBuilding(list: readonly PlanBuilding[], ui: { projectId: string | null; building: string | null }): PlanBuilding | null {
+  const own = ui.projectId ? list.filter((b) => b.projectId === ui.projectId) : list;
+  return own.find((b) => ui.building !== null && b.building === ui.building) ?? own[0] ?? null;
+}
