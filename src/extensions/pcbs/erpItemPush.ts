@@ -29,7 +29,7 @@ export const PCBS_ITEM_PUSH: ItemPushOverride = {
   // before approving it (routes are sent unapproved). A drawing whose route lacks a resource or cost category is sent without the route and the
   // screen says what to set up.
   routes: true,
-  type_code_pattern: "-([A-Z]+)-\\d+[A-Z]?$",
+  type_code_pattern: "-([A-Z]+)\\d*-\\d+[A-Z]?$",
   route_rules: [
     { operation_id: "Hole form", hours_per_m2: 0.218, categories: ["HollowCore"], type_codes: ["HC", "HCS"] },
     { operation_id: "PC Form", hours_per_m3: 20 },

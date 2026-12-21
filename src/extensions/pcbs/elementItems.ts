@@ -69,8 +69,8 @@ const fromSchedule: ComponentLine[] = [
 export const PCBS_ELEMENT_ITEMS: ElementItemConfig = {
   item_group: "Precast",
   uom: "Pcs",
-  // P26/29-C20M-MO-IPL-1001 -> IPL
-  type_code_pattern: "-([A-Z]+)-\\d+$",
+  // P26/29-C20M-MO-IPL-1001 -> IPL; hollow core carries its thickness, P26/29-C20M-HC20-2001 -> HC
+  type_code_pattern: "-([A-Z]+)\\d*-\\d+[A-Z]?$",
   // PCBS has not told us what the codes mean (question 9 of the component map); each shows as its own code until they do.
   types: { IPL: "", SPL: "", PP: "", STF: "", PB: "", SS: "", STL: "", SC: "", SPN: "", CN: "", PSS: "", PCO: "" },
   dim_attrs: ["HEIGHT (m)", "WIDTH (m)", "THICK (m)"],

@@ -26,6 +26,11 @@ describe("the type of an element", () => {
     expect(typeCodeOf({ element_code: "P26/29-C20M-MO-IPL-1001", element_type: null }, cfg)).toBe("IPL");
     expect(typeCodeOf({ element_code: "P26/29-C20M-MO-STF-3004", element_type: null }, cfg)).toBe("STF");
     expect(typeCodeOf({ element_code: "P26/29-V1A-SC-3001", element_type: null }, cfg)).toBe("SC");
+    // Hollow core carries its thickness in the code; it is still HC, so the Hole form route takes it and PC Form leaves it out.
+    expect(typeCodeOf({ element_code: "P26/29-C20M-HC20-2001", element_type: "HC20" }, cfg)).toBe("HC");
+    const hc = { element_code: "P26/29-C20M-HC20-2001", element_type: null, qty: 1, volume_m3: 1.2, area_m2: 8.1, length_m: 6.75, weight_t: 2.9 };
+    expect(computeRoute(hc, cfg).map((o) => [o.name, o.hours])).toEqual([["Hole form", 1.77]]);
+    expect(computeRoute({ ...hc, element_code: "P26/29-C20M-MO-IPL-1001" }, cfg).map((o) => [o.name, o.hours])).toEqual([["PC Form", 24]]);
   });
   it("prefers a type the schedule states when the workspace names that code", () => {
     expect(typeCodeOf({ element_code: "X-IPL-1", element_type: "spl" }, cfg)).toBe("SPL");

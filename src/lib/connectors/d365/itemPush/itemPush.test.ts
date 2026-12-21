@@ -176,6 +176,8 @@ describe("route time and conversions (pure)", () => {
     expect(typeCodeOf("P26/29-C20M-MO-IPL-1001", cfg.type_code_pattern)).toBe("IPL");
     expect(routeRuleFor(cfg, { sku: "P26/29-C20M-MO-IPL-1001", category: "Precast" })).toMatchObject({ operation_id: "PC Form", hours_per_m3: 20 });
     expect(routeRuleFor(cfg, { sku: "P26/29-C20M-MO-HC-1001", category: "Precast" })).toMatchObject({ operation_id: "Hole form", hours_per_m2: 0.218 });
+    expect(typeCodeOf("P26/29-C20M-HC20-2001", cfg.type_code_pattern)).toBe("HC");
+    expect(routeRuleFor(cfg, { sku: "P26/29-C20M-HC20-2001", category: "Precast" })).toMatchObject({ operation_id: "Hole form" });
     expect(routeRuleFor(cfg, { sku: "PCBS-000082", category: "HollowCore" })).toMatchObject({ operation_id: "Hole form" });
     expect(cfg.route_defaults["PC Form"]).toEqual({ resource: "PC Forming", cost_category: "PC Forming" });
     // Without route_rules the single rule still applies, as before.
