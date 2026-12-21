@@ -1,6 +1,6 @@
 import type { Context } from "./engine";
 import { isOff, stepStatus } from "./engine";
-import type { ModuleDef, StepDef } from "./types";
+import type { ModuleDef, PushState, StepDef, StepRow } from "./types";
 
 // The push of a module: its Load items in the order D365 needs them, one next step at a time. Pure; the API does the sending.
 
@@ -21,7 +21,10 @@ export const groupOf = (step: Pick<StepDef, "group">): PushGroup => (/master/i.t
 /** Whether a step the cockpit can send itself: its data entity is verified and the new system takes packages. */
 export type CanPackage = (step: Extract<StepDef, { kind: "entity" }>) => boolean;
 
-export function pushItems(def: ModuleDef, ctx: Context, canPackage: CanPackage): PushItem[] {
+/** The push of a step to one company: a copy keeps one per company, a plain migration the one that was made. */
+export const pushOfRow = (row: StepRow | undefined, company: string | null): PushState | null => (company && row?.extra.pushes?.[company]) || (row?.extra.push && (!company || row.extra.push.company === company) ? row.extra.push : null);
+
+export function pushItems(def: ModuleDef, ctx: Context, canPackage: CanPackage, company: string | null = null): PushItem[] {
   const out: PushItem[] = [];
   for (const s of def.steps) {
     if (s.kind === "questions" || s.kind === "manual") continue;
@@ -38,7 +41,7 @@ export function pushItems(def: ModuleDef, ctx: Context, canPackage: CanPackage):
       if (o && o.total > 0 && o.loaded >= o.total) state = "done";
       else if (o && o.failed > 0) { state = "failed"; why = `${o.failed} records were refused by D365`; }
     } else if (s.kind === "entity") {
-      const p = row?.extra.push;
+      const p = pushOfRow(row, company);
       if (p?.state === "done") state = "done";
       else if (p?.state === "running") state = "running";
       else if (p?.state === "failed") { state = "failed"; why = p.message; }

@@ -10,6 +10,7 @@ import * as files from "./files";
 import * as mapping from "./mapping";
 import * as modules from "./modules";
 import * as steps from "./moduleSteps";
+import * as tabs from "./moduleTabs";
 import * as objects from "./objects";
 import * as projects from "./projects";
 import * as systems from "./systems";
@@ -128,6 +129,14 @@ async function modulesRoute(c: Ctx): Promise<Response> {
   if (!b) return m === "GET" ? pass(await modules.getModule(deps, id, a)) : no();
   if (b === "answers" && m === "PUT") return pass(await modules.putAnswer(deps, id, a, request));
   if (b === "load" && m === "POST") return pass(await modules.load(deps, id, a));
+  if (b === "corrections" && !d && m === "GET") return pass(await tabs.getCorrections(deps, id, a));
+  if (b === "exists" && !d && m === "POST") return pass(await tabs.getExists(deps, id, a, request));
+  if (b === "push") {
+    if (!d && m === "GET") return pass(await tabs.getPush(deps, id, a, c.url));
+    if (!d && m === "POST") return pass(await tabs.pushNext(deps, id, a, request));
+    if (d === "mark" && m === "POST") return pass(await tabs.markPushed(deps, id, a, request));
+    return no();
+  }
   if (b === "prereqs" && d && m === "PUT") return pass(await modules.putPrereq(deps, id, a, d, request));
   if (b !== "steps" || !d) return no();
   if (!e) return m === "GET" ? pass(await steps.getStep(deps, id, a, d)) : no();
@@ -146,6 +155,7 @@ async function modulesRoute(c: Ctx): Promise<Response> {
       case "confirm": return pass(await steps.confirmPosting(deps, id, a, d));
     }
   }
+  if (m === "POST" && e === "fix") return pass(await tabs.fixCorrection(deps, id, a, d, request));
   if (m === "PATCH" && e === "proposal") return pass(await steps.patchProposal(deps, id, a, d, request));
   if (m === "PUT" && e === "account") return pass(await steps.setPostingAccount(deps, id, a, d, request));
   if (m === "PUT" && e === "recon") return pass(await steps.putRecon(deps, id, a, d, request));

@@ -4,6 +4,9 @@ import { describe, expect, it } from "vitest";
 import { tipTextProblems } from "../host/ui";
 import type { BuildView, LevelView } from "../api/build";
 import { CHECK_STATE, LEVEL_STATE, LevelStack, PrereqCard } from "./BuildOrder";
+import type { ModuleView, CorrectionStep } from "../modules/views";
+import { MODULE_TABS, Questions, WhatTab, moduleTabs } from "./ModuleScreen";
+import { Correction } from "./ModuleTabs";
 import { CARD_STATE, kindLabel, tooBig } from "./ModulesTab";
 import { Parts } from "./StepPanel";
 import { TIPS } from "./tips";
@@ -68,5 +71,73 @@ describe("the build order", () => {
   it("has a word and a tone for every check state and level state", () => {
     for (const k of ["ok", "missing", "decide", "creates", "unread"] as const) expect(CHECK_STATE[k].label.length).toBeGreaterThan(0);
     for (const k of ["done", "open", "unread", "not_built"] as const) expect(LEVEL_STATE[k].label.length).toBeGreaterThan(0);
+  });
+});
+
+describe("the module screen", () => {
+  const status = (state: "done" | "todo" | "waits" | "off", label: string) => ({ state, label, blocked: null });
+  const view = (o: Partial<ModuleView> = {}): ModuleView => ({
+    id: "ar", label: "Accounts receivable", frd: "6", target_ok: true, target_note: null, prereqs: [],
+    questions: [
+      { key: "credit", label: "Check credit limits?", sub: "Only for orders.", group: "Credit and collections", options: ["Yes", "No"], value: null, source: { text: "Not found", kind: "none", detail: null }, verified: null },
+      { key: "zatca", label: "ZATCA e-invoicing?", sub: null, group: "Invoicing", options: ["Yes", "No"], value: "Yes", source: { text: "You", kind: "user", detail: null }, verified: null },
+    ],
+    steps: [], problems: 3,
+    what: {
+      groups: [{ path: "Accounts receivable > Setup > Payments setup", rows: [
+        { id: "mop", label: "Methods of payment", step: "mop", kind: "entity", status: status("done", "Approved"), off: false, note: null },
+        { id: "pfee", label: "Payment fee", step: "pfee", kind: "entity", status: status("off", "Not needed"), off: true, note: null },
+      ] }],
+      signoff: [{ id: "rec", label: "Reconciliation", status: status("todo", "Open") }],
+      not_done: { manual: 6, notUsed: 12, otherModule: 2, other: 3, total: 23, items: [] },
+    },
+    summary: { needed: 20, done: 1, open_questions: 1, from_doc: 0, from_data: 0, prereqs_open: 0 }, gate: { ok: false, why: "x" }, cutover: null, access: "files", ...o,
+  });
+
+  it("has five tabs, each with the number that matters on it", () => {
+    const tabs = moduleTabs(view());
+    expect(tabs.map((t) => t.id)).toEqual(["setup", "what", "fix", "d365", "push"]);
+    expect(tabs.map((t) => t.count)).toEqual([1, 0, 3, undefined, undefined]);
+    expect(MODULE_TABS).toHaveLength(5);
+  });
+
+  it("groups the questions, folds a group that is answered, and keeps the hint behind an i", () => {
+    const out = renderToString(createElement(Questions, { view: view(), busy: false, onAnswer: () => undefined, onSource: () => undefined })).replace(/<!-- -->/g, "");
+    expect(out).toContain("Credit and collections");
+    expect(out).toContain("Check credit limits?");
+    expect(out).not.toContain("ZATCA e-invoicing?");
+    expect(out).toContain("1 to answer");
+    expect(out).not.toContain("Only for orders.");
+  });
+
+  it("shows only what is loaded, grouped by menu path, with the rest as one line and a list behind it", () => {
+    const out = renderToString(createElement(WhatTab, { view: view(), onOpen: () => undefined, onList: () => undefined })).replace(/<!-- -->/g, "");
+    expect(out).toContain("Setup &gt; Payments setup");
+    expect(out).toContain("Methods of payment");
+    expect(out).toContain("Switched off by your answer");
+    expect(out).toContain("1 of 1");
+    expect(out).toContain("Reconciliation");
+    expect(out).toContain("Not done here: 6 items set by hand in D365, 12 not used, 5 elsewhere.");
+    expect(out).toContain("Show list");
+  });
+
+  it("says what is wrong with a row and offers the fix beside it, and nothing when there is nothing to fix", () => {
+    const step: CorrectionStep = {
+      id: "mop", label: "Methods of payment", kind: "entity", rows: 5, problems: 2, fields: [{ name: "MethodOfPayment", label: "Method of payment" }], kinds: [{ kind: "long", rows: 1 }, { kind: "type", rows: 1 }], more: 0, object: null,
+      issues: [
+        { row: 1, field: "MethodOfPayment", label: "Method of payment", kind: "long", message: "Method of payment is 14 characters; D365 takes 10", value: "WAYTOOLONGCODE", line: 3, fixable: true },
+        { row: 2, field: "Days", label: "Days", kind: "type", message: "Days: \"x\" is not a number", value: "x", line: 4, fixable: false },
+      ],
+    };
+    const out = renderToString(createElement(Correction, { id: "p", module: "ar", step, onFixed: () => undefined })).replace(/<!-- -->/g, "");
+    expect(out).toContain("Line 3");
+    expect(out).toContain("Fix this row");
+    expect(out).toContain("Fix all alike");
+    expect(out).toContain("Change the mapping");
+    expect(out).toContain("Too long (1)");
+  });
+
+  it("holds every explanation of the new tabs to the length of an i", () => {
+    for (const t of [TIPS.moduleWhat, TIPS.moduleFix, TIPS.moduleExists, TIPS.modulePush]) expect(tipTextProblems(t)).toEqual([]);
   });
 });

@@ -8,7 +8,7 @@ import type {
   SystemRole, TargetType, TotalsView,
 } from "../contract";
 
-import type { Intake, ModulesView, ModuleView, StepDetail } from "../modules/views";
+import type { CorrectionsView, ExistsView, Intake, ModulesView, ModuleView, PushResult, PushView, StepDetail } from "../modules/views";
 
 export type { Intake };
 export const API_BASE = "/api/migration";
@@ -115,6 +115,13 @@ export const modulesApi = {
   proposePosting: (id: string, module: string, step: string) => request<StepDetail>("POST", `${st(id, module, step)}/posting`),
   postingAccount: (id: string, module: string, step: string, group: string | null, account: string) => request<StepDetail>("PUT", `${st(id, module, step)}/account`, { group, account }),
   confirmPosting: (id: string, module: string, step: string) => request<StepDetail>("POST", `${st(id, module, step)}/confirm`),
+  corrections: (id: string, module: string) => request<CorrectionsView>("GET", `${m(id, module)}/corrections`),
+  fix: (id: string, module: string, step: string, fix: { field: string; to: string; row?: number; from?: string }) => request<CorrectionsView>("POST", `${st(id, module, step)}/fix`, fix),
+  /** Reads D365 (read only) and says per step what is already there. */
+  exists: (id: string, module: string, company?: string | null) => request<ExistsView>("POST", `${m(id, module)}/exists`, company ? { company } : {}),
+  push: (id: string, module: string, company?: string | null) => request<PushView>("GET", `${m(id, module)}/push${company ? `?company=${encodeURIComponent(company)}` : ""}`),
+  pushNext: (id: string, module: string, company?: string | null) => request<PushResult>("POST", `${m(id, module)}/push`, company ? { company } : {}),
+  markPushed: (id: string, module: string, step: string, done: boolean, company?: string | null) => request<PushView>("POST", `${m(id, module)}/push/mark`, { step, done, company: company ?? undefined }),
   recon: (id: string, module: string, step: string, body: { gl?: Record<string, number>; accept?: { reason: string } | null }) => request<StepDetail>("PUT", `${st(id, module, step)}/recon`, body),
 };
 

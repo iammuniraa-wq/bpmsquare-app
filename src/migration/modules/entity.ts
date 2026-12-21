@@ -56,7 +56,9 @@ export function mergeRules(old: readonly FieldRule[], next: readonly FieldRule[]
   return [...by.values()];
 }
 
-export type EntityCheck = { ready: number; problems: number; sample: string[]; out: Canonical[]; bad: Set<number> };
+/** One reason D365 would refuse a row. `row` counts from 0; the file's own line is row + 2. */
+export type Issue = { row: number; field: string; label: string; kind: "empty" | "type" | "long" | "duplicate"; message: string; value: string };
+export type EntityCheck = { ready: number; problems: number; sample: string[]; out: Canonical[]; bad: Set<number>; issues: Issue[] };
 
 export function mapAndCheck(fields: readonly EntityField[], rules: readonly FieldRule[], rows: readonly SourceRow[]): EntityCheck {
   const byField = new Map(rules.map((r) => [r.field, r]));
@@ -64,9 +66,11 @@ export function mapAndCheck(fields: readonly EntityField[], rules: readonly Fiel
   const bad = new Set<number>();
   const sample: string[] = [];
   const seen = new Map<string, number>();
-  const say = (i: number, msg: string): void => {
+  const issues: Issue[] = [];
+  const say = (i: number, msg: string, f: EntityField | null, kind: Issue["kind"], value: unknown = null): void => {
     bad.add(i);
     if (sample.length < 8) sample.push(`Row ${i + 2}: ${msg}`);
+    issues.push({ row: i, field: f?.name ?? "", label: f?.label ?? "Key", kind, message: msg, value: value === null || value === undefined ? "" : String(value) });
   };
   const keys = fields.filter((f) => f.key);
   rows.forEach((raw, i) => {
@@ -78,25 +82,25 @@ export function mapAndCheck(fields: readonly EntityField[], rules: readonly Fiel
       else if (rule && rule.rule !== "empty") v = pick(raw, rule);
       if (typeof v === "string") v = v.trim() === "" ? null : v.trim();
       if (v === null) {
-        if (f.required) say(i, `${f.label} is empty`);
+        if (f.required) say(i, `${f.label} is empty`, f, "empty");
         rec[f.name] = null;
         continue;
       }
       if (f.type === "number") {
         const p = parseNumber(v);
-        if (!p.ok) { say(i, `${f.label}: "${p.shown}" is not a number`); rec[f.name] = null; continue; }
+        if (!p.ok) { say(i, `${f.label}: "${p.shown}" is not a number`, f, "type", p.shown); rec[f.name] = null; continue; }
         v = p.value;
       } else if (f.type === "date") {
         const p = parseDate(v);
-        if (!p.ok) { say(i, `${f.label}: "${p.shown}" is not a date`); rec[f.name] = null; continue; }
+        if (!p.ok) { say(i, `${f.label}: "${p.shown}" is not a date`, f, "type", p.shown); rec[f.name] = null; continue; }
         v = p.value;
       } else if (f.type === "bool") {
         const p = parseBool(v);
-        if (!p.ok) { say(i, `${f.label}: "${p.shown}" is not yes or no`); rec[f.name] = null; continue; }
+        if (!p.ok) { say(i, `${f.label}: "${p.shown}" is not yes or no`, f, "type", p.shown); rec[f.name] = null; continue; }
         v = p.value;
       } else {
         v = parseText(v);
-        if (f.max && typeof v === "string" && v.length > f.max) say(i, `${f.label} is ${v.length} characters; D365 takes ${f.max}`);
+        if (f.max && typeof v === "string" && v.length > f.max) say(i, `${f.label} is ${v.length} characters; D365 takes ${f.max}`, f, "long", v);
       }
       rec[f.name] = v;
     }
@@ -104,13 +108,13 @@ export function mapAndCheck(fields: readonly EntityField[], rules: readonly Fiel
       const k = keys.map((f) => String(rec[f.name] ?? "")).join("|").toLowerCase();
       if (k.replace(/\|/g, "")) {
         const first = seen.get(k);
-        if (first !== undefined) say(i, `the same key as row ${first + 2}`);
+        if (first !== undefined) say(i, `the same key as row ${first + 2}`, keys[0] ?? null, "duplicate", keys.map((f) => String(rec[f.name] ?? "")).join(" · "));
         else seen.set(k, i);
       }
     }
     out.push(rec);
   });
-  return { ready: rows.length - bad.size, problems: bad.size, sample, out, bad };
+  return { ready: rows.length - bad.size, problems: bad.size, sample, out, bad, issues };
 }
 
 const sheetName = (s: string): string => s.replace(/[:\\/?*[\]]/g, " ").slice(0, 31);
