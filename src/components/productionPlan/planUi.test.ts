@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyUi, initialUi, urlFor, weekIndex } from "./planUi";
+import { applyUi, inFilters, initialUi, urlFor, weekIndex } from "./planUi";
 import { stayMs } from "./planVoice";
 import { firstFree, pickProblem, withPiece } from "./planPlace";
 import { cellOf, wallRows } from "./wallModel";
@@ -57,6 +57,24 @@ describe("keeping the state consistent", () => {
   it("a new view clears what is held and the open drawer", () => {
     const ui = { ...initialUi(data, q({}), null), drawer: "todo" as const, pick: { kind: "item" as const, itemId: "i1" } };
     expect(applyUi(ui, { view: "dashboard" }, data)).toMatchObject({ drawer: null, pick: null });
+  });
+});
+
+describe("the filters", () => {
+  const data = board(), start = initialUi(data, q({ board: "hollow_core" }), null);
+  const slab = item({ board: "hollow_core", shape: { width_mm: 6000, height_mm: 1200, thickness_mm: 200, openings: null, strands: 7 } });
+  it("let a slab through only when project, thickness and strands all match", () => {
+    expect(inFilters(slab, start)).toBe(true);
+    expect(inFilters(slab, { ...start, strands: 7, thickness: 200, projectId: "p1" })).toBe(true);
+    expect(inFilters(slab, { ...start, strands: 9 })).toBe(false);
+    expect(inFilters(item(), { ...start, strands: 7 })).toBe(false);
+  });
+  it("the strand filter goes when the hollow-core board does, so no panel is hidden by it", () => {
+    const on = applyUi(start, { strands: 7 }, data);
+    expect(on.strands).toBe(7);
+    expect(applyUi(on, { day: "2026-12-23" }, data).strands).toBe(7);
+    expect(applyUi(on, { board: "precast" }, data).strands).toBeNull();
+    expect(applyUi(on, { view: "dashboard" }, data).strands).toBeNull();
   });
 });
 

@@ -37,6 +37,7 @@ export default function TopBar({ peek, setPeek }: { peek: boolean; setPeek: (v: 
         <span className={s.acts}>
           {filterable && project && <button type="button" className={s.tag} data-guide="plan.tag.project" aria-label={`Remove filter ${project}`} onClick={() => setUi({ projectId: null })}>{project} ✕</button>}
           {filterable && ui.thickness && <button type="button" className={s.tag} data-guide="plan.tag.thickness" aria-label={`Remove filter ${ui.thickness} mm`} onClick={() => setUi({ thickness: null })}>{ui.thickness} mm ✕</button>}
+          {filterable && ui.strands && <button type="button" className={s.tag} data-guide="plan.tag.strands" aria-label={`Remove filter ${ui.strands} strands`} onClick={() => setUi({ strands: null })}>{ui.strands} strands ✕</button>}
           {main && <button type="button" className={`${s.btn} ${s.pri}`} disabled={main.disabled} data-guide="plan.main" onClick={() => { setPeek(false); main.run(); }}>{main.label}</button>}
           <button type="button" className={`${s.btn} ${s.ic}`} data-guide="plan.full" aria-label={ui.full ? "Exit full screen" : "Full screen"} data-tip={ui.full ? "Exit full screen" : "Full screen"} onClick={() => { setPeek(false); setUi({ full: !ui.full }); }}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ui.full ? "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" : "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"} /></svg>

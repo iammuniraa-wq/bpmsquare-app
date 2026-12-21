@@ -23,6 +23,8 @@ export type PlanUi = {
   day: string;
   projectId: string | null;
   thickness: number | null;
+  /** Only on the hollow-core board: the strand pattern shown. */
+  strands: number | null;
   /** The building and side in the 3D view and in Need / Group. */
   building: string | null;
   side: string | null;
@@ -85,7 +87,7 @@ export type PlanStore = {
   /** `${mould_id}|${plan_date}` -> what is there. */
   entriesAt: ReadonlyMap<string, PlanEntry[]>;
   suggestionsAt: ReadonlyMap<string, Suggestion[]>;
-  /** Items the project and thickness filters let through. */
+  /** Items the project, thickness and strand filters let through. */
   visible: (i: PlanItem | undefined) => boolean;
   opened: OpenPiece | null;
   busy: boolean;

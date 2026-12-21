@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { m3, slabGroups, sortTodo, TODO_SORT_LABEL, TODO_SORTS, type TodoSort } from "@/lib/productionPlan/todoList";
 import type { PlanItem } from "@/lib/productionPlan/types";
 import PieceThumb from "./PieceThumb";
 import { lookOf, usePlan } from "./planStore";
@@ -12,7 +13,6 @@ import v from "./PlanViews.module.css";
 
 const SHOWN = 40;
 const sizeKnown = (i: PlanItem) => (i.board === "hollow_core" ? !!i.shape.width_mm && !!i.shape.thickness_mm : !!i.shape.width_mm && !!i.shape.height_mm);
-const metres = (list: readonly PlanItem[]) => Math.round(list.reduce((n, i) => n + i.remaining * ((i.shape.width_mm ?? 0) / 1000), 0));
 
 export default function TodoDrawer() {
   const { data, ui, setUi, visible, act } = usePlan();
@@ -20,18 +20,14 @@ export default function TodoDrawer() {
   const field = useRef<HTMLInputElement>(null);
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  const [sort, setSort] = useState<TodoSort>("site_date");
   const shownNow = ui.drawer === "todo";
   useEffect(() => { if (shownNow && window.innerWidth > 860) field.current?.focus(); }, [shownNow]);
 
   const q = ui.find.trim().toLowerCase();
-  const list = useMemo(() => data.items.filter((i) => i.board === (hc ? "hollow_core" : "precast") && i.remaining > 0 && visible(i) && `${i.sku} ${i.project_name}`.toLowerCase().includes(q))
-    .sort((a, b) => Number(!!a.lock) - Number(!!b.lock) || (a.need_by ?? "9999").localeCompare(b.need_by ?? "9999") || a.sku.localeCompare(b.sku)), [data.items, hc, visible, q]);
-  const groups = useMemo(() => {
-    if (!hc) return [];
-    const by = new Map<string, PlanItem[]>();
-    for (const i of list) { const k = `${i.shape.thickness_mm ?? 0}|${i.shape.strands ?? 0}`; by.set(k, [...(by.get(k) ?? []), i]); }
-    return [...by].sort((a, b) => a[0].localeCompare(b[0], "en", { numeric: true }));
-  }, [hc, list]);
+  const list = useMemo(() => sortTodo(data.items.filter((i) => i.board === (hc ? "hollow_core" : "precast") && i.remaining > 0 && visible(i) && `${i.sku} ${i.project_name}`.toLowerCase().includes(q)), sort),
+    [data.items, hc, visible, q, sort]);
+  const groups = useMemo(() => (hc ? slabGroups(list) : []), [hc, list]);
 
   const choose = (i: PlanItem) => {
     if (i.lock) return;
@@ -43,11 +39,13 @@ export default function TodoDrawer() {
 
   const row = (i: PlanItem) => {
     const picked = ui.pick?.kind === "item" && ui.pick.itemId === i.id;
+    const vol = m3(i.volume_m3) ?? (sort === "volume" ? "volume not known" : null);
+    const facts = [hc && i.shape.width_mm ? `${(i.shape.width_mm / 1000).toFixed(1)} m` : null, vol, i.project_name].filter(Boolean).join(", ");
     return (
       <button key={i.id} type="button" className={`${v.todo} ${picked ? v.todoPick : ""} ${i.lock ? v.todoLocked : ""}`} aria-pressed={picked} data-guide="plan.todo.row" title={i.lock_why ?? undefined}
         {...(i.lock ? {} : { "data-drag": `${hc ? "line" : "item"}:${i.id}`, "data-lens": `${i.id}|||` })} onClick={() => choose(i)}>
         <span className={v.thumb}><PieceThumb look={lookOf(i)} pxPerM={hc ? 4 : 8.5} /></span>
-        <span><b>{i.sku}</b><small className={v.one}>{hc && i.shape.width_mm ? `${(i.shape.width_mm / 1000).toFixed(1)} m, ` : ""}{i.project_name}</small>
+        <span><b>{i.sku}</b><small className={v.one}>{facts}</small>
           {(i.lock || !sizeKnown(i)) && <small>{[i.lock, !sizeKnown(i) && (i.lock ? "size not known" : "Size not known")].filter(Boolean).join(", ")}</small>}</span>
         <span className={v.q}>{i.remaining} of {i.pieces} left</span>
       </button>
@@ -58,17 +56,20 @@ export default function TodoDrawer() {
     <>
       <h2>{hc ? "Slabs to plan" : "Pieces to plan"}</h2>
       <input ref={field} className={s.find} placeholder="Element or project" aria-label="Find an element" value={ui.find} data-guide="plan.todo.find" onChange={(e) => setUi({ find: e.target.value })} />
+      <label className={v.sort}><span>Sort by</span>
+        <select value={sort} data-guide="plan.todo.sort" onChange={(e) => setSort(e.target.value as TodoSort)}>{TODO_SORTS.map((x) => <option key={x} value={x}>{TODO_SORT_LABEL[x]}</option>)}</select>
+      </label>
       <div>
-        {hc ? groups.map(([k, items]) => {
-          const [t, st] = k.split("|"), shown = open === k;
+        {hc ? groups.map((g) => {
+          const shown = open === g.key;
           return (
-            <div key={k}>
-              <button type="button" className={v.todo} aria-expanded={shown} data-guide="plan.todo.group" onClick={() => setOpen(shown ? null : k)}>
-                <span><b>{Number(t) ? `${t} mm` : "Thickness not known"}, {Number(st) ? `${st} strands` : "strands not known"}</b>
-                  <small>{items.reduce((n, i) => n + i.remaining, 0)} slabs, {metres(items)} m</small></span>
+            <div key={g.key}>
+              <button type="button" className={v.todo} aria-expanded={shown} data-guide="plan.todo.group" onClick={() => setOpen(shown ? null : g.key)}>
+                <span><b>{g.thickness ? `${g.thickness} mm` : "Thickness not known"}, {g.strands ? `${g.strands} strands` : "strands not known"}</b>
+                  <small>{[`${g.slabs} ${g.slabs === 1 ? "slab" : "slabs"}`, `${g.metres} m`, m3(g.volume_m3)].filter(Boolean).join(", ")}</small></span>
                 <span className={v.q}>{shown ? "Hide" : "Open"}</span>
               </button>
-              {shown && items.map(row)}
+              {shown && g.items.map(row)}
             </div>
           );
         }) : (all ? list : list.slice(0, SHOWN)).map(row)}

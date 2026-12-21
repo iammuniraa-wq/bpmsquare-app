@@ -6,7 +6,7 @@ import { api } from "./planApi";
 import type { Host } from "./planHost";
 import type { Core } from "./planActions";
 import type { PlanActions, PlanUi } from "./planStore";
-import { dayLong, dayShort, plural, weekLabel } from "./planUi";
+import { dayLong, dayShort, inFilters, plural, weekLabel } from "./planUi";
 import { weekOf } from "./planPlace";
 
 // What the planner proposes: places shown as suggestions (nothing stored until a person accepts), a mould that goes down, and the release of a week.
@@ -55,7 +55,7 @@ export function createProposals(host: Host, core: Core) {
 
   const fillLines: PlanActions["fillLines"] = (day) => {
     const l = L();
-    const items = l.data.items.filter((i) => i.board === "hollow_core" && (!l.ui.projectId || i.project_id === l.ui.projectId) && (l.ui.thickness === null || i.shape.thickness_mm === l.ui.thickness));
+    const items = l.data.items.filter((i) => i.board === "hollow_core" && inFilters(i, l.ui));
     const p = planLines(items, boardOf(l.data), day, l.suggestions);
     if (day <= l.data.today) { host.say("That day has passed or is running. Pick a later day."); return; }
     if (!p.suggestions.length) { host.say(`No free line takes a slab on ${dayShort(day)}.${noSizeNote(items)}`); return; }

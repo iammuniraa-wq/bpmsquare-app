@@ -1,6 +1,6 @@
 import { addDays, isIsoDay } from "@/lib/productionPlan/rules";
 import { plannableDays } from "@/lib/productionPlan/planners";
-import type { BoardKind, PlanBoard } from "@/lib/productionPlan/types";
+import type { BoardKind, PlanBoard, PlanItem } from "@/lib/productionPlan/types";
 import { PLAN_VIEWS } from "@/lib/productionPlan/types";
 import type { PlanUi } from "./planStore";
 
@@ -24,6 +24,10 @@ export const weekLabel = (data: Pick<PlanBoard, "weeks" | "today">, i: number): 
   const w = data.weeks[i] ?? [];
   return w.includes(data.today) ? "This week" : w.length ? `From ${dateShort(w[0])}` : "Week";
 };
+
+/** The filters of the screen, in one place: the list, the board, the counts and what gets suggested all follow them. */
+export const inFilters = (i: PlanItem, ui: Pick<PlanUi, "projectId" | "thickness" | "strands">): boolean =>
+  (ui.projectId === null || i.project_id === ui.projectId) && (ui.thickness === null || i.shape.thickness_mm === ui.thickness) && (ui.strands === null || i.shape.strands === ui.strands);
 
 /** The hollow-core board shows a day that can still be planned: from a day that has passed or is running, the next working day the board holds. */
 function lineDay(ui: PlanUi, data: Pick<PlanBoard, "weeks" | "today" | "settings">): PlanUi {
@@ -53,7 +57,7 @@ export function initialUi(data: PlanBoard, q: Params, projectProp: string | null
   const known = (id: string | null) => (id && data.projects.some((p) => p.id === id) ? id : null);
   return lineDay({
     view, board, week, day: pickDay(data.weeks[week] ?? [], data.today), projectId: known(fromUrl) ?? known(projectProp),
-    thickness: null, building: null, side: null, castingDays: 10, names: false, full: false, folded: false, drawer: null, pick: null, find: "",
+    thickness: null, strands: null, building: null, side: null, castingDays: 10, names: false, full: false, folded: false, drawer: null, pick: null, find: "",
   }, data);
 }
 
@@ -84,6 +88,8 @@ export function applyUi(prev: PlanUi, patch: Partial<PlanUi>, data: Pick<PlanBoa
     if (patch.drawer === undefined) next.drawer = null;
   }
   if (patch.board !== undefined && patch.board !== prev.board && patch.pick === undefined) next.pick = null;
+  // The strand filter belongs to the hollow-core board: kept anywhere else it would hide every panel.
+  if (next.view !== "plan" || next.board !== "hollow_core") next.strands = null;
   const toLines = next.view === "plan" && next.board === "hollow_core" && (prev.view !== "plan" || prev.board !== "hollow_core");
   return toLines && patch.day === undefined ? lineDay(next, data) : next;
 }

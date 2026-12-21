@@ -8,7 +8,7 @@ import { LiveBox, type Host } from "./planHost";
 import { createProposals } from "./planProposals";
 import type { OpenPiece, PlanActions, PlanStore, PlanUi } from "./planStore";
 import { at } from "./planStore";
-import { applyUi, initialUi, urlFor } from "./planUi";
+import { applyUi, inFilters, initialUi, urlFor } from "./planUi";
 import { Voice, type Msg } from "./planVoice";
 
 // The state of the Production plan screen: the board, what the person has open, the suggestions, the message and the way back. The writes are in
@@ -86,8 +86,8 @@ export function usePlanState(initial: PlanBoard, projectProp: string | null) {
   }, [parts, voice]);
 
   const visible = useCallback(
-    (i: PlanItem | undefined) => !i || ((ui.projectId === null || i.project_id === ui.projectId) && (ui.thickness === null || i.shape.thickness_mm === ui.thickness)),
-    [ui.projectId, ui.thickness],
+    (i: PlanItem | undefined) => !i || inFilters(i, { projectId: ui.projectId, thickness: ui.thickness, strands: ui.strands }),
+    [ui.projectId, ui.thickness, ui.strands],
   );
 
   const weekKey = data.weeks[ui.week]?.[0] ?? "";

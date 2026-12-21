@@ -78,9 +78,11 @@
 .todoLocked { cursor: default; opacity: .55; }
 .todo b { font-weight: 600; font-size: 14px; }
 .todo small { display: block; font-size: 13px; color: var(--pp-ink2); }
-.todo > span:nth-child(2) { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.todo > span:not(.thumb):not(.q) { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .todo .q { margin-left: auto; font-size: 13px; white-space: nowrap; flex: none; }
 .todo .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sort { display: flex; align-items: center; gap: 10px; margin: 6px 0 4px; font-size: 13.5px; color: var(--pp-ink2); }
+.sort select { flex: 1 1 auto; min-width: 0; border: 1px solid var(--pp-line); background: var(--pp-card); border-radius: 11px; min-height: 44px; padding: 0 10px; font-size: 16px; color: var(--pp-ink); }
 .thumb { flex: none; width: 72px; display: grid; place-items: center; }
 .sug { border-top: 1px solid var(--pp-line); padding: 10px 0 4px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .sug p { margin: 0; font-size: 14px; color: var(--pp-ink2); }

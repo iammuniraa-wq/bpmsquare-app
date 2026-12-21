@@ -16,6 +16,7 @@ export default function FiltersDrawer() {
   const hc = ui.view === "plan" && ui.board === "hollow_core";
   const board = ui.view === "plan" ? ui.board : "precast";
   const thick = useMemo(() => [...new Set(data.items.filter((i) => i.board === board && i.shape.thickness_mm).map((i) => i.shape.thickness_mm as number))].sort((a, b) => a - b), [data.items, board]);
+  const strands = useMemo(() => [...new Set(data.items.filter((i) => i.board === "hollow_core" && i.shape.strands).map((i) => i.shape.strands as number))].sort((a, b) => a - b), [data.items]);
   const tables = useMemo(() => new Set(data.moulds.filter((m) => m.board === "precast" && m.table_no !== null).map((m) => m.table_no)).size, [data.moulds]);
   // Only projects that have pieces, and the one chosen: a workspace has many projects without a single element yet.
   const projects = useMemo(() => { const has = new Set(data.items.map((i) => i.project_id)); return data.projects.filter((p) => has.has(p.id) || p.id === ui.projectId); }, [data.items, data.projects, ui.projectId]);
@@ -32,6 +33,12 @@ export default function FiltersDrawer() {
       <div><b>Thickness</b>
         <Chips guide="thickness" now={ui.thickness} on={(t) => setUi({ thickness: t })} list={[[null, "All"], ...thick.map((t): Chip<number | null> => [t, `${t} mm`])]} />
       </div>
+      {hc && (
+        <div><b>Strands</b>
+          {strands.length ? <Chips guide="strands" now={ui.strands} on={(n) => setUi({ strands: n })} list={[[null, "All"], ...strands.map((n): Chip<number | null> => [n, String(n)])]} />
+            : <span className={s.note}>No slab has its strands yet.</span>}
+        </div>
+      )}
       {ui.view === "plan" && !hc && (
         <div><b>Show</b>
           <Chips guide="names" now={ui.names ? "names" : "all"} on={(m) => setUi({ names: m === "names" })} list={[["all", tables ? `All ${tables} tables` : "All tables"], ["names", "With names"]]} />

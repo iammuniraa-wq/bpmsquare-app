@@ -10,7 +10,7 @@ import NeedDrawer from "./NeedDrawer";
 import PlantDrawer from "./PlantDrawer";
 import { scopeItems } from "./planProposals";
 import { usePlan, type DrawerId } from "./planStore";
-import { dayName, weekLabel } from "./planUi";
+import { dayName, inFilters, weekLabel } from "./planUi";
 import SuggestedDrawer from "./SuggestedDrawer";
 import TodoDrawer from "./TodoDrawer";
 import s from "./PlanScreen.module.css";
@@ -35,7 +35,7 @@ export default function Edges({ peek, children }: { peek: boolean; children: Rea
     const b = currentBuilding(buildingsOf(data.items), ui);
     const side = scopeItems(data.items, ui, { projectId: b?.projectId ?? null, building: b ? b.building : null, side: ui.side }).filter((i) => !i.lock).reduce((n, i) => n + i.remaining, 0);
     const board = ui.view === "plan" ? ui.board : "precast";
-    const todo = data.items.filter((i) => i.board === board && !i.lock && (!ui.projectId || i.project_id === ui.projectId) && (ui.thickness === null || i.shape.thickness_mm === ui.thickness)).reduce((n, i) => n + i.remaining, 0);
+    const todo = data.items.filter((i) => i.board === board && !i.lock && inFilters(i, ui)).reduce((n, i) => n + i.remaining, 0);
     return { side, todo };
   }, [data.items, ui]);
 
@@ -47,7 +47,7 @@ export default function Edges({ peek, children }: { peek: boolean; children: Rea
     t.push({ id: "plant", label: "Plant", side: "r" });
     if (ui.view === "plan" || ui.view === "dashboard") {
       const what = hc ? dayName(ui.day, data.today) : weekLabel(data, ui.week);
-      const kept = ui.folded ? [ui.projectId && data.projects.find((p) => p.id === ui.projectId)?.name, ui.thickness && `${ui.thickness} mm`].filter(Boolean).map((x) => `, ${x}`).join("") : "";
+      const kept = ui.folded ? [ui.projectId && data.projects.find((p) => p.id === ui.projectId)?.name, ui.thickness && `${ui.thickness} mm`, ui.strands && `${ui.strands} strands`].filter(Boolean).map((x) => `, ${x}`).join("") : "";
       t.push({ id: "filters", label: "Filters", count: `${what}${kept}`, side: "b" });
     }
     t.push({ id: "ask", label: "Ask", side: "b" });
