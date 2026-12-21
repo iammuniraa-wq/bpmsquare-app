@@ -15,12 +15,13 @@ type Parts = Awaited<ReturnType<typeof parts>>;
 
 function build(p: Parts, db: ReturnType<Parts["host"]["serviceDb"]>, tenantId: string, userId: string | null, session: { db: typeof db; tenantId: string; userId: string } | null): ApiDeps {
   const store = p.supa.supabaseStore(db, tenantId, { seal: p.host.seal, unseal: p.host.unseal });
+  const modules = p.mods.supabaseModuleStore(db, tenantId, { seal: p.host.seal, unseal: p.host.unseal });
   return {
     store, userId,
     seal: p.host.seal, unseal: p.host.unseal,
     now: () => new Date(),
     ai: session ? (call) => p.host.askAi(session, call) : undefined,
-    modules: p.mods.supabaseModuleStore(db, tenantId, { seal: p.host.seal, unseal: p.host.unseal }),
+    modules,
     readDocument: (name, bytes) => p.docs.readRequirements(name, bytes),
     staging: session
       ? {
@@ -35,6 +36,7 @@ function build(p: Parts, db: ReturnType<Parts["host"]["serviceDb"]>, tenantId: s
     },
     runner: {
       store,
+      modules,
       bridgePacks: p.sources.BRIDGE_PACKS,
       onlinePacks: p.sources.ONLINE_PACKS,
       targets: p.targets.TARGETS,
