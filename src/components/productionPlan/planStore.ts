@@ -45,6 +45,8 @@ export type ItemPatch = {
 export type PlanActions = {
   /** The short message at the bottom, with up to two answers. */
   say: (text: string, actions?: SayAction[]) => void;
+  /** Something went wrong: the message stays longer and is marked. */
+  fail: (text: string) => void;
   /** Loads the board again; `week` jumps to the week that holds that day. */
   refresh: (week?: string) => Promise<void>;
   open: (p: OpenPiece | null) => void;
@@ -68,6 +70,8 @@ export type PlanActions = {
   saveNeed: (need: { project_id: string; building: string; side: string; need_by: string | null }) => Promise<void>;
   saveSettings: (s: Partial<PlanSettings>) => Promise<boolean>;
   release: () => Promise<void>;
+  /** Released pieces back to planned, while D365 has made no order for them. */
+  takeBack: (entryIds: string[]) => Promise<void>;
 };
 
 export type PlanStore = {
@@ -109,4 +113,4 @@ export const lookOf = (i: PlanItem): PieceLook => ({ key: `${i.id}|${JSON.string
 
 /** CSS variables of the four states, defined once in PlanScreen.module.css (.root), light and dark. */
 export const STATE_COLOR = { cast: "var(--pp-cast)", released: "var(--pp-sent)", planned: "var(--pp-plan)", suggested: "var(--pp-sug)", repair: "var(--pp-bad)", none: "var(--pp-none)" } as const;
-export const STATE_LABEL = { cast: "Cast", released: "In D365", planned: "Planned", suggested: "Suggested", repair: "Repair", none: "Not planned" } as const;
+export const STATE_LABEL = { cast: "Cast", released: "Released", planned: "Planned", suggested: "Suggested", repair: "Repair", none: "Not planned" } as const;

@@ -78,7 +78,10 @@ describe("localAsk", () => {
   it("a mould that is down", () => {
     const a = localAsk("Mould 14A is down until Thursday", ctx())!;
     expect(a.action).toEqual({ kind: "mould_down", mould_id: "m14a", from: TODAY, to: "2026-12-24" });
-    expect(a.say).toContain("1 piece sits on it");
+    expect(a.say).toContain("1 piece on it would move");
+    expect(localAsk("14A is down on Tuesday", ctx())!.action).toEqual({ kind: "mould_down", mould_id: "m14a", from: "2026-12-22", to: "2026-12-22" });
+    expect(localAsk("14A is broken tomorrow", ctx())!.action).toMatchObject({ from: "2026-12-22", to: "2026-12-22" });
+    expect(localAsk("14A is down on account of a cracked frame", ctx())).toBeNull();
     expect(localAsk("table 14 mould B is broken from 23/12/2026 to 25/12/2026", ctx())!.action).toEqual({ kind: "mould_down", mould_id: "m14b", from: "2026-12-23", to: "2026-12-25" });
     expect(localAsk("line 1 is down", ctx())!.action).toMatchObject({ kind: "mould_down", mould_id: "hl1" });
   });

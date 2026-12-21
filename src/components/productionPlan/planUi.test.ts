@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyUi, initialUi, urlFor, weekIndex } from "./planUi";
+import { stayMs } from "./planVoice";
 import { firstFree, pickProblem, withPiece } from "./planPlace";
 import { cellOf, wallRows } from "./wallModel";
 import { entry, item, mould } from "@/lib/productionPlan/testkit";
@@ -31,6 +32,19 @@ describe("the address of the screen", () => {
 
 describe("keeping the state consistent", () => {
   const data = board();
+  it("the hollow-core board opens on a day that can be planned", () => {
+    expect(applyUi(initialUi(data, q({}), null), { board: "hollow_core" }, data)).toMatchObject({ week: 0, day: "2026-12-22" });
+    expect(initialUi(data, q({ board: "hollow_core" }), null).day).toBe("2026-12-22");
+    const thu = board({ today: "2026-12-24" });
+    expect(applyUi(initialUi(thu, q({}), null), { board: "hollow_core" }, thu)).toMatchObject({ week: 1, day: "2026-12-26" });
+    const on = applyUi(initialUi(data, q({}), null), { board: "hollow_core" }, data);
+    expect(applyUi(on, { day: "2026-12-21" }, data).day).toBe("2026-12-21");
+  });
+  it("a message stays long enough to read, and an error longer", () => {
+    expect(stayMs("Undone.", 0, false)).toBe(6000);
+    expect(stayMs("Undone.", 0, true)).toBe(14000);
+    expect(stayMs("x".repeat(300), 1, false)).toBe(23500);
+  });
   it("a new week brings a day that is in it", () => {
     const ui = applyUi(initialUi(data, q({}), null), { week: 1 }, data);
     expect(ui.day).toBe("2026-12-26");

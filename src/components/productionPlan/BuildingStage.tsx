@@ -23,7 +23,7 @@ export default function BuildingStage({ empty }: { empty: ReactNode }) {
   if (!building || !total) return <div className={css.empty}>{empty}</div>;
   return (
     <div className={css.stage} data-guide="plan.building">
-      <BuildingView building={building} side={side} onSide={(s) => setUi({ side: s })}>
+      <BuildingView building={building} side={side} onSide={(s) => setUi({ side: s })}>{(note) => <>
         <div className={css.pinned}>
           <h2>{building.label}</h2>
           <div className={css.num}>{pct(total)}%<small>cast, {total.cast} of {total.total} {noun(total.total, "piece")}</small></div>
@@ -32,6 +32,7 @@ export default function BuildingStage({ empty }: { empty: ReactNode }) {
               {list.map((b) => <option key={buildingKey(b)} value={buildingKey(b)}>{b.label}</option>)}
             </select>
           )}
+          {note && <p className={css.quiet}>{note}</p>}
         </div>
         {bySide.length > 0 && (
           <div className={css.sides} role="group" aria-label="Sides of the building">
@@ -45,7 +46,7 @@ export default function BuildingStage({ empty }: { empty: ReactNode }) {
             ))}
           </div>
         )}
-      </BuildingView>
+      </>}</BuildingView>
     </div>
   );
 }

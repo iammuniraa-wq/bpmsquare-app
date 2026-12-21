@@ -1,4 +1,5 @@
 import { addDays, isIsoDay } from "@/lib/productionPlan/rules";
+import { plannableDays } from "@/lib/productionPlan/planners";
 import type { BoardKind, PlanBoard } from "@/lib/productionPlan/types";
 import { PLAN_VIEWS } from "@/lib/productionPlan/types";
 import type { PlanUi } from "./planStore";
@@ -24,6 +25,16 @@ export const weekLabel = (data: Pick<PlanBoard, "weeks" | "today">, i: number): 
   return w.includes(data.today) ? "This week" : w.length ? `From ${dateShort(w[0])}` : "Week";
 };
 
+/** The hollow-core board shows a day that can still be planned: from a day that has passed or is running, the next working day the board holds. */
+function lineDay(ui: PlanUi, data: Pick<PlanBoard, "weeks" | "today" | "settings">): PlanUi {
+  if (ui.view !== "plan" || ui.board !== "hollow_core" || ui.day > data.today) return ui;
+  for (let i = ui.week; i < data.weeks.length; i++) {
+    const day = plannableDays(data.weeks[i], data.today, data.settings)[0];
+    if (day) return { ...ui, week: i, day };
+  }
+  return ui;
+}
+
 type Params = { get(key: string): string | null };
 
 /** The week the address names: a day inside it, or its number. Anything else is the first week. */
@@ -40,10 +51,10 @@ export function initialUi(data: PlanBoard, q: Params, projectProp: string | null
   const week = weekIndex(q.get("week"), data.weeks);
   const fromUrl = q.get("project");
   const known = (id: string | null) => (id && data.projects.some((p) => p.id === id) ? id : null);
-  return {
+  return lineDay({
     view, board, week, day: pickDay(data.weeks[week] ?? [], data.today), projectId: known(fromUrl) ?? known(projectProp),
     thickness: null, building: null, side: null, castingDays: 10, names: false, full: false, folded: false, drawer: null, pick: null, find: "",
-  };
+  }, data);
 }
 
 /** The address of the screen: only what differs from the start, so a plain link stays clean. */
@@ -60,7 +71,7 @@ export function urlFor(ui: Pick<PlanUi, "view" | "board" | "week" | "projectId">
 }
 
 /** Applies a change to the screen's state and keeps it consistent: a new week brings its day, full screen folds the bar, a new view clears what is held. */
-export function applyUi(prev: PlanUi, patch: Partial<PlanUi>, data: Pick<PlanBoard, "weeks" | "today">): PlanUi {
+export function applyUi(prev: PlanUi, patch: Partial<PlanUi>, data: Pick<PlanBoard, "weeks" | "today" | "settings">): PlanUi {
   const next: PlanUi = { ...prev, ...patch };
   if (next.week < 0 || next.week >= Math.max(1, data.weeks.length)) next.week = 0;
   if (next.week !== prev.week && patch.day === undefined) {
@@ -73,6 +84,7 @@ export function applyUi(prev: PlanUi, patch: Partial<PlanUi>, data: Pick<PlanBoa
     if (patch.drawer === undefined) next.drawer = null;
   }
   if (patch.board !== undefined && patch.board !== prev.board && patch.pick === undefined) next.pick = null;
-  return next;
+  const toLines = next.view === "plan" && next.board === "hollow_core" && (prev.view !== "plan" || prev.board !== "hollow_core");
+  return toLines && patch.day === undefined ? lineDay(next, data) : next;
 }
 

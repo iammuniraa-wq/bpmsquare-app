@@ -108,7 +108,7 @@ export type BandColumn = { key: string; label: string; a: PlanMould | null; b: P
 /** One column per casting table with its moulds A and B, then a column for each mould that is not on a numbered table. */
 export function bandColumns(moulds: readonly PlanMould[]): BandColumn[] {
   const tables = new Map<number, BandColumn>(), extra: BandColumn[] = [];
-  const pre = moulds.filter((m) => m.board === "precast").sort((x, y) => (x.table_no ?? 1e9) - (y.table_no ?? 1e9) || (x.slot ?? "").localeCompare(y.slot ?? "") || x.sort_order - y.sort_order);
+  const pre = moulds.filter((m) => m.board === "precast" && m.active).sort((x, y) => (x.table_no ?? 1e9) - (y.table_no ?? 1e9) || (x.slot ?? "").localeCompare(y.slot ?? "") || x.sort_order - y.sort_order);
   for (const m of pre) {
     if (m.table_no === null) { extra.push({ key: m.id, label: mouldLabel(m), a: m, b: null }); continue; }
     const col = tables.get(m.table_no) ?? { key: `t${m.table_no}`, label: String(m.table_no), a: null, b: null };

@@ -17,17 +17,19 @@ export const READ_SYSTEM = [
 
 export const readPrompt = (sku: string): string => `Read the element <element_code>${sku.replace(/[<>]/g, " ").slice(0, 120)}</element_code> from the attached drawing. If the drawing does not show it, return nulls and say why in notes.`;
 
-const nullNum = { type: ["number", "null"] } as const;
+const nullNum = { anyOf: [{ type: "number" }, { type: "null" }] } as const;
 export const READ_SCHEMA = {
   type: "object", additionalProperties: false,
   required: ["width_mm", "height_mm", "thickness_mm", "openings", "strands", "side", "notes"],
   properties: {
     width_mm: nullNum, height_mm: nullNum, thickness_mm: nullNum, strands: nullNum,
     openings: {
-      type: ["array", "null"],
-      items: { type: "object", additionalProperties: false, required: ["x", "y", "w", "h"], properties: { x: { type: "number" }, y: { type: "number" }, w: { type: "number" }, h: { type: "number" } } },
+      anyOf: [
+        { type: "array", items: { type: "object", additionalProperties: false, required: ["x", "y", "w", "h"], properties: { x: { type: "number" }, y: { type: "number" }, w: { type: "number" }, h: { type: "number" } } } },
+        { type: "null" },
+      ],
     },
-    side: { type: ["string", "null"] },
+    side: { anyOf: [{ type: "string" }, { type: "null" }] },
     notes: { type: "string" },
   },
 } as const;

@@ -69,7 +69,7 @@ export function createProposals(host: Host, core: Core) {
     const apply = (v: typeof old) => host.setData((d) => ({ ...d, moulds: d.moulds.map((x) => (x.id === m.id ? { ...x, ...v } : x)) }));
     apply(to);
     const r = await track(() => api("PATCH", `/moulds/${m.id}`, to));
-    if (!r.ok) { apply(old); host.say(r.error); return false; }
+    if (!r.ok) { apply(old); host.fail(r.error); return false; }
     return true;
   };
 
@@ -97,6 +97,21 @@ export function createProposals(host: Host, core: Core) {
     void refresh();
   };
 
+  /** True when at least one piece is planned again. */
+  const sendBack = async (ids: string[]): Promise<boolean> => {
+    let back = 0;
+    for (let i = 0; i < ids.length; i += 500) {
+      const r = await track(() => api<{ back: number; left: { sku: string; why: string }[] }>("DELETE", "/release", { ids: ids.slice(i, i + 500) }));
+      if (!r.ok) { host.fail(r.error); break; }
+      back += r.data.back;
+    }
+    await refresh();
+    return back > 0;
+  };
+  const takeBack: PlanActions["takeBack"] = async (ids) => {
+    if (await sendBack(ids)) host.say(ids.length === 1 ? "Taken back. The piece is planned again." : "Taken back. The pieces are planned again.");
+  };
+
   const release: PlanActions["release"] = async () => {
     const l = L(), days = l.data.weeks[l.ui.week] ?? [], wired = l.data.ordersWired;
     const list = l.data.entries.filter((e) => days.includes(e.plan_date) && (!l.ui.projectId || e.project_id === l.ui.projectId)
@@ -104,18 +119,19 @@ export function createProposals(host: Host, core: Core) {
     if (!list.length) { host.say("Nothing new to release in this week."); return; }
     const go = async () => {
       const r = await track(() => api<ReleaseOutcome>("POST", "/release", { week: days[0], ...(l.ui.projectId ? { project_id: l.ui.projectId } : {}) }));
-      if (!r.ok) { host.say(r.error); return; }
+      if (!r.ok) { host.fail(r.error); return; }
       const o = r.data;
       const left = o.left.length ? ` ${o.left.length} left out: ${o.left.slice(0, 2).map((x) => `${x.sku} (${x.why})`).join("; ")}${o.left.length > 2 ? ` and ${o.left.length - 2} more` : ""}.` : "";
       await refresh();
       if (o.held) { host.say(`${o.held}${left}`); return; }
       if (!o.total) { host.say(`Nothing was released.${left}`); return; }
       const parts = [o.created && `${plural(o.created, "order")} made in D365`, o.waiting && `${plural(o.waiting, "piece")} released and waiting for D365`, o.failed && `${plural(o.failed, "piece")} refused by D365`].filter(Boolean);
-      host.say(`${parts.join(", ")}.${o.wired ? "" : " D365 does not take orders from here yet."}${left}`);
+      const out = new Set(o.left.map((x) => x.id)), fresh = list.filter((e) => e.status === "planned" && !out.has(e.id)).map((e) => e.id);
+      host.say(`${parts.join(", ")}.${o.wired ? "" : " D365 does not take orders from here yet."}${left}`, o.created === 0 && fresh.length ? [host.undoable(async () => { await sendBack(fresh); })] : []);
     };
     host.say(wired ? `Send ${plural(list.length, "piece")} of this week to D365 as production orders?` : `Release ${plural(list.length, "piece")} of this week? D365 does not take orders from here yet, so they wait there.`,
       [{ label: wired ? "Send" : "Release", run: () => void go() }, { label: "Not now", run: () => {} }]);
   };
 
-  return { propose, fillLines, mouldDown, mouldUp, release };
+  return { propose, fillLines, mouldDown, mouldUp, release, takeBack };
 }

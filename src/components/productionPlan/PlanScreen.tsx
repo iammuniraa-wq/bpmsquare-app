@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PlanBoard } from "@/lib/productionPlan/types";
 import Edges from "./Edges";
 import GroupView from "./GroupView";
@@ -43,6 +43,24 @@ export default function PlanScreen({ initial, projectId }: { initial: PlanBoard;
     return () => document.removeEventListener("fullscreenchange", left);
   }, [ui.full, setUi]);
 
+  // The page box (made by the page) reaches from where the shell puts it to the bottom of the window, whatever bars the theme has above it.
+  useLayoutEffect(() => {
+    const box = root.current?.parentElement;
+    if (!box || !box.hasAttribute("data-plan-frame")) return;
+    const fit = () => {
+      if (window.innerWidth <= 860) { box.style.height = ""; return; }
+      // offsetTop, not the drawn position: the shell slides a new page in.
+      let top = 0;
+      for (let el: HTMLElement | null = box; el; el = el.offsetParent as HTMLElement | null) top += el.offsetTop;
+      box.style.height = `calc(100dvh - ${top + 12}px)`;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    const ro = typeof ResizeObserver !== "undefined" && box.parentElement ? new ResizeObserver(fit) : null;
+    if (box.parentElement) ro?.observe(box.parentElement);
+    return () => { window.removeEventListener("resize", fit); ro?.disconnect(); };
+  }, []);
+
   if (store.data.pending) {
     return (
       <div className={s.root}>
@@ -62,7 +80,7 @@ export default function PlanScreen({ initial, projectId }: { initial: PlanBoard;
       <div ref={root} className={`${s.root} ${ui.folded ? s.folded : ""} ${ui.full ? s.full : ""}`} data-guide="plan.root" aria-busy={store.busy}>
         <TopBar peek={peek} setPeek={setPeek} />
         <Edges peek={peek}>{page}</Edges>
-        <div className={`${s.say} ${msg ? s.sayOn : ""}`} role="status" data-guide="plan.say">
+        <div className={`${s.say} ${msg ? s.sayOn : ""} ${msg?.bad ? s.sayBad : ""}`} role={msg?.bad ? "alert" : "status"} data-guide="plan.say">
           {msg && <>
             <span>{msg.text}</span>
             {msg.actions.map((a, i) => <button key={a.label} type="button" className={i ? s.quiet : undefined} data-guide={`plan.say.${i}`} onClick={() => { dismiss(); a.run(); }}>{a.label}</button>)}

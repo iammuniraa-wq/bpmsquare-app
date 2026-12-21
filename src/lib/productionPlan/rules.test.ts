@@ -87,6 +87,9 @@ describe("the drawing behind an element", () => {
   it("blocks a revision that is no longer the released one", () => {
     expect(elementLock({ revisionStatus: "superseded", approval: "approved" })?.lock).toBe("Drawing not released");
     expect(elementLock({ revisionStatus: null, approval: null })?.lock).toBe("Drawing not released");
+    expect(elementLock({ revisionStatus: "draft", approval: null })?.why).toContain("still a draft");
+    expect(elementLock({ revisionStatus: "in_review", approval: null })?.why).toContain("still in review");
+    expect(elementLock({ revisionStatus: "superseded", approval: null })?.why).toContain("no longer the released one");
   });
 });
 

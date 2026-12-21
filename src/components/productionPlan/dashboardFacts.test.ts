@@ -77,7 +77,7 @@ describe("needs you", () => {
 
 describe("band", () => {
   it("makes a column per table with moulds A and B, then the moulds that are not on a table", () => {
-    const cols = bandColumns([mould({ id: "b2", table_no: 2, slot: "B" }), mould({ id: "a1", table_no: 1, slot: "A" }), mould({ id: "a2", table_no: 2, slot: "A" }), mould({ id: "x", table_no: null, slot: null, name: "Bay mould" }), line("hc", {})]);
+    const cols = bandColumns([mould({ id: "b2", table_no: 2, slot: "B" }), mould({ id: "a1", table_no: 1, slot: "A" }), mould({ id: "a2", table_no: 2, slot: "A" }), mould({ id: "x", table_no: null, slot: null, name: "Bay mould" }), line("hc", {}), mould({ id: "off", table_no: null, slot: null, name: "Old sample", active: false })]);
     expect(cols.map((c) => [c.label, c.a?.id ?? null, c.b?.id ?? null])).toEqual([["1", "a1", null], ["2", "a2", "b2"], ["Bay mould", "x", null]]);
   });
 });

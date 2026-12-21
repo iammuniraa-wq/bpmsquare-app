@@ -13,7 +13,7 @@ export default function ColoursDrawer() {
       </div>
     );
   }
-  const keys: [string, string][] = [["cast", "Cast"], ["sent", "In D365"], ["plan", "Planned"], ["ghost", "Suggested"], ["repair", "Repair"], ["free", "Free or not planned"], ["down", "Mould down"], ["closed", "Plant closed"]];
+  const keys: [string, string][] = [["cast", "Cast"], ["sent", "Released"], ["plan", "Planned"], ["ghost", "Suggested"], ["repair", "Repair"], ["free", "Free or not planned"], ["down", "Mould down"], ["closed", "Plant closed"]];
   return (
     <div className={v.keyw}>
       {keys.map(([k, label]) => <span key={k}><i className={v[k]} />{label}</span>)}

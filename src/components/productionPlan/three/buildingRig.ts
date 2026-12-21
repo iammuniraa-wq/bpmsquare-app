@@ -51,7 +51,7 @@ export function createRig(ctx: EngineCtx): BuildingRig {
     cast: mats.face, planned: glass(GLASS.planned), released: glass(GLASS.released), suggested: glass(GLASS.suggested), repair: glass(GLASS.repair), none: glass(GLASS.none),
   };
   const LM = Object.fromEntries((Object.keys(GLASS) as (keyof typeof GLASS)[]).map((k) => [k, new T.LineBasicMaterial({ color: GLASS[k].edge, transparent: true, opacity: GLASS[k].edgeOpacity })])) as Record<keyof typeof GLASS, THREE.LineBasicMaterial>;
-  const slabM = new T.MeshStandardMaterial({ map: ctx.slabTex, color: new T.Color(0.56, 0.56, 0.58), roughness: 0.9 });
+  const slabM = new T.MeshStandardMaterial({ map: ctx.slabTex, color: ctx.slabTex ? new T.Color(1.6, 1.7, 1.95) : new T.Color(0.35, 0.35, 0.35), roughness: 0.9 });
   const fade = (() => {
     const c = document.createElement("canvas"); c.width = c.height = 256;
     const x = c.getContext("2d");

@@ -111,18 +111,20 @@ async function build(): Promise<Engine | null> {
   es.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } });
 
   const std = (o: THREE.MeshStandardMaterialParameters) => new T.MeshStandardMaterial(o);
-  // The maps are a mid grey (about 130 of 255) under a strong key light, so the multipliers stay near a half: a lit face lands on a light concrete grey, shaded
-  // faces darker, never white. The three cut faces differ in colour, roughness and the scale of their grain.
+  // The concrete map averages 133,130,125, which is only 0.23,0.22,0.20 in linear light. The tints below lift it to a light, neutral concrete grey and take out
+  // its slight warmth. Without the map (it did not load) the same tint times that average gives the same grey, flat. The three cut faces differ in colour,
+  // roughness and the scale of their grain.
+  const tint = (r: number, g: number, b: number) => (diffuse ? new T.Color(r, g, b) : new T.Color(r * 0.235, g * 0.223, b * 0.205));
   const faceMap = scaled(diffuse, 0.42), faceNormal = scaled(normal, 0.42), faceRough = scaled(rough, 0.42);
-  const face = std({ map: faceMap, normalMap: faceNormal, roughnessMap: faceRough, normalScale: new T.Vector2(1.5, 1.5), color: new T.Color(0.6, 0.605, 0.615), roughness: 1 });
+  const face = std({ map: faceMap, normalMap: faceNormal, roughnessMap: faceRough, normalScale: new T.Vector2(1.5, 1.5), color: tint(1.78, 1.86, 2.2), roughness: 1 });
   const cutSpec: { k: number; color: [number, number, number]; rough: number; n: number }[] = [
-    { k: 1.6, color: [0.5, 0.5, 0.52], rough: 1, n: 1.4 },
-    { k: 2.2, color: [0.56, 0.53, 0.49], rough: 0.94, n: 1.7 },
-    { k: 3.2, color: [0.47, 0.49, 0.52], rough: 0.88, n: 1.2 },
+    { k: 1.6, color: [1.4, 1.48, 1.74], rough: 1, n: 1.4 },
+    { k: 2.2, color: [1.55, 1.6, 1.8], rough: 0.94, n: 1.7 },
+    { k: 3.2, color: [1.28, 1.38, 1.66], rough: 0.88, n: 1.2 },
   ];
   const cuts = cutSpec.map((c) => std({
     map: scaled(diffuse, c.k), normalMap: scaled(normal, c.k), roughnessMap: scaled(rough, c.k),
-    normalScale: new T.Vector2(c.n, c.n), color: new T.Color(...c.color), roughness: c.rough,
+    normalScale: new T.Vector2(c.n, c.n), color: tint(...c.color), roughness: c.rough,
   }));
   const steel = std({ color: "#8d9399", metalness: 1, roughness: 0.38 });
   const wood = std({ color: "#8a7257", roughness: 0.95 });
@@ -139,7 +141,7 @@ async function build(): Promise<Engine | null> {
   const mats: Mats = { face, cuts, steel, wood, coreWall: grad };
   const kit = createMeshKit(T, mats);
   const yardTex = scaled(diffuse, 20), slabTex = scaled(diffuse, 4);
-  const floorMat = std({ map: scaled(diffuse, 9), color: new T.Color(0.8, 0.82, 0.86), roughness: 0.62 });
+  const floorMat = std({ map: scaled(diffuse, 9), color: diffuse ? new T.Color(1.5, 1.6, 1.86) : new T.Color(0.8, 0.82, 0.86), roughness: 0.62 });
 
   const makeScene: EngineCtx["makeScene"] = (o) => {
     const s = new T.Scene() as ScenePack;

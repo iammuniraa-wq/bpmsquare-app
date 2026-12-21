@@ -13,7 +13,7 @@ import s from "./PlanBoard.module.css";
 
 const PARTS = [
   { key: "cast", label: "Cast", color: "var(--greenink)" },
-  { key: "released", label: "In D365", color: "var(--purpleink)" },
+  { key: "released", label: "Released", color: "var(--purpleink)" },
   { key: "planned", label: "Planned", color: "var(--blueink)" },
   { key: "repair", label: "Repair", color: "var(--amberink)" },
   { key: "toPlan", label: "Not planned", color: "var(--muted)" },
@@ -48,7 +48,7 @@ export default async function ProjectProductionPlan({ admin, tenantId, userId, p
       <Card title="By week" padding={0}>
         {sum.weeks.length === 0 ? <p className={s.quiet} style={{ padding: "0 16px 16px", margin: 0 }}>No piece is planned yet.</p> : (
           <table className={s.table}>
-            <thead><tr><th>Week</th><th className={s.num}>Cast</th><th className={s.num}>In D365</th><th className={s.num}>Planned</th><th /></tr></thead>
+            <thead><tr><th>Week</th><th className={s.num}>Cast</th><th className={s.num}>Released</th><th className={s.num}>Planned</th><th /></tr></thead>
             <tbody>
               {sum.weeks.map((w) => (
                 <tr key={w.weekStart}>

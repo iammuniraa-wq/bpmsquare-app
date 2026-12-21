@@ -113,11 +113,13 @@ function Panel() {
   const sizeText = !known ? "Size not known"
     : known.kind === "slab" ? `${mm(known.length * 1000)} mm long, ${mm(known.width * 1000)} wide, ${mm(known.t * 1000)} thick`
       : `${mm(known.w * 1000)} × ${mm(known.h * 1000)}${sh.thickness_mm ? ` × ${mm(sh.thickness_mm)}` : ""} mm`;
+  const sizeParts = sizeText.split(/(?<=×|,) /);
   const openText = sh.openings === null ? "Not known" : sh.openings.length ? sh.openings.map((o) => `${mm(o.w)} × ${mm(o.h)}`).join(", ") + " mm" : "None";
   const sizeSrc = (["width_mm", "height_mm", "thickness_mm"] as const).find((f) => item.sources[f]);
   const where = [item.building, item.level ? `level ${item.level}` : null, item.side].filter(Boolean).join(", ");
   const d365 = entry?.erp_state === "created" ? (entry.erp_order_ref ?? "Created") : entry?.erp_state === "failed" ? (entry.erp_error ?? "D365 refused it") : entry?.erp_state === "waiting" ? "Waiting for D365" : null;
-  const canMove = canEdit && !!entry && (entry.status === "planned" || entry.status === "repair");
+  const back = canEdit && !!entry && entry.status === "released" && entry.erp_state !== "created";
+  const canTakeOff = canEdit && !!entry && (entry.status === "planned" || entry.status === "repair"), canMove = canTakeOff || back;
   const canRead = canEdit && data.aiReady && !!item.drawing_id;
 
   return (
@@ -153,7 +155,7 @@ function Panel() {
         <dl className={css.facts}>
           <dt>Type</dt><dd>{item.type_name ?? item.type_code ?? "Not set"}</dd>
           <dt>Size <InfoTip label="Size">{PLAN_TIPS.size}</InfoTip></dt>
-          <dd>{sizeText}{sizeSrc && <Src item={item} field={sizeSrc} />}</dd>
+          <dd>{sizeParts.map((p, i) => <span key={i} className={css.keep}>{i ? ` ${p}` : p}</span>)}{sizeSrc && <Src item={item} field={sizeSrc} />}</dd>
           {!hollow && <><dt>Openings <InfoTip label="Openings">{PLAN_TIPS.openings}</InfoTip></dt><dd>{openText}<Src item={item} field="openings" /></dd></>}
           {hollow && <><dt>Strands <InfoTip label="Strands">{PLAN_TIPS.strands}</InfoTip></dt><dd>{sh.strands ?? "Not known"}<Src item={item} field="strands" /></dd></>}
           <dt>Concrete</dt><dd>{(entry?.volume_m3 ?? item.volume_m3) ? `${entry?.volume_m3 ?? item.volume_m3} m³` : "Not known"}</dd>
@@ -178,7 +180,8 @@ function Panel() {
             ) : entry ? (
               <>
                 {canMove && <button type="button" className={css.btn} onClick={() => pick({ kind: "entry", entryId: entry.id })} data-guide="plan.piece.move">Move</button>}
-                {canMove && <button type="button" className={css.btn} onClick={() => { void act.takeOff([entry.id]); close(); }} data-guide="plan.piece.takeoff">Take off</button>}
+                {canTakeOff && <button type="button" className={css.btn} onClick={() => { void act.takeOff([entry.id]); close(); }} data-guide="plan.piece.takeoff">Take off</button>}
+                {back && <button type="button" className={css.btn} onClick={() => { void act.takeBack([entry.id]); close(); }} data-guide="plan.piece.takeback">Take back</button>}
                 {entry.status === "cast"
                   ? <button type="button" className={css.btn} onClick={() => { void act.markCast(entry.id, false); close(); }} data-guide="plan.piece.uncast">Not cast after all</button>
                   : entry.plan_date <= s.data.today && entry.status !== "repair" && <button type="button" className={css.btn} onClick={() => { void act.markCast(entry.id, true); close(); }} data-guide="plan.piece.cast">Mark as cast</button>}

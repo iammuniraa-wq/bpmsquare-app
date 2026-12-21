@@ -57,6 +57,8 @@ export function usePlanPointer(o: Options): { typed: RefObject<number> } {
     const down = (e: PointerEvent) => {
       moved = false;
       if (!inside(e.target) || e.pointerType === "touch" || e.button !== 0) return;
+      const hint = L().tip.current;
+      if (hint) hint.style.display = "none";
       const b = (e.target as Element).closest<HTMLElement>("[data-drag]");
       if (b?.dataset.drag) drag = { src: b.dataset.drag, x: e.clientX, y: e.clientY, started: false };
     };
@@ -124,7 +126,8 @@ export function usePlanPointer(o: Options): { typed: RefObject<number> } {
     const keys = (e: KeyboardEvent) => {
       const { store, undoLast, peek, setPeek } = L();
       if (e.key === "Escape") {
-        if (!inside(document.activeElement) && !store.ui.full && !store.ui.drawer && !peek) return;
+        if (!inside(document.activeElement) && !store.ui.full && !store.ui.drawer && !store.opened && !peek) return;
+        if (store.opened) { store.act.open(null); return; }
         if (store.ui.drawer || peek) {
           const id = store.ui.drawer;
           close();
@@ -133,7 +136,6 @@ export function usePlanPointer(o: Options): { typed: RefObject<number> } {
         }
         if (store.ui.pick) { store.setUi({ pick: null }); return; }
         if (store.ui.full) { store.setUi({ full: false }); setPeek(false); return; }
-        if (store.opened) store.act.open(null);
         return;
       }
       const t = e.target as HTMLElement | null;

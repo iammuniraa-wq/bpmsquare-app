@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyResults, buildDrafts, releasable, tally, type ReleaseSource } from "./release";
+import { applyResults, buildDrafts, releasable, takeBackProblem, tally, type ReleaseSource } from "./release";
 
 const e = (id: string, p: Partial<ReleaseSource> = {}): ReleaseSource => ({ id, project_id: "p1", mould_id: "m1", plan_date: "2026-12-21", status: "planned", erp_state: null, sku: "W-1012", ...p });
 
@@ -21,6 +21,16 @@ describe("what a release takes", () => {
     const r = releasable([e("a")], new Set(), () => "The week is not approved");
     expect(r.take).toEqual([]);
     expect(r.held).toBe("The week is not approved");
+  });
+});
+
+describe("taking a release back", () => {
+  it("is possible until D365 has made the order", () => {
+    expect(takeBackProblem({ status: "released", erp_state: "waiting" })).toBeNull();
+    expect(takeBackProblem({ status: "released", erp_state: "failed" })).toBeNull();
+    expect(takeBackProblem({ status: "released", erp_state: "created" })).toContain("order already");
+    expect(takeBackProblem({ status: "planned", erp_state: null })).toBe("It is not released");
+    expect(takeBackProblem({ status: "cast", erp_state: "waiting" })).toContain("cast");
   });
 });
 

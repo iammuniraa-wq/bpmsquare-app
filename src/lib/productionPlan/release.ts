@@ -53,6 +53,12 @@ export function applyResults(drafts: readonly OrderDraft[], results: readonly Or
   });
 }
 
+/** A released piece goes back to planned only while D365 has made no order for it: an order that exists is changed in D365, not forgotten here. */
+export function takeBackProblem(e: Pick<ReleaseSource, "status" | "erp_state">): string | null {
+  if (e.status !== "released") return e.status === "planned" ? "It is not released" : "It is cast and stays on the record";
+  return e.erp_state === "created" ? "D365 has made its order already" : null;
+}
+
 export type ReleaseTally = { created: number; waiting: number; failed: number };
 export const tally = (u: readonly RowUpdate[]): ReleaseTally => ({
   created: u.filter((x) => x.erp_state === "created").length, waiting: u.filter((x) => x.erp_state === "waiting").length, failed: u.filter((x) => x.erp_state === "failed").length,

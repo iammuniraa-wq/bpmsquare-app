@@ -1,4 +1,4 @@
-.shade { position: fixed; inset: 0; background: color-mix(in srgb, var(--pp-ink) 40%, transparent); z-index: 40; display: flex; justify-content: flex-end; }
+.shade { position: fixed; inset: 0; background: color-mix(in srgb, var(--pp-ink) 40%, transparent); z-index: 900; display: flex; justify-content: flex-end; }
 .pan {
   background: var(--pp-card); color: var(--pp-ink); width: 420px; max-width: 100%; margin: 12px; border-radius: 22px; padding: 20px; overflow: auto;
   display: flex; flex-direction: column; gap: 14px; box-shadow: 0 26px 60px -12px #0a101c66;
@@ -34,6 +34,7 @@
 .facts dd a { color: var(--pp-navy); }
 .src { margin-left: 7px; font-size: 12px; font-weight: 400; color: var(--pp-ink2); white-space: nowrap; }
 .bad { color: var(--pp-bad); }
+.keep { white-space: nowrap; }
 .next { margin: 0; font-size: 14px; color: var(--pp-ink2); }
 .blocker { margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--pp-badbg); color: var(--pp-bad); font-size: 14px; }
 .why { margin: 0; font-size: 14px; color: var(--pp-ink2); }

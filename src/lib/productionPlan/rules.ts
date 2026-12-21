@@ -75,6 +75,7 @@ export function steelOfAttrs(attrs: Record<string, unknown> | null | undefined):
 
 /** Why the drawing behind an item blocks planning. The approval is optional: none asked never blocks. */
 export function elementLock(input: { revisionStatus: string | null; approval: "pending" | "approved" | "rejected" | null }): { lock: string; why: string } | null {
+  if (input.revisionStatus === "draft" || input.revisionStatus === "in_review") return { lock: "Drawing not released", why: `This drawing is ${input.revisionStatus === "draft" ? "still a draft" : "still in review"}. Release it, then the piece can be planned.` };
   if (input.revisionStatus !== "released") return { lock: "Drawing not released", why: "The drawing revision this item was made from is no longer the released one. Create the items again from the new revision." };
   if (input.approval === "pending") return { lock: "Drawing not approved", why: "An approval was asked for this drawing and has not been answered yet." };
   if (input.approval === "rejected") return { lock: "Drawing not approved", why: "The approval of this drawing was rejected. Make a new revision first." };

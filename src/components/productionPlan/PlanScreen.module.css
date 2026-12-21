@@ -88,7 +88,7 @@
 .dock .main { margin-left: auto; background: var(--pp-navy); color: var(--pp-onnavy); }
 .dock .main:hover { background: var(--pp-navy); color: var(--pp-onnavy); filter: brightness(1.12); }
 .dock .main:disabled { opacity: .45; cursor: not-allowed; }
-.dw { position: absolute; z-index: 32; background: var(--pp-card); border-radius: 20px; padding: 18px; overflow: auto; box-shadow: 0 26px 60px -12px #0a101c66, 0 0 0 1px var(--pp-line); visibility: hidden; opacity: 0; transition: transform .26s cubic-bezier(.2,.8,.3,1), opacity .18s, visibility 0s .26s; display: flex; flex-direction: column; gap: 14px; }
+.dw { position: absolute; z-index: 32; background: var(--pp-card); border-radius: 20px; padding: 18px; overflow: hidden auto; box-shadow: 0 26px 60px -12px #0a101c66, 0 0 0 1px var(--pp-line); visibility: hidden; opacity: 0; transition: transform .26s cubic-bezier(.2,.8,.3,1), opacity .18s, visibility 0s .26s; display: flex; flex-direction: column; gap: 14px; }
 .dwR { right: 50px; top: 0; bottom: 48px; width: 326px; transform: translateX(34px); }
 .dwWide { width: 390px; }
 .dwB { left: 0; right: 50px; bottom: 48px; max-height: calc(100% - 60px); transform: translateY(26px); }
@@ -99,6 +99,7 @@
 /* message line and small tooltip */
 .say { position: fixed; bottom: 62px; left: 16px; right: 16px; margin: auto; width: max-content; max-width: min(900px, calc(100vw - 32px)); z-index: 1100; background: var(--pp-tipbg); color: var(--pp-tipink); border-radius: 18px; padding: 12px 16px; display: none; gap: 8px 14px; align-items: center; flex-wrap: wrap; box-shadow: 0 14px 34px #0004; }
 .sayOn { display: flex; }
+.sayBad { background: var(--pp-badbg); color: var(--pp-ink); box-shadow: 0 0 0 2px var(--pp-bad), 0 14px 34px #0004; }
 .say button { border: 0; border-radius: 999px; min-height: 36px; padding: 0 14px; font-weight: 600; background: var(--pp-tipink); color: var(--pp-tipbg); }
 .say button.quiet { background: none; color: inherit; text-decoration: underline; }
 .tip { position: fixed; z-index: 1110; pointer-events: none; background: var(--pp-tipbg); color: var(--pp-tipink); border-radius: 12px; padding: 9px 13px; font-size: 13.5px; line-height: 1.5; display: none; white-space: pre-line; }

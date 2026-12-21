@@ -40,7 +40,7 @@ export async function DELETE(request: NextRequest) {
     const left: { id: string; sku: string; why: string }[] = [];
     for (const id of ids) if (!found.has(id)) left.push({ id, sku: "?", why: "That piece is not in this workspace" });
     const planned = entries.filter((e) => e.status === "planned");
-    for (const e of entries) if (e.status !== "planned") left.push({ id: e.id, sku: e.sku, why: e.status === "released" ? "It was released to D365. Move it instead" : e.status === "cast" ? "It is cast and stays on the record" : "It is in repair and stays on the record" });
+    for (const e of entries) if (e.status !== "planned") left.push({ id: e.id, sku: e.sku, why: e.status === "released" ? "It is released. Take it back first" : e.status === "cast" ? "It is cast and stays on the record" : "It is in repair and stays on the record" });
     for (const part of chunk(planned.map((e) => e.id), 200)) {
       const { error } = await admin.from("production_plan_entries").delete().eq("tenant_id", tenantId).eq("status", "planned").in("id", part);
       if (error) return NextResponse.json({ error: "The pieces could not be taken off the board" }, { status: 500 });

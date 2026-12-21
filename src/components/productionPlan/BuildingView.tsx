@@ -21,7 +21,7 @@ type Info = { state: PieceState; suggestionKey: string | null };
  * ones tinted glass, the rest clear. Turn to a side with the buttons or by dragging; hover is the lens, a press opens the piece. Children lie over the picture.
  * Without WebGL the chosen side is drawn flat.
  */
-export default function BuildingView({ building, side, onSide, children }: { building: PlanBuilding | null; side: string | null; onSide: (side: string) => void; children?: ReactNode }) {
+export default function BuildingView({ building, side, onSide, children }: { building: PlanBuilding | null; side: string | null; onSide: (side: string) => void; children?: (note: string) => ReactNode }) {
   const { data, suggestions, act } = usePlan();
   const { engine, version } = useEngine();
   const box = useRef<HTMLDivElement>(null);
@@ -168,8 +168,7 @@ export default function BuildingView({ building, side, onSide, children }: { bui
       ) : facade ? (
         <Flat facade={facade} side={side} info={info} entryOf={entryOf} />
       ) : null}
-      {quiet.length > 0 && <p className={css.quiet}>{quiet.join(" ")}</p>}
-      {children}
+      {children?.(quiet.join(" "))}
     </div>
   );
 }

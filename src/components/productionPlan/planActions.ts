@@ -41,7 +41,7 @@ export function createCore(host: Host) {
     if (l.projectProp) q.set("project", l.projectProp);
     const r = await api<PlanBoard>("GET", `?${q}`);
     if (mine !== rseq || inflight > 0) return;
-    if (!r.ok) { host.say(r.error); return; }
+    if (!r.ok) { host.fail(r.error); return; }
     host.setData(r.data);
     if (day) { const i = weekOf(r.data.weeks, day); if (i >= 0) host.setUi({ week: i }); }
   };
@@ -57,11 +57,11 @@ export function createCore(host: Host) {
     const apply = (to: { mould_id: string; plan_date: string; slot_no: number | null }) => host.setData((d) => ({ ...d, entries: d.entries.map((x) => (x.id === entryId ? { ...x, ...to } : x)) }));
     apply({ mould_id: mouldId, plan_date: day, slot_no: slot });
     const r = await track(() => api("PATCH", `/entries/${entryId}`, { mould_id: mouldId, plan_date: day }));
-    if (!r.ok) { apply(from); host.say(r.error); return; }
+    if (!r.ok) { apply(from); host.fail(r.error); return; }
     const undo = host.undoable(async () => {
       apply(from);
       const back = await track(() => api("PATCH", `/entries/${entryId}`, { mould_id: from.mould_id, plan_date: from.plan_date }));
-      if (!back.ok) host.say(back.error);
+      if (!back.ok) host.fail(back.error);
       void refresh();
     });
     host.say(`Moved to ${mould.board === "precast" ? `mould ${mouldLabel(mould)}` : mould.name}, ${dayShort(day)}.`, [undo]);
@@ -87,7 +87,7 @@ export function createCore(host: Host) {
     if (!drafts.length) return;
     host.setData((d) => ({ ...d, entries: [...d.entries, ...drafts], items: itemsWith(d.items, item) }));
     const r = await track(() => api<PlaceResult>("POST", "/entries", { places: drafts.map((x) => ({ element_item_id: x.element_item_id, mould_id: x.mould_id, plan_date: x.plan_date })), source: "user" }));
-    if (!r.ok) { host.setData((d) => withoutEntries(d, drafts)); host.say(r.error); return; }
+    if (!r.ok) { host.setData((d) => withoutEntries(d, drafts)); host.fail(r.error); return; }
     const refused = new Set(r.data.refused.map((x) => x.index));
     const bad = drafts.filter((_, i) => refused.has(i)), good = drafts.filter((_, i) => !refused.has(i)), placed = r.data.placed;
     host.setData((d) => withEntries(withoutEntries(d, [...good, ...bad]), placed));
@@ -95,7 +95,7 @@ export function createCore(host: Host) {
     const undo = host.undoable(async () => {
       host.setData((d) => withoutEntries(d, placed));
       const back = await track(() => api("DELETE", "/entries", { ids: placed.map((p) => p.id) }));
-      if (!back.ok) host.say(back.error);
+      if (!back.ok) host.fail(back.error);
       void refresh();
     });
     const used = mould.board === "hollow_core" ? lineState(mould, day, [...l.data.entries, ...placed]).used : 0;
@@ -113,10 +113,10 @@ export function createCore(host: Host) {
     host.setOpened(null);
     host.setData((d) => withoutEntries(d, gone));
     const r = await track(() => api("DELETE", "/entries", { ids: gone.map((g) => g.id) }));
-    if (!r.ok) { host.setData((d) => withEntries(d, gone)); host.say(r.error); return; }
+    if (!r.ok) { host.setData((d) => withEntries(d, gone)); host.fail(r.error); return; }
     const undo = host.undoable(async () => {
       const back = await track(() => api<PlaceResult>("POST", "/entries", { places: gone.map((g) => ({ element_item_id: g.element_item_id, mould_id: g.mould_id, plan_date: g.plan_date })), source: "user" }));
-      if (!back.ok) host.say(back.error);
+      if (!back.ok) host.fail(back.error);
       await refresh();
     });
     host.say(cast.length ? `Taken off the board. ${plural(cast.length, "cast piece")} stayed.` : "Taken off the board.", [undo]);
@@ -129,12 +129,12 @@ export function createCore(host: Host) {
     const set = (status: PlanEntry["status"]) => host.setData((d) => ({ ...d, entries: d.entries.map((x) => (x.id === entryId ? { ...x, status } : x)), items: d.items.map((i) => (i.id === e.element_item_id ? withPiece(i, e.piece_no, letterOf(status)) : i)) }));
     set(cast ? "cast" : "planned");
     const r = await track(() => api("PATCH", `/entries/${entryId}`, { cast }));
-    if (!r.ok) { set(e.status); host.say(r.error); return; }
+    if (!r.ok) { set(e.status); host.fail(r.error); return; }
     host.setOpened(null);
     const undo = host.undoable(async () => {
       set(e.status);
       const back = await track(() => api("PATCH", `/entries/${entryId}`, { cast: !cast }));
-      if (!back.ok) host.say(back.error);
+      if (!back.ok) host.fail(back.error);
       void refresh();
     });
     host.say(cast ? "Marked as cast. The building shows it as concrete." : "Marked as not cast.", [undo]);
@@ -199,13 +199,13 @@ export function createItemActions(host: Host, core: Core) {
     if (!before) return false;
     host.setData((d) => ({ ...d, items: itemsWith(d.items, patched(d.items.find((i) => i.id === itemId) ?? before, patch)) }));
     const r = await track(() => api("PATCH", `/items/${itemId}`, patch));
-    if (!r.ok) { host.setData((d) => ({ ...d, items: itemsWith(d.items, before) })); host.say(r.error); return false; }
+    if (!r.ok) { host.setData((d) => ({ ...d, items: itemsWith(d.items, before) })); host.fail(r.error); return false; }
     void refresh();
     return true;
   };
   const readDrawing = async (itemId: string): Promise<boolean> => {
     const r = await track(() => api<{ ok: true; found: string[] }>("POST", `/items/${itemId}/read`));
-    if (!r.ok) { host.say(r.error); return false; }
+    if (!r.ok) { host.fail(r.error); return false; }
     await refresh();
     host.say(r.data.found?.length ? `Read from the drawing: ${r.data.found.join(", ")}.` : "The drawing had nothing new to read.");
     return true;
@@ -218,14 +218,14 @@ export function createItemActions(host: Host, core: Core) {
       items: d.items.map((i) => (i.project_id === need.project_id && (i.building ?? "") === need.building && (i.side ?? "") === need.side ? { ...i, need_by: need.need_by } : i)),
     }));
     const r = await track(() => api("PUT", "/needs", need));
-    if (!r.ok) { host.setData((d) => ({ ...d, needs: before.needs, items: d.items.map((i) => { const b = before.items.find((x) => x.id === i.id); return b ? { ...i, need_by: b.need_by } : i; }) })); host.say(r.error); return; }
+    if (!r.ok) { host.setData((d) => ({ ...d, needs: before.needs, items: d.items.map((i) => { const b = before.items.find((x) => x.id === i.id); return b ? { ...i, need_by: b.need_by } : i; }) })); host.fail(r.error); return; }
     void refresh();
   };
   const saveSettings = async (s: Partial<PlanSettings>): Promise<boolean> => {
     const before = core.L().data.settings;
     host.setData((d) => ({ ...d, settings: { ...d.settings, ...s } }));
     const r = await track(() => api("PATCH", "/settings", s));
-    if (!r.ok) { host.setData((d) => ({ ...d, settings: before })); host.say(r.error); return false; }
+    if (!r.ok) { host.setData((d) => ({ ...d, settings: before })); host.fail(r.error); return false; }
     await refresh();
     return true;
   };

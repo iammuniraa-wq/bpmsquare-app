@@ -25,7 +25,7 @@ export default async function ProductionPlanPage({ searchParams }: { searchParam
     return <p role="alert" style={{ fontSize: 13, color: "var(--amberink)" }}>{failureOf(e).error}</p>;
   }
   return (
-    <div style={{ height: "calc(100dvh - 150px)", minHeight: 480, margin: "-8px -12px 0", display: "flex", flexDirection: "column" }}>
+    <div data-plan-frame="" style={{ height: "calc(100dvh - 150px)", minHeight: 480, margin: "-8px -12px 0", display: "flex", flexDirection: "column" }}>
       <PlanScreen initial={board} projectId={projectId} />
     </div>
   );

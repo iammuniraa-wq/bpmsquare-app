@@ -70,7 +70,7 @@ export async function DELETE(_request: NextRequest, { params }: Ctx) {
     const o = await open((await params).id);
     if (o.fail) return o.fail;
     const { req, entry } = o;
-    if (entry.status !== "planned") return NextResponse.json({ error: entry.status === "released" ? "It was released to D365. Move it instead." : "It is cast and stays on the record" }, { status: 409 });
+    if (entry.status !== "planned") return NextResponse.json({ error: entry.status === "released" ? "It is released. Take it back first." : "It is cast and stays on the record" }, { status: 409 });
     const { error } = await req.admin.from("production_plan_entries").delete().eq("id", entry.id).eq("tenant_id", req.tenantId).eq("status", "planned");
     if (error) return NextResponse.json({ error: "The piece could not be taken off the board" }, { status: 500 });
     const who = await getAuthUser();

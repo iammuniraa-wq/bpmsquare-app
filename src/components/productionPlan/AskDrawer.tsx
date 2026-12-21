@@ -9,7 +9,7 @@ import { api } from "./planApi";
 import { usePlan, type SayAction } from "./planStore";
 import css from "./AskDrawer.module.css";
 
-const LABEL: Record<AskAction["kind"], string | null> = { open: "Show it", filter: "Show it", find: "Show it", plan: "Plan them", fill_lines: "Fill the lines", mould_down: "Move the pieces", answer: null };
+const LABEL: Record<AskAction["kind"], string | null> = { open: "Show it", filter: "Show it", find: "Show it", plan: "Plan them", fill_lines: "Fill the lines", mould_down: "Take it out of use", answer: null };
 const EDITS = new Set<AskAction["kind"]>(["plan", "fill_lines", "mould_down"]);
 
 /** The contents of the Ask drawer: one line to ask or say what changed, three questions that fit the board, and the answer through the message line. */
@@ -80,7 +80,7 @@ export default function AskDrawer() {
     const r = await api<AskAnswer>("POST", "/ask", { question, week: data.weeks[ui.week]?.[0] ?? data.weekStart });
     if (mine !== seq.current) return;
     setBusy(false);
-    if (!r.ok) { act.say(r.error); return; }
+    if (!r.ok) { act.fail(r.error); return; }
     tell(r.data);
   }, [act, busy, data, suggestions, tell, ui.day, ui.week]);
 

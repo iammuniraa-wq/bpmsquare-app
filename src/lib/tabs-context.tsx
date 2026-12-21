@@ -86,6 +86,7 @@ function tabMeta(href: string): { title: string; icon: string; section: string }
   // Records / Sales / Marketing detail routes -- these fell back to the raw
   // UUID or last path segment (the same gap the WFM routes had). Specific
   // paths first so e.g. a template beats the generic standard-quote case.
+  if (p === "/production-plan")                    return { title: "Production plan", icon: "◫", section: "Production" };
   if (p === ROUTES.inventory)                      return { title: "Inventory",       icon: "◫", section: "Records" };
   if (p.startsWith("/inventory/"))                 return { title: shortId(p),        icon: "◫", section: "Item" };
   if (p === ROUTES.purchaseOrders)                 return { title: "Purchase Orders", icon: "▤", section: "Records" };

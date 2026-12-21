@@ -41,13 +41,13 @@ export function usePlanState(initial: PlanBoard, projectProp: string | null) {
 
   const [voice] = useState(() => new Voice(setMsg));
   useEffect(() => () => voice.dispose(), [voice]);
-  const { say, undoable, dismiss, undoLast } = voice;
+  const { say, fail, undoable, dismiss, undoLast } = voice;
 
   const setUi = useCallback((patch: Partial<PlanUi>) => setUiState((prev) => applyUi(prev, patch, getLive().data)), [getLive]);
   const busy = useCallback((d: 1 | -1) => setBusyN((n) => Math.max(0, n + d)), []);
 
   const [parts] = useState(() => {
-    const host: Host = { live: getLive, setData, setSuggestions, setUi, setOpened, busy, say, undoable };
+    const host: Host = { live: getLive, setData, setSuggestions, setUi, setOpened, busy, say, fail, undoable };
     const core = createCore(host);
     return { core, items: createItemActions(host, core), plan: createProposals(host, core), host };
   });
@@ -55,7 +55,7 @@ export function usePlanState(initial: PlanBoard, projectProp: string | null) {
   const act = useMemo<PlanActions>(() => {
     const { core, items, plan, host } = parts;
     return {
-      say, refresh: core.refresh, open: setOpened,
+      say, fail, refresh: core.refresh, open: setOpened,
       place: (pick, mouldId, day) => core.placeMany(pick, mouldId, day, 1),
       takeOff: core.takeOff, markCast: core.markCast,
       suggest: (s, message) => {
@@ -65,9 +65,9 @@ export function usePlanState(initial: PlanBoard, projectProp: string | null) {
         say(message, [{ label: "Accept all", run: () => void core.accept(keys) }, host.undoable(() => core.drop(keys))]);
       },
       accept: core.accept, drop: core.drop, propose: plan.propose, fillLines: plan.fillLines, mouldDown: plan.mouldDown, mouldUp: plan.mouldUp,
-      saveItem: items.saveItem, readDrawing: items.readDrawing, saveNeed: items.saveNeed, saveSettings: items.saveSettings, release: plan.release,
+      saveItem: items.saveItem, readDrawing: items.readDrawing, saveNeed: items.saveNeed, saveSettings: items.saveSettings, release: plan.release, takeBack: plan.takeBack,
     };
-  }, [parts, say]);
+  }, [parts, say, fail]);
 
   const visible = useCallback(
     (i: PlanItem | undefined) => !i || ((ui.projectId === null || i.project_id === ui.projectId) && (ui.thickness === null || i.shape.thickness_mm === ui.thickness)),

@@ -120,7 +120,7 @@ const CASTING_DAYS_SHOWN = [2, 3, 4, 5, 6, 8, 10, 15, 20, 30];
 
 const stateWords = (i: PlanItem, sug: readonly Suggestion[]): string => {
   const c = progressOf([i], sug);
-  return [c.cast && `${c.cast} cast`, c.released && `${c.released} in D365`, c.planned && `${c.planned} planned`, c.suggested && `${c.suggested} suggested`, c.repair && `${c.repair} to repair`, c.none && `${c.none} not planned`].filter(Boolean).join(", ") || "no pieces";
+  return [c.cast && `${c.cast} cast`, c.released && `${c.released} released`, c.planned && `${c.planned} planned`, c.suggested && `${c.suggested} suggested`, c.repair && `${c.repair} to repair`, c.none && `${c.none} not planned`].filter(Boolean).join(", ") || "no pieces";
 };
 
 /** The items a question names by element number, ignoring case, spaces and dashes. */
@@ -139,7 +139,7 @@ export function boardFacts(ctx: AskCtx, question: string): Record<string, unknow
     const c = progressOf(r.items, sug), needBy = b.needs.find((n) => n.project_id === r.projectId && n.building === r.building && n.side === r.side)?.need_by ?? r.items.find((i) => i.need_by)?.need_by ?? null;
     const left = groupItems(r.items, 1).reduce((s, g) => s + g.pieces, 0);
     return {
-      project: r.project, building: r.building || null, side: r.side, pieces: c.total, cast: c.cast, in_d365: c.released, planned: c.planned, suggested: c.suggested, repair: c.repair, not_planned: c.none,
+      project: r.project, building: r.building || null, side: r.side, pieces: c.total, cast: c.cast, released: c.released, planned: c.planned, suggested: c.suggested, repair: c.repair, not_planned: c.none,
       to_plan: left, waiting_for_drawing: r.items.filter((i) => i.lock).reduce((a, i) => a + i.remaining, 0), need_by: needBy,
       moulds_by_casting_days: Object.fromEntries(CASTING_DAYS_SHOWN.map((n) => [n, mouldsNeeded(left, n)])),
       free_places_until_need_by: needBy ? plannable.filter((d) => d <= needBy).reduce((s, d) => s + freePlaces(b, d, sug), 0) : null,
@@ -176,15 +176,16 @@ export const ASK_SYSTEM = [
   "Dates are YYYY-MM-DD. Leave a field null when the planner did not say it. Say it in one or two short sentences for a factory planner, plain words, no em dashes, no markdown.",
 ].join(" ");
 
-const nullStr = { type: ["string", "null"] } as const, nullNum = { type: ["number", "null"] } as const;
+// The API refuses `enum` beside a union type (and says so only at run time), so a value that may be missing is always an anyOf. schemas.test.ts holds this.
+const nullStr = { anyOf: [{ type: "string" }, { type: "null" }] } as const, nullNum = { anyOf: [{ type: "number" }, { type: "null" }] } as const;
 export const ASK_SCHEMA = {
   type: "object", additionalProperties: false,
   required: ["say", "kind", "view", "board", "project", "building", "side", "thickness_mm", "casting_days", "need_by", "day", "mould", "from", "to", "sku"],
   properties: {
     say: { type: "string" },
     kind: { type: "string", enum: ["open", "filter", "plan", "fill_lines", "mould_down", "find", "answer"] },
-    view: { type: ["string", "null"], enum: [...PLAN_VIEWS, null] },
-    board: { type: ["string", "null"], enum: ["precast", "hollow_core", null] },
+    view: { anyOf: [{ type: "string", enum: [...PLAN_VIEWS] }, { type: "null" }] },
+    board: { anyOf: [{ type: "string", enum: ["precast", "hollow_core"] }, { type: "null" }] },
     project: nullStr, building: nullStr, side: nullStr, thickness_mm: nullNum, casting_days: nullNum, need_by: nullStr, day: nullStr, mould: nullStr, from: nullStr, to: nullStr, sku: nullStr,
   },
 } as const;
@@ -326,12 +327,16 @@ export function localAsk(question: string, ctx: AskCtx): AskAnswer | null {
     if (!mould) return answerOnly("I could not tell which mould you mean. Say it like 14A or line 3.");
     const until = /\b(?:until|till|through|up to|to)\s+(.+?)\s*[?.!]*$/i.exec(q);
     const fromText = /\bfrom\s+(.+?)(?=\s+(?:until|till|through|to)\b|\s*[?.!]*$)/i.exec(q);
-    const from = fromText ? parseDay(fromText[1], today) : today, to = until ? parseDay(until[1], today) : null;
+    // "on Tuesday" or "tomorrow" is that one day. Words after "on" that are no day are for the model.
+    const onText = until || fromText ? null : /\b(?:on\s+(.+?)|(tomorrow))\s*[?.!]*$/i.exec(q);
+    const only = onText ? parseDay(onText[1] ?? onText[2], today) : null;
+    if (onText && !only) return null;
+    const from = only ?? (fromText ? parseDay(fromText[1], today) : today), to = only ?? (until ? parseDay(until[1], today) : null);
     if ((until && !to) || (fromText && !from)) return answerOnly("I did not understand the day. Say it like Thursday, 25 December or 2026-12-25.");
     if (from && to && to < from) return answerOnly("The last day is before the first day. Say it again.");
     const sitting = b.entries.filter((e) => e.mould_id === mould.id && e.plan_date >= (from ?? today) && (!to || e.plan_date <= to) && e.status !== "cast").length;
     return {
-      say: `${mouldLabel(mould)} is down${to ? ` until ${fmtDay(to)}` : " until it is switched back"}. ${sitting ? `${plural(sitting, "piece")} sit${sitting === 1 ? "s" : ""} on it in that time and would move.` : "Nothing is planned on it in that time."}`,
+      say: `Take ${mouldLabel(mould)} out of use ${to && to === from ? `on ${fmtDay(to)}` : `from ${from && from !== today ? fmtDay(from) : "today"}${to ? ` until ${fmtDay(to)}` : " until you switch it back"}`}? ${sitting ? `${plural(sitting, "piece")} on it would move.` : "Nothing is planned on it in that time."}`,
       action: { kind: "mould_down", mould_id: mould.id, from: from ?? today, ...(to ? { to } : {}) },
     };
   }

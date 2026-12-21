@@ -272,7 +272,7 @@ export const DXF_SYSTEM = [
   "The outline is the whole panel as seen from outside. Sections, details, insulation lines and other panels are not. Prefer a candidate whose width and height are both dimensioned, whose openings look like doors and windows, and whose area matches the released area.",
 ].join(" ");
 
-const nullInt = { type: ["integer", "null"] } as const;
+const nullInt = { anyOf: [{ type: "integer" }, { type: "null" }] } as const;
 export const DXF_SCHEMA = {
   type: "object", additionalProperties: false, required: ["outline", "openings", "thickness_option"],
   properties: { outline: nullInt, openings: { type: "array", items: { type: "integer" } }, thickness_option: nullInt },

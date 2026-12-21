@@ -2,7 +2,7 @@ import "server-only";
 import { logChangeBatch } from "@/lib/changeLog";
 import { chunk } from "@/lib/erpInsights/pure";
 import { addDays, firstWeekday, isIsoDay, weekStartOf } from "./rules";
-import { applyResults, buildDrafts, releasable, tally, type ReleaseTally } from "./release";
+import { applyResults, buildDrafts, releasable, takeBackProblem, tally, type ReleaseTally } from "./release";
 import { orderWriterFor } from "./erpOrders";
 import { loadEntries, loadPlanConfig, loadPlanItems, needsUpdate, todayIso, type Failure, type PlanCtx } from "./server";
 import type { PlanEntry } from "./types";
@@ -68,4 +68,31 @@ export async function releaseWeek(ctx: PlanCtx, body: { week?: unknown; project_
     };
   }));
   return { ok: true, outcome: { ...tally(updates), wired: writer.wired, left, held: null, total: updates.length } };
+}
+
+/** Released pieces back to planned. The update itself asks again that D365 has no order, so a release that ends in between wins. */
+export async function takeBack(ctx: PlanCtx, ids: string[], actorEmail: string | null): Promise<{ ok: true; back: number; left: { id: string; sku: string; why: string }[] } | ({ ok: false } & Failure)> {
+  const { admin, tenantId, supabase } = ctx;
+  const ent = await loadEntries(admin, tenantId, { ids });
+  if (ent.pending) return { ok: false, ...needsUpdate() };
+  const found = new Map(ent.entries.map((e) => [e.id, e]));
+  const left: { id: string; sku: string; why: string }[] = [], take: string[] = [];
+  for (const id of ids) {
+    const e = found.get(id), why = e ? takeBackProblem(e) : "That piece is not in this workspace";
+    if (why) left.push({ id, sku: e?.sku ?? "?", why }); else take.push(id);
+  }
+  if (!take.length) return { ok: false, status: 409, error: left[0].why };
+  const back: string[] = [];
+  for (const part of chunk(take, 200)) {
+    const { data, error } = await admin.from("production_plan_entries")
+      .update({ status: "planned", erp_state: null, erp_order_ref: null, erp_error: null, released_at: null, released_by: null, updated_at: new Date().toISOString() })
+      .eq("tenant_id", tenantId).eq("status", "released").or("erp_state.is.null,erp_state.neq.created").in("id", part).select("id");
+    if (error) return { ok: false, status: 500, error: "The pieces could not be taken back" };
+    back.push(...((data ?? []) as { id: string }[]).map((r) => r.id));
+  }
+  await logChangeBatch(supabase, back.map((id) => {
+    const e = found.get(id) as PlanEntry;
+    return { tenantId, objectType: "production_plan", objectId: id, objectLabel: `${e.sku} · ${e.plan_date}`, action: "update" as const, actorId: ctx.userId, actorEmail, changes: [{ field: "Status", from: "Released", to: "Planned" }] };
+  }));
+  return { ok: true, back: back.length, left };
 }

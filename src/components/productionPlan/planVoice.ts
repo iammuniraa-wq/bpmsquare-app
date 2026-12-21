@@ -1,6 +1,9 @@
 import type { SayAction } from "./planStore";
 
-export type Msg = { id: number; text: string; actions: SayAction[] };
+export type Msg = { id: number; text: string; actions: SayAction[]; bad: boolean };
+
+/** How long a message stays: long enough to read it, longer when it asks something or tells what went wrong. */
+export const stayMs = (text: string, actions: number, bad: boolean): number => Math.max(actions || bad ? 14_000 : 6_000, 2_500 + text.length * 70);
 
 /** The message line and the way back: what the screen says, and what Undo and Ctrl+Z undo. A holder of its own so the actions can use it freely. */
 export class Voice {
@@ -9,11 +12,13 @@ export class Voice {
   private backs: { back: () => Promise<void> | void }[] = [];
   constructor(private show: (m: Msg | null) => void) {}
 
-  say = (text: string, actions: SayAction[] = []): void => {
+  private put = (text: string, actions: SayAction[], bad: boolean): void => {
     if (this.timer) clearTimeout(this.timer);
-    this.show({ id: ++this.n, text, actions });
-    this.timer = setTimeout(() => this.show(null), actions.length ? 14_000 : 6_000);
+    this.show({ id: ++this.n, text, actions, bad });
+    this.timer = setTimeout(() => this.show(null), stayMs(text, actions.length, bad));
   };
+  say = (text: string, actions: SayAction[] = []): void => this.put(text, actions, false);
+  fail = (text: string): void => this.put(text, [], true);
   dismiss = (): void => { if (this.timer) clearTimeout(this.timer); this.show(null); };
   dispose = (): void => { if (this.timer) clearTimeout(this.timer); };
 

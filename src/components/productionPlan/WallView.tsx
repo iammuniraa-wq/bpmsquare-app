@@ -45,8 +45,8 @@ export default function WallView() {
           {closed.has(d) ? "Closed" : d === data.today ? "Today" : <>{dayName(d, data.today)}<span className={v.lg}> {dateShort(d).split(" ")[1]}</span></>}
         </span>
       ))}
-      {list.map((row) => {
-        const cells: ReactNode[] = [<span key={`l${row.key}`} className={v.n} title={row.label}>{row.label}</span>];
+      {list.map((row, ri) => {
+        const cells: ReactNode[] = [<span key={`l${row.key}`} className={`${v.n} ${row.numbered && ri % 2 ? v.alt : ""}`} title={row.label}>{row.label}</span>];
         for (const d of days) {
           row.moulds.forEach((m, si) => {
             const cell = cellOf(m, d, ctx, si === 0, row.numbered ? 1 : slots, curKey === `${m.id}|${d}`);

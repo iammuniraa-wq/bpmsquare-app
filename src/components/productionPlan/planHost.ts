@@ -30,6 +30,7 @@ export type Host = {
   /** +1 when a write starts, -1 when it ends. */
   busy: (delta: 1 | -1) => void;
   say: (text: string, actions?: SayAction[]) => void;
+  fail: (text: string) => void;
   /** Keeps a way back for Ctrl+Z and returns the Undo button for the message. */
   undoable: (back: () => Promise<void> | void) => SayAction;
 };

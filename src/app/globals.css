@@ -2436,4 +2436,9 @@ textarea.bpm-input { min-height: 72px; resize: vertical; }
 
 /* The floating assistant sits bottom right: leave room under the last row so it never covers a control. */
 .bpm-main::after { content: ""; display: block; height: 88px; flex: none; }
+/* The production plan fills the window itself and keeps its right edge clear of the assistant. */
+@media (min-width: 861px) {
+  .bpm-main.bpm-main:has([data-plan-frame]) { padding-bottom: 12px !important; }
+  .bpm-main.bpm-main:has([data-plan-frame])::after { display: none; }
+}
 @media (max-width: 780px) { .bpm-main::after { height: 28px; } }
