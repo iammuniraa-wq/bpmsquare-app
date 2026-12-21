@@ -97,10 +97,10 @@ describe("the building routes, called by the screens' own client functions", () 
     await expect(buildingApi.read(id())).rejects.toMatchObject({ status: 404 });
   });
 
-  it("say needs_update and show the sql card while 0286 is pending, and stay out of the way of the old routes", async () => {
+  it("say needs_update and show the sql card while 0287 is pending, and stay out of the way of the old routes", async () => {
     d = deps(memoryModuleStore(w.store, () => w.clock.now, { pending: true }));
     const v = await buildingApi.get(id());
-    expect(v.needs_update).toBe("0286");
+    expect(v.needs_update).toBe("0287");
     expect(v.card?.id).toBe("setup:build:sql");
     await expect(buildingApi.read(id())).rejects.toMatchObject({ status: 409 });
     expect(await d.store.project(id())).not.toBeNull();

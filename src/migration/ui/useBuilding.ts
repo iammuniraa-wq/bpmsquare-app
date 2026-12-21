@@ -20,7 +20,7 @@ export type BuildingState = {
   loading: boolean;
   /** Why the building could not be read; the screen offers a retry. */
   error: string | null;
-  /** The number of the database update that is still to run ("0286"), when the server says so. */
+  /** The number of the database update that is still to run ("0287"), when the server says so. */
   update: string | null;
   /** The last action that failed. */
   problem: string | null;
@@ -91,7 +91,7 @@ export function useBuilding(id: string): BuildingState {
       setError(null);
     } catch (e) {
       if (!alive.current || mine !== turn.current) return;
-      if (isUpdateError(e)) setUpdate("0286");
+      if (isUpdateError(e)) setUpdate("0287");
       setError(errorText(e));
     } finally {
       if (alive.current && mine === turn.current) setLoading(false);

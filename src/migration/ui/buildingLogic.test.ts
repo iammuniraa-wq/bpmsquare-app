@@ -6,7 +6,7 @@ const reading = (state: "none" | "reading" | "waiting" | "done" | "old" | "faile
 
 describe("which face the card column shows", () => {
   it("a pending database update comes first, then an open floor, a load, a reading, the question, the hold button", () => {
-    expect(faceOf(view({ needs_update: "0286" }), true)).toBe("update");
+    expect(faceOf(view({ needs_update: "0287" }), true)).toBe("update");
     expect(faceOf(view(), true)).toBe("floor");
     expect(faceOf(view({ run: { id: "r", state: "running", floor: "gl", item: null, wait_s: null } }), false)).toBe("loading");
     expect(faceOf(view({ run: { id: "r", state: "waiting", floor: "gl", item: null, wait_s: 30 } }), false)).toBe("loading");

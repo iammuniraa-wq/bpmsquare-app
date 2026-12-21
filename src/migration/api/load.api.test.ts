@@ -60,7 +60,7 @@ describe("building/load", () => {
     await expect(go("test")).rejects.toMatchObject({ status: 409 });
   });
 
-  it("is refused while 0286 is pending", async () => {
+  it("is refused while 0287 is pending", async () => {
     await settle();
     const { memoryModuleStore } = await import("../modules/store");
     d = { ...d, modules: memoryModuleStore(w.store, () => w.clock.now, { pending: true }) } as ApiDeps;

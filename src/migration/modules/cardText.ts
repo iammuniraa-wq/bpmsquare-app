@@ -22,7 +22,7 @@ const W = (t: string, w: string): Words => ({ title: title(t), why: why(w) });
 const many = (n: number, one: string, more = `${one}s`): string => `${n} ${n === 1 ? one : more}`;
 
 export const setupText = {
-  sql: (): Words => W("A database update is needed (0286).", "Ask whoever runs the database to apply update 0286, then reload this page. Nothing else works before it."),
+  sql: (): Words => W("A database update is needed (0287).", "Ask whoever runs the database to apply update 0287, then reload this page. Nothing else works before it."),
   connect: (): Words => W("Connect the new D365 first.", "Open the connection and test it. Nothing is read or written before that."),
   companies: (): Words => W("Name the new company first.", "Open the companies and add at least one. The answers are then kept for every company you add."),
   source: (): Words => W("Connect the system to copy from first.", "A copy reads the company in D365 first. Open the connection and test it."),

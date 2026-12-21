@@ -31,7 +31,7 @@ export type BuildingView = {
   why_not: string | null;
   hand_open: number;
   ai: boolean;
-  /** The number of the migration that has to be run first ("0286"), or null. */
+  /** The number of the migration that has to be run first ("0287"), or null. */
   needs_update: string | null;
 };
 
