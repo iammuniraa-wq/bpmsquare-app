@@ -8,7 +8,7 @@ import type { Context } from "./engine";
 import type { Answer, StepRow } from "./types";
 import { blankStep } from "./store";
 
-const co = (o: Partial<CompanyFacts> = {}): CompanyFacts => ({ exists: true, currency: "SAR", country: "SAU", chart: "PCBS", calendar: true, sequences: ["Customer account", "Free text invoice", "Customer payment journal"], probes: {}, ...o });
+const co = (o: Partial<CompanyFacts> = {}): CompanyFacts => ({ exists: true, currency: "SAR", country: "SAU", chart: "PCBS", calendar: true, sequences: ["Customer account", "Customer invoice", "Customer payment voucher"], probes: {}, ...o });
 const facts = (companies: Record<string, CompanyFacts>, dims: TargetFacts["dimensions"] = { ledger: ["MainAccount", "Department"], fallback: ["Department", "CostCenter"] }): TargetFacts => ({ companies, dimensions: dims });
 const input = (o: Partial<PrereqInput> = {}): PrereqInput => ({
   connected: true, connectionNote: null, companies: [{ code: "PCBC", name: "PCBC", currency: "SAR", created: false }], facts: facts({ PCBC: co() }), sequences: ["Customer account"], dimensionOrder: null, ...o,

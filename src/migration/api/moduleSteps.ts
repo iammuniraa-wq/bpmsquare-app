@@ -66,7 +66,7 @@ async function reconOf(deps: ApiDeps, p: ProjectRow, def: ModuleDef, store: Modu
     const ppRow = await store.step(p.id, def.id, pp.id);
     if (ppRow?.file_name) {
       const { out } = mapAndCheck(fieldsOf(pp, ppRow.model), ppRow.mapping, await store.rows(p.id, def.id, pp.id));
-      const accounts = out.map((r) => str1(r.SummaryAccount)).filter(Boolean);
+      const accounts = out.map((r) => str1(r.SummaryMainAccountIdDisplayValue)).filter(Boolean);
       if (accounts.length) control = accounts;
     }
   }
@@ -119,7 +119,7 @@ export async function getStep(deps: ApiDeps, id: string, moduleText: string | un
       const chart = await postingChart(deps, p.id).catch(() => ({ accounts: [] as Account[], groups: [] as Group[] }));
       detail.posting = {
         mode: posting?.mode ?? null, confirmed: posting?.confirmed ?? false, missing: posting?.missing ?? [],
-        lines: lines.map((l: Canonical) => ({ group: l.AccountRelation == null ? null : str1(l.AccountRelation), account: str1(l.SummaryAccount), description: str1(l.Description), why: why[str1(l.AccountRelation) || "*"] ?? null })),
+        lines: lines.map((l: Canonical) => ({ group: l.AccountOrGroupNumber == null ? null : str1(l.AccountOrGroupNumber), account: str1(l.SummaryMainAccountIdDisplayValue), description: str1(l.Description), why: why[str1(l.AccountOrGroupNumber) || "*"] ?? null })),
         accounts: candidates(chart.accounts).map((a) => ({ number: a.number, name: a.name })),
       };
     }
@@ -342,7 +342,7 @@ export async function proposePosting(deps: ApiDeps, id: string, moduleText: stri
   await store.putRows(p.id, def.id, step.id, { file_name: "AI proposal from the chart of accounts", columns, rows: made.rows.map((r) => r.row) });
   await store.saveStep(p.id, def.id, step.id, {
     mapping: exactMapping(fields, columns), proposal: null,
-    extra: { posting: { mode, confirmed: false, missing: made.missing, why: Object.fromEntries(made.rows.map((r) => [str1(r.row.AccountRelation) || "*", r.why])) } },
+    extra: { posting: { mode, confirmed: false, missing: made.missing, why: Object.fromEntries(made.rows.map((r) => [str1(r.row.AccountOrGroupNumber) || "*", r.why])) } },
   });
   await deps.audit({ id: p.id, label: p.name, action: "update", note: `${def.label} / ${step.label}: AI proposed ${made.rows.length} receivables accounts` });
   return getStep(deps, p.id, def.id, step.id);
@@ -359,9 +359,9 @@ export async function setPostingAccount(deps: ApiDeps, id: string, moduleText: s
   if (!accounts.some((a) => a.number === account)) throw new ApiError(422, "That account is not in the chart of accounts");
   const row = await store.step(p.id, def.id, step.id);
   const rows = await store.rows(p.id, def.id, step.id);
-  const hit = rows.findIndex((r) => str1(r.AccountRelation) === group);
+  const hit = rows.findIndex((r) => str1(r.AccountOrGroupNumber) === group);
   if (!row || hit < 0) throw new ApiError(404, "That customer group has no profile");
-  rows[hit] = { ...rows[hit], SummaryAccount: account };
+  rows[hit] = { ...rows[hit], SummaryMainAccountIdDisplayValue: account };
   await store.putRows(p.id, def.id, step.id, { file_name: row.file_name ?? "AI proposal from the chart of accounts", columns: row.columns, rows });
   await store.saveStep(p.id, def.id, step.id, { mapping: row.mapping, extra: { ...row.extra, posting: row.extra.posting ? { ...row.extra.posting, confirmed: false } : null } });
   return getStep(deps, p.id, def.id, step.id);

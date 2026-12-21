@@ -18,12 +18,12 @@ export const LEVELS: readonly LevelDef[] = [
     id: "L2", label: "General ledger", note: "Chart of accounts, dimensions, journals.", modules: ["gl"], probes: [
       { id: "coa", label: "Chart of accounts", set: "MainAccounts", company: false },
       { id: "dim", label: "Financial dimension values", set: "FinancialDimensionValues", company: false },
-      { id: "jrn", label: "Journal names", set: "LedgerJournalNames", company: true },
+      { id: "jrn", label: "Journal names", set: "JournalNames", company: true },
     ],
   },
   {
     id: "L3", label: "Tax", note: "Sales tax codes and groups.", modules: [], probes: [
-      { id: "taxc", label: "Sales tax codes", set: "SalesTaxCodes", company: false },
+      { id: "taxc", label: "Sales tax codes", set: "TaxCodes", company: true },
       { id: "taxg", label: "Sales tax groups", set: "TaxGroups", company: true },
       { id: "itg", label: "Item sales tax groups", set: "TaxItemGroupHeadings", company: true },
     ],

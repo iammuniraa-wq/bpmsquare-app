@@ -97,6 +97,7 @@ const EXISTS: Record<string, { label: string; tone: Tone }> = { already: { label
 export function ExistsTab({ id, module }: { id: string; module: string }) {
   const [view, setView] = useState<ExistsView | null>(null);
   const [company, setCompany] = useState<string>("");
+  const [open, setOpen] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const read = async (c?: string) => {
@@ -115,24 +116,25 @@ export function ExistsTab({ id, module }: { id: string; module: string }) {
         </span>
       </div>
       {error ? <Note text={error} onClose={() => setError(null)} /> : null}
-      {!view ? <div className={s.card}><div className={s.empty}><b>Not read yet</b>Read D365 to see what is already there.</div></div> : view.steps.map((x) => (
+      {!view ? <div className={s.card}><div className={s.empty}><b>Not read yet</b>Read D365 to see what is already there.</div></div> : view.steps.filter((x) => x.state !== "nofile").map((x) => (
         <section key={x.id} className={s.card} aria-label={x.label}>
           <div className={s.cardHead}>
             <h2>{x.label}</h2>
             {x.state === "read" && x.summary ? <span className={m.inline}>{pill(`${x.summary.in_file} in file`, "neutral")}{pill(`${x.summary.already} already`, "ok")}{pill(`${x.summary.new} new`, "info")}{x.summary.differs ? pill(`${x.summary.differs} differ`, "warn") : null}</span> : null}
-            {x.state === "nofile" ? pill("No file yet", "neutral") : null}
             {x.state === "unreadable" ? pill("Not compared", "neutral") : null}
           </div>
           {x.note ? <div className={m.lvlRow}><small>{x.note}</small></div> : null}
-          {x.rows.map((r) => (
+          {x.rows.filter((r) => open[x.id] || r.state === "differs").map((r) => (
             <div key={r.key} className={m.lvlRow}>
               <span className={m.what}><b>{r.key}</b>{r.differs.length ? <small>Differs in {r.differs.join(", ")}</small> : null}</span>
               {pill(EXISTS[r.state].label, EXISTS[r.state].tone)}
             </div>
           ))}
-          {x.more ? <div className={m.lvlRow}><small>{plural(x.more, "more row")} not shown.</small></div> : null}
+          {x.rows.some((r) => r.state !== "differs") ? <div className={m.lvlRow}><button type="button" className={s.link} aria-expanded={!!open[x.id]} onClick={() => setOpen({ ...open, [x.id]: !open[x.id] })}>{open[x.id] ? "Hide the list" : "Show the list"}</button></div> : null}
+          {x.more && open[x.id] ? <div className={m.lvlRow}><small>{plural(x.more, "more row")} not shown.</small></div> : null}
         </section>
       ))}
+      {view && view.steps.some((x) => x.state === "nofile") ? <div className={m.sum}><span className={s.muted}>{plural(view.steps.filter((x) => x.state === "nofile").length, "item")} without a file yet.</span></div> : null}
     </div>
   );
 }

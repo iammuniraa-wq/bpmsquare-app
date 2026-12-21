@@ -178,6 +178,20 @@ describe("evidence never comes without a citation", () => {
     expect(docAnswers(MODULES, "garbage", "f", text).answers).toEqual([]);
   });
 
+  it("takes a key written with its module in front, and counts a question it does not know instead of dropping it silently", () => {
+    const key = raw().answers[0].key;
+    const r = docAnswers(MODULES, raw({ module: "AR", key: `ar.${key}` }), "f", text);
+    expect(r.answers.map((x) => x.key)).toEqual([key]);
+    expect(docAnswers(MODULES, raw({ key: "zzz" }), "f", text).refused).toEqual([{ key: "zzz", why: "Not one of the questions" }]);
+  });
+
+  it("does not wait for records a rule leaves out", () => {
+    const o = (skipped: number) => new Map([["customers", { id: "customers", label: "Customers", group: "master", included: true, supported: true, total: 118, ready: 86, waiting: 0, loaded: 0, failed: 0, skipped }]]) as unknown as Context["objects"];
+    const step = AR.steps.find((x) => x.id === "cust") as StepDef;
+    expect(stepStatus(AR, step, { ...ctx(ALL_YES), objects: o(32) }).label).toBe("Ready to approve");
+    expect(stepStatus(AR, step, { ...ctx(ALL_YES), objects: o(0) }).label).toBe("86 of 118 ready");
+  });
+
   it("marks a PDF quote as not verified, because the text is not held here", () => {
     expect(docAnswers(MODULES, raw(), "frd.pdf", null).answers[0].source).toMatchObject({ verified: false });
   });
@@ -269,7 +283,7 @@ describe("posting profiles proposal", () => {
   it("drops an account that is not in the chart and a group that does not exist, and lists the groups left without one", () => {
     const r = toProfiles({ profiles: [{ group: "LOC", account: "1200", why: "Trade receivables" }, { group: "REL", account: "7777", why: "x" }, { group: "ZZZ", account: "1210", why: "x" }] }, "group", groups, chart);
     expect(r.rows).toHaveLength(1);
-    expect(r.rows[0].row.SummaryAccount).toBe("1200");
+    expect(r.rows[0].row.SummaryMainAccountIdDisplayValue).toBe("1200");
     expect(r.missing).toEqual(expect.arrayContaining(["REL", "EXP"]));
   });
 

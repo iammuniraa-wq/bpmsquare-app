@@ -48,11 +48,14 @@ export const stepOf = (def: ModuleDef, stepText: string | undefined): StepDef =>
 export async function contextOf(deps: ApiDeps, p: ProjectRow, def: ModuleDef, store: ModuleStore): Promise<Context & { rows: Map<string, StepRow> }> {
   const [answers, rows, objects] = await Promise.all([store.answers(p.id, def.id), store.steps(p.id, def.id), deps.store.objects(p.id)]);
   const adapter = deps.runner.targets[p.target_type];
+  const skipped = new Map<string, number>();
+  // Counted only where the stored counts do not add up: something is left out, or not checked yet.
+  for (const o of objects) if (o.total > o.ready + o.waiting + o.loaded + o.failed) skipped.set(o.object, (await deps.store.countRecords(p.id, o.object)).skipped);
   return {
     answers: new Map(answers.map((a) => [a.key, a])),
     steps: new Map(rows.map((r) => [r.step, r])),
     rows: new Map(rows.map((r) => [r.step, r])),
-    objects: new Map(objects.map((o) => [o.object, objectView(OBJECT_BY_ID[o.object], o, adapter.supports(o.object))])),
+    objects: new Map(objects.map((o) => [o.object, { ...objectView(OBJECT_BY_ID[o.object], o, adapter.supports(o.object)), skipped: skipped.get(o.object) ?? 0 }])),
     cutover: p.cutover,
   };
 }
@@ -371,7 +374,7 @@ export async function getModule(deps: ApiDeps, id: string, moduleText: string | 
   return {
     id: def.id, label: def.label, frd: def.frd, target_ok, target_note: target_ok ? null : `${def.label} is built for Finance & Operations. It is not available for Business Central yet.`,
     prereqs, questions, steps, what: whatOf(def, ctx, p.kind === "copy"), copy: p.kind === "copy" ? p.options.copy_targets ?? [] : null,
-    problems: def.steps.reduce((t, s) => t + (s.kind === "entity" ? ctx.rows.get(s.id)?.checked?.problems ?? 0 : s.kind === "object" ? ctx.objects.get(s.object)?.failed ?? 0 : 0), 0),
+    problems: def.steps.reduce((t, s) => t + (s.kind === "entity" ? ctx.rows.get(s.id)?.checked?.problems ?? 0 : s.kind === "object" ? (ctx.objects.get(s.object)?.failed ?? 0) + (ctx.objects.get(s.object)?.waiting ?? 0) : 0), 0),
     summary: summarise(def, ctx, ctx.rows), gate: loadGate(def, ctx, ctx.rows), cutover: p.cutover, access: p.access,
   };
 }

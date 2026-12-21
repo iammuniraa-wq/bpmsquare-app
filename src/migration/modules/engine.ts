@@ -49,9 +49,11 @@ function objectStatus(step: Extract<StepDef, { kind: "object" }>, row: StepRow |
   const o = ctx.objects.get(step.object);
   if (!o || !o.included || o.total === 0) return { state: "todo", label: "Needs a file", blocked: null };
   const fine = o.ready + o.loaded;
-  const clean = o.waiting === 0 && o.failed === 0 && fine >= o.total;
+  const moving = o.total - (o.skipped ?? 0);
+  const clean = o.waiting === 0 && o.failed === 0 && fine >= moving;
+  const left = o.skipped ? ` · ${o.skipped} left out` : "";
   if (row?.status === "done") return clean ? { state: "done", label: "Approved", blocked: null } : { state: "doing", label: "Changed since approval", blocked: null };
-  if (!clean) return { state: "doing", label: `${fine} of ${o.total} ready`, blocked: null };
+  if (!clean) return { state: "doing", label: `${fine} of ${moving} ready${left}`, blocked: null };
   return { state: "todo", label: "Ready to approve", blocked: null };
 }
 
@@ -93,8 +95,9 @@ export function prereqStatus(p: PrereqDef, ctx: Context, row: StepRow | undefine
   const o = ctx.objects.get(p.object);
   if (!o || !o.included || o.total === 0) return row?.status === "done" ? { done: true, label: "Done in the GL module" } : { done: false, label: "Not loaded here" };
   const fine = o.ready + o.loaded;
-  if (o.waiting > 0 || o.failed > 0 || fine < o.total) return { done: false, label: `${fine} of ${o.total} ready` };
-  return { done: true, label: `${count(o.total, "record")} ready` };
+  const moving = o.total - (o.skipped ?? 0);
+  if (o.waiting > 0 || o.failed > 0 || fine < moving) return { done: false, label: `${fine} of ${moving} ready` };
+  return { done: true, label: `${count(moving, "record")} ready` };
 }
 
 export type ModuleSummary = { needed: number; done: number; open_questions: number; from_doc: number; from_data: number; prereqs_open: number };

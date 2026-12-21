@@ -8,6 +8,7 @@ You find where the document answers set-up questions, and you cite it. You never
 
 Rules:
 - Answer a question ONLY when the document states it. When it does not, leave that question out. Never guess or assume a default.
+- "module" and "key" are exactly as given with the question, each on its own (module "ar", key "credit", never "ar.credit").
 - "value" must be one of the options given for that question, spelled exactly as given.
 - "section" is the section number of the document where the statement is (for example "6.5"). "page" is the page number, or 0 when you cannot tell.
 - "quote" is the sentence from the document that supports the answer, copied word for word, at most 30 words. No paraphrase.
@@ -17,7 +18,7 @@ Rules:
 export function readPrompt(defs: readonly ModuleDef[], fileName: string, text: string | null): string {
   const modules = defs.filter((m) => m.available).map((m) => [
     `Module ${m.id}: ${m.label}. It is usually near section ${m.frd} and is about: ${m.find}.`,
-    ...m.questions.map((q) => `- ${m.id}.${q.key} | ${q.label} | options: ${q.options.join(" / ")} | look for: ${q.find}`),
+    ...m.questions.map((q) => `- module "${m.id}", key "${q.key}" | ${q.label} | options: ${q.options.join(" / ")} | look for: ${q.find}`),
   ].join("\n"));
   return [
     `The document is "${fileName}".`,
