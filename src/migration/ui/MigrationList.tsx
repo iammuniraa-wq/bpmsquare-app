@@ -9,6 +9,7 @@ import { Button } from "../host/ui";
 import { api, errorText, needsUpdate, paths } from "./api";
 import { STAGE, num, pill, sourceLabel } from "./words";
 import CopyPanel from "./CopyPanel";
+import StartPanel from "./StartPanel";
 import s from "./migration.module.css";
 
 export type ListState =
@@ -73,6 +74,7 @@ export default function MigrationList() {
   const router = useRouter();
   const [state, setState] = useState<ListState>({ status: "loading" });
   const [copy, setCopy] = useState(false);
+  const [start, setStart] = useState(false);
   const copyBtn = useRef<HTMLSpanElement>(null);
 
   const load = useCallback(async () => {
@@ -90,7 +92,6 @@ export default function MigrationList() {
     copyBtn.current?.querySelector<HTMLElement>("button")?.focus();
   };
   const usable = state.status === "ready";
-  const empty = usable && state.rows.length === 0;
 
   return (
     <div className={s.page}>
@@ -98,14 +99,13 @@ export default function MigrationList() {
         <div className={s.headMain}><h1 className="bpm-page-header-title">Migration</h1></div>
         {usable ? (
           <div className={s.acts}>
-            <span ref={copyBtn}><Button onClick={() => setCopy(true)}>Copy a company</Button></span>
-            {/* The empty list carries the one primary button itself. */}
-            {empty ? null : <Button variant="primary" href={paths.create}>New migration</Button>}
+            <span ref={copyBtn}><Button variant="primary" onClick={() => setStart(true)}>Start</Button></span>
           </div>
         ) : null}
       </div>
       <div className={s.spacer} />
       <ListBody state={state} onRetry={() => void load()} onOpen={(id) => router.push(paths.project(id))} />
+      {start ? <StartPanel onClose={() => setStart(false)} onCopy={() => { setStart(false); setCopy(true); }} /> : null}
       {copy && usable ? <CopyPanel projects={state.rows} onClose={closeCopy} onCreated={(id) => router.push(paths.project(id))} /> : null}
     </div>
   );

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { CompanyMap, ProjectListItem, TargetType } from "../contract";
+import type { CompanyMap, CopyTarget, ProjectListItem, TargetType } from "../contract";
 import { TARGET_INFO, TARGET_TYPES } from "../contract";
+import { MAX_TARGETS, cleanTargets, targetProblem } from "../modules/copy";
 import { Button, Field, InfoTip, Input, Select, SidePanel } from "../host/ui";
 import { api, errorText, type CopyInput } from "./api";
 import { TIPS } from "./tips";
@@ -15,7 +16,7 @@ const TAKE: { id: Take; label: string }[] = [
   { id: "balances", label: "Opening balances" },
 ];
 
-export type CopyForm = { system: TargetType; from: string; oldCode: string; newCode: string; newName: string; currency: string; take: Take[]; restart: boolean };
+export type CopyForm = { system: TargetType; from: string; oldCode: string; newCode: string; newName: string; currency: string; take: Take[]; restart: boolean; /** More new companies when one company is split. */ more?: CopyTarget[] };
 
 /** What is still missing; null when the copy can be created. */
 export function copyProblem(f: CopyForm): string | null {
@@ -26,8 +27,12 @@ export function copyProblem(f: CopyForm): string | null {
   if (!f.newName.trim()) return "Give the new company a name.";
   if (!/^[A-Za-z]{3}$/.test(f.currency.trim())) return "Enter the currency as three letters, for example SAR.";
   if (f.take.length === 0) return "Choose what to take along.";
+  if (f.more?.length) return targetProblem(allTargets(f), f.system, oldCode);
   return null;
 }
+
+/** The new companies in the order they were named: the first form fields, then the ones added. */
+export const allTargets = (f: CopyForm): CopyTarget[] => [{ code: f.newCode, name: f.newName, currency: f.currency }, ...(f.more ?? [])];
 
 /** The companies an earlier migration made in the new system: what a copy can start from. */
 export function copyCandidates(companies: CompanyMap[]): { code: string; name: string; currency: string | null }[] {
@@ -69,8 +74,8 @@ export default function CopyPanel({ projects, onClose, onCreated }: { projects: 
     const oldCode = f.oldCode.trim(), newCode = f.newCode.trim().toUpperCase();
     try {
       const { id } = await api.createProject({
-        name: `Copy ${oldCode} to ${newCode}`, kind: "copy", source_type: f.system, target_type: f.system, access: "online",
-        copy: { from_project: f.from || undefined, old_code: oldCode, new_code: newCode, new_name: f.newName.trim(), currency: f.currency.trim().toUpperCase(), objects: f.take, restart_numbers: f.restart },
+        name: f.more?.length ? `Split ${oldCode} into ${cleanTargets(allTargets(f)).map((t) => t.code).join(", ")}` : `Copy ${oldCode} to ${newCode}`, kind: "copy", source_type: f.system, target_type: f.system, access: "online",
+        copy: { from_project: f.from || undefined, old_code: oldCode, new_code: newCode, new_name: f.newName.trim(), currency: f.currency.trim().toUpperCase(), objects: f.take, restart_numbers: f.restart, ...(f.more?.length ? { targets: cleanTargets(allTargets(f)) } : {}) },
       });
       onCreated(id);
     } catch (e) {
@@ -110,6 +115,18 @@ export default function CopyPanel({ projects, onClose, onCreated }: { projects: 
           <Field label="Currency" info={TIPS.currency}><Input value={f.currency} maxLength={3} autoComplete="off" spellCheck={false} placeholder="SAR" onChange={(e) => set({ currency: e.target.value })} /></Field>
         </div>
         <Field label="New name"><Input value={f.newName} maxLength={100} onChange={(e) => set({ newName: e.target.value })} /></Field>
+        {(f.more ?? []).map((t, i) => {
+          const edit = (patch: Partial<CopyTarget>) => set({ more: (f.more ?? []).map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+          return (
+            <div key={i} className={s.two} role="group" aria-label={`Company ${i + 2}`}>
+              <Field label={`Code ${i + 2}`}><Input value={t.code} maxLength={f.system === "fo" ? 4 : 30} autoComplete="off" spellCheck={false} onChange={(e) => edit({ code: e.target.value })} /></Field>
+              <Field label={`Name ${i + 2}`}><Input value={t.name} maxLength={100} onChange={(e) => edit({ name: e.target.value })} /></Field>
+              <Field label={`Currency ${i + 2}`}><Input value={t.currency} maxLength={3} autoComplete="off" spellCheck={false} onChange={(e) => edit({ currency: e.target.value })} /></Field>
+              <Button size="sm" onClick={() => set({ more: (f.more ?? []).filter((_, j) => j !== i) })}>Remove</Button>
+            </div>
+          );
+        })}
+        {1 + (f.more?.length ?? 0) < MAX_TARGETS ? <div><Button size="sm" onClick={() => set({ more: [...(f.more ?? []), { code: "", name: "", currency: f.currency }] })}>Split into another company</Button></div> : null}
         <div role="group" aria-label="Take along">
           <div className={s.groupLabel}>Take along<InfoTip label="Take along">{TIPS.copyTake}</InfoTip></div>
           {TAKE.map((t) => (

@@ -193,3 +193,29 @@ describe("push", () => {
     expect((await call("GET", `projects/${id}/modules/ar/corrections`)).status).toBe(404);
   });
 });
+
+describe("a company copy", () => {
+  const split = async () => {
+    const r = await call("POST", "projects", { name: "Split", kind: "copy", source_type: "fo", target_type: "fo", access: "online", copy: { old_code: "PCBS", new_code: "x", new_name: "x", currency: "SAR", objects: ["setup"], restart_numbers: true, targets: [{ code: "PCBC", name: "PCBS Contracting", currency: "SAR" }, { code: "PCBT", name: "PCBS Trading", currency: "SAR" }] } });
+    return r.body.id as string;
+  };
+  it("sorts what moves: addresses are shared, the rest is copied as it is until a person says otherwise", async () => {
+    const cid = await split();
+    const v = (await call("GET", `projects/${cid}/modules/ar`)).body;
+    expect(v.copy.map((t: any) => t.code)).toEqual(["PCBC", "PCBT"]);
+    const rows = v.what.groups.flatMap((g: any) => g.rows);
+    expect(rows.find((r: any) => r.id === "addr")?.move ?? "shared").toBe("shared");
+    expect(rows.find((r: any) => r.id === "mop").move).toBe("as_is");
+    expect((await call("PUT", `projects/${cid}/modules/ar/steps/mop/move`, { move: "skip" })).body).toEqual({ move: "skip" });
+    expect((await call("GET", `projects/${cid}/modules/ar`)).body.what.groups.flatMap((g: any) => g.rows).find((r: any) => r.id === "mop").move).toBe("skip");
+    const push = (await call("GET", `projects/${cid}/modules/ar/push`)).body;
+    expect(push.companies).toEqual(["PCBC", "PCBT"]);
+    expect(push.items.find((i: any) => i.step === "mop")).toBeUndefined();
+  });
+  it("a shared item has no choice, and a project that is not a copy has no sorting", async () => {
+    const cid = await split();
+    expect((await call("PUT", `projects/${cid}/modules/ar/steps/addr/move`, { move: "skip" })).status).toBe(422);
+    expect((await call("PUT", `projects/${id}/modules/ar/steps/mop/move`, { move: "skip" })).status).toBe(422);
+    expect((await call("GET", `projects/${id}/modules/ar`)).body.copy).toBeNull();
+  });
+});

@@ -39,6 +39,7 @@ export function Correction({ id, module, step, onFixed }: { id: string; module: 
           <Select aria-label="Problem" value={kind} onChange={(e) => setKind(e.target.value)}><option value="">All problems</option>{step.kinds.map((k) => <option key={k.kind} value={k.kind}>{KIND_LABEL[k.kind]} ({k.rows})</option>)}</Select>
         </span>
       </div>
+      {step.shared_warning ? <div className={`${s.note} ${s.note_warn}`} role="status" style={{ margin: "0 18px 12px" }}><span>{step.shared_warning}</span></div> : null}
       {error ? <Note text={error} onClose={() => setError(null)} /> : null}
       {shown.map((i) => {
         const key = `${i.row}:${i.field}`;

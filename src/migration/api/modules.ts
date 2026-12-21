@@ -6,6 +6,7 @@ import { prereqStatus, stepStatus, summarise, loadGate, type Context } from "../
 import { coverageRows, loadGroups, notDoneHere } from "../modules/coverage";
 import { dataEvidence, docAnswers, mayReplace, sourceChip } from "../modules/evidence";
 import { READ_SCHEMA, READ_SYSTEM, readPrompt, sectionsOf } from "../modules/ai";
+import { isShared } from "../modules/copy";
 import { exactMapping, fieldsOf, mergeRules } from "../modules/entity";
 import { unzip, ZipError } from "../modules/unzip";
 import type { FileRow, ModuleStore } from "../modules/store";
@@ -315,7 +316,19 @@ const stageOf = (s: StepDef, row: StepRow | undefined, status: StepView["status"
 };
 
 /** "What we set up": only what the cockpit loads, by D365 menu path; the rest is a line at the bottom with the list behind it. */
-export function whatOf(def: ModuleDef, ctx: Context): WhatView {
+/** A company copy: shared in D365 stays in place; anything else is copied as it is unless a person said otherwise. */
+export function moveOf(step: StepDef, ctx: Context & { rows: Map<string, StepRow> }): "shared" | "as_is" | "change" | "skip" {
+  const x = ctx.rows.get(step.id)?.extra;
+  if (isShared(x?.shared === undefined || x.shared === null ? null : { company: !x.shared }, step.kind === "entity" ? step.entity.shared : undefined)) return "shared";
+  return x?.move ?? "as_is";
+}
+
+const moveOfId = (def: ModuleDef, id: string, ctx: Context & { rows: Map<string, StepRow> }) => {
+  const s = def.steps.find((x) => x.id === id);
+  return s ? moveOf(s, ctx) : null;
+};
+
+export function whatOf(def: ModuleDef, ctx: Context & { rows: Map<string, StepRow> }, copy = false): WhatView {
   const rows = coverageRows(def, ctx);
   const items: NotDoneItem[] = rows.filter((r) => r.shown !== "load" && r.shown !== "off").map((r) => ({
     id: r.item.id, label: r.item.label, path: r.item.path, kind: r.shown === "manual" ? "manual" : r.shown === "notUsed" ? "notUsed" : r.shown === "otherModule" ? "otherModule" : "other",
@@ -324,7 +337,7 @@ export function whatOf(def: ModuleDef, ctx: Context): WhatView {
   return {
     groups: loadGroups(rows).map((g) => ({
       path: g.path,
-      rows: g.rows.map((r) => ({ id: r.item.id, label: r.item.label, step: r.step?.id ?? "", kind: r.step?.kind ?? "entity", status: r.step?.status ?? { state: "off", label: "Not needed", blocked: null }, off: r.shown === "off", note: r.note })),
+      rows: g.rows.map((r) => ({ id: r.item.id, label: r.item.label, step: r.step?.id ?? "", kind: r.step?.kind ?? "entity", status: r.step?.status ?? { state: "off", label: "Not needed", blocked: null }, off: r.shown === "off", note: r.note, move: copy && r.step ? moveOfId(def, r.step.id, ctx) : null })),
     })),
     signoff: def.steps.filter((s) => s.kind === "reconcile").map((s) => ({ id: s.id, label: s.label, status: stepStatus(def, s, ctx) })),
     not_done: { ...notDoneHere(rows), items },
@@ -357,7 +370,7 @@ export async function getModule(deps: ApiDeps, id: string, moduleText: string | 
   const target_ok = def.targets.includes(p.target_type);
   return {
     id: def.id, label: def.label, frd: def.frd, target_ok, target_note: target_ok ? null : `${def.label} is built for Finance & Operations. It is not available for Business Central yet.`,
-    prereqs, questions, steps, what: whatOf(def, ctx),
+    prereqs, questions, steps, what: whatOf(def, ctx, p.kind === "copy"), copy: p.kind === "copy" ? p.options.copy_targets ?? [] : null,
     problems: def.steps.reduce((t, s) => t + (s.kind === "entity" ? ctx.rows.get(s.id)?.checked?.problems ?? 0 : s.kind === "object" ? ctx.objects.get(s.object)?.failed ?? 0 : 0), 0),
     summary: summarise(def, ctx, ctx.rows), gate: loadGate(def, ctx, ctx.rows), cutover: p.cutover, access: p.access,
   };

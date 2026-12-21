@@ -1,5 +1,6 @@
 import type { ObjectId, ProjectRow, RecordRow, Scalar, SystemRow } from "../contract";
 import { applyFix, kindsOf, type Fix } from "../modules/corrections";
+import { sharedWarning } from "../modules/copy";
 import { openQuestions } from "../modules/engine";
 import { fieldsOf, mapAndCheck, type Issue } from "../modules/entity";
 import { compareRecords, summarise, toSend } from "../modules/existing";
@@ -9,9 +10,9 @@ import type { ModuleDef, PushState, StepDef } from "../modules/types";
 import type { CorrectionStep, CorrectionsView, ExistsStep, ExistsView, IssueView, PushResult, PushView } from "../modules/views";
 import type { ApiDeps } from "./deps";
 import { buildView } from "./build";
-import { ApiError, cut, readJson, str } from "./http";
+import { ApiError, cut, oneOf, readJson, str } from "./http";
 import { assertChangeable } from "./guard";
-import { contextOf, load, moduleOf, stepOf } from "./modules";
+import { contextOf, load, moduleOf, moveOf, stepOf } from "./modules";
 
 // The Corrections, In D365 and Push tabs of a module. Reading D365 is read only; the one thing that can write to it is a push, and a push is one
 // item at a time, never anything the user did not press.
@@ -62,11 +63,12 @@ async function correctionsOf(deps: ApiDeps, p: ProjectRow, def: ModuleDef, store
         id: s.id, label: s.label, kind: "entity", rows: row.row_count, problems: r.problems,
         fields: fields.filter((f) => r.issues.some((i) => i.field === f.name)).map((f) => ({ name: f.name, label: f.label })),
         kinds: kindsOf(r.issues), issues, more: Math.max(0, r.issues.length - SHOWN), object: null,
+        shared_warning: p.kind === "copy" ? sharedWarning(s.label, moveOf(s, ctx) === "shared", (p.options.copy_targets ?? []).map((t) => t.code)) : null,
       });
     } else if (s.kind === "object") {
       const o = ctx.objects.get(s.object);
       if (!o || !o.failed) continue;
-      steps.push({ id: s.id, label: s.label, kind: "object", rows: o.total, problems: o.failed, fields: [], kinds: [], issues: [], more: 0, object: s.object });
+      steps.push({ id: s.id, label: s.label, kind: "object", rows: o.total, problems: o.failed, fields: [], kinds: [], issues: [], more: 0, object: s.object, shared_warning: null });
     }
   }
   return { steps };
@@ -199,7 +201,9 @@ async function pushView(deps: ApiDeps, p: ProjectRow, def: ModuleDef, store: Mod
   const company = pickCompany(companies, wanted);
   await settle(deps, p, def, store, company).catch(() => undefined);
   const ctx = await contextOf(deps, p, def, store);
-  const items = pushItems(def, ctx, canPackage(deps, p), company);
+  // A copy leaves a shared item where it is and does not copy what a person chose to skip.
+  const left = new Set(def.steps.filter((s) => p.kind === "copy" && (moveOf(s, ctx) === "shared" || ctx.rows.get(s.id)?.extra.move === "skip")).map((s) => s.id));
+  const items = pushItems(def, ctx, canPackage(deps, p), company).filter((i) => !left.has(i.step));
   const build = await buildView(deps, p);
   const level = build.levels.find((l) => l.modules.some((m) => m.id === def.id));
   const running = items.some((i) => i.state === "running") || (await deps.store.runs(p.id)).some((r) => r.status === "running");
@@ -277,4 +281,20 @@ export async function markPushed(deps: ApiDeps, id: string, moduleText: string |
   }
   await deps.audit({ id: p.id, label: p.name, action: "update", note: `${def.label}: ${step.label} ${b.done === false ? "marked as not imported" : "imported by hand"}` });
   return pushView(deps, p, def, store, company);
+}
+
+/** A company copy: what to do with one item. A shared item stays where it is, so it has no choice. */
+export async function setMove(deps: ApiDeps, id: string, moduleText: string | undefined, stepText: string | undefined, request: Request): Promise<{ move: "shared" | "as_is" | "change" | "skip" }> {
+  const { p, def, store } = await moduleOf(deps, id, moduleText);
+  const step = stepOf(def, stepText);
+  if (p.kind !== "copy") throw new ApiError(422, "Only a company copy sorts what moves");
+  await assertChangeable(deps.store, p);
+  const b = await readJson(request);
+  const move = oneOf(b.move, "What to do", ["as_is", "change", "skip"] as const);
+  const ctx = await contextOf(deps, p, def, store);
+  if (moveOf(step, ctx) === "shared") throw new ApiError(422, "This item is shared by every company, so the copy leaves it where it is");
+  const row = await store.step(p.id, def.id, step.id);
+  await store.saveStep(p.id, def.id, step.id, { extra: { ...(row?.extra ?? {}), move } });
+  await deps.audit({ id: p.id, label: p.name, action: "update", note: `${def.label}: ${step.label} ${move === "skip" ? "will not be copied" : move === "change" ? "is copied and changed" : "is copied as it is"}` });
+  return { move };
 }

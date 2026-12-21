@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { AccessMode, SourceType, TargetType } from "../contract";
@@ -35,6 +35,10 @@ export default function NewMigration() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // "Fresh set-up" arrives with the files route chosen: there is no old system to read.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("way") === "fresh") { setSource("files"); setAccess("files"); setName("Fresh set-up"); }
+  }, []);
   const shownName = name ?? defaultName(source, target);
   const pickSource = (id: SourceType) => { setSource(id); setAccess(SOURCE_INFO[id].access[0]); };
 
