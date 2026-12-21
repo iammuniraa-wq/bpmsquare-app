@@ -118,6 +118,8 @@ export function createProposals(host: Host, core: Core) {
       && (e.status === "planned" || (wired && e.status === "released" && e.erp_state !== "created")));
     if (!list.length) { host.say("Nothing new to release in this week."); return; }
     const go = async () => {
+      // The number asked about is the number released: a change made a moment ago is shown first.
+      if (await core.sync()) { host.say("Someone changed the plan just now. Look at it, then release again."); return; }
       const r = await track(() => api<ReleaseOutcome>("POST", "/release", { week: days[0], ...(l.ui.projectId ? { project_id: l.ui.projectId } : {}) }));
       if (!r.ok) { host.fail(r.error); return; }
       const o = r.data;

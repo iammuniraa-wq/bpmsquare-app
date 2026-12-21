@@ -44,20 +44,22 @@ export function createCore(host: Host) {
     const r = await api<{ stamp: string | null }>("GET", "/stamp");
     if (!r.ok || !r.data.stamp || inflight > 0 || r.data.stamp === L().data.stamp) return false;
     const before = placesOf(L().data);
-    await refresh();
-    const now = L().data;
-    return now.stamp === r.data.stamp && placesOf(now) !== before;
+    // Compared with what came back, not with L(): the screen has not drawn the new board yet when this line runs.
+    const now = await refresh();
+    return !!now && placesOf(now) !== before;
   };
 
-  const refresh = async (day?: string): Promise<void> => {
+  /** Loads the board again. Gives what was loaded, or null when it was not used. */
+  const refresh = async (day?: string): Promise<PlanBoard | null> => {
     const l = L(), mine = ++rseq;
     const q = new URLSearchParams({ week: day && weekOf(l.data.weeks, day) < 0 ? day : l.data.weekStart });
     if (l.projectProp) q.set("project", l.projectProp);
     const r = await api<PlanBoard>("GET", `?${q}`);
-    if (mine !== rseq || inflight > 0) return;
-    if (!r.ok) { host.fail(r.error); return; }
+    if (mine !== rseq || inflight > 0) return null;
+    if (!r.ok) { host.fail(r.error); return null; }
     host.setData(r.data);
     if (day) { const i = weekOf(r.data.weeks, day); if (i >= 0) host.setUi({ week: i }); }
+    return r.data;
   };
 
   const removeSuggestions = (keys: ReadonlySet<string>) => host.setSuggestions((s) => s.filter((x) => !keys.has(x.key)));

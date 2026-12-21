@@ -55,7 +55,7 @@ export function usePlanState(initial: PlanBoard, projectProp: string | null) {
   const act = useMemo<PlanActions>(() => {
     const { core, items, plan, host } = parts;
     return {
-      say, fail, refresh: core.refresh, open: setOpened,
+      say, fail, refresh: async (day) => { await core.refresh(day); }, open: setOpened,
       place: (pick, mouldId, day) => core.placeMany(pick, mouldId, day, 1),
       takeOff: core.takeOff, markCast: core.markCast,
       suggest: (s, message) => {
