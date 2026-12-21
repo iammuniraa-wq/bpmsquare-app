@@ -13,7 +13,7 @@ import { ApiError, readJson, str } from "./http";
 // off, and the caller sends confirm: "write". The builder never calls it; the owner says when. UNVERIFIED: every set and field name below
 // that is not in docs/design/migration-d365-facts.md (the lines' field list, and which field of CustomerParameters is harmless).
 
-export type ProofShape = { shape: "list" | "header_lines" | "single"; set: string; ok: boolean; key: string; step: string; message: string | null; readBack: boolean };
+export type ProofShape = { shape: "list" | "header_lines" | "single"; set: string; ok: boolean; key: string; step: string; message: string | null; readBack: boolean; dropped: string[] };
 export type ProofResult = { company: string; at: string; shapes: ProofShape[] };
 
 const TERMS: Target = { set: "PaymentTerms", keys: ["Name"], scope: "co" };
@@ -28,28 +28,28 @@ async function proveList(c: OnlineClient, company: string): Promise<ProofShape> 
   const rec = { Name: `${PROOF_PREFIX}T1`, Description: "Proof" };
   const w = await insert(c, TERMS, rec, company);
   const back = w.ok ? (await readKeys(c, TERMS, [rec], company)).size === 1 : false;
-  return { shape: "list", set: TERMS.set, ok: w.ok && back, key: rec.Name, step: w.ok ? (back ? "inserted and read back" : "inserted, not found when read back") : "insert refused", message: say(w), readBack: back };
+  return { shape: "list", set: TERMS.set, ok: w.ok && back, key: rec.Name, step: w.ok ? (back ? "inserted and read back" : "inserted, not found when read back") : "insert refused", message: say(w), readBack: back, dropped: w.dropped };
 }
 
 async function proveHeaderLines(c: OnlineClient, company: string): Promise<ProofShape> {
   const head = { PostingProfile: `${PROOF_PREFIX}P1`, Description: "Proof" };
   const h = await insert(c, PROFILE, head, company);
-  if (!h.ok) return { shape: "header_lines", set: PROFILE.set, ok: false, key: head.PostingProfile, step: "header refused", message: say(h), readBack: false };
+  if (!h.ok) return { shape: "header_lines", set: PROFILE.set, ok: false, key: head.PostingProfile, step: "header refused", message: say(h), readBack: false, dropped: h.dropped };
   // UNVERIFIED: AccountCode "All" and AccountOrGroupNumber (an account of the company) as the line of a posting profile; the proof reports what D365 says.
   const line = { PostingProfile: head.PostingProfile, AccountCode: "All", AccountOrGroupNumber: "", SummaryMainAccountIdDisplayValue: "" };
   const l = await insert(c, PROFILE_LINE, line, company);
   const back = (await readKeys(c, PROFILE, [head], company)).size === 1;
-  return { shape: "header_lines", set: PROFILE.set, ok: l.ok && back, key: head.PostingProfile, step: l.ok ? "header and line inserted" : "header inserted, line refused", message: say(l), readBack: back };
+  return { shape: "header_lines", set: PROFILE.set, ok: l.ok && back, key: head.PostingProfile, step: l.ok ? "header and line inserted" : "header inserted, line refused", message: say(l), readBack: back, dropped: [...h.dropped, ...l.dropped] };
 }
 
 async function proveSingle(c: OnlineClient, company: string): Promise<ProofShape> {
   const rows = await all(c, `/data/CustomerParameters?cross-company=true&$filter=${encodeURIComponent(`dataAreaId eq '${company.replace(/'/g, "''")}'`)}&$top=1`);
   const row = rows[0];
-  if (!row) return { shape: "single", set: PARAMETERS.set, ok: false, key: "", step: "no record to update", message: "The company has no CustomerParameters record.", readBack: false };
+  if (!row) return { shape: "single", set: PARAMETERS.set, ok: false, key: "", step: "no record to update", message: "The company has no CustomerParameters record.", readBack: false, dropped: [] };
   const field = Object.entries(row).find(([k, v]) => !k.startsWith("@") && k !== "dataAreaId" && typeof v === "string" && v !== "" && !/key|id$/i.test(k));
-  if (!field) return { shape: "single", set: PARAMETERS.set, ok: false, key: "", step: "no field to send", message: "No text field with a value was found to send back unchanged.", readBack: false };
+  if (!field) return { shape: "single", set: PARAMETERS.set, ok: false, key: "", step: "no field to send", message: "No text field with a value was found to send back unchanged.", readBack: false, dropped: [] };
   const w = await update(c, PARAMETERS, { dataAreaId: company, [field[0]]: field[1] as string }, [field[0]], company);
-  return { shape: "single", set: PARAMETERS.set, ok: w.ok, key: field[0], step: w.ok ? `sent ${field[0]} its present value` : "update refused", message: say(w), readBack: w.ok };
+  return { shape: "single", set: PARAMETERS.set, ok: w.ok, key: field[0], step: w.ok ? `sent ${field[0]} its present value` : "update refused", message: say(w), readBack: w.ok, dropped: w.dropped };
 }
 
 export async function run(deps: ApiDeps, id: string, request: Request): Promise<ProofResult> {

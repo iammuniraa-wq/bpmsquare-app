@@ -29,6 +29,12 @@ describe("addresses", () => {
   it("takes the company from the named field when it is part of the key", () => {
     expect(keyAddress(perField, { CurrencyCode: "AED", LegalEntityId: "OLD" }, "NEW1")).toBe("/data/Accounts(CurrencyCode='AED',LegalEntityId='NEW1')");
   });
+  it("encodes a key value that a path cannot carry, after doubling its quotes", () => {
+    const t: Target = { set: "Things", keys: ["Name"], scope: "shared" };
+    expect(keyAddress(t, { Name: "A/B#C?D%E&F G" }, "NEW1")).toBe("/data/Things(Name='A%2FB%23C%3FD%25E%26F%20G')");
+    expect(keyAddress(t, { Name: "O'Neil/1" }, "NEW1")).toBe("/data/Things(Name='O''Neil%2F1')");
+    expect(keyAddress(list, { Name: "a/b" }, "NEW1")).toBe("/data/Things(dataAreaId='NEW1',Name='a%2Fb')");
+  });
   it("has no company for a shared list", () => {
     expect(keyAddress(shared, { CurrencyCode: "AED" }, "NEW1")).toBe("/data/Currencies(CurrencyCode='AED')");
     expect(insertAddress(shared)).toBe("/data/Currencies");
@@ -74,10 +80,24 @@ describe("insert and update", () => {
     });
     const two = await insert(f.client, list, { Name: "A", Bad1: "1", Bad2: "2" }, "NEW1");
     expect(two).toEqual({ ok: true, key: "a", dropped: ["Bad1", "Bad2"] });
-    const f2 = fake((c) => ("Bad3" in (c.body as object) || "Bad1" in (c.body as object) || "Bad2" in (c.body as object) ? new OnlineError("Field is bad: Bad1 Bad2 Bad3", 400) : {}));
+    const f2 = fake((c) => ("Bad3" in (c.body as object) || "Bad1" in (c.body as object) || "Bad2" in (c.body as object) ? new OnlineError("Fields Bad1 Bad2 Bad3 cannot be written", 400) : {}));
     const three = await insert(f2.client, list, { Name: "A", Bad1: "1", Bad2: "2", Bad3: "3" }, "NEW1");
     expect(three.ok).toBe(false);
     expect(three.dropped).toHaveLength(2);
+  });
+  it("returns a bad value or a missing reference as a refusal and never strips the field", async () => {
+    const f = fake(() => new OnlineError("The value X in field PaymentTermId does not exist", 400));
+    const r = await insert(f.client, list, { Name: "A", PaymentTermId: "X" }, "NEW1");
+    expect(r).toMatchObject({ ok: false, status: 400, dropped: [] });
+    expect(f.calls).toHaveLength(1);
+    expect(refusedField("Value for PaymentTermId is not valid", { Name: "A", PaymentTermId: "X" }, ["Name"])).toBeNull();
+    expect(refusedField("PaymentTermId cannot be empty", { Name: "A", PaymentTermId: "X" }, ["Name"])).toBeNull();
+  });
+  it("drops a field only for the messages that say it cannot be written", () => {
+    const rec = { Name: "A", FieldOne: "1" };
+    for (const m of ["Field FieldOne is read-only", "FieldOne cannot be edited", "FieldOne cannot be set on create", "FieldOne is not allowed on create", "Could not find a property named 'FieldOne' on type 'Thing'", "The property FieldOne does not exist on type Thing"]) {
+      expect(refusedField(m, rec, ["Name"]), m).toBe("FieldOne");
+    }
   });
   it("never drops a key or the company", () => {
     expect(refusedField("Name is missing for dataAreaId", { Name: "A", dataAreaId: "N" }, ["Name", "dataAreaId"])).toBeNull();
