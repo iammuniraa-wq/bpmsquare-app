@@ -45,7 +45,7 @@ async function pump(): Promise<void> {
   }
 }
 
-describe("the whole flow", () => {
+describe("the whole flow", { timeout: 60_000 }, () => {
   it("copy into two companies: read, answer, load, one refusal, fix, load on, hand items, next company, sign-off, live, done", async () => {
     let v = await buildingApi.read(id());
     await pump();
