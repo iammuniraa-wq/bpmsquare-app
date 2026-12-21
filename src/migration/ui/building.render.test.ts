@@ -185,8 +185,8 @@ describe("the other cards", () => {
   });
 
   it("update: says which database update is needed, and offers nothing to press", () => {
-    const out = html(el(UpdateCard, { code: "0286" }));
-    expect(out).toContain("A database update is needed (0286).");
+    const out = html(el(UpdateCard, { code: "0287" }));
+    expect(out).toContain("A database update is needed (0287).");
     expect(out).not.toContain("<button");
   });
 

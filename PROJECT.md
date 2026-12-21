@@ -344,10 +344,10 @@ deploy for an automatic schema change.
   The app degrades cleanly while it is pending (the module shows "An update is needed"). Then run
   `scripts/enable-migration-demo.sql` (AFTER 0281) to switch the flag on for the demo workspace only. No client workspace gets it
   until the owner ticks it in /admin/tenants.
-- **0286_dm_building.sql — PENDING on both DBs and on the PCBS instance database** (written 2026-12-21, Migration cockpit "the building",
+- **0287_dm_building.sql — PENDING on both DBs and on the PCBS instance database** (written 2026-12-21, Migration cockpit "the building",
   `docs/design/migration-2050.md` section 7). Run AFTER 0284 and 0285. Adds `detail` and `later_at` to `dm_module_answers` and the sealed
   `source_*` / `there_*` columns to `dm_module_steps`; no new table, RLS unchanged (service role only). Additive and idempotent. While it is
-  pending the building shows "A database update is needed (0286)" and the old view keeps working; nothing else changes.
+  pending the building shows "A database update is needed (0287)" and the old view keeps working; nothing else changes.
 - Dev DB **and** main/production DB: migrations through **0091** applied
   (owner confirmed 2026-08-19).
 - 0092_wfm_face_punch.sql — applied to both DBs (owner ran it 2026-08-20):

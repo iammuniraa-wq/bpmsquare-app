@@ -49,8 +49,8 @@ export interface ModuleStore {
   /** The data of a step goes away (file, mapping, check, approval); its ticks and typed figures stay. */
   clearStep(projectId: string, module: string, step: string): Promise<void>;
 
-  // ---- the building (migration 0286) ----------------------------------------------------------------------------------------------
-  /** "0286" while the columns of that migration are missing, else null. */
+  // ---- the building (migration 0287) ----------------------------------------------------------------------------------------------
+  /** "0287" while the columns of that migration are missing, else null. */
   pending(projectId: string): Promise<string | null>;
   /** Every item that has something read, by "module:step". */
   evidences(projectId: string): Promise<Record<string, StepEvidence>>;
@@ -72,7 +72,7 @@ export const blankStep = (step: string): StepRow => ({
 
 const clone = <T>(v: T): T => structuredClone(v);
 
-/** For tests of the API and the screens. The project is looked up in the base store, so another workspace's id is "not found". `pending: true` behaves like a database where 0286 has not run. */
+/** For tests of the API and the screens. The project is looked up in the base store, so another workspace's id is "not found". `pending: true` behaves like a database where 0287 has not run. */
 export function memoryModuleStore(base: Store, now: () => Date = () => new Date(), o: { pending?: boolean } = {}): ModuleStore {
   type AnsRow = Answer & { detail: DecisionDetail | null; later_at: string | null; by: string | null; at: string };
   const files = new Map<string, FileRow[]>();
@@ -83,7 +83,7 @@ export function memoryModuleStore(base: Store, now: () => Date = () => new Date(
   const owned = async (projectId: string): Promise<void> => {
     if (!(await base.project(projectId))) throw Object.assign(new Error("Project not found"), { code: "project" });
   };
-  const needs0286 = (): void => {
+  const needs0287 = (): void => {
     if (o.pending) throw Object.assign(new Error("column dm_module_steps.source_sealed does not exist"), { code: "42703" });
   };
   const k = (...p: string[]): string => p.join("\u0001");
@@ -164,31 +164,31 @@ export function memoryModuleStore(base: Store, now: () => Date = () => new Date(
 
     async pending(projectId) {
       await owned(projectId);
-      return o.pending ? "0286" : null;
+      return o.pending ? "0287" : null;
     },
     async evidences(projectId) {
       await owned(projectId);
-      needs0286();
+      needs0287();
       const out: Record<string, StepEvidence> = {};
       for (const [key, v] of evidence) if (key.startsWith(`${projectId}\u0001`)) out[key.split("\u0001").slice(1).join(":")] = clone(v);
       return out;
     },
     async putSource(projectId, module, step, p) {
       await owned(projectId);
-      needs0286();
+      needs0287();
       const old = evidence.get(k(projectId, module, step)) ?? blankEvidence();
       evidence.set(k(projectId, module, step), { ...old, source: p.rows === null ? null : clone(p.rows), source_at: now().toISOString(), source_count: p.count });
     },
     async putThere(projectId, module, step, key, rows) {
       await owned(projectId);
-      needs0286();
+      needs0287();
       const old = evidence.get(k(projectId, module, step)) ?? blankEvidence();
       const at = now().toISOString();
       evidence.set(k(projectId, module, step), { ...old, there: { ...old.there, [key]: { at, count: rows.length, rows: rows.length > THERE_ROW_CAP ? null : clone(rows) } }, there_at: at });
     },
     async decisions(projectId) {
       await owned(projectId);
-      needs0286();
+      needs0287();
       const out: StoredDecision[] = [];
       for (const [key, list] of answers) {
         if (!key.startsWith(`${projectId}\u0001`)) continue;
@@ -199,12 +199,12 @@ export function memoryModuleStore(base: Store, now: () => Date = () => new Date(
     },
     async putDecision(projectId, module, key, d, by) {
       await owned(projectId);
-      needs0286();
+      needs0287();
       put(projectId, module, { key, value: d.value, source: { kind: "user" }, detail: clone(d.detail), later_at: null, by, at: now().toISOString() });
     },
     async putLater(projectId, module, key, by) {
       await owned(projectId);
-      needs0286();
+      needs0287();
       const old = (answers.get(k(projectId, module)) ?? []).find((x) => x.key === key);
       if (old && old.value !== null) return;
       put(projectId, module, { key, value: null, source: { kind: "user" }, detail: null, later_at: now().toISOString(), by, at: now().toISOString() });

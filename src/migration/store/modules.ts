@@ -14,7 +14,7 @@ type Res<T> = { data: T | null; error: DbError | null };
 const T = { files: "dm_module_files", answers: "dm_module_answers", steps: "dm_module_steps", projects: "dm_projects" } as const;
 const STEP_COLS = "step,status,file_name,columns,row_count,mapping,proposal,model,checked,extra,done_by,done_at";
 const text = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
-/** The columns migration 0286 adds, read in their own selects so a database where it has not run still serves every older call. */
+/** The columns migration 0287 adds, read in their own selects so a database where it has not run still serves every older call. */
 const NEW_STEP_COLS = "source_sealed,source_at,source_count,there_sealed,there_at";
 const NEW_ANSWER_COLS = "detail,later_at";
 const isMissingColumn = (e: unknown): boolean => ["42703", "PGRST204"].includes((e as { code?: string } | null)?.code ?? "");
@@ -125,7 +125,7 @@ export function supabaseModuleStore(db: SupabaseClient, tenantId: string, opts: 
         try {
           await run(scope(table, projectId, cols).limit(1) as never);
         } catch (e) {
-          if (isMissingColumn(e)) return "0286";
+          if (isMissingColumn(e)) return "0287";
           throw e;
         }
       }

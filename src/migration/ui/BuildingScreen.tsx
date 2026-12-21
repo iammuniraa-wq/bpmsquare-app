@@ -139,7 +139,7 @@ export default function BuildingScreen({ id, onNeedsUpdate }: { id: string; /** 
 
   let right: React.ReactNode;
   if (!view || face === null) right = b.error ? <FloorLoading error={b.error} onBack={() => undefined} onRetry={() => void b.refresh()} /> : <SkeletonCard />;
-  else if (face === "update") right = <UpdateCard code={view.needs_update ?? "0286"} />;
+  else if (face === "update") right = <UpdateCard code={view.needs_update ?? "0287"} />;
   else if (face === "floor" && b.floor) {
     right = b.floor.data ? (
       <FloorCardView

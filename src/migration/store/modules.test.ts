@@ -116,13 +116,13 @@ describe("supabase module store", () => {
     expect(fake.log.filter((x) => x.op === "upsert").every((x) => x.tenants.every((t) => t === "tenant-a") && x.projects.every((p) => p === project))).toBe(true);
   });
 
-  it("says 0286 is pending while its columns are missing, and keeps every older call working", async () => {
+  it("says 0287 is pending while its columns are missing, and keeps every older call working", async () => {
     const clock = makeClock();
     const fake = createFakeDb({ now: clock.now, without: ["detail", "later_at", "source_sealed", "source_at", "source_count", "there_sealed", "there_at"] });
     const db = fake.client as unknown as SupabaseClient;
     const p = await supabaseStore(db, "tenant-a", { seal, unseal, now: clock.now }).createProject(proj);
     const a = supabaseModuleStore(db, "tenant-a", { seal, unseal, now: clock.now });
-    expect(await a.pending(p.id)).toBe("0286");
+    expect(await a.pending(p.id)).toBe("0287");
     await a.saveAnswer(p.id, "ar", { key: "multi", value: "Yes", source: { kind: "user" } }, "u");
     await a.saveStep(p.id, "ar", "mop", { status: "done" });
     expect((await a.answers(p.id, "ar")).map((x) => x.key)).toEqual(["multi"]);
