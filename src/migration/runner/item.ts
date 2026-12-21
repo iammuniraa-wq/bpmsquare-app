@@ -3,7 +3,7 @@ import { OnlineError } from "../contract";
 import { loadBuilding, type Built } from "../modules/buildInput";
 import { scopeOf } from "../modules/copy";
 import { compareOne, compareToTarget, writesOf, type Row } from "../modules/compare";
-import { MODULE_BY_ID } from "../modules/defs";
+import { defsFor } from "../modules/copyDefs";
 import { fieldsOf } from "../modules/entity";
 import { compareFields, keepOf, keysOfStep } from "../modules/plan";
 import { classify } from "../modules/refusals";
@@ -42,7 +42,7 @@ type Plan = { target: WriteTarget; /** Keys (or, for a single record, fields) th
 
 /** What to send, from the picture and the reading the check phase stored. The order is stable, so a cursor into it survives a new step. */
 export function planWrites(b: Built, module: string, stepId: string, company: string): Plan | "skip" {
-  const def = need(MODULE_BY_ID[module as keyof typeof MODULE_BY_ID] as ModuleDef | undefined, "This list is not part of the module");
+  const def = need(defsFor(b.project).find((m) => m.id === module), "This list is not part of the module");
   const step = def.steps.find((s) => s.id === stepId);
   if (!step || step.kind !== "entity") throw new StepError("This list is not part of the module", "plan");
   const id = `${module}:${stepId}`;
@@ -120,7 +120,7 @@ export async function itemStep(t: Tick, job: JobRow, run: RunRow | null): Promis
   const writer = need(adapter.writer, "This system cannot be written record by record");
   const system = run?.kind === "final" ? "live" : "test";
   const fresh = async (): Promise<Built> => loadBuilding({ store: t.store, modules, now: t.deps.now }, (await t.store.project(t.project.id)) ?? t.project);
-  const label = (): string => (MODULE_BY_ID[module as keyof typeof MODULE_BY_ID] as ModuleDef | undefined)?.steps.find((s) => s.id === stepId)?.label ?? stepId;
+  const label = (): string => defsFor(t.project).find((m) => m.id === module)?.steps.find((s) => s.id === stepId)?.label ?? stepId;
   const selectOf = (step: EntityStep, b: Built): string[] => fieldsOf(step, b.steps.get(`${module}:${stepId}`)?.model ?? null).map((f) => f.name);
 
   try {

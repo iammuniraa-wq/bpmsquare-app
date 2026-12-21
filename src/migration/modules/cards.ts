@@ -23,6 +23,8 @@ export type DocAnswerRow = { module: ModuleId; key: string; value: string; file:
 export type RefusalRow = { module: ModuleId; step: string; company: string; kind: RefusalKind; records: { key: string; status: number; message: string }[]; explained?: string | null };
 
 export type CardsInput = {
+  /** Objects the project does not move (switched off in its object list): their items are not used. */
+  excluded?: readonly string[];
   defs: readonly ModuleDef[];
   start: Start;
   source: TargetCompany | null;
@@ -202,6 +204,7 @@ export function buildPicture(inp: CardsInput): Picture {
     const s = it.step;
     if (s.on && questionOff(it.module, s.on)) return "Switched off by your answer";
     if (offByDecision.has(it.id)) return "Not needed";
+    if (it.step.kind === "object" && inp.excluded?.includes(it.step.object)) return "Not moved in this migration";
     if (s.kind === "entity" || s.kind === "object") {
       const e = ev(it.id);
       if (start === "copy" && counted(it) === 0 && !e.file.length) return `${inp.source?.name ?? "The source"} has none`;
@@ -258,7 +261,7 @@ export function buildPicture(inp: CardsInput): Picture {
       } else how = howOf(it.step, { listFound: null, planned: 0, writable: null });
       if (handByDecision.has(it.id)) how = "hand";
 
-      const shared = scope === "shared";
+      const shared = scope === "shared" || (it.step.kind === "object" && start === "copy" && !!inp.sameSystem && (it.step.object === "main_accounts" || it.step.object === "dimension_values"));
       const keep = keepOf(effects, it.id, t.code);
       const differsOpen = compared ? compared.rows.filter((r) => r.state === "differs").length : one && one.differs.length ? 1 : 0;
       const decidedDiffers = differsOpen > 0 && effects.some((e) => e.do === "keep" && e.item === it.id && e.company === t.code);
@@ -513,9 +516,11 @@ export function buildPicture(inp: CardsInput): Picture {
         add([floorSort(it.floor), it.order, 2], { id: `gap:${it.module}:${st.id}`, rule: "gap", module: it.module, floor: it.floor, company: null, ...w, options, counts: countsOf([it.id]), records: 0, blocks: true, later: true, info: "gap", recommended: std }, [it.id]);
       }
     }
-    if (targets.length >= 2 && st.kind === "object" && /master/i.test(st.group) && !adopted.has(it.id)) {
+    if (targets.length >= 2 && ((st.kind === "object" && /master/i.test(st.group) && !adopted.has(it.id)) || (st.kind === "entity" && st.entity.splits)) && !effects.some((x) => x.do === "assign" && x.item === it.id)) {
       const rows = ev(it.id).sample ?? ev(it.id).source ?? [];
-      const cands = rows.length ? [...new Set(rows.flatMap((r) => Object.keys(r)))].map((f) => ({ f, vals: distinct(rows, f) })).filter((c) => c.vals.length >= 2 && c.vals.length <= 8).sort((a, b) => a.vals.length - b.vals.length).slice(0, 2) : [];
+      // A field whose values name the new companies comes first, even when one value is a stray.
+      const hits = (c: { vals: string[] }): number => c.vals.filter((x) => targets.some((t) => lc(t.code) === lc(x) || lc(t.name) === lc(x))).length;
+      const cands = rows.length ? [...new Set(rows.flatMap((r) => Object.keys(r)))].map((f) => ({ f, vals: distinct(rows, f) })).filter((c) => c.vals.length >= 2 && c.vals.length <= 8).sort((a, b) => hits(b) - hits(a) || a.vals.length - b.vals.length).slice(0, 2) : [];
       const match = (c: { vals: string[] }): boolean => c.vals.every((x) => targets.some((t) => lc(t.code) === lc(x) || lc(t.name) === lc(x)));
       const mapOf = (vals: string[]): Record<string, string[]> => Object.fromEntries(vals.map((x) => [x, targets.filter((t) => lc(t.code) === lc(x) || lc(t.name) === lc(x)).map((t) => t.code)]));
       const fieldOpts = cands.map((c) => opt(`f:${c.f}`, c.f, [{ do: "assign", item: it.id, by: { field: c.f, map: mapOf(c.vals) } }], [c.f], { sub: `${c.vals.length} different values` }));
@@ -567,6 +572,11 @@ export function buildPicture(inp: CardsInput): Picture {
           add(at, { ...base, ...fixText.duplicate(n, itemName), options: [opt("first", "Keep the first of each", [{ do: "skip", item: it.id, keys: [...new Set(keys)], later: true }], ["first", "keep", "yes"]), opt("none", "Leave them all out", [{ do: "skip", item: it.id, keys: [...new Set(keys)] }], ["none", "all", "out"])] }, [it.id]);
         } else if (p0.kind === "type") {
           add(at, { ...base, ...fixText.type(n, fname, field?.type ?? "value"), options: [skip] }, [it.id]);
+        } else if (p0.kind === "unmapped") {
+          const lastAssign = [...effects].reverse().find((x) => x.do === "assign" && x.item === it.id);
+          const by = lastAssign && lastAssign.do === "assign" && lastAssign.by !== "all" ? lastAssign.by : null;
+          const every = by ? opt("every", "Put them in every company", [{ do: "assign", item: it.id, by: { field: by.field, map: { ...by.map, ...Object.fromEntries([...new Set(ps.map((p) => p.value))].map((val) => [val, targets.map((x) => x.code)])) } } }], ["every", "all", "yes"]) : null;
+          add(at, { ...base, ...fixText.unmapped(n, itemName), options: [...(every ? [every] : []), skip], look: ps.slice(0, 20).map((p) => ({ label: p.key, value: p.value })) }, [it.id]);
         } else if (p0.kind === "per_company") {
           const proposal = ps.map((p) => ({ key: p.key, value: `${t.code}-${p.value}`.slice(0, field?.max ?? 20) }));
           add(at, { ...base, ...fixText.per_company(fname, t.code), options: [...proposal.map((x) => opt(`u:${x.key}`, `Use ${x.value}`, [{ do: "set", item: it.id, keys: [x.key], field: p0.field, value: x.value }], ["use", "yes"])).slice(0, 1), skip].slice(0, 3), look: proposal.map((x) => ({ label: x.key, value: x.value })) }, [it.id]);

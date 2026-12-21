@@ -38,7 +38,7 @@ export type ItemEvidence = {
 
 export const emptyEvidence = (): ItemEvidence => ({ source: null, sourceCount: null, doc: [], file: [], fileByUser: false, standard: [], there: {}, listFound: null, proof: null, model: null, hasDataAreaId: null });
 
-export type ProblemKind = "empty" | "type" | "long" | "duplicate" | "per_company" | "ref";
+export type ProblemKind = "empty" | "type" | "long" | "duplicate" | "per_company" | "ref" | "unmapped";
 export type PlanProblem = { key: string; field: string; label: string; kind: ProblemKind; message: string; value: string; item?: string };
 export type Plan = {
   rows: Row[];
@@ -188,6 +188,7 @@ export function planOf(i: PlanInput): Plan {
   if (!picked.source) return { rows: [], source: null, sources: picked.sources, disagree: picked.disagree, problems: [] };
 
   let rows: Row[] = picked.rows.map((r) => toTarget(r, i, writable));
+  let lastBy: { field: string; map: Record<string, string[]> } | null = null;
   if (i.step.entity.shape === "one") {
     const own = i.sourceCompany && typeof i.scope === "object" ? picked.rows.findIndex((r) => lower(r[(i.scope as { companyField: string }).companyField]) === i.sourceCompany!.toLowerCase()) : 0;
     rows = rows.slice(Math.max(own, 0), Math.max(own, 0) + 1);
@@ -195,6 +196,9 @@ export function planOf(i: PlanInput): Plan {
 
   const given = new Set<string>();
   const keyOf = (r: Row): string => keyText(r, keys).toLowerCase();
+  // A split reads the value from the record as the source company has it: the field that tells the companies apart need not be one D365 takes back.
+  const raw = new Map(picked.rows.map((r) => [keyOf(r), r]));
+  const valueOf = (r: Row, field: string): string => text((raw.get(keyOf(r)) ?? r)[field]);
   for (const e of forItem(i.effects, i.item)) {
     if (e.do === "skip") {
       const gone = new Set(e.keys.map((k) => k.toLowerCase()));
@@ -217,11 +221,17 @@ export function planOf(i: PlanInput): Plan {
       rows = [...rows, ...more];
     } else if (e.do === "assign") {
       const by = e.by;
-      if (by !== "all") rows = rows.filter((r) => (by.map[text(r[by.field])] ?? []).some((c) => c.toLowerCase() === i.company.toLowerCase()));
+      lastBy = by === "all" ? null : by;
+      // A value that no company takes stays in the plan with a question; it is never dropped silently.
+      if (by !== "all") rows = rows.filter((r) => { const to = by.map[valueOf(r, by.field)] ?? []; return !to.length || to.some((c) => c.toLowerCase() === i.company.toLowerCase()); });
     }
   }
 
   const problems: PlanProblem[] = [];
+  if (lastBy) {
+    const by = lastBy;
+    for (const r of rows) if (!(by.map[valueOf(r, by.field)] ?? []).length) problems.push({ key: keyText(r, keys), field: by.field, label: by.field, kind: "unmapped", message: `${valueOf(r, by.field)} belongs to no company`, value: valueOf(r, by.field) });
+  }
   for (const field of i.step.entity.perCompany ?? []) {
     rows = rows.map((r) => {
       const v = text(r[field]);

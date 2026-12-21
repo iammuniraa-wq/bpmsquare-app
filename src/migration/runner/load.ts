@@ -158,7 +158,9 @@ async function noteObject(t: Tick, run: RunRow, object: ObjectId, company: strin
   const left = await t.store.records(t.project.id, { object, new_company: company, states: ["read", "ready", "waiting", "failed"], limit: 1 });
   const at = t.deps.now().toISOString();
   const system = run.kind === "final" ? "live" : "test";
-  const ok = left.length === 0;
+  const some = await t.store.records(t.project.id, { object, new_company: company, states: ["loaded"], limit: 1 });
+  // A company with no record of the object has nothing loaded of it.
+  const ok = left.length === 0 && some.length > 0;
   const push: PushState = { ticket: null, company, at, state: ok ? "done" : "failed", system, read_back_at: ok ? at : null, message: ok ? null : "Some records were not loaded" };
   for (const def of MODULES) for (const s of def.steps) if (s.kind === "object" && s.object === object) await savePush(modules, t.project.id, def.id, s.id, pushKey(company, system), push);
 }
@@ -194,11 +196,16 @@ export async function totalsStep(t: Tick, job: JobRow, run: RunRow | null): Prom
 }
 
 /** Everything that moves and is not loaded counts as not loaded: failed, waiting, or never reached. */
-export async function runCounts(t: Tick): Promise<{ loaded: number; missing: number }> {
+/** A building run counts only what it loaded: the objects that had a load job in it. Entity items are counted by their own pushes. */
+async function objectsOfRun(t: Tick, run: RunRow): Promise<Set<string>> {
+  return new Set((await t.store.jobs(t.project.id)).filter((j) => j.run_id === run.id && j.kind === "load" && j.object).map((j) => j.object as string));
+}
+
+export async function runCounts(t: Tick, only: Set<string> | null = null): Promise<{ loaded: number; missing: number }> {
   let loaded = 0;
   let missing = 0;
   for (const o of await t.store.objects(t.project.id)) {
-    if (!o.included) continue;
+    if (!o.included || (only && !only.has(o.object))) continue;
     const c = await saveCounts(t.store, t.project.id, o.object);
     loaded += c.loaded;
     missing += c.failed + c.waiting + c.ready + c.read;
@@ -218,7 +225,7 @@ async function everyCompanyLive(t: Tick, job: JobRow): Promise<boolean> {
 
 export async function finishStep(t: Tick, job: JobRow, run: RunRow | null): Promise<StepResult> {
   const r = need(run);
-  const { loaded, missing } = await runCounts(t);
+  const { loaded, missing } = await runCounts(t, job.company ? await objectsOfRun(t, r) : null);
   await t.store.updateRun(r.id, {
     status: missing === 0 ? "done" : "gaps", finished_at: t.deps.now().toISOString(), loaded, failed: missing,
     message: missing === 0 ? null : missing === 1 ? "1 record was not loaded" : `${missing.toLocaleString("en-US")} records were not loaded`,

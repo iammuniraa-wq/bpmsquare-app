@@ -1,6 +1,6 @@
 import type { ObjectId, ProjectRow, RecordRow } from "../contract";
 import { same, sum } from "../engine/decimal";
-import { MODULE_BY_ID } from "../modules/defs";
+import { defsFor } from "../modules/copyDefs";
 import type { ApiDeps } from "./deps";
 import { reconOf } from "./moduleSteps";
 
@@ -40,10 +40,13 @@ export async function trialBalanceMatches(deps: ApiDeps, p: ProjectRow): Promise
 
 /** Whether every comparison that applies to this migration holds. */
 export async function signoffCompared(deps: ApiDeps, p: ProjectRow): Promise<boolean> {
-  const included = new Set((await deps.store.objects(p.id)).filter((o) => o.included).map((o) => o.object));
+  const defs = defsFor(p);
+  // An object the cockpit does not load (a journal of a split, a list loaded as an entity) has nothing to compare; it is on the by-hand list instead.
+  const loaded = new Set(defs.flatMap((d) => d.steps.flatMap((s) => (s.kind === "object" ? [s.object] : []))));
+  const included = new Set((await deps.store.objects(p.id)).filter((o) => o.included && loaded.has(o.object)).map((o) => o.object));
   if (included.has("ledger_balances") && !(await trialBalanceMatches(deps, p))) return false;
   if (included.has("customer_invoices") && deps.modules) {
-    const r = await reconOf(deps, p, MODULE_BY_ID.ar, deps.modules);
+    const r = await reconOf(deps, p, defs.find((d) => d.id === "ar") ?? defs[0], deps.modules);
     if (!r.can_sign) return false;
   }
   return true;

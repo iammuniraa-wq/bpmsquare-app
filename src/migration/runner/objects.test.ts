@@ -23,10 +23,10 @@ async function runAll(): Promise<void> {
 }
 
 async function settle(choose: (rule: string, first: string) => string = (_r, f) => f): Promise<void> {
-  for (let i = 0; i < 40; i += 1) {
+  for (let i = 0; i < 200; i += 1) {
     const v = await viewOf(d, await fresh());
     if (!v.card || !v.card.blocks) return;
-    await answer(d, w.project.id, body({ card: v.card.id, option: choose(v.card.rule, v.card.options[0].id) }));
+    await answer(d, w.project.id, body({ card: v.card.id, option: v.card.options.find((o) => o.id === "hand")?.id ?? choose(v.card.rule, v.card.options[0].id) }));
   }
 }
 
@@ -41,7 +41,7 @@ async function termsReady(): Promise<void> {
 
 beforeEach(async () => {
   sent.length = 0;
-  w = await buildingWorld();
+  w = await buildingWorld({ start: "move" });
   w.d365.sets.set("CustomerPaymentMethods", [{ Name: "CASH", dataAreaId: "SRC" }]);
   const real = w.deps.targets.fo;
   let n = 0;

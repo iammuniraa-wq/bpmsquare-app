@@ -1,4 +1,4 @@
-import type { CoverageItem, EntityField, ManualItem, ModuleDef, PrefillRow, Question, StepDef } from "../types";
+import type { CoverageItem, EntityDef, EntityField, ManualItem, ModuleDef, PrefillRow, Question, StepDef } from "../types";
 import { cov, entityStep, line, manualStep, type EntitySpec } from "./kit";
 
 // Accounts receivable on Finance & Operations (section 10.2 of docs/design/migration-2050.md, corrected from docs/design/migration-d365-facts.md).
@@ -9,6 +9,9 @@ import { cov, entityStep, line, manualStep, type EntitySpec } from "./kit";
 const t = (name: string, label: string, o: Partial<EntityField> = {}): EntityField => ({ name, label, type: "text", ...o });
 const n = (name: string, label: string, o: Partial<EntityField> = {}): EntityField => ({ name, label, type: "number", ...o });
 const b = (name: string, label: string, o: Partial<EntityField> = {}): EntityField => ({ name, label, type: "bool", ...o });
+
+/** The entity a copy treats an object step as (docs/design/migration-d365-facts.md). */
+const asEntity = (s: Omit<EntitySpec, "id" | "label" | "group">): EntityDef => (entityStep({ id: "x", label: "x", group: "x", ...s }) as Extract<StepDef, { kind: "entity" }>).entity;
 
 const YN = ["Yes", "No"];
 const SET = "AR set-up";
@@ -41,7 +44,7 @@ const AGING: PrefillRow[] = [
 const steps: StepDef[] = [
   { id: "q", kind: "questions", label: "AR questions", group: SET },
   {
-    id: "terms", part: "Payments setup", kind: "object", object: "payment_terms", label: "Terms of payment", group: SET, section: "6.1", needs: [],
+    id: "terms", part: "Payments setup", kind: "object", object: "payment_terms", copyAs: asEntity({ entity: "PaymentTerm", set: "PaymentTerms", keys: ["Name"], scope: "co", verified: true, extra: [t("Description", "Description", { max: 60 })] }), label: "Terms of payment", group: SET, section: "6.1", needs: [],
     signals: { names: ["terms?.?of.?payment", "payment.?terms?"], headings: ["paymenttermid", "paymtermid", "termsofpayment", "numberofdays", "numofdays", "paymentmethod"] },
   },
   codes("mop", "Methods of payment", "Payments setup", "CustomerPaymentMethod", {
@@ -55,7 +58,7 @@ const steps: StepDef[] = [
   codes("psch", "Payment schedules", "Payments setup", "PaymentSchedule", { set: "PaymentSchedules", keys: ["Name"], verified: true, on: "instalments" }),
   codes("cdisc", "Cash discounts", "Payments setup", "CashDiscount", { set: "CashDiscounts", keys: ["CashDiscountCode"], verified: true, on: "cashdisc", after: ["gl:ma"], extra: [n("Percent", "Percent"), n("NumberOfDays", "Days")] }),
   {
-    id: "grp", part: "Groups and profiles", kind: "object", object: "customer_groups", label: "Customer groups", group: SET, section: "6.1", needs: [], after: ["ar:terms", "gl:taxg"],
+    id: "grp", part: "Groups and profiles", kind: "object", object: "customer_groups", copyAs: asEntity({ entity: "CustomerGroup", set: "CustomerGroups", keys: ["CustomerGroupId"], scope: "co", verified: true, refs: [{ field: "PaymentTerms", item: "ar:terms" }], extra: [t("Description", "Description", { max: 60 }), t("PaymentTerms", "Terms of payment")] }), label: "Customer groups", group: SET, section: "6.1", needs: [], after: ["ar:terms", "gl:taxg"],
     signals: { names: ["customer.?groups?"], headings: ["customergroup", "customergroupid", "clearingperiod", "termsofpayment", "taxgroup"] },
   },
   // The legacy read (`public`) stays on the lines entity because the older screens propose the receivables account from its fields; the new reading job reads the header by `set`.
@@ -115,7 +118,7 @@ const steps: StepDef[] = [
   codes("rkdisc", "Rank settlement discounts", "Credit management", "CreditManagementCashDiscountRank", { set: "CreditManagementCashDiscountRanks", keys: ["CashDiscCode"], verified: true, on: "cashdisc", after: ["ar:cdisc"], refs: [{ field: "CashDiscCode", item: "ar:cdisc", match: "CashDiscountCode" }], description: null, extra: [n("CashDiscRanking", "Rank")] }),
   codes("autolim", "Automatic credit limits", "Credit management", "CreditLimitRule", { set: "CreditLimitRules", keys: ["RiskGroupId", "CurrencyCode"], verified: true, on: "credit", description: null }),
   {
-    id: "cust", kind: "object", object: "customers", label: "Customers", group: MASTERS, section: "6.1", needs: [], after: ["ar:grp", "ar:terms", "ar:mop", "gl:taxg"],
+    id: "cust", kind: "object", object: "customers", copyAs: asEntity({ entity: "CustomerV3", set: "CustomersV3", keys: ["CustomerAccount"], scope: "co", verified: true, splits: true, required: ["SalesCurrencyCode", "CustomerGroupId"], refs: [{ field: "CustomerGroupId", item: "ar:grp" }, { field: "PaymentTerms", item: "ar:terms" }, { field: "PaymentMethod", item: "ar:mop" }, { field: "SalesTaxGroup", item: "gl:taxg" }], extra: [t("OrganizationName", "Name"), t("PaymentTerms", "Terms of payment"), t("PaymentMethod", "Method of payment"), t("SalesTaxGroup", "Sales tax group")] }), label: "Customers", group: MASTERS, section: "6.1", needs: [], after: ["ar:grp", "ar:terms", "ar:mop", "gl:taxg"],
     signals: { names: ["customer.?(master|list|accounts?|data)", "^customers?$"], headings: ["customeraccount", "customergroup", "invoiceaccount", "creditlimit", "salestaxgroup", "taxexemptnumber", "customername", "currency"] },
   },
   entityStep({

@@ -2,7 +2,8 @@ import type { JobRow, NewJob, OnlineClient, ProjectRow, Store, SystemRole, Syste
 import { OnlineError } from "../contract";
 import { startOf, systemOf, BUILD, CHECK } from "../modules/buildInput";
 import { scopeOf } from "../modules/copy";
-import { MODULE_BY_ID, MODULES } from "../modules/defs";
+import { MODULES } from "../modules/defs";
+import { defsFor } from "../modules/copyDefs";
 import { fieldsOf } from "../modules/entity";
 import { floorAvailable, floorOf, floorRank, FLOOR_BY_ID } from "../modules/floors";
 import type { ModuleStore } from "../modules/store";
@@ -46,7 +47,7 @@ const unreadable = (e: unknown): e is OnlineError => e instanceof OnlineError &&
 export async function evidenceStep(t: Tick, job: JobRow): Promise<StepResult> {
   const store = modulesOf(t);
   const state: RState = job.state ?? {};
-  const def = MODULE_BY_ID[(state.module ?? "") as keyof typeof MODULE_BY_ID] as ModuleDef | undefined;
+  const def = defsFor(t.project).find((m) => m.id === state.module);
   const step = def?.steps.find((s) => s.id === state.step);
   if (!def || !step || step.kind !== "entity") throw new StepError("This list is not part of the module", "plan");
   const phase = (PHASES as readonly string[]).includes(state.phase ?? "") ? (state.phase as (typeof PHASES)[number]) : "fields";
@@ -167,7 +168,7 @@ export function readingItems(defs: readonly ModuleDef[] = MODULES): { module: Mo
 export async function planReading(store: Store, modules: ModuleStore, project: ProjectRow, o: { again?: boolean; at: string; defs?: readonly ModuleDef[] }): Promise<number> {
   const open = (await store.jobs(project.id, { status: ["queued", "leased"] })).filter((j) => j.kind === "evidence");
   for (const j of open) await store.finishJob(j.id, { status: "stopped" });
-  const items = readingItems(o.defs);
+  const items = readingItems(o.defs ?? defsFor(project));
   const jobs: NewJob[] = items.map((i) => ({ project_id: project.id, kind: "evidence", worker: "server", state: { module: i.module, step: i.step, phase: "fields", ...(o.again ? { reset: true } : {}) } as RState }));
   await touchReading(modules, project.id, () => ({ at: o.at, lists: jobs.length, done: 0, waiting_until: null, failed: 0, message: null }), o.at);
   if (jobs.length) await store.addJobs(jobs);
