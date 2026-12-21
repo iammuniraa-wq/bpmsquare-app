@@ -285,7 +285,7 @@ export interface TargetAdapter {
   /** What the new system already has, read only: the facts the prerequisite check and the build-order levels show. */
   facts?(client: OnlineClient, q: FactsQuery): Promise<TargetFacts>;
   /** The records of one public collection of a company, selected fields as text; null when the collection cannot be read. Read only. */
-  records?(client: OnlineClient, q: { set: string; company: string | null; select: string[]; /** An OData filter added to the company one (a list that is per company through its own field). */ filter?: string }): Promise<Record<string, string>[] | null>;
+  records?(client: OnlineClient, q: { set: string; company: string | null; select: string[]; /** An OData filter added to the company one (a list that is per company through its own field). */ filter?: string; /** Filled with D365's own short line when it refuses the list for good. Never holds an address or a secret. */ why?: { message: string | null } }): Promise<Record<string, string>[] | null>;
   /** Writes one record of a set-up list at a time through OData. A refusal of D365 comes back as a result; anything else is thrown. */
   writer?: RecordWriter;
   /** Sends the rows of one module step as a Data management package; follow it with `poll`. Only for a step whose data entity is known. */

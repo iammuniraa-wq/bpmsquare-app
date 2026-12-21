@@ -74,7 +74,7 @@ describe("the reading jobs", () => {
     };
     await tick(w.deps, w.project.id, 600_000);
     const row = await w.modules.step(w.project.id, "ar", "mop");
-    expect(row?.extra.list).toMatchObject({ found: false, message: "D365 did not give this list." });
+    expect(row?.extra.list).toMatchObject({ found: false, message: "D365 did not give this list: No right to read this list" });
     expect((await w.modules.evidences(w.project.id))["ar:mop"]?.source ?? null).toBeNull();
     const b = await view(w);
     expect(b.reading.state).toBe("done");

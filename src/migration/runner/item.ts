@@ -1,12 +1,13 @@
 import type { JobRow, OnlineClient, RunRow, Scalar, TargetAdapter, WriteTarget } from "../contract";
 import { OnlineError } from "../contract";
-import { loadBuilding, systemOf, type Built } from "../modules/buildInput";
+import { loadBuilding, type Built } from "../modules/buildInput";
 import { scopeOf } from "../modules/copy";
-import { compareOne, writesOf, type Row } from "../modules/compare";
+import { compareOne, compareToTarget, writesOf, type Row } from "../modules/compare";
 import { MODULE_BY_ID } from "../modules/defs";
 import { fieldsOf } from "../modules/entity";
 import { compareFields, keepOf, keysOfStep } from "../modules/plan";
 import { classify } from "../modules/refusals";
+import type { ItemState } from "../modules/state";
 import type { ModuleStore } from "../modules/store";
 import type { ModuleDef, PushState, RefusedRecord, StepDef, StepExtra } from "../modules/types";
 import { paced } from "../online/pace";
@@ -24,6 +25,9 @@ type EntityStep = Extract<StepDef, { kind: "entity" }>;
 export const WRITE_PER_STEP = 15;
 export const READ_PER_STEP = 60;
 export const MAX_REFUSED_KEPT = 50;
+/** A load stops at an item after this many refused records, so a hundred bad records do not mean a hundred requests. */
+export const MAX_REFUSED_BEFORE_STOP = 25;
+const SILENT_STATES: readonly ItemState[] = ["off", "na", "shared", "hand", "checked"];
 const RETRY_WAIT_MS = 15_000;
 const EXISTS = /already exist|duplicate|exists already|record already/i;
 
@@ -32,7 +36,7 @@ const need = <T>(v: T | null | undefined, why: string): T => {
   return v;
 };
 
-type Plan = { target: WriteTarget; inserts: Row[]; updates: { row: Row; fields: string[] }[]; planned: Row[]; shape: "list" | "one"; extra: number; step: EntityStep; def: ModuleDef; company: string; system: "test" | "live" };
+type Plan = { target: WriteTarget; /** Keys (or, for a single record, fields) that differ and stay as D365 has them, by decision. */ kept: string[]; inserts: Row[]; updates: { row: Row; fields: string[] }[]; planned: Row[]; shape: "list" | "one"; extra: number; step: EntityStep; def: ModuleDef; company: string; system: "test" | "live" };
 
 /** What to send, from the picture and the reading the check phase stored. The order is stable, so a cursor into it survives a new step. */
 export function planWrites(b: Built, module: string, stepId: string, company: string): Plan | "skip" {
@@ -55,11 +59,25 @@ export function planWrites(b: Built, module: string, stepId: string, company: st
     const cf = compareFields(step, fields, item.plan.rows);
     const c = compareOne(item.plan.rows[0] ?? null, b.input.evidence[id]?.there[company]?.[0] ?? null, cf);
     const fill = [...c.fill, ...(keep === "plan" ? c.differs : [])];
-    return { ...common, shape: "one", inserts: [], updates: item.plan.rows[0] && fill.length ? [{ row: item.plan.rows[0], fields: fill }] : [], extra: 0 };
+    return { ...common, shape: "one", kept: keep === "d365" ? c.differs : [], inserts: [], updates: item.plan.rows[0] && fill.length ? [{ row: item.plan.rows[0], fields: fill }] : [], extra: 0 };
   }
   const w = writesOf(item.compared ?? { rows: [], extra: [], counts: { new: 0, same: 0, differs: 0, extra: 0 } }, () => keep);
   const byKey = new Map((item.compared?.rows ?? []).map((r) => [r.key, r.row]));
-  return { ...common, shape: "list", inserts: w.insert, updates: w.update.map((u) => ({ row: byKey.get(u.key) ?? u.row, fields: u.fields })), extra: item.compared?.extra.length ?? 0 };
+  const kept = keep === "d365" ? (item.compared?.rows ?? []).filter((r) => r.state === "differs").map((r) => r.key) : [];
+  return { ...common, shape: "list", kept, inserts: w.insert, updates: w.update.map((u) => ({ row: byKey.get(u.key) ?? u.row, fields: u.fields })), extra: item.compared?.extra.length ?? 0 };
+}
+
+/** Why an item that is no longer ready must stop the run. null = it is legitimately not loaded (off, shared, by hand, checked) and the job passes silently. */
+export function whyStopped(b: Built, module: string, stepId: string, company: string): string | null {
+  const id = `${module}:${stepId}`;
+  const item = b.picture.items.find((i) => i.id === id && i.company === company);
+  if (!item || SILENT_STATES.includes(item.state)) return null;
+  if (item.state === "unread") return "D365 did not give this list";
+  // A running item shows as loading, so a difference that now needs a decision is read from its records, not from its state.
+  const decided = b.picture.effects.some((e) => e.do === "keep" && e.item === id && e.company === company);
+  const differs = (item.compared?.counts.differs ?? 0) + (item.one?.differs.length ?? 0);
+  if (item.state === "asks" || (differs > 0 && !decided) || (item.plan?.problems.length ?? 0) > 0) return "D365 shows something new that needs an answer first";
+  return null;
 }
 
 const modulesOf = (t: Tick): ModuleStore => need(t.deps.modules, "The module store is not available here");
@@ -90,6 +108,13 @@ async function stopRun(t: Tick, run: RunRow | null, message: string): Promise<vo
 const retryAfterMs = (e: OnlineError): number => (e.retryAfter ?? DEFAULT_WAIT_S) * 1000;
 const recent = (e: unknown): e is OnlineError => e instanceof OnlineError && (e.status === 408 || e.status >= 500 || e.retryable);
 
+/** The job ends without work. When the item has only become not-ready (a new difference to decide), the run stops here so its card shows. */
+async function passOrStop(t: Tick, run: RunRow | null, b: Built, module: string, step: string, company: string, label: string): Promise<StepResult> {
+  const why = whyStopped(b, module, step, company);
+  if (why) await stopRun(t, run, `Stopped at ${label}: ${why}`);
+  return { done: true };
+}
+
 export async function itemStep(t: Tick, job: JobRow, run: RunRow | null): Promise<StepResult> {
   const state: RState = job.state ?? {};
   const module = need(state.module, "No list named");
@@ -102,24 +127,26 @@ export async function itemStep(t: Tick, job: JobRow, run: RunRow | null): Promis
   const system = run?.kind === "final" ? "live" : "test";
   const fresh = async (): Promise<Built> => loadBuilding({ store: t.store, modules, now: t.deps.now }, (await t.store.project(t.project.id)) ?? t.project);
   const label = (): string => (MODULE_BY_ID[module as keyof typeof MODULE_BY_ID] as ModuleDef | undefined)?.steps.find((s) => s.id === stepId)?.label ?? stepId;
+  const selectOf = (step: EntityStep, b: Built): string[] => fieldsOf(step, b.steps.get(`${module}:${stepId}`)?.model ?? null).map((f) => f.name);
 
   try {
     if (phase === "check") {
       const b0 = await fresh();
       const first = planWrites(b0, module, stepId, company);
-      if (first === "skip") return { done: true };
+      if (first === "skip") return passOrStop(t, run, b0, module, stepId, company, label());
       const client = await clientOf(t, run);
-      const rows = await readList(adapter, client, { set: first.target.set, scope: first.target.scope, company, select: fieldsOf(first.step, b0.steps.get(`${module}:${stepId}`)?.model ?? null).map((f) => f.name) });
+      const rows = await readList(adapter, client, { set: first.target.set, scope: first.target.scope, company, select: selectOf(first.step, b0) });
       if (rows === null) throw new StepError(`D365 did not give the list "${label()}"`, "plan");
       await modules.putThere(t.project.id, module, stepId, `${system}:${company}`, rows);
-      const plan = planWrites(await fresh(), module, stepId, company);
-      if (plan === "skip") return { done: true };
+      const b1 = await fresh();
+      const plan = whyStopped(b1, module, stepId, company) ? "skip" : planWrites(b1, module, stepId, company);
+      if (plan === "skip") return passOrStop(t, run, b1, module, stepId, company, label());
       return { done: false, state: { ...state, phase: "write", done: 0, sent: 0, updated: 0, already: 0, refused: [], refused_count: 0, total: plan.inserts.length + plan.updates.length } };
     }
 
     const b = await fresh();
     const plan = planWrites(b, module, stepId, company);
-    if (plan === "skip") return { done: true };
+    if (plan === "skip") return passOrStop(t, run, b, module, stepId, company, label());
     const client = await clientOf(t, run);
 
     if (phase === "write") {
@@ -132,6 +159,7 @@ export async function itemStep(t: Tick, job: JobRow, run: RunRow | null): Promis
       let refusedCount = state.refused_count ?? 0;
       const dropped = new Set<string>(state.dropped ?? []);
       const carry = (to: "write" | "readback"): RState => ({ ...state, phase: to, done, sent, updated, already, refused, refused_count: refusedCount, dropped: [...dropped] });
+      const closing = (): Promise<StepResult> => finishRefused(t, run, modules, { module, step: stepId, company, system, label: label(), sent, updated, already, refused, refusedCount, dropped: [...dropped], at: t.deps.now().toISOString() });
       const stop = Math.min(all.length, done + WRITE_PER_STEP);
       for (; done < stop; done += 1) {
         const rec = all[done];
@@ -167,47 +195,61 @@ export async function itemStep(t: Tick, job: JobRow, run: RunRow | null): Promis
           continue;
         }
         refusedCount += 1;
-        if (refused.length < MAX_REFUSED_KEPT) refused.push({ key: r.key, status: r.status, message: r.message.slice(0, 300), kind: classify({ key: r.key, status: r.status, message: r.message }) });
-        done += 1;
-        return finishRefused(t, run, modules, { module, step: stepId, company, system, label: label(), sent, updated, already, refused, refusedCount, dropped: [...dropped], at: t.deps.now().toISOString() });
+        const kind = classify({ key: r.key, status: r.status, message: r.message });
+        if (refused.length < MAX_REFUSED_KEPT) refused.push({ key: r.key, status: r.status, message: r.message.slice(0, 300), kind });
+        // The next records of the item are still sent, so one card can name them all. Only a list that cannot be written, missing rights, or too many refusals end it here.
+        if (kind === "not_writable" || kind === "rights" || refusedCount >= MAX_REFUSED_BEFORE_STOP) {
+          done += 1;
+          return closing();
+        }
       }
       if (done < all.length) return { done: false, state: carry("write") };
+      if (refusedCount > 0) return closing();
       return { done: false, state: { ...carry("readback"), done: 0, found: [] } };
     }
 
-    // readback
+    // readback: the list is read again with the compared fields; only this decides "loaded" (8.3 step 4).
     const planned = plan.planned;
-    const found = new Set<string>(state.found ?? []);
-    const cursor = state.done ?? 0;
+    const fields = fieldsOf(plan.step, b.steps.get(`${module}:${stepId}`)?.model ?? null);
+    const there = await readList(adapter, client, { set: plan.target.set, scope: plan.target.scope, company, select: selectOf(plan.step, b) });
+    if (there === null) throw new StepError(`D365 did not give the list "${label()}"`, "plan");
+    await modules.putThere(t.project.id, module, stepId, `${system}:${company}`, there);
+    const problems: RefusedRecord[] = [];
+    const problem = (key: string, message: string): number => problems.push({ key, status: 200, message, kind: "unknown" });
     if (plan.shape === "one") {
-      const there = await readList(adapter, client, { set: plan.target.set, scope: plan.target.scope, company, select: fieldsOf(plan.step, b.steps.get(`${module}:${stepId}`)?.model ?? null).map((f) => f.name) });
-      const row = there?.[0] ?? null;
-      const c = compareOne(planned[0] ?? null, row, compareFields(plan.step, fieldsOf(plan.step, b.steps.get(`${module}:${stepId}`)?.model ?? null), planned));
-      const ok = !!row && c.fill.length === 0;
-      return closeItem(t, run, modules, { module, step: stepId, company, system, sent: state.sent ?? 0, updated: state.updated ?? 0, already: state.already ?? 0, missing: ok ? 0 : 1, left: 0, dropped: state.dropped ?? [], label: label(), wroteSomething: (state.sent ?? 0) + (state.updated ?? 0) > 0 });
+      const c = compareOne(planned[0] ?? null, there[0] ?? null, compareFields(plan.step, fields, planned));
+      const other = [...c.fill, ...c.differs.filter((f) => !plan.kept.includes(f))];
+      if (planned[0] && !there[0]) problem(label(), NOT_FOUND);
+      else if (planned[0] && other.length) problem(label(), `${OTHER_VALUES}: ${other.join(", ")}`);
+    } else {
+      const c = compareToTarget(planned, there, plan.target.keys, compareFields(plan.step, fields, planned));
+      for (const r of c.rows) {
+        if (r.state === "new") problem(r.key, NOT_FOUND);
+        else if (r.state === "differs" && !plan.kept.includes(r.key)) problem(r.key, `${OTHER_VALUES}: ${r.differs.join(", ")}`);
+      }
     }
-    const slice = planned.slice(cursor, cursor + READ_PER_STEP);
-    if (slice.length) for (const k of await writer.keys(client, plan.target, slice, company)) found.add(k);
-    if (cursor + READ_PER_STEP < planned.length) return { done: false, state: { ...state, phase: "readback", done: cursor + READ_PER_STEP, found: [...found] } };
-    const missing = planned.filter((r) => !found.has(plan.target.keys.map((k) => String(r[k] ?? "").toLowerCase()).join("|"))).length;
-    return closeItem(t, run, modules, { module, step: stepId, company, system, sent: state.sent ?? 0, updated: state.updated ?? 0, already: state.already ?? 0, missing, left: plan.extra, dropped: state.dropped ?? [], label: label(), wroteSomething: (state.sent ?? 0) + (state.updated ?? 0) > 0 });
+    if (problems.length) {
+      return finishRefused(t, run, modules, { module, step: stepId, company, system, label: label(), sent: state.sent ?? 0, updated: state.updated ?? 0, already: state.already ?? 0, refused: problems.slice(0, MAX_REFUSED_KEPT), refusedCount: problems.length, dropped: state.dropped ?? [], at: t.deps.now().toISOString() });
+    }
+    return closeItem(t, modules, { module, step: stepId, company, system, sent: state.sent ?? 0, updated: state.updated ?? 0, already: state.already ?? 0, left: plan.shape === "list" ? plan.extra : 0, dropped: state.dropped ?? [], wroteSomething: (state.sent ?? 0) + (state.updated ?? 0) > 0 });
   } catch (e) {
     if (e instanceof OnlineError && e.status === 429) return { done: false, state, waitMs: retryAfterMs(e) };
     throw e;
   }
 }
 
-type Close = { module: string; step: string; company: string; system: "test" | "live"; label: string; sent: number; updated: number; already: number; missing: number; left: number; dropped: string[]; wroteSomething: boolean };
+const NOT_FOUND = "Written, but not found in D365";
+const OTHER_VALUES = "Written, but D365 shows other values";
 
-async function closeItem(t: Tick, run: RunRow | null, modules: ModuleStore, c: Close): Promise<StepResult> {
+type Close = { module: string; step: string; company: string; system: "test" | "live"; sent: number; updated: number; already: number; left: number; dropped: string[]; wroteSomething: boolean };
+
+async function closeItem(t: Tick, modules: ModuleStore, c: Close): Promise<StepResult> {
   const at = t.deps.now().toISOString();
-  const ok = c.missing === 0;
   const push: PushState = {
-    ticket: null, company: c.company, at, state: ok ? "done" : "failed", system: c.system, sent: c.sent, already: c.already, updated: c.updated, left_alone: c.left,
-    read_back_at: ok ? at : null, dropped: c.dropped, message: ok ? null : `${c.missing} ${c.missing === 1 ? "record was" : "records were"} not found in D365 after writing`,
+    ticket: null, company: c.company, at, state: "done", system: c.system, sent: c.sent, already: c.already, updated: c.updated, left_alone: c.left,
+    read_back_at: at, dropped: c.dropped, message: null,
   };
-  await savePush(modules, t.project.id, c.module, c.step, pushKey(c.company, c.system), push, (e) => (c.wroteSomething && ok ? { ...e, proof: { writable: true, how: c.sent > 0 ? "insert" : "update", at, message: null } } : e));
-  if (!ok) await stopRun(t, run, `Stopped at ${c.label}: ${push.message}`);
+  await savePush(modules, t.project.id, c.module, c.step, pushKey(c.company, c.system), push, (e) => (c.wroteSomething ? { ...e, proof: { writable: true, how: c.sent > 0 ? "insert" : "update", at, message: null } } : e));
   return { done: true };
 }
 

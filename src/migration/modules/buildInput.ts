@@ -18,7 +18,19 @@ export const READING_FRESH_MS = 24 * 60 * 60 * 1000;
 export const BUILD = "build";
 export const CHECK = "check";
 
-export type HandLine = { id: string; module: ModuleId; step: string; item: string; label: string; path: string; floor: FloorId; done: boolean; by: string | null; at: string | null };
+export type HandLine = { id: string; module: ModuleId; step: string; item: string; label: string; path: string; link: string | null; floor: FloorId; done: boolean; by: string | null; at: string | null };
+
+/** The page of a menu item in the system, from its address; null when the definition has no menu item name or the address is not known. */
+export function menuLink(base: string | null | undefined, menuItem: string | undefined, company: string | null): string | null {
+  if (!base || !menuItem || !/^[A-Za-z][A-Za-z0-9_]{1,80}$/.test(menuItem)) return null;
+  try {
+    const u = new URL(base);
+    if (u.protocol !== "https:") return null;
+    return `${u.origin}/?${company && /^[A-Za-z0-9_]{1,10}$/.test(company) ? `cmp=${company}&` : ""}mi=${menuItem}`;
+  } catch {
+    return null;
+  }
+}
 export type Reading = { state: "none" | "reading" | "waiting" | "done" | "old" | "failed"; done: number; lists: number; at: string | null; wait_s: number | null; message: string | null };
 
 export type Built = {
@@ -92,7 +104,7 @@ async function evidenceOf(deps: BuildDeps, p: ProjectRow, def: ModuleDef, step: 
 }
 
 /** The hand items: every manual list of a module, and every entity item that is set by hand. A tick is stored on the step's row. */
-export function handLines(defs: readonly ModuleDef[], steps: Map<string, StepRow>, handItems: ReadonlySet<string>, off: (module: ModuleId, step: StepDef) => boolean): HandLine[] {
+export function handLines(defs: readonly ModuleDef[], steps: Map<string, StepRow>, handItems: ReadonlySet<string>, off: (module: ModuleId, step: StepDef) => boolean, link: (menuItem: string | undefined) => string | null = () => null): HandLine[] {
   const out: HandLine[] = [];
   for (const def of defs.filter((d) => d.available)) {
     for (const step of def.steps) {
@@ -104,16 +116,26 @@ export function handLines(defs: readonly ModuleDef[], steps: Map<string, StepRow
         if (off(def.id, step)) continue;
         for (const m of step.items) {
           const t = ticks[m.id];
-          out.push({ id: `${id}:${m.id}`, module: def.id, step: step.id, item: m.id, label: m.label, path: m.d365, floor, done: !!t, by: t?.by ?? null, at: t?.at ?? null });
+          out.push({ id: `${id}:${m.id}`, module: def.id, step: step.id, item: m.id, label: m.label, path: m.d365, link: link(m.menuItem), floor, done: !!t, by: t?.by ?? null, at: t?.at ?? null });
         }
       } else if (step.kind === "entity" && handItems.has(id)) {
         const t = ticks[step.id];
-        const path = def.coverage.find((c) => "step" in c && c.step === step.id)?.path ?? "";
-        out.push({ id, module: def.id, step: step.id, item: step.id, label: step.label, path, floor, done: !!t, by: t?.by ?? null, at: t?.at ?? null });
+        const cov = def.coverage.find((c) => "step" in c && c.step === step.id);
+        const path = cov?.path ?? "";
+        out.push({ id, module: def.id, step: step.id, item: step.id, label: step.label, path, link: link(cov?.menuItem), floor, done: !!t, by: t?.by ?? null, at: t?.at ?? null });
       }
     }
   }
   return out;
+}
+
+/**
+ * The job a running run is on. Jobs are claimed strictly in order, so it is the first open job of the run: being worked on (leased), between two steps (queued), or
+ * waiting for D365 (queued with a time ahead). A leased job's own time is its lease, not a wait.
+ */
+export function currentJob(jobs: readonly JobRow[], run: RunRow | null): JobRow | null {
+  if (!run) return null;
+  return jobs.filter((j) => j.run_id === run.id && (j.status === "leased" || j.status === "queued")).sort((a, b) => a.seq - b.seq)[0] ?? null;
 }
 
 const waitS = (iso: string | null | undefined, now: Date): number | null => {
@@ -202,12 +224,14 @@ export async function loadBuilding(deps: BuildDeps, p: ProjectRow, o: { compared
       }
     }
   }
-  const running = jobs.filter((j) => run && j.run_id === run.id && j.status === "leased").flatMap((j) => {
-    const st = j.state as { module?: string; step?: string };
-    if (j.kind === "item" && st.module && st.step && j.company) return [`${st.module}:${st.step}|${j.company}`];
-    if (j.kind === "load" && j.object && j.company) return available.flatMap((d) => d.steps.filter((s) => s.kind === "object" && s.object === j.object).map((s) => `${d.id}:${s.id}|${j.company}`));
+  const cur = currentJob(jobs, run);
+  const running = ((): string[] => {
+    if (!cur || !cur.company) return [];
+    const st = cur.state as { module?: string; step?: string };
+    if (cur.kind === "item" && st.module && st.step) return [`${st.module}:${st.step}|${cur.company}`];
+    if (cur.kind === "load" && cur.object) return available.flatMap((d) => d.steps.filter((x) => x.kind === "object" && x.object === cur.object).map((x) => `${d.id}:${x.id}|${cur.company}`));
     return [];
-  });
+  })();
 
   const input: CardsInput = {
     defs, start, source, targets, sameSystem, setup: setupFlags, evidence: evidences, answers, docAnswers, decisions,
@@ -222,7 +246,7 @@ export async function loadBuilding(deps: BuildDeps, p: ProjectRow, o: { compared
     const def = available.find((d) => d.id === module)?.questions.find((x) => x.key === q);
     return !!q && !!final && (def?.offWhen ?? ["No"]).includes(final);
   };
-  const hand = handLines(defs, steps, handItems, offStep);
+  const hand = handLines(defs, steps, handItems, offStep, (mi) => menuLink(inUse?.config.url, mi, targets[0]?.code ?? null));
 
   // The companies that are completely loaded feed the "next company", "by hand" and "sign off" cards, so the picture is made again once they are known.
   const counted = picture.items.filter((i) => i.state !== "na" && i.state !== "off" && i.state !== "hand" && i.state !== "checked");

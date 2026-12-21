@@ -38,6 +38,9 @@ export async function touchReading(store: ModuleStore, projectId: string, patch:
   await store.saveStep(projectId, BUILD, CHECK, { extra: { ...(row?.extra ?? {}), reading: patch(old) } });
 }
 
+/** D365's own line when it gave one, else the generic one. */
+const refusedLine = (why: string | null): string => (why ? `D365 did not give this list: ${why}` : "D365 did not give this list.");
+
 const unreadable = (e: unknown): e is OnlineError => e instanceof OnlineError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
 
 export async function evidenceStep(t: Tick, job: JobRow): Promise<StepResult> {
@@ -115,10 +118,12 @@ async function run(
 
   if (phase === "source") {
     if (!single && (start === "copy" || (start === "move" && p.source_type === "fo")) && sourceCode) {
-      const rows = await readList(adapter, await clientOf(t, "source"), { set, scope, company: sourceCode, select });
+      const why = { message: null as string | null };
+      const rows = await readList(adapter, await clientOf(t, "source"), { set, scope, company: sourceCode, select, why });
       if (rows === null) {
-        await markList(store, pid, def.id, step.id, { found: false, message: "D365 did not give this list.", at: now });
-        return finish(false, "D365 did not give this list.");
+        const line = refusedLine(why.message);
+        await markList(store, pid, def.id, step.id, { found: false, message: line, at: now });
+        return finish(false, line);
       }
       await store.putSource(pid, def.id, step.id, { rows, count: rows.length });
       await markList(store, pid, def.id, step.id, { found: true, message: null, at: now });
@@ -132,10 +137,12 @@ async function run(
   const codes = single ? [state.company as string] : targets;
   const i = state.done ?? 0;
   if (i >= codes.length) return finish(true, null);
-  const rows = await readList(adapter, await clientOf(t, role), { set, scope, company: codes[i], select });
+  const why = { message: null as string | null };
+  const rows = await readList(adapter, await clientOf(t, role), { set, scope, company: codes[i], select, why });
   if (rows === null) {
-    await markList(store, pid, def.id, step.id, { found: false, message: "D365 did not give this list.", at: now });
-    return finish(false, "D365 did not give this list.");
+    const line = refusedLine(why.message);
+    await markList(store, pid, def.id, step.id, { found: false, message: line, at: now });
+    return finish(false, line);
   }
   await store.putThere(pid, def.id, step.id, `${roleName}:${codes[i]}`, rows);
   if (!row?.extra.list?.found) await markList(store, pid, def.id, step.id, { found: true, message: null, at: now });

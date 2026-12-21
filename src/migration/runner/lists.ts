@@ -14,8 +14,8 @@ export function company(scope: Scope, code: string): { company: string | null; f
 }
 
 /** The records, or null when D365 has no such list or no right to read it. A 429 and a lost connection are thrown. */
-export async function readList(adapter: TargetAdapter, client: OnlineClient, p: { set: string; scope: Scope; company: string; select: string[] }): Promise<Row[] | null> {
+export async function readList(adapter: TargetAdapter, client: OnlineClient, p: { set: string; scope: Scope; company: string; select: string[]; why?: { message: string | null } }): Promise<Row[] | null> {
   if (!adapter.records) throw new StepError("This system cannot be read", "plan");
   const c = company(p.scope, p.company);
-  return adapter.records(client, { set: p.set, company: c.company, filter: c.filter, select: p.select });
+  return adapter.records(client, { set: p.set, company: c.company, filter: c.filter, select: p.select, why: p.why });
 }
