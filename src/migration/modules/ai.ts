@@ -18,7 +18,7 @@ Rules:
 export function readPrompt(defs: readonly ModuleDef[], fileName: string, text: string | null): string {
   const modules = defs.filter((m) => m.available).map((m) => [
     `Module ${m.id}: ${m.label}. It is usually near section ${m.frd} and is about: ${m.find}.`,
-    ...m.questions.map((q) => `- module "${m.id}", key "${q.key}" | ${q.label} | options: ${q.options.join(" / ")} | look for: ${q.find}`),
+    ...m.questions.filter((q) => !q.per).map((q) => `- module "${m.id}", key "${q.key}" | ${q.label} | options: ${q.options.join(" / ")} | look for: ${q.find}`),
   ].join("\n"));
   return [
     `The document is "${fileName}".`,

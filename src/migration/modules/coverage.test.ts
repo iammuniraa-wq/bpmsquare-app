@@ -37,14 +37,14 @@ describe("AR coverage of D365", () => {
     expect(groups.flatMap((g) => g.rows).every((r) => r.shown === "load" || r.shown === "off")).toBe(true);
     const charge = rows.find((r) => r.item.id === "cchg");
     expect(charge?.shown).toBe("off");
-    expect(rows.find((r) => r.item.id === "nag")?.shown).toBe("load");
+    expect(rows.find((r) => r.item.id === "nag")?.shown).toBe("manual");
     expect(rows.find((r) => r.item.id === "pfee")?.shown).toBe("notUsed");
     expect(groups.map((g) => g.path)).toContain("Accounts receivable > Setup > Payments setup");
   });
 
   it("counts what is not done here, and a manual item is ticked from its checklist", () => {
     const plain = notDoneHere(coverageRows(AR, ctx()));
-    expect(plain.manual).toBe(6);
+    expect(plain.manual).toBe(14);
     expect(plain.otherModule).toBe(2);
     expect(plain.notUsed).toBeGreaterThan(10);
     const hand: StepRow = { ...blankStep("hand"), extra: { ticks: { pcal: { by: null, at: "2026-12-20" } } } };

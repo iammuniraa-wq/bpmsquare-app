@@ -1,0 +1,262 @@
+import type { ModelField, Scalar } from "../contract";
+import type { Effect } from "./cardTypes";
+import { keyText, type Row } from "./compare";
+import type { EntityField, Scope, SourceKind, StepDef } from "./types";
+
+// The plan of an item: the records it will have in one target company, after sources and decisions (section 5.5 of docs/design/migration-2050.md).
+// Pure and recomputed on every request. Undoing a decision is deleting it; there is no reverse logic.
+
+export type EntityStep = Extract<StepDef, { kind: "entity" }>;
+
+/** What was read or placed for one item. */
+export type ItemEvidence = {
+  /** The source company's records. null = not read yet. */
+  source: Row[] | null;
+  /** A count when the rows are not held (an object item). */
+  sourceCount: number | null;
+  /** Rows the AI read from the document; give them only after the confirm card is answered. */
+  doc: Row[];
+  /** Rows of a file placed on this item. */
+  file: Row[];
+  /** A person placed that file on this item in this project: it counts as a decision, no card is asked. */
+  fileByUser: boolean;
+  /** The definition's prefill rows for the given answers. Used only after an `adopt` with source `standard`. */
+  standard: Row[];
+  /** What each target company holds now, keyed by company code. null = not read. */
+  there: Record<string, Row[] | null>;
+  /** The reading job tried the list: true answered, false no list, null not tried. */
+  listFound: boolean | null;
+  /** The proof of a first write. */
+  proof: boolean | null;
+  /** The field list read from D365. */
+  model: ModelField[] | null;
+  /** Whether the entity carries dataAreaId, from the same reading. */
+  hasDataAreaId: boolean | null;
+};
+
+export const emptyEvidence = (): ItemEvidence => ({ source: null, sourceCount: null, doc: [], file: [], fileByUser: false, standard: [], there: {}, listFound: null, proof: null, model: null, hasDataAreaId: null });
+
+export type ProblemKind = "empty" | "type" | "long" | "duplicate" | "per_company" | "ref";
+export type PlanProblem = { key: string; field: string; label: string; kind: ProblemKind; message: string; value: string; item?: string };
+export type Plan = {
+  rows: Row[];
+  /** null = no rows from any source, or two sources that disagree (see `disagree`). */
+  source: SourceKind | null;
+  /** Sources that have rows, in the fill order. */
+  sources: { kind: SourceKind; rows: number }[];
+  /** Two sources have different rows and nobody chose: the item waits for a `disagree` card. */
+  disagree: SourceKind[] | null;
+  problems: PlanProblem[];
+};
+
+export type PlanInput = {
+  /** "module:step" */
+  item: string;
+  step: EntityStep;
+  fields: readonly EntityField[];
+  scope: Scope;
+  /** The target company the plan is for. */
+  company: string;
+  /** The company the records come from (a copy or a split); null in a fresh set-up. */
+  sourceCompany: string | null;
+  evidence: ItemEvidence;
+  /** The effects of every decision, in the order they were made. */
+  effects: readonly Effect[];
+  /** Values that exist in another item ("module:step"), by the field that holds them: for the `refs` check. null = not known (not read, or an object). */
+  known?: (item: string, field: string | null) => Set<string> | null;
+};
+
+const text = (v: Scalar | undefined): string => (v === null || v === undefined ? "" : String(v).trim());
+const lower = (v: Scalar | undefined): string => text(v).toLowerCase();
+const SYSTEM = (name: string): boolean => name.startsWith("@") || name.toLowerCase() === "dataareaid";
+
+export function keysOfStep(step: EntityStep, fields: readonly EntityField[]): string[] {
+  const k = fields.filter((f) => f.key).map((f) => f.name);
+  if (k.length) return k;
+  return step.entity.keys ?? [];
+}
+
+/** The old value cut at the last word before the limit; a single long word is cut hard. */
+export function cutAtWord(value: string, max: number): string {
+  if (value.length <= max) return value;
+  const head = value.slice(0, max);
+  const at = head.lastIndexOf(" ");
+  return (at > 0 ? head.slice(0, at) : head).trimEnd();
+}
+
+const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The value with the source company's code replaced by the target's, when the code is the whole value's start or a whole word of it; null when it does not name the source company. */
+export function retarget(value: string, sourceCode: string, targetCode: string): string | null {
+  if (!sourceCode) return null;
+  const re = new RegExp(`(^${esc(sourceCode)})|((?<![A-Za-z0-9])${esc(sourceCode)}(?![A-Za-z0-9]))`, "gi");
+  return re.test(value) ? value.replace(re, targetCode) : null;
+}
+
+const sameValue = (a: Scalar | undefined, b: Scalar | undefined): boolean => {
+  const x = text(a), y = text(b);
+  if (x.toLowerCase() === y.toLowerCase()) return true;
+  return x !== "" && y !== "" && Number.isFinite(Number(x)) && Number.isFinite(Number(y)) && Number(x) === Number(y);
+};
+
+/** Two row sets say the same when they hold the same keys and the fields both fill are equal. */
+function sameRows(a: readonly Row[], b: readonly Row[], keys: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  const by = new Map(b.map((r) => [keys.map((k) => lower(r[k])).join("|"), r] as const));
+  return a.every((r) => {
+    const o = by.get(keys.map((k) => lower(r[k])).join("|"));
+    if (!o) return false;
+    return Object.keys(r).every((f) => !(f in o) || text(r[f]) === "" || text(o[f]) === "" || sameValue(r[f], o[f]));
+  });
+}
+
+const forItem = (effects: readonly Effect[], item: string): Effect[] => effects.filter((e) => ("item" in e && e.item === item) || (e.do === "adopt" && e.items.includes(item)));
+
+/** The sources that hold rows, in the fixed fill order: d365, doc, file, standard (standard only once adopted). */
+export function sourcesOf(i: Pick<PlanInput, "item" | "evidence" | "effects">): { kind: SourceKind; rows: Row[] }[] {
+  const ev = i.evidence;
+  const adopted = forItem(i.effects, i.item).some((e) => e.do === "adopt" && e.source === "standard");
+  const all: { kind: SourceKind; rows: Row[] }[] = [
+    { kind: "d365", rows: ev.source ?? [] }, { kind: "doc", rows: ev.doc }, { kind: "file", rows: ev.file }, { kind: "standard", rows: adopted ? ev.standard : [] },
+  ];
+  return all.filter((s) => s.rows.length > 0);
+}
+
+function pickSource(i: PlanInput, keys: readonly string[]): { source: SourceKind | null; rows: Row[]; sources: { kind: SourceKind; rows: number }[]; disagree: SourceKind[] | null } {
+  const have = sourcesOf(i);
+  const sources = have.map((s) => ({ kind: s.kind, rows: s.rows.length }));
+  if (!have.length) return { source: null, rows: [], sources, disagree: null };
+  const chosen = forItem(i.effects, i.item).flatMap((e) => (e.do === "adopt" && e.source !== "standard" ? [e.source] : []));
+  const pickedKind = chosen.length ? chosen[chosen.length - 1] : null;
+  const decided = pickedKind ? have.find((s) => s.kind === pickedKind) : undefined;
+  if (decided && have.length > 1) return { source: decided.kind, rows: decided.rows, sources, disagree: null };
+  const placed = have.find((s) => s.kind === "file");
+  if (i.evidence.fileByUser && placed) return { source: "file", rows: placed.rows, sources, disagree: null };
+  const [first, ...rest] = have;
+  const differing = rest.filter((s) => !sameRows(first.rows, s.rows, keys));
+  if (differing.length) return { source: null, rows: [], sources, disagree: have.map((s) => s.kind) };
+  return { source: first.kind, rows: first.rows, sources, disagree: null };
+}
+
+function toTarget(row: Row, i: PlanInput, writable: Set<string> | null): Row {
+  const out: Row = {};
+  for (const [k, v] of Object.entries(row)) {
+    if (SYSTEM(k)) continue;
+    if (writable && !writable.has(k)) continue;
+    out[k] = v;
+  }
+  if (i.scope === "co") out.dataAreaId = i.company;
+  else if (typeof i.scope === "object") out[i.scope.companyField] = i.company;
+  return out;
+}
+
+function checkRows(fields: readonly EntityField[], rows: readonly Row[], keys: readonly string[], skip: ReadonlySet<string>): PlanProblem[] {
+  const out: PlanProblem[] = [];
+  const seen = new Map<string, number>();
+  rows.forEach((r, n) => {
+    const key = keyText(r, keys) || `row ${n + 1}`;
+    for (const f of fields) {
+      if (skip.has(f.name)) continue;
+      const v = r[f.name];
+      const t = text(v);
+      if (t === "") {
+        if (f.required) out.push({ key, field: f.name, label: f.label, kind: "empty", message: `${f.label} is empty`, value: "" });
+        continue;
+      }
+      if (f.type === "number" && !Number.isFinite(Number(t))) out.push({ key, field: f.name, label: f.label, kind: "type", message: `${f.label}: "${t}" is not a number`, value: t });
+      else if (f.type === "date" && Number.isNaN(Date.parse(t))) out.push({ key, field: f.name, label: f.label, kind: "type", message: `${f.label}: "${t}" is not a date`, value: t });
+      else if (f.type === "text" && f.max && t.length > f.max) out.push({ key, field: f.name, label: f.label, kind: "long", message: `${f.label} is ${t.length} characters; D365 takes ${f.max}`, value: t });
+    }
+    if (keys.length) {
+      const k = keys.map((c) => lower(r[c])).join("|");
+      if (k.replace(/\|/g, "")) {
+        if (seen.has(k)) out.push({ key, field: keys[0], label: keys[0], kind: "duplicate", message: "the same key appears twice", value: key });
+        else seen.set(k, n);
+      }
+    }
+  });
+  return out;
+}
+
+/** The records an item will have in `company`, and why it cannot go yet when it cannot. */
+export function planOf(i: PlanInput): Plan {
+  const keys = keysOfStep(i.step, i.fields);
+  const writable = i.evidence.model ? new Set(i.fields.map((f) => f.name).concat(typeof i.scope === "object" ? [i.scope.companyField] : [])) : null;
+  const picked = pickSource(i, keys);
+  if (!picked.source) return { rows: [], source: null, sources: picked.sources, disagree: picked.disagree, problems: [] };
+
+  let rows: Row[] = picked.rows.map((r) => toTarget(r, i, writable));
+  if (i.step.entity.shape === "one") {
+    const own = i.sourceCompany && typeof i.scope === "object" ? picked.rows.findIndex((r) => lower(r[(i.scope as { companyField: string }).companyField]) === i.sourceCompany!.toLowerCase()) : 0;
+    rows = rows.slice(Math.max(own, 0), Math.max(own, 0) + 1);
+  }
+
+  const given = new Set<string>();
+  const keyOf = (r: Row): string => keyText(r, keys).toLowerCase();
+  for (const e of forItem(i.effects, i.item)) {
+    if (e.do === "skip") {
+      const gone = new Set(e.keys.map((k) => k.toLowerCase()));
+      if (e.later) {
+        const seen = new Set<string>();
+        rows = rows.filter((r) => { const k = keyOf(r); if (!gone.has(k)) return true; if (seen.has(k)) return false; seen.add(k); return true; });
+      } else rows = rows.filter((r) => !gone.has(keyOf(r)));
+    } else if (e.do === "set") {
+      const which = e.keys === "all" ? null : new Set(e.keys.map((k) => k.toLowerCase()));
+      rows = rows.map((r) => {
+        if (which && !which.has(keyOf(r))) return r;
+        const v = typeof e.value === "string" ? e.value : cutAtWord(text(r[e.field]), e.value.cut);
+        given.add(`${keyOf(r)}|${e.field}`);
+        return { ...r, [e.field]: v };
+      });
+    } else if (e.do === "add") {
+      const want = new Set(e.keys.map((k) => k.toLowerCase()));
+      const have = new Set(rows.map(keyOf));
+      const more = (i.evidence.source ?? []).map((r) => toTarget(r, i, writable)).filter((r) => want.has(keyOf(r)) && !have.has(keyOf(r)));
+      rows = [...rows, ...more];
+    } else if (e.do === "assign") {
+      const by = e.by;
+      if (by !== "all") rows = rows.filter((r) => (by.map[text(r[by.field])] ?? []).some((c) => c.toLowerCase() === i.company.toLowerCase()));
+    }
+  }
+
+  const problems: PlanProblem[] = [];
+  for (const field of i.step.entity.perCompany ?? []) {
+    rows = rows.map((r) => {
+      const v = text(r[field]);
+      if (v === "" || given.has(`${keyOf(r)}|${field}`) || !i.sourceCompany) return r;
+      const t = retarget(v, i.sourceCompany, i.company);
+      if (t === null) {
+        problems.push({ key: keyText(r, keys), field, label: field, kind: "per_company", message: `${field} needs a value for ${i.company}`, value: v });
+        return r;
+      }
+      return { ...r, [field]: t };
+    });
+  }
+
+  const skip = new Set<string>(typeof i.scope === "object" ? [i.scope.companyField] : []);
+  problems.push(...checkRows(i.fields, rows, keys, skip));
+
+  for (const ref of i.step.entity.refs ?? []) {
+    const known = i.known?.(ref.item, ref.match ?? null);
+    if (!known) continue;
+    const lowerKnown = new Set([...known].map((v) => v.toLowerCase()));
+    for (const r of rows) {
+      const v = text(r[ref.field]);
+      if (v && !lowerKnown.has(v.toLowerCase())) problems.push({ key: keyText(r, keys), field: ref.field, label: ref.field, kind: "ref", message: `${ref.field} "${v}" is not in the plan`, value: v, item: ref.item });
+    }
+  }
+  return { rows, source: picked.source, sources: picked.sources, disagree: null, problems };
+}
+
+/** The fields compared against the target: every field the plan fills, except the per-company ones and the company itself. */
+export function compareFields(step: EntityStep, fields: readonly EntityField[], rows: readonly Row[]): string[] {
+  const skip = new Set([...(step.entity.perCompany ?? []), "dataAreaId", ...(typeof step.entity.scope === "object" ? [step.entity.scope.companyField] : [])].map((s) => s.toLowerCase()));
+  const filled = new Set(rows.flatMap((r) => Object.keys(r).filter((k) => text(r[k]) !== "")));
+  return fields.map((f) => f.name).filter((n) => filled.has(n) && !skip.has(n.toLowerCase()));
+}
+
+/** What the user decided about whose values win for a record the target already has. Absent = keep what D365 has. */
+export function keepOf(effects: readonly Effect[], item: string, company: string): "d365" | "plan" {
+  const last = [...effects].reverse().find((e) => e.do === "keep" && e.item === item && e.company === company);
+  return last && last.do === "keep" ? last.side : "d365";
+}

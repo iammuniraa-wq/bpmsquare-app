@@ -106,13 +106,13 @@ describe("the modules list", () => {
     const r = await call("GET", `projects/${id}/modules`);
     expect(r.status).toBe(200);
     const ar = r.body.modules.find((m: any) => m.id === "ar");
-    expect(ar).toMatchObject({ available: true, state: "not_started", open_questions: 17 });
-    expect(r.body.modules.filter((m: any) => !m.available).map((m: any) => m.id).sort()).toEqual(["ap", "budget", "cash", "fa", "gl"]);
+    expect(ar).toMatchObject({ available: true, state: "not_started", open_questions: 18 });
+    expect(r.body.modules.filter((m: any) => !m.available).map((m: any) => m.id).sort()).toEqual(["ap", "budget", "cash", "fa"]);
     expect(ai).not.toHaveBeenCalled();
   });
 
   it("does not know a module that is not built, nor a project of another workspace", async () => {
-    expect((await call("GET", `projects/${id}/modules/gl`)).status).toBe(404);
+    expect((await call("GET", `projects/${id}/modules/ap`)).status).toBe(404);
     expect((await call("GET", `projects/${id}/modules/nope`)).status).toBe(404);
     d = { ...deps(), store: memoryStore("tenant-b", { world, now: () => clock }) } as ApiDeps;
     d.modules = memoryModuleStore(d.store);
@@ -177,7 +177,7 @@ describe("dropping data", () => {
     const r = await call("POST", `projects/${id}/modules/files`, file("mystery.csv", csv([["A", "B"], ["1", "2"]])));
     expect(r.body.results[0].placed).toBeNull();
     expect(r.body.results[0].choices.length).toBeGreaterThan(3);
-    const again = await call("POST", `projects/${id}/modules/files`, file("mystery.csv", csv([["MethodOfPayment", "Description"], ["CASH", "Cash"]]), "ar:mop"));
+    const again = await call("POST", `projects/${id}/modules/files`, file("mystery.csv", csv([["Name", "Description"], ["CASH", "Cash"]]), "ar:mop"));
     expect(again.body.results[0].placed).toMatchObject({ step: "mop" });
     expect((await call("GET", `projects/${id}/modules/ar/steps/mop`)).body.file).toMatchObject({ name: "mystery.csv", rows: 1 });
   });
@@ -206,7 +206,7 @@ describe("a data step: template, file, mapping, check, approve", () => {
     const t = await call("GET", `${base()}/template`);
     expect(t.status).toBe(200);
     expect(t.res.headers.get("content-disposition")).toMatch(/ar-mop-template/);
-    const up = await call("POST", `${base()}/file`, file("methods.csv", csv([["MethodOfPayment", "Description"], ["CASH", "Cash"], ["BANK", "Bank transfer"]])));
+    const up = await call("POST", `${base()}/file`, file("methods.csv", csv([["Name", "Description"], ["CASH", "Cash"], ["BANK", "Bank transfer"]])));
     expect(up.status).toBe(200);
     expect(up.body.can_approve).toBe(false);
     expect((await call("POST", `${base()}/approve`)).status).toBe(200);
@@ -220,7 +220,7 @@ describe("a data step: template, file, mapping, check, approve", () => {
   });
 
   it("will not approve a file with a problem row", async () => {
-    await call("POST", `${base()}/file`, file("methods.csv", csv([["MethodOfPayment", "Description"], ["", "No key"]])));
+    await call("POST", `${base()}/file`, file("methods.csv", csv([["Name", "Description"], ["", "No key"]])));
     await call("POST", `${base()}/check`);
     const r = await call("POST", `${base()}/approve`);
     expect(r.status).toBe(422);

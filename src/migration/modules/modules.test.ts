@@ -18,7 +18,7 @@ const ALL_YES = AR.questions.map((q) => user(q.key, q.options[0]));
 describe("module definitions", () => {
   it("lists every module id once, and only AR is built", () => {
     expect(MODULES.map((m) => m.id).sort()).toEqual([...MODULE_IDS].sort());
-    expect(MODULES.filter((m) => m.available).map((m) => m.id)).toEqual(["ar"]);
+    expect(MODULES.filter((m) => m.available).map((m) => m.id)).toEqual(["gl", "ar"]);
     expect(isModuleId("ar")).toBe(true);
     expect(isModuleId("nope")).toBe(false);
   });
@@ -35,7 +35,8 @@ describe("module definitions", () => {
       if (s.kind === "entity") {
         const names = s.entity.fields.map((f) => f.name);
         expect(new Set(names).size, `${s.id} field names`).toBe(names.length);
-        expect(s.entity.fields.some((f) => f.key), `${s.id} has a key`).toBe(true);
+        // A single record per company (shape "one") is found by its company, so it has no key field.
+        if (s.entity.shape !== "one") expect(s.entity.fields.some((f) => f.key), `${s.id} has a key`).toBe(true);
         for (const p of s.entity.prefill ?? []) {
           for (const k of Object.keys(p.values)) expect(names, `${s.id} prefill ${k}`).toContain(k);
           if (p.when) {
@@ -95,8 +96,8 @@ describe("answers switch steps", () => {
     expect(waitsFor(AR, step("open"), ctx(ALL_YES, [], null))).toMatch(/day/);
     // An entity step waits only for the questions that switch it or fill its template, not for every question of the module.
     expect(waitsFor(AR, step("mop"), ctx())).toBeNull();
-    expect(waitsFor(AR, step("chg"), ctx())).toMatch(/Charges on invoices/);
-    expect(waitsFor(AR, step("chg"), ctx([user("charges", "Yes")]))).toBeNull();
+    expect(waitsFor(AR, step("cchg"), ctx())).toMatch(/Charges on invoices/);
+    expect(waitsFor(AR, step("cchg"), ctx([user("charges", "Yes")]))).toBeNull();
     expect(needsOf(step("aging"))).toEqual(["aging"]);
     expect(needsOf(step("par"))).toEqual(["number"]);
     expect(waitsFor(AR, step("open"), ctx(ALL_YES))).toBeNull();
@@ -105,7 +106,7 @@ describe("answers switch steps", () => {
   it("fills answers into the template rows", () => {
     const e = step("aging") as Extract<StepDef, { kind: "entity" }>;
     const rows = prefillRows(e, ctx([user("aging", "30 / 60 / 90 / 90+")]));
-    expect(rows.map((r) => r.NumberOfDays)).toEqual(["30", "60", "90"]);
+    expect(rows.map((r) => r.Interval)).toEqual(["30", "30", "30"]);
     expect(prefillRows(e, ctx())).toEqual([]);
     const par = step("par") as Extract<StepDef, { kind: "entity" }>;
     expect(prefillRows(par, ctx([user("number", "Manual")]))[0].CustomerAccountNumberSequence).toBe(answerOf(ctx([user("number", "Manual")]), "number"));
@@ -299,14 +300,14 @@ describe("the generic entity step", () => {
   const fields = fieldsOf(e, null);
 
   it("maps a column named like a field or its label without asking the AI", () => {
-    const rules = exactMapping(fields, ["Method of payment", "Description", "Other"]);
-    expect(rules.map((r) => r.field)).toEqual(["MethodOfPayment", "Description"]);
+    const rules = exactMapping(fields, ["Name", "Description", "Other"]);
+    expect(rules.map((r) => r.field)).toEqual(["Name", "Description"]);
     expect(mergeRules([{ field: "Description", source: "X", rule: "as_is" }], rules).filter((r) => r.field === "Description")).toHaveLength(1);
   });
 
   it("checks required, length and duplicate keys, and leaves bad rows out of the ready count", () => {
-    const rules = exactMapping(fields, ["MethodOfPayment", "Description"]);
-    const rows = [{ MethodOfPayment: "CASH", Description: "Cash" }, { MethodOfPayment: "CASH", Description: "Again" }, { MethodOfPayment: "", Description: "None" }, { MethodOfPayment: "X".repeat(30), Description: "Long" }];
+    const rules = exactMapping(fields, ["Name", "Description"]);
+    const rows = [{ Name: "CASH", Description: "Cash" }, { Name: "CASH", Description: "Again" }, { Name: "", Description: "None" }, { Name: "LONG", Description: "D".repeat(70) }];
     const r = mapAndCheck(fields, rules, rows);
     expect(r.ready).toBe(1);
     expect(r.problems).toBe(3);
@@ -314,7 +315,7 @@ describe("the generic entity step", () => {
   });
 
   it("takes the field list of the new system once it has been read", () => {
-    const read = fieldsOf(e, [{ name: "MethodOfPayment", label: "Method", type: "String", key: true, required: true, max: 10 }, { name: "Extra", label: "Extra", type: "String", key: false, required: false, max: 5 }] as never);
-    expect(read.map((f) => f.name)).toEqual(["MethodOfPayment", "Extra"]);
+    const read = fieldsOf(e, [{ name: "Name", label: "Method", type: "String", key: true, required: true, max: 10 }, { name: "Extra", label: "Extra", type: "String", key: false, required: false, max: 5 }] as never);
+    expect(read.map((f) => f.name)).toEqual(["Name", "Extra"]);
   });
 });

@@ -1,5 +1,6 @@
 import type { CheckRow } from "./build";
 import type { FieldRule, FieldType, ObjectId, Proposal, ModelField } from "../contract";
+import type { FloorId } from "./floors";
 
 // A module is DATA: one definition file the engine reads (defs/). Nothing in the engine, the API or the screens branches on a module's id.
 // Adding AP is a new file in defs/ and a line in defs/index.ts.
@@ -33,7 +34,35 @@ export type Question = {
   /** Tells the AI what to look for in the requirements document. */
   find: string;
   data?: DataRule[];
+  /** gap (default): asked only when no source answers. always: a decision, asked even when the source answers, with it as the recommendation. */
+  ask?: "gap" | "always";
+  /** The card title when it differs from `label`, and one line per option (shown under the option). */
+  title?: string;
+  subs?: Record<string, string>;
+  /** Asked only when another answer has this value. */
+  when?: { key: string; is: string };
+  /** Asked once for each target company whose record of this item ("module:step") has an empty required field. The answer is stored as `key@company`. */
+  per?: { emptyRequired: string };
+  /** Asked only when there are two or more target companies. */
+  manyTargets?: boolean;
+  /** Answers that switch the items of this question off. Default: "No". */
+  offWhen?: string[];
+  /** How the source company answers it, from the rows of an item. Deterministic. */
+  infer?: Infer;
+  /** The answer of a fresh set-up when the document says nothing (still shown as the recommendation, never taken silently). */
+  standard?: string;
 };
+
+export type Infer =
+  | { item: string; kind: "any"; yes: string; no: string }
+  | { item: string; kind: "distinct"; field: string; one: string; many: string }
+  | { item: string; kind: "filled"; field: string; some: string; none: string };
+
+/** Where a value comes from. `standard` is a default written in the definition. */
+export type SourceKind = "d365" | "doc" | "file" | "standard" | "user";
+
+/** D365 keeps the item once for every company (shared), per company with dataAreaId (co), or per company through its own field. */
+export type Scope = "co" | "shared" | { companyField: string };
 
 export type EntityField = { name: string; label: string; type: FieldType; required?: boolean; key?: boolean; max?: number };
 /** Rows the template starts with. A row with `when` appears only when that answer is given; `${key}` in a value is the answer to that question. */
@@ -47,6 +76,25 @@ export type EntityDef = {
   target?: string;
   /** UNVERIFIED hint for a copy: the records are shared by every company in D365 (no dataAreaId). Reading the field list replaces the hint with what D365 says. */
   shared?: boolean;
+  /** The OData list (the part after /data/). Only when read from a live system. */
+  set?: string;
+  /** Key fields as D365 gives them, in order. Only when read from a live system. */
+  keys?: string[];
+  scope?: Scope;
+  /** list: many records. one: a single record per company; it is updated, never inserted. */
+  shape?: "list" | "one";
+  /** The day the names above were read from a live system. Absent = UNVERIFIED. */
+  verified?: string;
+  /** A second list that must be written after the first (header, then lines). */
+  lines?: Pick<EntityDef, "name" | "public" | "set" | "keys" | "scope" | "verified" | "fields">;
+  /** Fields whose value names the company or something of the company (a number sequence code). They are never copied as they are. */
+  perCompany?: string[];
+  /** A field whose value must exist in another item ("module:step") before D365 takes the record. `match` is the field of that item that holds the value. */
+  refs?: { field: string; item: string; match?: string }[];
+  /** never: D365 holds the list but the cockpit does not write it (it needs an activation or a wizard). It is checked by reading. */
+  write?: "never";
+  /** Journal lines: no natural key, so a second send would post twice. Never sent record by record. */
+  journal?: true;
   /** The fields we know without asking D365. The full list replaces them once read. */
   fields: EntityField[];
   prefill?: PrefillRow[];
@@ -55,7 +103,7 @@ export type EntityDef = {
 /** Which uploaded files belong to a step: a part of the file name, or headings that only this step's file has. Score: name 3, each heading 1 (at most 6), 3 needed. */
 export type Signals = { names: string[]; headings: string[] };
 
-export type ManualItem = { id: string; label: string; detail: string; /** Menu path in D365, shown as text; a link is built only when the system address is known. */ d365: string };
+export type ManualItem = { id: string; label: string; detail: string; /** Menu path in D365, shown as text; a link is built only when the system address is known. */ d365: string; /** Needed only when this question is not answered "No". */ on?: string };
 
 type Common = {
   id: string;
@@ -72,6 +120,10 @@ type Common = {
   /** The step reads balances as of a day: the project's day must be set. */
   cutover?: boolean;
   signals?: Signals;
+  /** The floor the item stands on. Default: the floor whose id is the module id. */
+  floor?: FloorId;
+  /** Items that must be in D365 first, as "module:step". The load order uses it; a cycle fails defs.test. */
+  after?: string[];
 };
 export type StepDef = Common & (
   | { kind: "questions" }
@@ -154,6 +206,10 @@ export type StepExtra = {
   move?: "as_is" | "change" | "skip";
   /** GL balance per currency, typed from the trial balance, for the sign-off. */
   gl?: Record<string, number>;
+  /** The proof that an item can be written to D365 (insert or update), from the first real write. */
+  proof?: { writable: boolean; how: "insert" | "update"; at: string; message: string | null } | null;
+  /** Scope as read from D365 (dataAreaId or a company field). */
+  scope?: Scope | null;
   accepted?: { reason: string; by: string | null; at: string; difference: number } | null;
   /** Customer posting profiles: the receivables account was proposed, and whether the user confirmed it. `why` is the AI's one line per group. */
   posting?: { mode: "one" | "group"; confirmed: boolean; why: Record<string, string>; missing: string[] } | null;
@@ -162,7 +218,13 @@ export type StepExtra = {
 export type CopyChoice = "as_is" | "change" | "skip";
 /** One item of a copy. `changes`: per new company code, field -> value that replaces the source value. */
 export type CopyItem = { choice: CopyChoice; why: string; changes: Record<string, Record<string, string>> };
-export type PushState = { ticket: string | null; company: string; at: string; state: "running" | "done" | "failed"; message: string | null };
+export type RefusedRecord = { key: string; status: number; message: string; kind?: string };
+export type PushState = {
+  ticket: string | null; company: string; at: string; state: "running" | "done" | "failed"; message: string | null;
+  /** Set-up items written record by record: what happened, and the read-back that decides "loaded". */
+  sent?: number; already?: number; updated?: number; left_alone?: number;
+  refused?: RefusedRecord[]; refused_count?: number; read_back_at?: string | null; system?: "test" | "live";
+};
 
 export type StepState = "off" | "waits" | "todo" | "doing" | "done";
 export type StepStatus = { state: StepState; label: string; blocked: string | null };
