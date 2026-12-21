@@ -9,6 +9,9 @@ import type {
 } from "../contract";
 
 import type { CorrectionsView, ExistsView, Intake, ModulesView, ModuleView, PushResult, PushView, StepDetail } from "../modules/views";
+import type { AnswerBody, BuildingView, FloorView, ItemDetail, RecordState as ItemRecordState, SayResult } from "../modules/buildingView";
+import type { FloorId } from "../modules/floors";
+import type { ModuleId } from "../modules/types";
 
 export type { Intake };
 export const API_BASE = "/api/migration";
@@ -73,6 +76,37 @@ export const buildApi = {
   /** Reads D365 (read only) and keeps what it said. */
   check: (id: string) => request<BuildView>("POST", `${p(id)}/build/check`),
   mark: (id: string, level: string, done: boolean) => request<BuildView>("PUT", `${p(id)}/build/levels/${encodeURIComponent(level)}`, { done }),
+};
+
+const q = (company: string | null | undefined): string => (company ? `?company=${encodeURIComponent(company)}` : "");
+
+/** The building screen's routes (section 9 of docs/design/migration-2050.md): one function each. */
+export const buildingApi = {
+  /** `card` asks for one particular question to be the one shown (a floor's open or answered card). */
+  get: (id: string, company?: string | null, card?: string | null) => {
+    const qs = new URLSearchParams();
+    if (company) qs.set("company", company);
+    if (card) qs.set("card", card);
+    const tail = qs.toString();
+    return request<BuildingView>("GET", `${p(id)}/building${tail ? `?${tail}` : ""}`);
+  },
+  /** Plans the reading of D365. `again` drops what was kept of the field lists too. */
+  read: (id: string, again = false) => request<BuildingView>("POST", `${p(id)}/building/read`, again ? { again: true } : {}),
+  answer: (id: string, body: AnswerBody) => request<BuildingView>("POST", `${p(id)}/building/answer`, body),
+  undo: (id: string) => request<BuildingView>("DELETE", `${p(id)}/building/answer`),
+  later: (id: string, card: string) => request<BuildingView>("POST", `${p(id)}/building/later`, { card }),
+  say: (id: string, text: string, card: string | null) => request<SayResult>("POST", `${p(id)}/building/say`, { text, card }),
+  floor: (id: string, floor: FloorId, company?: string | null) => request<FloorView>("GET", `${p(id)}/building/floors/${encodeURIComponent(floor)}${q(company)}`),
+  item: (id: string, module: ModuleId, step: string, company?: string | null, state?: ItemRecordState | null) => {
+    const qs = new URLSearchParams();
+    if (company) qs.set("company", company);
+    if (state) qs.set("state", state);
+    const tail = qs.toString();
+    return request<ItemDetail>("GET", `${p(id)}/building/items/${encodeURIComponent(module)}/${encodeURIComponent(step)}${tail ? `?${tail}` : ""}`);
+  },
+  /** Holds the button: loads one company, floor by floor, into the test system (or the live one after sign-off). */
+  load: (id: string, company: string, system: "test" | "live") => request<BuildingView>("POST", `${p(id)}/building/load`, { company, system }),
+  hand: (id: string, body: { module: ModuleId; step: string; item: string; done: boolean }) => request<FloorView>("POST", `${p(id)}/building/hand`, body),
 };
 
 const m = (id: string, module: string): string => `${p(id)}/modules/${encodeURIComponent(module)}`;
@@ -188,9 +222,9 @@ export type TabProps = {
 export const TICK_GAP_MS = 3000;
 const TICK_RETRY_MS = 10000;
 
-export type TickerDeps = {
-  tick: () => Promise<ProjectView>;
-  onView: (v: ProjectView) => void;
+export type TickerDeps<V extends { activity: unknown } = ProjectView> = {
+  tick: () => Promise<V>;
+  onView: (v: V) => void;
   onError: (e: unknown) => void;
   /** false while the browser tab is hidden. */
   visible: () => boolean;
@@ -200,7 +234,7 @@ export type TickerDeps = {
 export type Ticker = { wake: () => void; stop: () => void };
 
 /** Calls `tick` one at a time, the next one TICK_GAP_MS after the last answer, for as long as the answer says work is going on. Sleeps while hidden; `wake` continues. */
-export function startTicker(deps: TickerDeps): Ticker {
+export function startTicker<V extends { activity: unknown } = ProjectView>(deps: TickerDeps<V>): Ticker {
   let stopped = false;
   let busy = false;
   let timer: unknown = null;
