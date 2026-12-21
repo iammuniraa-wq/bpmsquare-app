@@ -31,7 +31,11 @@ export type StepView = {
   file: string | null; rows: number; ready: number | null;
 };
 /** One D365 menu item the cockpit loads (or would, if the answer were yes), with the state of the step that does it. */
-export type WhatRow = { id: string; label: string; step: string; kind: StepKind; status: StepStatus; off: boolean; note: string | null };
+export type WhatRow = {
+  id: string; label: string; step: string; kind: StepKind; status: StepStatus; off: boolean; note: string | null;
+  /** A company copy only: where D365 keeps the item and what the copy does with it. */
+  move: "shared" | "as_is" | "change" | "skip" | null;
+};
 export type NotDoneItem = { id: string; label: string; path: string; kind: "manual" | "notUsed" | "otherModule" | "other"; note: string | null; ticked: boolean | null; step: string | null; tick: string | null };
 export type WhatGroup = { path: string; rows: WhatRow[] };
 export type WhatView = {
@@ -45,6 +49,8 @@ export type ModuleView = {
   prereqs: PrereqView[]; questions: QuestionView[]; steps: StepView[]; what: WhatView;
   /** Rows D365 would refuse, over every file of the module; refused records of an object step are counted there too. */
   problems: number;
+  /** A company copy: the new companies, the first first. Null for any other migration. */
+  copy: { code: string; name: string; currency: string }[] | null;
   summary: { needed: number; done: number; open_questions: number; from_doc: number; from_data: number; prereqs_open: number };
   gate: { ok: boolean; why: string | null };
   cutover: string | null; access: "bridge" | "online" | "files";
@@ -88,6 +94,8 @@ export type CorrectionStep = {
   id: string; label: string; kind: "entity" | "object"; rows: number; problems: number;
   fields: { name: string; label: string }[]; kinds: { kind: Issue["kind"]; rows: number }[];
   issues: IssueView[]; more: number;
+  /** Shown before a correction to a shared item is saved: it changes the item for every company. */
+  shared_warning: string | null;
   /** An object step is corrected on its own records screen. */
   object: string | null;
 };

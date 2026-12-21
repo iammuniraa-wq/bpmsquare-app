@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Button, InfoTip, SidePanel, Tabs, useUrlTab, type TabDef } from "../host/ui";
+import { Button, InfoTip, Select, SidePanel, Tabs, useUrlTab, type TabDef } from "../host/ui";
 import type { ModuleView, NotDoneItem, PrereqView, QuestionView, StepView, WhatGroup } from "../modules/views";
 import { errorText, modulesApi, needsUpdate } from "./api";
 import { CorrectionsTab, ExistsTab, PushTab } from "./ModuleTabs";
@@ -106,7 +106,7 @@ function Prereqs({ id, view, onChange }: { id: string; view: ModuleView; onChang
 }
 
 /** "What we set up": only what the cockpit loads, grouped by D365 menu path. Each item opens its step in a panel. */
-export function WhatTab({ view, onOpen, onList }: { view: ModuleView; onOpen: (step: string) => void; onList: () => void }) {
+export function WhatTab({ view, onOpen, onList, onMove }: { view: ModuleView; onOpen: (step: string) => void; onList: () => void; onMove?: (step: string, move: "as_is" | "change" | "skip") => void }) {
   const [shut, setShut] = useState<Record<string, boolean>>({});
   const nd = view.what.not_done;
   return (
@@ -124,10 +124,17 @@ export function WhatTab({ view, onOpen, onList }: { view: ModuleView; onOpen: (s
               <span className={m.chev} data-open={!isShut} aria-hidden="true">›</span>
             </button>
             {isShut ? null : g.rows.map((r) => (
-              <button key={r.id} type="button" className={m.st} style={{ gridTemplateColumns: "26px minmax(0, 1fr) auto" }} data-off={r.off} disabled={!r.step} onClick={() => onOpen(r.step)}>
-                <span className={`${m.dot} ${dotClass(r.off ? "off" : r.status.state)}`} aria-hidden="true">{r.status.state === "done" && !r.off ? "✓" : ""}</span>
-                <span><b>{r.label}</b><small>{r.off ? "Switched off by your answer" : r.status.label}</small></span>
-              </button>
+              <div key={r.id} className={m.inline} style={{ alignItems: "stretch" }}>
+                <button type="button" className={m.st} style={{ gridTemplateColumns: "26px minmax(0, 1fr)", flex: 1 }} data-off={r.off || r.move === "skip"} disabled={!r.step} onClick={() => onOpen(r.step)}>
+                  <span className={`${m.dot} ${dotClass(r.off ? "off" : r.status.state)}`} aria-hidden="true">{r.status.state === "done" && !r.off ? "✓" : ""}</span>
+                  <span><b>{r.label}</b><small>{r.off ? "Switched off by your answer" : r.move === "shared" ? "Shared in D365, left where it is" : r.status.label}</small></span>
+                </button>
+                {r.move && r.move !== "shared" && !r.off && r.step && onMove ? (
+                  <Select aria-label={`What the copy does with ${r.label}`} value={r.move} onChange={(e) => onMove(r.step, e.target.value as "as_is" | "change" | "skip")}>
+                    <option value="as_is">Copy as it is</option><option value="change">Copy and change</option><option value="skip">Do not copy</option>
+                  </Select>
+                ) : null}
+              </div>
             ))}
           </section>
         );
@@ -233,7 +240,7 @@ export default function ModuleScreen({ id, module, onBack }: { id: string; modul
             <Questions view={view} busy={busy} onAnswer={(k, v) => void answer(k, v)} onSource={setSource} />
           </>
         ) : null}
-        {tab === "what" ? <WhatTab view={view} onOpen={open} onList={() => setPanel({ kind: "list" })} /> : null}
+        {tab === "what" ? <WhatTab view={view} onOpen={open} onList={() => setPanel({ kind: "list" })} onMove={view.copy ? (st, mv) => { void modulesApi.move(id, view.id, st, mv).then(reload).catch((e) => setError(errorText(e))); } : undefined} /> : null}
         {tab === "fix" ? <CorrectionsTab id={id} module={view.id} onChanged={reload} /> : null}
         {tab === "d365" ? <ExistsTab id={id} module={view.id} /> : null}
         {tab === "push" ? <PushTab id={id} module={view.id} onChanged={reload} onOpenStep={open} /> : null}

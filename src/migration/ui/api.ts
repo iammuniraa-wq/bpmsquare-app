@@ -55,6 +55,8 @@ export async function request<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DEL
 export type CopyInput = {
   from_project?: string; old_code: string; new_code: string; new_name: string; currency: string;
   objects: ("setup" | "master" | "balances")[]; restart_numbers: boolean;
+  /** Several new companies (a split). The first is also new_code, new_name and currency. */
+  targets?: { code: string; name: string; currency: string }[];
 };
 export type NewProjectInput = { name: string; kind: ProjectKind; source_type: SourceType; target_type: TargetType; access: AccessMode; cutover?: string | null; copy?: CopyInput };
 export type SystemInput = { url: string; directory_id: string; client_id: string; client_secret?: string };
@@ -115,6 +117,7 @@ export const modulesApi = {
   proposePosting: (id: string, module: string, step: string) => request<StepDetail>("POST", `${st(id, module, step)}/posting`),
   postingAccount: (id: string, module: string, step: string, group: string | null, account: string) => request<StepDetail>("PUT", `${st(id, module, step)}/account`, { group, account }),
   confirmPosting: (id: string, module: string, step: string) => request<StepDetail>("POST", `${st(id, module, step)}/confirm`),
+  move: (id: string, module: string, step: string, move: "as_is" | "change" | "skip") => request<{ move: string }>("PUT", `${st(id, module, step)}/move`, { move }),
   corrections: (id: string, module: string) => request<CorrectionsView>("GET", `${m(id, module)}/corrections`),
   fix: (id: string, module: string, step: string, fix: { field: string; to: string; row?: number; from?: string }) => request<CorrectionsView>("POST", `${st(id, module, step)}/fix`, fix),
   /** Reads D365 (read only) and says per step what is already there. */

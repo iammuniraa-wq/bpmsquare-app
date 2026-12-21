@@ -150,6 +150,8 @@ export type StepExtra = {
   /** What reading the field list told: the OData collection (to read records back), and whether the entity is shared by every company (no dataAreaId). */
   set?: string | null;
   shared?: boolean | null;
+  /** A company copy: what to do with this item. Absent = copy as it is. */
+  move?: "as_is" | "change" | "skip";
   /** GL balance per currency, typed from the trial balance, for the sign-off. */
   gl?: Record<string, number>;
   accepted?: { reason: string; by: string | null; at: string; difference: number } | null;

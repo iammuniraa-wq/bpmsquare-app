@@ -155,6 +155,7 @@ async function modulesRoute(c: Ctx): Promise<Response> {
       case "confirm": return pass(await steps.confirmPosting(deps, id, a, d));
     }
   }
+  if (m === "PUT" && e === "move") return pass(await tabs.setMove(deps, id, a, d, request));
   if (m === "POST" && e === "fix") return pass(await tabs.fixCorrection(deps, id, a, d, request));
   if (m === "PATCH" && e === "proposal") return pass(await steps.patchProposal(deps, id, a, d, request));
   if (m === "PUT" && e === "account") return pass(await steps.setPostingAccount(deps, id, a, d, request));

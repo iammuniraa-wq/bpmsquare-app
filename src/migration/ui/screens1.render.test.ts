@@ -9,6 +9,7 @@ import Overview, { groupBars, systemAction, waitingAction } from "./Overview";
 import Companies, { applyMode, companyChanges, companyProblem, mergeTargets } from "./Companies";
 import ConnectPanel, { connectProblem } from "./ConnectPanel";
 import BridgePanel, { BRIDGE_COMMAND, bridgeStatus } from "./BridgePanel";
+import StartPanel from "./StartPanel";
 import CopyPanel, { copyCandidates, copyProblem, type CopyForm } from "./CopyPanel";
 import FinalPanel, { finalFacts } from "./FinalPanel";
 import type { TabProps } from "./api";
@@ -258,5 +259,22 @@ describe("the words", () => {
     expect(duration("2026-12-09T21:40:00.000Z", "2026-12-09T22:18:00.000Z")).toBe("38 min");
     expect(duration("2026-12-09T21:40:00.000Z", "2026-12-09T23:45:00.000Z")).toBe("2 h 05 min");
     expect(duration("2026-12-09T21:40:00.000Z", null)).toBe("–");
+  });
+});
+
+describe("Start", () => {
+  it("offers the three ways to begin and asks nothing", () => {
+    const out = html(el(StartPanel, { onClose: () => undefined, onCopy: () => undefined }));
+    for (const w of ["Fresh set-up", "Copy or split a company", "Move from old Dynamics"]) expect(out).toContain(w);
+    expect(out).toContain("way=fresh");
+    expect(out).not.toContain("<input");
+  });
+  it("Copy: a split names every new company and refuses what D365 would refuse", () => {
+    const base: CopyForm = { system: "fo", from: "", oldCode: "PCBS", newCode: "PCBC", newName: "PCBS Contracting", currency: "SAR", take: ["setup"], restart: true };
+    expect(copyProblem({ ...base, more: [{ code: "PCBT", name: "PCBS Trading", currency: "SAR" }] })).toBeNull();
+    expect(copyProblem({ ...base, more: [{ code: "PCBC", name: "Again", currency: "SAR" }] })).toMatch(/twice/);
+    expect(copyProblem({ ...base, more: [{ code: "", name: "x", currency: "SAR" }] })).toMatch(/code/);
+    const out = html(el(CopyPanel, { projects: sampleList, onClose: () => undefined, onCreated: () => undefined }));
+    expect(out).toContain("Split into another company");
   });
 });

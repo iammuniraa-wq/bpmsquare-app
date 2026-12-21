@@ -1,6 +1,7 @@
-import type { AccessMode, CompanyMap, FieldRule, ObjectId, ProjectListItem, ProjectRow, SourceType, SystemRole, SystemRow, TargetType } from "../contract";
+import type { AccessMode, CompanyMap, CopyTarget, FieldRule, ObjectId, ProjectListItem, ProjectRow, SourceType, SystemRole, SystemRow, TargetType } from "../contract";
 import { SOURCE_INFO, SOURCE_TYPES, TARGET_TYPES } from "../contract";
 import { OBJECTS } from "../model/objects";
+import { cleanTargets, targetProblem } from "../modules/copy";
 import { defaultFields } from "../engine/check";
 import type { ApiDeps } from "./deps";
 import { ApiError, bool, isoDate, list, obj, oneOf, readJson, str } from "./http";
@@ -41,19 +42,27 @@ export async function listProjects(deps: ApiDeps): Promise<ProjectListItem[]> {
   return out.sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
-type CopyBody = { from_project: string | null; old_code: string; new_code: string; new_name: string; currency: string; objects: (typeof GROUPS)[number][]; restart_numbers: boolean };
+type CopyBody = { from_project: string | null; old_code: string; new_code: string; new_name: string; currency: string; objects: (typeof GROUPS)[number][]; restart_numbers: boolean; targets: CopyTarget[] | null };
 
 function copyBody(v: unknown): CopyBody {
   const c = obj(v, "copy");
   const groups = list(c.objects, "What to take", 3).map((g) => oneOf(g, "What to take", GROUPS));
   if (!groups.length) throw new ApiError(422, "Choose what to take");
   const from = c.from_project === undefined || c.from_project === null || c.from_project === "" ? null : str(c.from_project, "From migration", { max: 64 });
+  // One company or several. With "targets" the first one is also the plain new_code / new_name / currency, so an older client keeps working.
+  const many = c.targets === undefined || c.targets === null ? null : list(c.targets, "New companies", 6).map((t) => {
+    const o = obj(t, "New company");
+    return { code: str(o.code, "New company code", { max: 30, required: true }), name: str(o.name, "New company name", { max: 100, required: true }), currency: str(o.currency, "Currency", { max: 10, required: true }) };
+  });
+  const targets = many ? cleanTargets(many) : null;
+  const first = targets?.[0];
   return {
     from_project: from,
     old_code: str(c.old_code, "Copy from company", { max: 30, required: true }),
-    new_code: str(c.new_code, "New company code", { max: 30, required: true }),
-    new_name: str(c.new_name, "New company name", { max: 100, required: true }),
-    currency: str(c.currency, "Currency", { max: 10, required: true }),
+    new_code: first ? first.code : str(c.new_code, "New company code", { max: 30, required: true }),
+    new_name: first ? first.name : str(c.new_name, "New company name", { max: 100, required: true }),
+    currency: first ? first.currency : str(c.currency, "Currency", { max: 10, required: true }),
+    targets,
     objects: groups,
     restart_numbers: c.restart_numbers === undefined ? true : bool(c.restart_numbers, "Restart numbers"),
   };
@@ -69,6 +78,10 @@ export async function createProject(deps: ApiDeps, request: Request): Promise<Re
   if (!SOURCE_INFO[source].access.includes(access)) throw new ApiError(422, `${SOURCE_INFO[source].label} cannot be read by ${access}`);
   const cutover = isoDate(b.cutover, "Cut-over date");
   const copy = kind === "copy" ? copyBody(b.copy) : null;
+  if (copy?.targets) {
+    const problem = targetProblem(copy.targets, target, copy.old_code);
+    if (problem) throw new ApiError(422, problem);
+  }
   if (kind === "copy") {
     if (source !== target) throw new ApiError(422, "A company copy goes from Finance & Operations to Finance & Operations, or from Business Central to Business Central");
     if (access !== "online") throw new ApiError(422, "A company copy reads the company straight from the system");
@@ -80,7 +93,7 @@ export async function createProject(deps: ApiDeps, request: Request): Promise<Re
     from = { project: fp, systems: await deps.store.systems(fp.id) };
   }
 
-  const p = await deps.store.createProject({ name, kind, source_type: source, target_type: target, access, cutover, options: copy ? { copy_company: copy.old_code } : {}, created_by: deps.userId });
+  const p = await deps.store.createProject({ name, kind, source_type: source, target_type: target, access, cutover, options: copy ? { copy_company: copy.old_code, ...(copy.targets ? { copy_targets: copy.targets } : {}) } : {}, created_by: deps.userId });
   if (copy) {
     const wanted = new Set<string>(copy.objects);
     await seedObjects(deps, p, (_id, group, optional) => wanted.has(group) && !optional);

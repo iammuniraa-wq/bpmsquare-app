@@ -82,11 +82,11 @@ describe("the module screen", () => {
       { key: "credit", label: "Check credit limits?", sub: "Only for orders.", group: "Credit and collections", options: ["Yes", "No"], value: null, source: { text: "Not found", kind: "none", detail: null }, verified: null },
       { key: "zatca", label: "ZATCA e-invoicing?", sub: null, group: "Invoicing", options: ["Yes", "No"], value: "Yes", source: { text: "You", kind: "user", detail: null }, verified: null },
     ],
-    steps: [], problems: 3,
+    steps: [], problems: 3, copy: null,
     what: {
       groups: [{ path: "Accounts receivable > Setup > Payments setup", rows: [
-        { id: "mop", label: "Methods of payment", step: "mop", kind: "entity", status: status("done", "Approved"), off: false, note: null },
-        { id: "pfee", label: "Payment fee", step: "pfee", kind: "entity", status: status("off", "Not needed"), off: true, note: null },
+        { id: "mop", label: "Methods of payment", step: "mop", kind: "entity", status: status("done", "Approved"), off: false, note: null, move: null },
+        { id: "pfee", label: "Payment fee", step: "pfee", kind: "entity", status: status("off", "Not needed"), off: true, note: null, move: null },
       ] }],
       signoff: [{ id: "rec", label: "Reconciliation", status: status("todo", "Open") }],
       not_done: { manual: 6, notUsed: 12, otherModule: 2, other: 3, total: 23, items: [] },
@@ -123,7 +123,7 @@ describe("the module screen", () => {
 
   it("says what is wrong with a row and offers the fix beside it, and nothing when there is nothing to fix", () => {
     const step: CorrectionStep = {
-      id: "mop", label: "Methods of payment", kind: "entity", rows: 5, problems: 2, fields: [{ name: "MethodOfPayment", label: "Method of payment" }], kinds: [{ kind: "long", rows: 1 }, { kind: "type", rows: 1 }], more: 0, object: null,
+      id: "mop", label: "Methods of payment", kind: "entity", rows: 5, problems: 2, fields: [{ name: "MethodOfPayment", label: "Method of payment" }], kinds: [{ kind: "long", rows: 1 }, { kind: "type", rows: 1 }], more: 0, object: null, shared_warning: "Addresses is shared. A change here changes it for every company.",
       issues: [
         { row: 1, field: "MethodOfPayment", label: "Method of payment", kind: "long", message: "Method of payment is 14 characters; D365 takes 10", value: "WAYTOOLONGCODE", line: 3, fixable: true },
         { row: 2, field: "Days", label: "Days", kind: "type", message: "Days: \"x\" is not a number", value: "x", line: 4, fixable: false },

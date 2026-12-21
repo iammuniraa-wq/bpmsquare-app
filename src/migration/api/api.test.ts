@@ -767,3 +767,22 @@ describe("file headings for a D365 customer export", () => {
     expect(matchColumns("customers", ["No.", "Name"]).number).toBe("No.");
   });
 });
+
+describe("a copy to several companies", () => {
+  it("keeps every new company on the project, the first one as the plain copy", async () => {
+    const copy = { old_code: "PCBS", new_code: "x", new_name: "x", currency: "SAR", objects: ["setup"], restart_numbers: true, targets: [{ code: "pcbc", name: "PCBS Contracting", currency: "sar" }, { code: "PCBT", name: "PCBS Trading", currency: "SAR" }] };
+    const r = await call("POST", "projects", { name: "Split", kind: "copy", source_type: "fo", target_type: "fo", access: "online", copy });
+    expect(r.status).toBe(201);
+    const p = (await call("GET", `projects/${r.body.id}`)).body;
+    expect(p.project.options).toEqual({ copy_company: "PCBS", copy_targets: [{ code: "PCBC", name: "PCBS Contracting", currency: "SAR" }, { code: "PCBT", name: "PCBS Trading", currency: "SAR" }] });
+    expect(p.companies).toEqual([expect.objectContaining({ old_code: "PCBS", new_code: "PCBC", new_name: "PCBS Contracting", new_currency: "SAR", mode: "change" })]);
+  });
+
+  it("refuses a split that D365 would refuse, in plain words", async () => {
+    const base = { old_code: "PCBS", new_code: "x", new_name: "x", currency: "SAR", objects: ["setup"], restart_numbers: true };
+    const go = (targets: unknown[]) => call("POST", "projects", { name: "S", kind: "copy", source_type: "fo", target_type: "fo", access: "online", copy: { ...base, targets } });
+    expect((await go([{ code: "PCBC", name: "A", currency: "SAR" }, { code: "pcbc", name: "B", currency: "SAR" }])).body.error).toMatch(/twice/);
+    expect((await go([{ code: "PCBS", name: "A", currency: "SAR" }])).body.error).toMatch(/being copied/);
+    expect((await go([{ code: "TOOLONG", name: "A", currency: "SAR" }])).body.error).toMatch(/at most 4/);
+  });
+});
