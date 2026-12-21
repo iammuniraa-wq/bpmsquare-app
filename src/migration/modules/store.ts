@@ -1,4 +1,5 @@
-import type { SourceRow, Store } from "../contract";
+import type { Scalar, SourceRow, Store } from "../contract";
+import type { DecisionDetail } from "./cardTypes";
 import type { Answer, StepExtra, StepRow } from "./types";
 
 // Where a project's module files, answers and step states are kept. Bound to one workspace, like Store; a project of another workspace is "not found".
@@ -13,6 +14,18 @@ export type FileSummary = {
   /** A data file that could not be placed, or an entry of a zip that was skipped, and why. */
   note?: string | null;
 };
+export type EvidenceRow = Record<string, Scalar>;
+/** What one target company held when it was read. `rows` is null above the cap: only the count is kept then. */
+export type ThereSnapshot = { at: string; count: number; rows: EvidenceRow[] | null };
+/** What was read from D365 for one item (docs/design/migration-2050.md section 7). `source` null = never read. */
+export type StepEvidence = { source: EvidenceRow[] | null; source_at: string | null; source_count: number | null; there: Record<string, ThereSnapshot>; there_at: string | null };
+export const THERE_ROW_CAP = 5000;
+export const blankEvidence = (): StepEvidence => ({ source: null, source_at: null, source_count: null, there: {}, there_at: null });
+/** One row of dm_module_answers that is a card decision, or a card put off. `key` is the question key of a "decide" card, else "c:" + the card id. */
+export type StoredDecision = { module: string; key: string; value: string | null; detail: DecisionDetail | null; answered_by: string | null; answered_at: string; later_at: string | null };
+/** True for the keys the building uses for decisions that are not question answers. */
+export const isDecisionKey = (key: string): boolean => key.startsWith("c:");
+
 export type StepPatch = Partial<Pick<StepRow, "status" | "file_name" | "columns" | "row_count" | "mapping" | "proposal" | "model" | "checked" | "extra" | "done_by" | "done_at">>;
 
 export interface ModuleStore {
@@ -35,6 +48,22 @@ export interface ModuleStore {
   putRows(projectId: string, module: string, step: string, p: { file_name: string; columns: string[]; rows: SourceRow[] }): Promise<void>;
   /** The data of a step goes away (file, mapping, check, approval); its ticks and typed figures stay. */
   clearStep(projectId: string, module: string, step: string): Promise<void>;
+
+  // ---- the building (migration 0286) ----------------------------------------------------------------------------------------------
+  /** "0286" while the columns of that migration are missing, else null. */
+  pending(projectId: string): Promise<string | null>;
+  /** Every item that has something read, by "module:step". */
+  evidences(projectId: string): Promise<Record<string, StepEvidence>>;
+  /** The source company's records of an item; `rows` null keeps only the count. */
+  putSource(projectId: string, module: string, step: string, p: { rows: EvidenceRow[] | null; count: number }): Promise<void>;
+  /** What one target company holds, under `key` ("test:NEW1"). Above THERE_ROW_CAP only the count is kept. */
+  putThere(projectId: string, module: string, step: string, key: string, rows: EvidenceRow[]): Promise<void>;
+  /** The card decisions and the cards put off, oldest first. */
+  decisions(projectId: string): Promise<StoredDecision[]>;
+  /** Replaces the row of this key; clears "later". */
+  putDecision(projectId: string, module: string, key: string, d: { value: string; detail: DecisionDetail | null }, by: string | null): Promise<void>;
+  /** The card is put off; an answered one is not touched. */
+  putLater(projectId: string, module: string, key: string, by: string | null): Promise<void>;
 }
 
 export const blankStep = (step: string): StepRow => ({
@@ -43,16 +72,26 @@ export const blankStep = (step: string): StepRow => ({
 
 const clone = <T>(v: T): T => structuredClone(v);
 
-/** For tests of the API and the screens. The project is looked up in the base store, so another workspace's id is "not found". */
-export function memoryModuleStore(base: Store, now: () => Date = () => new Date()): ModuleStore {
+/** For tests of the API and the screens. The project is looked up in the base store, so another workspace's id is "not found". `pending: true` behaves like a database where 0286 has not run. */
+export function memoryModuleStore(base: Store, now: () => Date = () => new Date(), o: { pending?: boolean } = {}): ModuleStore {
+  type AnsRow = Answer & { detail: DecisionDetail | null; later_at: string | null; by: string | null; at: string };
   const files = new Map<string, FileRow[]>();
-  const answers = new Map<string, Answer[]>();
+  const answers = new Map<string, AnsRow[]>();
   const steps = new Map<string, StepRow[]>();
   const data = new Map<string, SourceRow[]>();
+  const evidence = new Map<string, StepEvidence>();
   const owned = async (projectId: string): Promise<void> => {
     if (!(await base.project(projectId))) throw Object.assign(new Error("Project not found"), { code: "project" });
   };
+  const needs0286 = (): void => {
+    if (o.pending) throw Object.assign(new Error("column dm_module_steps.source_sealed does not exist"), { code: "42703" });
+  };
   const k = (...p: string[]): string => p.join("\u0001");
+  const plain = (r: AnsRow): Answer => ({ key: r.key, value: r.value, source: r.source });
+  const put = (projectId: string, module: string, row: AnsRow): void => {
+    const list = (answers.get(k(projectId, module)) ?? []).filter((x) => x.key !== row.key);
+    answers.set(k(projectId, module), [...list, clone(row)]);
+  };
   return {
     async files(projectId) {
       await owned(projectId);
@@ -74,12 +113,12 @@ export function memoryModuleStore(base: Store, now: () => Date = () => new Date(
     },
     async answers(projectId, module) {
       await owned(projectId);
-      return clone(answers.get(k(projectId, module)) ?? []);
+      return (answers.get(k(projectId, module)) ?? []).filter((r) => !isDecisionKey(r.key)).map((r) => clone(plain(r)));
     },
-    async saveAnswer(projectId, module, a) {
+    async saveAnswer(projectId, module, a, by) {
       await owned(projectId);
-      const list = (answers.get(k(projectId, module)) ?? []).filter((x) => x.key !== a.key);
-      answers.set(k(projectId, module), [...list, clone(a)]);
+      const old = (answers.get(k(projectId, module)) ?? []).find((x) => x.key === a.key);
+      put(projectId, module, { ...clone(a), detail: old?.detail ?? null, later_at: old?.later_at ?? null, by, at: now().toISOString() });
     },
     async deleteAnswer(projectId, module, key) {
       await owned(projectId);
@@ -121,6 +160,54 @@ export function memoryModuleStore(base: Store, now: () => Date = () => new Date(
       const list = steps.get(k(projectId, module)) ?? [];
       const old = list.find((x) => x.step === step);
       if (old) steps.set(k(projectId, module), [...list.filter((x) => x.step !== step), { ...blankStep(step), extra: { ticks: old.extra.ticks, gl: old.extra.gl } }]);
+    },
+
+    async pending(projectId) {
+      await owned(projectId);
+      return o.pending ? "0286" : null;
+    },
+    async evidences(projectId) {
+      await owned(projectId);
+      needs0286();
+      const out: Record<string, StepEvidence> = {};
+      for (const [key, v] of evidence) if (key.startsWith(`${projectId}\u0001`)) out[key.split("\u0001").slice(1).join(":")] = clone(v);
+      return out;
+    },
+    async putSource(projectId, module, step, p) {
+      await owned(projectId);
+      needs0286();
+      const old = evidence.get(k(projectId, module, step)) ?? blankEvidence();
+      evidence.set(k(projectId, module, step), { ...old, source: p.rows === null ? null : clone(p.rows), source_at: now().toISOString(), source_count: p.count });
+    },
+    async putThere(projectId, module, step, key, rows) {
+      await owned(projectId);
+      needs0286();
+      const old = evidence.get(k(projectId, module, step)) ?? blankEvidence();
+      const at = now().toISOString();
+      evidence.set(k(projectId, module, step), { ...old, there: { ...old.there, [key]: { at, count: rows.length, rows: rows.length > THERE_ROW_CAP ? null : clone(rows) } }, there_at: at });
+    },
+    async decisions(projectId) {
+      await owned(projectId);
+      needs0286();
+      const out: StoredDecision[] = [];
+      for (const [key, list] of answers) {
+        if (!key.startsWith(`${projectId}\u0001`)) continue;
+        const module = key.split("\u0001")[1];
+        for (const r of list) if (isDecisionKey(r.key) || r.detail !== null || r.later_at !== null) out.push({ module, key: r.key, value: r.value, detail: clone(r.detail), answered_by: r.by, answered_at: r.at, later_at: r.later_at });
+      }
+      return out.sort((a, b) => a.answered_at.localeCompare(b.answered_at) || a.key.localeCompare(b.key));
+    },
+    async putDecision(projectId, module, key, d, by) {
+      await owned(projectId);
+      needs0286();
+      put(projectId, module, { key, value: d.value, source: { kind: "user" }, detail: clone(d.detail), later_at: null, by, at: now().toISOString() });
+    },
+    async putLater(projectId, module, key, by) {
+      await owned(projectId);
+      needs0286();
+      const old = (answers.get(k(projectId, module)) ?? []).find((x) => x.key === key);
+      if (old && old.value !== null) return;
+      put(projectId, module, { key, value: null, source: { kind: "user" }, detail: null, later_at: now().toISOString(), by, at: now().toISOString() });
     },
   };
 }

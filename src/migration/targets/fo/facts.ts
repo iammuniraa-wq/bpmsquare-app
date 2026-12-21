@@ -53,9 +53,9 @@ export async function facts(client: OnlineClient, query: FactsQuery): Promise<Ta
   return { companies, dimensions: f ? { ledger: f.ledger?.segments ?? null, fallback: f.fallback?.segments ?? null } : null };
 }
 
-export async function records(client: OnlineClient, p: { set: string; company: string | null; select: string[] }): Promise<Record<string, string>[] | null> {
+export async function records(client: OnlineClient, p: { set: string; company: string | null; select: string[]; filter?: string }): Promise<Record<string, string>[] | null> {
   if (!/^[A-Za-z][A-Za-z0-9_]{1,59}$/.test(p.set) || p.select.some((s) => !/^[A-Za-z][A-Za-z0-9_]{0,59}$/.test(s))) return null;
-  const rows = await read.soft(() => read.list(client, read.path(p.set, { company: p.company, select: p.select.length ? p.select : undefined })), null as Row[] | null);
+  const rows = await read.soft(() => read.list(client, read.path(p.set, { company: p.company, filter: p.filter, select: p.select.length ? p.select : undefined })), null as Row[] | null);
   return rows ? rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, str(v)]))) : null;
 }
 

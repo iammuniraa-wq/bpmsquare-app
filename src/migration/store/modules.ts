@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SourceRow } from "../contract";
 import { notYourProject } from "./shared";
-import { blankStep, type FileRow, type ModuleStore, type StepPatch } from "../modules/store";
+import { blankEvidence, blankStep, isDecisionKey, THERE_ROW_CAP, type EvidenceRow, type FileRow, type ModuleStore, type StepEvidence, type StepPatch, type StoredDecision, type ThereSnapshot } from "../modules/store";
 import type { Answer, AnswerSource, StepRow } from "../modules/types";
 
 // The ModuleStore on Supabase. dm_module_* have RLS on and no policy: this runs on the service-role client, so EVERY query names tenant_id and
@@ -14,6 +14,10 @@ type Res<T> = { data: T | null; error: DbError | null };
 const T = { files: "dm_module_files", answers: "dm_module_answers", steps: "dm_module_steps", projects: "dm_projects" } as const;
 const STEP_COLS = "step,status,file_name,columns,row_count,mapping,proposal,model,checked,extra,done_by,done_at";
 const text = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
+/** The columns migration 0286 adds, read in their own selects so a database where it has not run still serves every older call. */
+const NEW_STEP_COLS = "source_sealed,source_at,source_count,there_sealed,there_at";
+const NEW_ANSWER_COLS = "detail,later_at";
+const isMissingColumn = (e: unknown): boolean => ["42703", "PGRST204"].includes((e as { code?: string } | null)?.code ?? "");
 
 export function supabaseModuleStore(db: SupabaseClient, tenantId: string, opts: ModuleStoreOptions): ModuleStore {
   const now = opts.now ?? (() => new Date());
@@ -65,7 +69,7 @@ export function supabaseModuleStore(db: SupabaseClient, tenantId: string, opts: 
 
     async answers(projectId, module) {
       await owned(projectId);
-      return list(await run(scope(T.answers, projectId).eq("module", module).order("key") as never)).map(toAnswer);
+      return list(await run(scope(T.answers, projectId, "key,value,source").eq("module", module).order("key") as never)).filter((r) => !isDecisionKey(String(r.key))).map(toAnswer);
     },
     async saveAnswer(projectId, module, a, by) {
       await owned(projectId);
@@ -113,6 +117,63 @@ export function supabaseModuleStore(db: SupabaseClient, tenantId: string, opts: 
         status: b.status, file_name: null, columns: [], row_count: 0, rows_sealed: null, mapping: [], proposal: null, model: null, checked: null, done_by: null, done_at: null,
         extra: { ticks: old.extra.ticks, gl: old.extra.gl }, updated_at: iso(),
       }).eq("tenant_id", tenantId).eq("project_id", projectId).eq("module", module).eq("step", step));
+    },
+
+    async pending(projectId) {
+      await owned(projectId);
+      for (const [table, cols] of [[T.steps, NEW_STEP_COLS], [T.answers, NEW_ANSWER_COLS]] as const) {
+        try {
+          await run(scope(table, projectId, cols).limit(1) as never);
+        } catch (e) {
+          if (isMissingColumn(e)) return "0286";
+          throw e;
+        }
+      }
+      return null;
+    },
+    async evidences(projectId) {
+      await owned(projectId);
+      const out: Record<string, StepEvidence> = {};
+      for (const r of list(await run(scope(T.steps, projectId, `module,step,${NEW_STEP_COLS}`) as never))) {
+        if (!r.source_sealed && !r.there_sealed && r.source_count === null) continue;
+        out[`${r.module}:${r.step}`] = {
+          source: r.source_sealed ? (JSON.parse(opts.unseal(String(r.source_sealed))) as EvidenceRow[]) : null,
+          source_at: text(r.source_at), source_count: r.source_count === null || r.source_count === undefined ? null : Number(r.source_count),
+          there: r.there_sealed ? (JSON.parse(opts.unseal(String(r.there_sealed))) as Record<string, ThereSnapshot>) : {}, there_at: text(r.there_at),
+        };
+      }
+      return out;
+    },
+    async putSource(projectId, module, step, p) {
+      await owned(projectId);
+      await run(db.from(T.steps).upsert(own({
+        module, step, source_sealed: p.rows === null ? null : opts.seal(JSON.stringify(p.rows)), source_at: iso(), source_count: p.count, updated_at: iso(),
+      }, projectId), { onConflict: "project_id,module,step" }));
+    },
+    async putThere(projectId, module, step, key, rows) {
+      await owned(projectId);
+      const old = await run<{ there_sealed: string | null } | null>(scope(T.steps, projectId, "there_sealed").eq("module", module).eq("step", step).maybeSingle() as never);
+      const there: Record<string, ThereSnapshot> = old?.there_sealed ? (JSON.parse(opts.unseal(old.there_sealed)) as Record<string, ThereSnapshot>) : blankEvidence().there;
+      const at = iso();
+      there[key] = { at, count: rows.length, rows: rows.length > THERE_ROW_CAP ? null : rows };
+      await run(db.from(T.steps).upsert(own({ module, step, there_sealed: opts.seal(JSON.stringify(there)), there_at: at, updated_at: iso() }, projectId), { onConflict: "project_id,module,step" }));
+    },
+    async decisions(projectId) {
+      await owned(projectId);
+      const rows = list(await run(scope(T.answers, projectId, `module,key,value,answered_by,answered_at,${NEW_ANSWER_COLS}`).order("answered_at").order("key") as never));
+      return rows
+        .filter((r) => isDecisionKey(String(r.key)) || r.detail !== null || r.later_at !== null)
+        .map((r): StoredDecision => ({ module: String(r.module), key: String(r.key), value: text(r.value), detail: (r.detail ?? null) as StoredDecision["detail"], answered_by: text(r.answered_by), answered_at: String(r.answered_at), later_at: text(r.later_at) }));
+    },
+    async putDecision(projectId, module, key, d, by) {
+      await owned(projectId);
+      await run(db.from(T.answers).upsert(own({ module, key, value: d.value, source: { kind: "user" }, detail: d.detail, later_at: null, answered_by: by, answered_at: iso() }, projectId), { onConflict: "project_id,module,key" }));
+    },
+    async putLater(projectId, module, key, by) {
+      await owned(projectId);
+      const old = await run<{ value: string | null } | null>(scope(T.answers, projectId, "value").eq("module", module).eq("key", key).maybeSingle() as never);
+      if (old && old.value !== null) return;
+      await run(db.from(T.answers).upsert(own({ module, key, value: null, source: { kind: "user" }, detail: null, later_at: iso(), answered_by: by, answered_at: iso() }, projectId), { onConflict: "project_id,module,key" }));
     },
   };
   return store;

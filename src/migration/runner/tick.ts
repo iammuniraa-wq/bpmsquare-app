@@ -2,6 +2,8 @@ import type { JobKind, JobRow, ProjectRow, RunRow } from "../contract";
 import type { RunnerDeps } from "./deps";
 import { checkStep, targetValuesStep } from "./check";
 import { companyStep, finishStep, loadStep, runCounts, totalsStep } from "./load";
+import { evidenceStep } from "./evidence";
+import { itemStep } from "./item";
 import { companiesStep, controlStep, readStep } from "./read";
 import type { RState, StepResult, Tick } from "./util";
 import { LEASE_S, MAX_TRIES, RESERVE_MS, RETRY_BASE_MS, StepError, errorText, isoAfter, newTick, retryable } from "./util";
@@ -22,6 +24,8 @@ const STEPS: Record<JobKind, Step> = {
   // A load asks for its own ticket, so no poll job is ever planned; one found in the queue has nothing to do.
   poll: async () => ({ done: true }),
   totals: totalsStep, finish: finishStep,
+  evidence: evidenceStep,
+  item: itemStep,
 };
 
 const withoutTries = (state: RState): RState => {

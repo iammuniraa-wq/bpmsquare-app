@@ -4,6 +4,7 @@ import { setting, SPECS, type Ctx } from "./entities";
 import * as read from "./read";
 import { entityFields, entityFieldsByName, PUBLIC_ENTITY } from "./model";
 import { facts, pushEntity, records } from "./facts";
+import { insert, readKeys, update } from "./write";
 
 // Finance & Operations as the new system. Records go in through Data management packages (dmf.ts); OData is used only for small reads,
 // for creating a company and for reading the totals back (read.ts). Journals arrive unposted.
@@ -49,6 +50,7 @@ export const foTarget: TargetAdapter = {
   entityFieldsByName,
   facts,
   records,
+  writer: { insert, update, keys: readKeys },
   pushEntity,
   entityOf: (object) => PUBLIC_ENTITY[object] ?? null,
 

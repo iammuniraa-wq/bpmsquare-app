@@ -18,6 +18,8 @@ export const WRITE_PAGE = 500;
 export const POLL_WAIT_MS = 3000;
 export const RETRY_BASE_MS = 15_000;
 export const MAX_TRIES = 6;
+/** Seconds to wait after a 429 that names no time (docs/design/migration-2050.md 5.3). */
+export const DEFAULT_WAIT_S = 30;
 /** No new step is started with less than this left of the budget. */
 export const RESERVE_MS = 10_000;
 
@@ -25,7 +27,14 @@ export const RESERVE_MS = 10_000;
  * JobState plus what only the runner reads. `tries`: failed attempts in a row (the store's `attempts` counts every claim, and a long job is claimed many times).
  * `settled`: records of an earlier final load's batch this job has had its answer for, so older jobs naming them no longer count. `handed`: how often the bridge program was given this job. `waiting_since`: since when an online read waits for the old system's export. `after`: the job whose end planned this one, so a step that runs twice plans once. `full`/`reset`: a check of every object counts how often each value is used, from zero.
  */
-export type RState = JobState & { settled?: string[]; tries?: number; after?: string; full?: boolean; reset?: boolean; waiting_since?: string; handed?: number; tag?: string };
+export type RState = JobState & {
+  settled?: string[]; tries?: number; after?: string; full?: boolean; reset?: boolean; waiting_since?: string; handed?: number; tag?: string;
+  /** evidence and item jobs: the item ("ar", "mop"), where the job is, and which company a single-company reading is for. */
+  module?: string; step?: string; phase?: string; company?: string;
+  /** item jobs: the keys still to send, in order, and how many are done. */
+  todo?: { insert: string[]; update: string[] }; done?: number; sent?: number; already?: number; updated?: number; refused?: { key: string; status: number; message: string; kind?: string }[]; refused_count?: number;
+  total?: number; found?: string[]; dropped?: string[];
+};
 
 /** A step failed in a way that trying again cannot mend. */
 export class StepError extends Error {
