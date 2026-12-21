@@ -116,10 +116,10 @@ export interface TenantExtension {
   erpProjectCreateDefaults?(): ProjectCreateOverride | null;
 
   /**
-   * The working days the Production plan board shows (0 = Sunday ... 6 = Saturday) when the person has not picked another set. Return null for
-   * the product default, Monday to Friday.
+   * The starting values of the Production plan: the days the plant works (0 = Sunday ... 6 = Saturday) and the element type codes cast on a
+   * hollow-core line. The workspace changes them on the board's Plant panel. Return null for the product default, Monday to Friday.
    */
-  productionPlanDefaults?(): { workingDays: number[] } | null;
+  productionPlanDefaults?(): { workingDays: number[]; hollowCoreTypes?: string[] } | null;
 
   /**
    * Estimate templates this workspace can start from, on top of the product's own starters. Data only (inputs, rates, rule lines);

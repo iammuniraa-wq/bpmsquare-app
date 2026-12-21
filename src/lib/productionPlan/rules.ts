@@ -1,7 +1,9 @@
-import type { PlanEntry, PlanItem, PlanMould } from "./types";
+import type { BoardKind, DetailField, DetailSource, PieceShape, PlanEntry, PlanItem, PlanMould, PlanSettings } from "./types";
+import { DEFAULT_WORKING_DAYS } from "./types";
 
 // The placement rules of the plant board, pure so the screen, the routes and the tests share one answer. A piece goes on a mould when the
-// drawing behind it is approved, the mould takes its type and the day still has the hours. Messages are plain words for the planner.
+// drawing behind it is approved, the mould takes its type and the day has a free place: one of the mould's castings, or the metres left on a
+// hollow-core line of the same thickness and strands. Hours are information, never a limit. Messages are plain words for the planner.
 
 export const FALLBACK_HOURS = 1;
 export const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -16,8 +18,21 @@ export const isIsoDay = (v: unknown): v is string => typeof v === "string" && IS
 export const addDays = (day: string, n: number): string => iso(utc(day) + n * MS_DAY);
 export const weekdayOf = (day: string): number => new Date(utc(day)).getUTCDay();
 
-/** The Sunday on or before `day`: the first day of the calendar week the board shows. */
-export const weekStartOf = (day: string): string => addDays(day, -weekdayOf(day));
+/** The weekday a working week begins on: the working day that follows the longest rest. Saturday to Thursday starts on Saturday (6). */
+export function firstWeekday(workingDays: readonly number[]): number {
+  const set = new Set(workingDays);
+  let best = 0, rest = -1;
+  for (let d = 0; d < 7; d++) {
+    if (!set.has(d)) continue;
+    let gap = 0;
+    while (gap < 7 && !set.has((d + 6 - gap) % 7)) gap++;
+    if (gap > rest) { rest = gap; best = d; }
+  }
+  return best;
+}
+
+/** The first day of the working week `day` falls in. `first` is the weekday it begins on (0 = Sunday). */
+export const weekStartOf = (day: string, first = 0): string => addDays(day, -((weekdayOf(day) - first + 7) % 7));
 
 /** The working days of the week that starts on `weekStart`, in date order. An empty set reads as all seven days. */
 export function weekDays(weekStart: string, workingDays: readonly number[]): string[] {
@@ -66,48 +81,90 @@ export function elementLock(input: { revisionStatus: string | null; approval: "p
   return null;
 }
 
-// ── Placement ───────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── Settings ─────────────────────────────────────────────────────────────
+
+const dayList = (v: unknown): number[] | null => (Array.isArray(v) ? [...new Set(v.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6))] : null);
+
+/** What the workspace saved over the starting values of its extension. An empty set of working days is never kept. */
+export function resolvePlanSettings(raw: unknown, defaults: Partial<PlanSettings> | null): PlanSettings {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const days = dayList(o.workingDays);
+  const closed = Array.isArray(o.closedDays) ? [...new Set(o.closedDays.filter(isIsoDay))].sort().slice(0, 400) : defaults?.closedDays ?? [];
+  const hc = Array.isArray(o.hollowCoreTypes) ? [...new Set(o.hollowCoreTypes.map((t) => String(t).trim().toUpperCase()).filter((t) => t && t.length <= 30))].slice(0, 40) : defaults?.hollowCoreTypes ?? [];
+  return { workingDays: days?.length ? days : defaults?.workingDays?.length ? [...defaults.workingDays] : [...DEFAULT_WORKING_DAYS], closedDays: [...closed], hollowCoreTypes: [...hc] };
+}
+
+export const isWorkday = (day: string, s: Pick<PlanSettings, "workingDays" | "closedDays">): boolean => s.workingDays.includes(weekdayOf(day)) && !s.closedDays.includes(day);
+
+/** The board an item belongs to: what a person said, else its type code, else the words of its type. */
+export const boardOf = (said: BoardKind | null | undefined, typeCode: string | null, typeName: string | null, hollowCoreTypes: readonly string[]): BoardKind =>
+  said ?? (typeCode && hollowCoreTypes.includes(typeCode.toUpperCase()) ? "hollow_core" : /hollow[\s-]?core/i.test(typeName ?? "") ? "hollow_core" : "precast");
+
+// ── Placement ────────────────────────────────────────────────────────────
 
 export const mouldTakes = (m: Pick<PlanMould, "accepts">, typeCode: string | null): boolean =>
   m.accepts.length === 0 || (typeCode !== null && m.accepts.some((a) => a.toLowerCase() === typeCode.toLowerCase()));
 
-export function usedHours(entries: readonly Pick<PlanEntry, "id" | "mould_id" | "plan_date" | "hours">[], mouldId: string, day: string, exceptIds: readonly string[] = []): number {
-  return round2(entries.filter((e) => e.mould_id === mouldId && e.plan_date === day && !exceptIds.includes(e.id)).reduce((s, e) => s + e.hours, 0));
+/** Out of use on that day. No first day = never down; no last day = until it is switched back. */
+export const isDown = (m: Pick<PlanMould, "down_from" | "down_to">, day: string): boolean => m.down_from !== null && day >= m.down_from && (m.down_to === null || day <= m.down_to);
+
+export const mouldLabel = (m: Pick<PlanMould, "name" | "table_no" | "slot">): string => (m.table_no !== null ? `${m.table_no}${m.slot ?? ""}` : m.name);
+
+export type OnBoard = Pick<PlanEntry, "id" | "mould_id" | "plan_date" | "slot_no" | "length_m" | "thickness_mm" | "strands">;
+export const LINE_LENGTH_M = 125;
+const EPS = 1e-6;
+
+export type LineState = { used: number; length: number; left: number; thickness_mm: number | null; strands: number | null; count: number };
+/** What a hollow-core line already holds on one day. */
+export function lineState(m: Pick<PlanMould, "id" | "length_m">, day: string, entries: readonly OnBoard[], exceptId: string | null = null): LineState {
+  const on = entries.filter((e) => e.mould_id === m.id && e.plan_date === day && e.id !== exceptId);
+  const used = Math.round(on.reduce((s, e) => s + (e.length_m ?? 0), 0) * 1000) / 1000, length = m.length_m ?? LINE_LENGTH_M;
+  return { used, length, left: Math.max(0, Math.round((length - used) * 1000) / 1000), thickness_mm: on[0]?.thickness_mm ?? null, strands: on[0]?.strands ?? null, count: on.length };
 }
 
-export const roomLeft = (m: Pick<PlanMould, "capacity_hours">, used: number): number => round2(Math.max(0, m.capacity_hours - used));
-
-/** How many pieces of `hours` each still fit on a mould that has `room` hours left. */
-export const piecesThatFit = (room: number, hours: number): number => (hours <= 0 ? Number.MAX_SAFE_INTEGER : Math.floor((room + 1e-9) / hours));
+/** The lowest free casting of the day on a precast mould, or null when the day is full. */
+export function freeSlot(m: Pick<PlanMould, "id" | "casts_per_day">, day: string, entries: readonly OnBoard[], exceptId: string | null = null): number | null {
+  const on = entries.filter((e) => e.mould_id === m.id && e.plan_date === day && e.id !== exceptId);
+  if (on.length >= m.casts_per_day) return null;
+  const used = new Set(on.map((e) => e.slot_no));
+  for (let n = 1; n <= m.casts_per_day; n++) if (!used.has(n)) return n;
+  return null;
+}
 
 export type PlaceInput = {
-  element: Pick<PlanItem, "sku" | "type_code" | "lock" | "remaining"> & { hours: number };
+  element: Pick<PlanItem, "sku" | "type_code" | "lock" | "remaining" | "board" | "shape">;
   mould: PlanMould;
   day: string;
-  /** What is already on the board (any week is fine; only this mould and day count). */
-  entries: readonly Pick<PlanEntry, "id" | "mould_id" | "plan_date" | "hours">[];
-  /** Pieces to put there. */
-  count: number;
-  /** A piece that moves: it leaves its old place, so its hours do not count twice, and it needs no free piece of the item. */
-  moving?: Pick<PlanEntry, "id" | "mould_id" | "plan_date"> | null;
+  today: string;
+  settings: Pick<PlanSettings, "workingDays" | "closedDays">;
+  /** What is already on the board (any day is fine; only this mould and day count). */
+  entries: readonly OnBoard[];
+  /** The id of a piece that moves: it leaves its old place and needs no free piece of the item. */
+  movingId?: string | null;
 };
+
+const strandText = (n: number | null) => (n === null ? "no strand pattern" : `${n} strands`);
 
 /** Null = it fits; otherwise the one reason, in words. */
 export function placementProblem(p: PlaceInput): string | null {
-  const { element: e, mould: m } = p;
+  const { element: e, mould: m, day } = p, name = mouldLabel(m);
   if (e.lock) return `${e.sku} waits for an approved drawing`;
-  if (!m.active) return `${m.name} is switched off`;
-  if (!mouldTakes(m, e.type_code)) {
-    const takes = m.accepts.join(", ");
-    return `${m.name} takes ${takes}; ${e.sku} is ${e.type_code ?? "not typed"}`;
+  if (day <= p.today) return "That day has passed or is running. Pick a later day.";
+  if (!isWorkday(day, p.settings)) return `The plant does not work on ${day}`;
+  if (!m.active) return `${name} is switched off`;
+  if (isDown(m, day)) return `${name} is down on ${day}`;
+  if (m.board !== e.board) return e.board === "hollow_core" ? `${e.sku} is hollow core and needs a line` : `${e.sku} is not hollow core and needs a mould`;
+  if (!mouldTakes(m, e.type_code)) return `${name} takes ${m.accepts.join(", ")}; ${e.sku} is ${e.type_code ?? "not typed"}`;
+  if (!p.movingId && e.remaining < 1) return `All pieces of ${e.sku} are planned`;
+  if (m.board === "precast") {
+    if (freeSlot(m, day, p.entries, p.movingId ?? null) !== null) return null;
+    return m.casts_per_day === 1 ? "That place is taken: one casting per mould per day" : `${name} already has its ${m.casts_per_day} castings on ${day}`;
   }
-  if (!p.moving && e.remaining < p.count) return e.remaining === 0 ? `All pieces of ${e.sku} are planned` : `Only ${e.remaining} piece${e.remaining === 1 ? "" : "s"} of ${e.sku} left to plan`;
-  const room = roomLeft(m, usedHours(p.entries, m.id, p.day, p.moving ? [p.moving.id] : []));
-  const need = round2(e.hours * p.count);
-  if (need > room) {
-    const day = p.day;
-    return room <= 0 ? `${m.name} is full on ${day}` : `${m.name} has ${room} h left on ${day}; ${p.count > 1 ? `${p.count} pieces of ${e.sku} need` : `${e.sku} needs`} ${need} h`;
-  }
+  const s = e.shape, len = (s.width_mm ?? 0) / 1000;
+  if (!s.width_mm || !s.thickness_mm) return `${e.sku} needs its length and thickness first`;
+  const line = lineState(m, day, p.entries, p.movingId ?? null);
+  if (line.count && (line.thickness_mm !== s.thickness_mm || line.strands !== s.strands)) return `This line is ${line.thickness_mm} mm with ${strandText(line.strands)}. ${e.sku} is ${s.thickness_mm} mm with ${strandText(s.strands)}.`;
+  if (line.used + len > line.length + EPS) return `This line is full: ${line.length} m is the limit`;
   return null;
 }
 
@@ -122,4 +179,44 @@ export function freePieceNumbers(pieces: number, taken: Iterable<number>, count:
 /** A released piece moves with a new date for its D365 order; a cast piece never moves. */
 export function moveProblem(e: Pick<PlanEntry, "status" | "sku">): string | null {
   return e.status === "cast" ? `${e.sku} is cast and cannot move` : null;
+}
+
+// ── What a piece looks like ──────────────────────────────────────────────
+
+export const EMPTY_SHAPE: PieceShape = { width_mm: null, height_mm: null, thickness_mm: null, openings: null, strands: null };
+
+const numeric = (v: unknown): number | null => { const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN; return Number.isFinite(n) && n > 0 ? n : null; };
+const attr = (attrs: Record<string, unknown>, re: RegExp): { mm: number } | null => {
+  for (const [k, v] of Object.entries(attrs)) { const n = numeric(v); if (n && re.test(k)) return { mm: Math.round(/\(\s*mm\s*\)/i.test(k) ? n : /\(\s*cm\s*\)/i.test(k) ? n * 10 : n >= 50 ? n : n * 1000) }; }
+  return null;
+};
+
+/** The size of one piece from its schedule columns (HEIGHT, WIDTH, THICK) and its stated length. On a hollow-core slab the length is what counts along the line. */
+export function shapeOfAttrs(attrs: Record<string, unknown>, length_m: number | null, board: BoardKind): PieceShape {
+  const h = attr(attrs, /^\s*height\b/i)?.mm ?? null, w = attr(attrs, /^\s*width\b/i)?.mm ?? null, t = attr(attrs, /^\s*(thick|thickness)\b/i)?.mm ?? null;
+  const l = attr(attrs, /^\s*(length|span)\b/i)?.mm ?? (length_m && length_m > 0 ? Math.round(length_m * 1000) : null);
+  if (board === "hollow_core") return { width_mm: l ?? (h && w ? Math.max(h, w) : h ?? w), height_mm: l ? w : h && w ? Math.min(h, w) : null, thickness_mm: t, openings: null, strands: null };
+  return { width_mm: w ?? l, height_mm: h, thickness_mm: t, openings: null, strands: null };
+}
+
+/** The drawing's values under what was read or typed for the item: a value a person or the reader gave wins, field by field. */
+export function mergeShape(base: PieceShape, over: Partial<PieceShape> | null, given: Partial<Record<DetailField, DetailSource>>): { shape: PieceShape; sources: Partial<Record<DetailField, DetailSource>> } {
+  const shape: PieceShape = { ...base }, sources: Partial<Record<DetailField, DetailSource>> = {};
+  for (const k of Object.keys(EMPTY_SHAPE) as (keyof PieceShape)[]) {
+    if (over && over[k] !== null && over[k] !== undefined) { (shape as Record<string, unknown>)[k] = over[k]; sources[k] = given[k] ?? "user"; }
+    else if (base[k] !== null) sources[k] = "drawing";
+  }
+  return { shape, sources };
+}
+
+/** Openings as they may be stored: whole millimetres, inside the panel, at most 24. Null = the input is not a list of rectangles. */
+export function cleanOpenings(v: unknown, size: Pick<PieceShape, "width_mm" | "height_mm">): PieceShape["openings"] {
+  if (!Array.isArray(v) || v.length > 24) return null;
+  const out = [];
+  for (const o of v as Record<string, unknown>[]) {
+    const [x, y, w, h] = [o?.x, o?.y, o?.w, o?.h].map((n) => (typeof n === "number" && Number.isFinite(n) ? Math.round(n) : NaN));
+    if (!(x >= 0 && y >= 0 && w > 0 && h > 0) || (size.width_mm && x + w > size.width_mm) || (size.height_mm && y + h > size.height_mm)) return null;
+    out.push({ x, y, w, h });
+  }
+  return out;
 }

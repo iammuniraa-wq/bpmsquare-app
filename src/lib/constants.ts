@@ -1640,6 +1640,9 @@ export type TenantConfig = {
   // The rule set of "Create items and BOM" on a contract project (released drawing element -> finished item, components, route proposal). Read through
   // resolveConfig() in src/lib/elementItems/config.ts; the starting set comes from the workspace's extension (elementItemDefaults), never from here.
   element_items?: ElementItemConfig;
+  // The Production plan's working days, closed days and hollow-core type codes. Read through resolvePlanSettings() in src/lib/productionPlan/rules.ts;
+  // the starting values come from the workspace's extension (productionPlanDefaults).
+  production_plan?: { workingDays?: number[]; closedDays?: string[]; hollowCoreTypes?: string[] };
   /** Dashboard blocks that carry their own content rather than the tenant's
    * data (owner request 2026-09-20: "if the client is not using the system
    * there is no data to represent"). Both default OFF and are set by a
