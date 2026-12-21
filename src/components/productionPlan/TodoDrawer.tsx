@@ -39,14 +39,15 @@ export default function TodoDrawer() {
 
   const row = (i: PlanItem) => {
     const picked = ui.pick?.kind === "item" && ui.pick.itemId === i.id;
-    const vol = m3(i.volume_m3) ?? (sort === "volume" ? "volume not known" : null);
+    const vol = m3(i.volume_m3);
+    const missing = [i.lock, !sizeKnown(i) && "size not known", sort === "volume" && !vol && "volume not known"].filter(Boolean).join(", ");
     const facts = [hc && i.shape.width_mm ? `${(i.shape.width_mm / 1000).toFixed(1)} m` : null, vol, i.project_name].filter(Boolean).join(", ");
     return (
       <button key={i.id} type="button" className={`${v.todo} ${picked ? v.todoPick : ""} ${i.lock ? v.todoLocked : ""}`} aria-pressed={picked} data-guide="plan.todo.row" title={i.lock_why ?? undefined}
         {...(i.lock ? {} : { "data-drag": `${hc ? "line" : "item"}:${i.id}`, "data-lens": `${i.id}|||` })} onClick={() => choose(i)}>
         <span className={v.thumb}><PieceThumb look={lookOf(i)} pxPerM={hc ? 4 : 8.5} /></span>
         <span><b>{i.sku}</b><small className={v.one}>{facts}</small>
-          {(i.lock || !sizeKnown(i)) && <small>{[i.lock, !sizeKnown(i) && (i.lock ? "size not known" : "Size not known")].filter(Boolean).join(", ")}</small>}</span>
+          {missing && <small>{missing[0].toUpperCase() + missing.slice(1)}</small>}</span>
         <span className={v.q}>{i.remaining} of {i.pieces} left</span>
       </button>
     );
