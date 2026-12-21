@@ -37,7 +37,7 @@ export function fileRows(data: ModulesView | null, results: { intake: Intake; fi
   for (const f of data?.files ?? []) {
     if (seen.has(f.name)) continue;
     const detail = f.kind === "data" ? ` · ${plural(f.rows, "row")}, ${plural(f.columns, "column")}` : f.summary.pages ? ` · ${f.summary.pages} pages` : "";
-    const taken = f.kind === "requirements" ? ` · ${plural(f.summary.taken ?? 0, "answer")} taken` : "";
+    const taken = f.kind === "requirements" ? ` · ${plural(f.summary.taken ?? 0, "answer")} taken${f.summary.refused ? ` · ${f.summary.refused} refused` : ""}` : "";
     out.push({ key: f.id, name: f.name, text: `${kindLabel(f)}${detail}${taken}`, choices: [], file: null, fileId: f.id });
   }
   return out;

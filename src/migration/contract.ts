@@ -460,7 +460,7 @@ export type NextAction = {
   /** tab:<id> | object:<object>:<tab> | connect:<role> | bridge | upload | read | run | sign | final | none */
   action: string;
 };
-export type ObjectView = { id: ObjectId; label: string; group: GroupId; included: boolean; total: number; ready: number; waiting: number; loaded: number; failed: number; supported: boolean };
+export type ObjectView = { id: ObjectId; label: string; group: GroupId; included: boolean; total: number; ready: number; waiting: number; loaded: number; failed: number; supported: boolean; /** Left out on purpose by a rule (only active customers move). Part of total. */ skipped?: number };
 export type SystemView = { role: SystemRole; product: SourceType; config: SystemConfig; has_secret: boolean; status: SystemStatus; message: string | null };
 export type RunView = Omit<RunRow, "tenant_id" | "project_id" | "started_by">;
 export type ProjectListItem = Pick<ProjectRow, "id" | "ref" | "name" | "kind" | "source_type" | "target_type" | "stage" | "created_at"> & { total: number; ready: number };

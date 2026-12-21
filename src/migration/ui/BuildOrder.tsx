@@ -41,7 +41,8 @@ function readOpen(id: string): Record<string, boolean> | null {
 export function PrereqCard({ view, busy, onCheck, onOpenConnection }: { view: BuildView; busy: boolean; onCheck: () => void; onOpenConnection: () => void }) {
   const bad = view.prereqs.filter((r) => r.state === "missing").length;
   const choose = view.prereqs.filter((r) => r.state === "decide").length;
-  const head = !view.read_at ? pill("Not checked", "neutral") : bad ? pill(`${bad} missing`, "bad") : choose ? pill(`${plural(choose, "choice")} to make`, "warn") : pill("Ready", "ok");
+  const unread = view.prereqs.filter((r) => r.state === "unread").length;
+  const head = !view.read_at ? pill("Not checked", "neutral") : bad ? pill(`${bad} missing`, "bad") : choose ? pill(`${plural(choose, "choice")} to make`, "warn") : unread ? pill(`${unread} not read`, "warn") : pill("Ready", "ok");
   return (
     <section className={s.card} aria-label="Prerequisites">
       <div className={s.cardHead}>

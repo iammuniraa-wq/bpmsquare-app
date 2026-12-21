@@ -67,8 +67,9 @@ async function correctionsOf(deps: ApiDeps, p: ProjectRow, def: ModuleDef, store
       });
     } else if (s.kind === "object") {
       const o = ctx.objects.get(s.object);
-      if (!o || !o.failed) continue;
-      steps.push({ id: s.id, label: s.label, kind: "object", rows: o.total, problems: o.failed, fields: [], kinds: [], issues: [], more: 0, object: s.object, shared_warning: null });
+      const problems = o ? o.failed + o.waiting : 0;
+      if (!o || !problems) continue;
+      steps.push({ id: s.id, label: s.label, kind: "object", rows: o.total, problems, fields: [], kinds: [], issues: [], more: 0, object: s.object, shared_warning: null });
     }
   }
   return { steps };

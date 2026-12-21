@@ -62,13 +62,13 @@ export function toProfiles(raw: unknown, mode: "one" | "group", groups: readonly
     const why = typeof p.why === "string" ? p.why.trim().slice(0, 140) : "";
     if (mode === "one") {
       if (rows.length) break;
-      rows.push({ row: { PostingProfile: PROFILE, AccountCode: "All", AccountRelation: null, SummaryAccount: account.number, Description: account.name.slice(0, 60) }, why });
+      rows.push({ row: { PostingProfile: PROFILE, AccountCode: "All", AccountOrGroupNumber: null, SummaryMainAccountIdDisplayValue: account.number, Description: account.name.slice(0, 60) }, why });
       continue;
     }
     const group = byCode.get(g.toLowerCase());
     if (!group || done.has(group.code)) continue;
     done.add(group.code);
-    rows.push({ row: { PostingProfile: PROFILE, AccountCode: "Group", AccountRelation: group.code, SummaryAccount: account.number, Description: group.name.slice(0, 60) }, why });
+    rows.push({ row: { PostingProfile: PROFILE, AccountCode: "Group", AccountOrGroupNumber: group.code, SummaryMainAccountIdDisplayValue: account.number, Description: group.name.slice(0, 60) }, why });
   }
   return { rows, missing: mode === "one" ? [] : groups.filter((g) => !done.has(g.code)).map((g) => g.code) };
 }

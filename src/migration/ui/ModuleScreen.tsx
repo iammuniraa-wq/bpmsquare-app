@@ -139,7 +139,7 @@ export function WhatTab({ view, onOpen, onList, onMove }: { view: ModuleView; on
           </section>
         );
       })}
-      {view.what.signoff.map((x) => (
+      {view.what.signoff.filter((x) => !view.what.groups.some((g) => g.rows.some((r) => r.step === x.id))).map((x) => (
         <section key={x.id} className={s.card} aria-label={x.label}>
           <button type="button" className={m.st} style={{ gridTemplateColumns: "26px minmax(0, 1fr)" }} onClick={() => onOpen(x.id)}>
             <span className={`${m.dot} ${dotClass(x.status.state)}`} aria-hidden="true">{x.status.state === "done" ? "✓" : ""}</span>
@@ -223,12 +223,10 @@ export default function ModuleScreen({ id, module, onBack }: { id: string; modul
 
   return (
     <div>
-      <div className={`bpm-page-header ${s.head}`}>
-        <div className={s.headMain}>
-          <button type="button" className={s.back} aria-label="Back to the modules" onClick={onBack}>←</button>
-          <h1 className="bpm-page-header-title" tabIndex={-1}>{view.label}</h1>
-          <span className={s.ref}>Document section {view.frd}</span>
-        </div>
+      <div className={s.headMain} style={{ margin: "2px 0 8px" }}>
+        <button type="button" className={s.back} aria-label="Back to the modules" onClick={onBack}>←</button>
+        <h2 tabIndex={-1} style={{ margin: 0, fontSize: 20 }}>{view.label}</h2>
+        <span className={s.ref}>Document section {view.frd}</span>
       </div>
       {view.target_note ? <div className={`${s.note} ${s.note_warn}`} role="status"><span>{view.target_note}</span></div> : null}
       {error ? <div className={`${s.note} ${s.note_bad}`} role="alert"><span>{error}</span><div className={s.r}><Button size="sm" onClick={() => setError(null)}>Close</Button></div></div> : null}

@@ -16,7 +16,7 @@ export default function StartPanel({ onClose, onCopy }: { onClose: () => void; o
     <SidePanel title="Start" onClose={onClose}>
       <div className={s.panel}>
         {START_WAYS.map((w) => (
-          <div key={w.id} className={s.tiles}>
+          <div key={w.id} className={s.tiles} style={{ gridTemplateColumns: "1fr", padding: 0 }}>
             <div className={s.tile}>
               <b>{w.title}</b><small>{w.note}</small>
               <div style={{ marginTop: 8 }}>

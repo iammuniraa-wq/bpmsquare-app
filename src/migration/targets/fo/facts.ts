@@ -4,7 +4,7 @@ import { encodeTicket, send } from "./dmf";
 import * as read from "./read";
 
 // Read-only looks at the new system for the prerequisite check, the build-order levels and the "In D365" tab; and the one write of a module step.
-// UNVERIFIED as a group: LegalEntities (country field), Ledgers (FiscalCalendar field), NumberSequences, and every collection a probe or a step names.
+// UNVERIFIED as a group: LegalEntities (country field), Ledgers (FiscalCalendar field) and every collection a probe or a step names.
 // Whatever D365 does not answer comes back as null ("could not be read"), never as "missing".
 
 type Row = Record<string, unknown>;
@@ -20,6 +20,9 @@ async function hasRecord(client: OnlineClient, set: string, company: string | nu
   }, null as number | null);
 }
 
+/** D365 names a sequence by its data type. Names read from PCBS UAT, 2026-12-21; the text is what the module asks for. */
+const SEQUENCE_NAMES: Record<string, string> = { CustAccount: "Customer account", CustInvoiceId: "Customer invoice", CustPaymVoucher: "Customer payment voucher" };
+
 export async function facts(client: OnlineClient, query: FactsQuery): Promise<TargetFacts> {
   const entities = await read.soft(() => read.list(client, read.path("LegalEntities")), [] as Row[]);
   const by = new Map(entities.map((r) => [str(r.LegalEntityId).toUpperCase(), r] as const));
@@ -33,7 +36,7 @@ export async function facts(client: OnlineClient, query: FactsQuery): Promise<Ta
     }
     const ledgerRows = await read.soft(() => read.list(client, read.path("Ledgers", { filter: `LegalEntityId eq ${q(raw)}` })), [] as Row[]);
     const ledger = ledgerRows.find((r) => str(r.LegalEntityId).toUpperCase() === code) ?? null;
-    const seqRows = await read.soft(() => read.list(client, read.path("NumberSequences", { company: raw })), null as Row[] | null);
+    const seqRows = await read.soft(() => read.list(client, read.path("NumberSequencesV2References", { filter: `ScopeValue eq ${q(raw)}` })), null as Row[] | null);
     const probes: Record<string, number | null> = {};
     for (const p of query.probes) probes[p.id] = await hasRecord(client, p.set, p.company ? raw : null);
     companies[code] = {
@@ -42,7 +45,7 @@ export async function facts(client: OnlineClient, query: FactsQuery): Promise<Ta
       country: str(le.Country ?? le.CountryRegionId ?? le.AddressCountryRegionId) || null,
       chart: ledger ? str(ledger.ChartOfAccounts) || null : null,
       calendar: !ledger ? false : "FiscalCalendar" in ledger ? !!str(ledger.FiscalCalendar) : null,
-      sequences: seqRows ? seqRows.map((r) => Object.values(r).filter((v): v is string => typeof v === "string").join(" ")) : null,
+      sequences: seqRows ? seqRows.filter((r) => str(r.NumberSequenceCode)).map((r) => SEQUENCE_NAMES[str(r.DataTypeName)] ?? str(r.DataTypeName)) : null,
       probes,
     };
   }

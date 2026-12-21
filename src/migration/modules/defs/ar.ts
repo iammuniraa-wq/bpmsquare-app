@@ -11,14 +11,15 @@ const d = (name: string, label: string, o: Partial<EntityField> = {}): EntityFie
 
 const YN = ["Yes", "No"];
 
-// UNVERIFIED, every step made by codes() below: the entity name (as Data management would show it) and its field names are best guesses from the D365 menu
+// `public` is a name READ from a live D365 (PCBS UAT, 2026-12-21, /metadata/PublicEntities), with its real key fields. A step without it is still UNVERIFIED:
+// UNVERIFIED, every step made by codes() below without `public`: the entity name (as Data management would show it) and its field names are best guesses from the D365 menu
 // names, NOT read from a system. Each stays unverified until "Read every field" (entityFieldsByName) has read the entity from the project's D365 test
 // system, which replaces the field list; an entity that does not exist there becomes a manual item. Do not treat these names as facts.
 const words = (label: string): string => label.toLowerCase().replace(/[^a-z0-9]+/g, ".?");
-const codes = (id: string, label: string, group: string, part: string | undefined, entity: string, key: string, keyLabel: string, o: { on?: string; extra?: EntityField[]; section?: string } = {}): StepDef => ({
+const codes = (id: string, label: string, group: string, part: string | undefined, entity: string, key: string, keyLabel: string, o: { on?: string; extra?: EntityField[]; section?: string; public?: string; shared?: boolean; note?: string | null } = {}): StepDef => ({
   id, kind: "entity", label, group, part, on: o.on, section: o.section,
   signals: { names: [words(label)], headings: [key.toLowerCase()] },
-  entity: { name: entity, fields: [t(key, keyLabel, { key: true, required: true, max: 20 }), t("Description", "Description", { max: 60 }), ...(o.extra ?? [])] },
+  entity: { name: entity, public: o.public, shared: o.shared, fields: [t(key, keyLabel, { key: true, required: true, max: 20 }), ...(o.note === null ? [] : [t(o.note ?? "Description", "Description", { max: 60 })]), ...(o.extra ?? [])] },
 });
 const SET = "AR set-up";
 const MASTERS = "AR masters";
@@ -58,9 +59,10 @@ const defined: StepDef[] = [
     signals: { names: ["posting.?profiles?"], headings: ["postingprofile", "summaryaccount", "accountrelation"] },
     entity: {
       name: "Customer posting profiles",
+      public: "CustomerPostingProfileLine",
       fields: [
-        t("PostingProfile", "Posting profile", { key: true, required: true, max: 10 }), t("AccountCode", "Account code", { key: true, required: true }), t("AccountRelation", "Customer group"),
-        t("SummaryAccount", "Receivables account", { required: true }), t("Description", "Description", { max: 60 }),
+        t("PostingProfile", "Posting profile", { key: true, required: true, max: 10 }), t("AccountCode", "Account code", { key: true, required: true }), t("AccountOrGroupNumber", "Customer group", { key: true }),
+        t("SummaryMainAccountIdDisplayValue", "Receivables account", { required: true }), t("Description", "Description", { max: 60 }),
       ],
     },
   },
@@ -183,19 +185,19 @@ const defined: StepDef[] = [
     },
   },
   // ---- new steps, one for each item of D365 that the cockpit loads (docs/design/migration-lean.md, "D365 coverage") -------------------------------------
-  codes("payd", "Payment days", SET, "Payments setup", "Payment days", "PaymentDayId", "Payment day"),
-  codes("psch", "Payment schedules", SET, "Payments setup", "Payment schedules", "PaymentSchedule", "Payment schedule", { on: "instalments" }),
-  codes("cdisc", "Cash discounts", SET, "Payments setup", "Cash discounts", "CashDiscountCode", "Cash discount", { on: "cashdisc", extra: [n("Percent", "Percent"), n("NumberOfDays", "Days")] }),
+  codes("payd", "Payment days", SET, "Payments setup", "Payment days", "Name", "Payment day", { public: "PaymentDay" }),
+  codes("psch", "Payment schedules", SET, "Payments setup", "Payment schedules", "Name", "Payment schedule", { on: "instalments", public: "PaymentSchedule" }),
+  codes("cdisc", "Cash discounts", SET, "Payments setup", "Cash discounts", "CashDiscountCode", "Cash discount", { on: "cashdisc", public: "CashDiscount", extra: [n("Percent", "Percent"), n("NumberOfDays", "Days")] }),
   codes("nag", "Netting agreements", SET, "Payments setup", "Netting agreements", "NettingAgreement", "Netting agreement", { on: "netting" }),
   codes("nrul", "Netting rules", SET, "Payments setup", "Netting rules", "NettingRule", "Netting rule", { on: "netting" }),
-  codes("reason", "Customer reason codes", SET, "Codes, forms and retention", "Customer reason codes", "ReasonCode", "Reason code"),
-  codes("wo", "Customer write-off reason codes", SET, "Codes, forms and retention", "Customer write-off reason codes", "WriteOffReasonCode", "Write-off reason code"),
+  codes("reason", "Customer reason codes", SET, "Codes, forms and retention", "Customer reason codes", "ReasonCodeId", "Reason code", { public: "ReasonCode", shared: true }),
+  codes("wo", "Customer write-off reason codes", SET, "Codes, forms and retention", "Customer write-off reason codes", "WriteOffReason", "Write-off reason code", { public: "WriteOffFinancialReasonsSetup", note: "WriteOffDescription" }),
   codes("origin", "Invoice origin codes", SET, "Codes, forms and retention", "Invoice origin codes", "InvoiceOriginCode", "Invoice origin code"),
   codes("fnotes", "Form notes", SET, "Codes, forms and retention", "Form notes", "FormNoteCode", "Form note", { extra: [t("Note", "Note text", { max: 250 })] }),
   codes("edoc", "Electronic document property types", SET, "Codes, forms and retention", "Electronic document property types", "PropertyType", "Property type", { on: "zatca" }),
-  codes("bcls", "Billing classifications", SET, "Codes, forms and retention", "Billing classifications", "BillingClassification", "Billing classification", { on: "billing" }),
-  codes("bcode", "Billing codes", SET, "Codes, forms and retention", "Billing codes", "BillingCode", "Billing code", { on: "billing" }),
-  codes("bfld", "Billing code custom fields", SET, "Codes, forms and retention", "Billing code custom fields", "CustomFieldName", "Custom field", { on: "billing" }),
+  codes("bcls", "Billing classifications", SET, "Codes, forms and retention", "Billing classifications", "BillingClassification", "Billing classification", { on: "billing", public: "BillingClassification" }),
+  codes("bcode", "Billing codes", SET, "Codes, forms and retention", "Billing codes", "BillingCode", "Billing code", { on: "billing", public: "BillingCodeVersion", note: "BillingCodeDescription" }),
+  codes("bfld", "Billing code custom fields", SET, "Codes, forms and retention", "Billing code custom fields", "CustomField", "Custom field", { on: "billing", public: "BillingCodeCustomField", note: null }),
   codes("achg", "Auto charges", SET, "Codes, forms and retention", "Auto charges", "AutoChargeCode", "Auto charge", { on: "charges" }),
   codes("cchg", "Customer charge groups", SET, "Codes, forms and retention", "Customer charge groups", "CustomerChargeGroup", "Customer charge group", { on: "charges" }),
   codes("dchg", "Delivery charges groups", SET, "Codes, forms and retention", "Delivery charges groups", "DeliveryChargeGroup", "Delivery charge group", { on: "charges" }),
@@ -208,11 +210,11 @@ const defined: StepDef[] = [
     // UNVERIFIED: the entity name and every field below.
     entity: { name: "Credit and collections parameters", fields: [t("ParametersKey", "Key", { key: true, required: true }), t("InterestCode", "Default interest code"), t("CollectionLetterSequence", "Collection letter sequence"), b("ActivateCreditManagement", "Credit management on")] },
   },
-  codes("rkterm", "Rank payment terms", SET, "Credit management", "Rank payment terms", "PaymentTerm", "Payment terms", { on: "credit", extra: [n("Rank", "Rank")] }),
-  codes("cmr", "Credit management reasons", SET, "Credit management", "Credit management reasons", "CreditManagementReason", "Reason", { on: "credit" }),
-  codes("cmg", "Credit management groups", SET, "Credit management", "Credit management groups", "CreditManagementGroup", "Credit management group", { on: "credit" }),
-  codes("acst", "Account statuses", SET, "Credit management", "Account statuses", "AccountStatus", "Account status", { on: "credit", extra: [b("Blocked", "Blocked")] }),
-  codes("rkdisc", "Rank settlement discounts", SET, "Credit management", "Rank settlement discounts", "CashDiscountCode", "Cash discount", { on: "cashdisc", extra: [n("Rank", "Rank")] }),
+  codes("rkterm", "Rank payment terms", SET, "Credit management", "Rank payment terms", "PaymentTerms", "Payment terms", { on: "credit", public: "CreditManagementPaymentTermRank", note: null, extra: [n("PaymentTermsRanking", "Rank")] }),
+  codes("cmr", "Credit management reasons", SET, "Credit management", "Credit management reasons", "ReasonId", "Reason", { on: "credit", public: "CreditManagementReasonTable" }),
+  codes("cmg", "Credit management groups", SET, "Credit management", "Credit management groups", "GroupId", "Credit management group", { on: "credit", public: "CreditManagementGroup", note: "Name" }),
+  codes("acst", "Account statuses", SET, "Credit management", "Account statuses", "CustAccountStatusId", "Account status", { on: "credit", public: "CreditManagementAccountStatus", note: "CustAccountStatusDescription", extra: [t("CustBlocked", "Blocked")] }),
+  codes("rkdisc", "Rank settlement discounts", SET, "Credit management", "Rank settlement discounts", "CashDiscCode", "Cash discount", { on: "cashdisc", public: "CreditManagementCashDiscountRank", note: null, extra: [n("CashDiscRanking", "Rank")] }),
   {
     id: "hand", kind: "manual", label: "Set by hand in D365", group: SET,
     items: [
@@ -346,7 +348,7 @@ const coverage: CoverageItem[] = [
 
 export const AR_MODULE: ModuleDef = {
   id: "ar", label: "Accounts receivable", frd: "6", find: "accounts receivable, customers, credit and collections, customer invoices, retention", available: true, targets: ["fo"],
-  sequences: ["Customer account", "Free text invoice", "Customer payment journal"],
+  sequences: ["Customer account", "Customer invoice", "Customer payment voucher"],
   coverage,
   prereqs: [
     { id: "cur", kind: "confirm", label: "Currencies and rates", sub: "GL module", section: "3.5" },

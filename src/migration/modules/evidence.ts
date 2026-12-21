@@ -31,11 +31,13 @@ export function docAnswers(defs: readonly ModuleDef[], raw: unknown, file: strin
   const seen = new Set<string>();
   for (const r of list) {
     if (!r || typeof r !== "object") continue;
-    const module = cleanText(r.module, 10);
-    const key = cleanText(r.key, 40);
+    const module = cleanText(r.module, 10).toLowerCase();
+    // The AI sometimes writes the key with its module in front ("ar.credit"); that is the same question.
+    const written = cleanText(r.key, 40);
+    const key = written.toLowerCase().startsWith(`${module}.`) ? written.slice(module.length + 1) : written;
     const def = defs.find((m) => m.id === module && m.available);
     const q: Question | undefined = def?.questions.find((x) => x.key === key);
-    if (!def || !q) continue;
+    if (!def || !q) { refused.push({ key: written, why: "Not one of the questions" }); continue; }
     const id = `${module}:${key}`;
     if (seen.has(id)) continue;
     const value = q.options.find((o) => o.toLowerCase() === cleanText(r.value, 80).toLowerCase());

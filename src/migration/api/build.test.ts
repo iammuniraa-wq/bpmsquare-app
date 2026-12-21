@@ -41,7 +41,7 @@ async function call(method: string, path: string, body?: unknown) {
   return { status: res.status, body: (await res.json().catch(() => null)) as any };
 }
 const good = (): TargetFacts => ({
-  companies: { PCBC: { exists: true, currency: "SAR", country: "SAU", chart: "PCBS", calendar: true, sequences: ["Customer account", "Free text invoice", "Customer payment journal"], probes: { coa: 1, dim: 1, jrn: 1, taxc: 1, taxg: 1, itg: 1 } } },
+  companies: { PCBC: { exists: true, currency: "SAR", country: "SAU", chart: "PCBS", calendar: true, sequences: ["Customer account", "Customer invoice", "Customer payment voucher"], probes: { coa: 1, dim: 1, jrn: 1, taxc: 1, taxg: 1, itg: 1 } } },
   dimensions: { ledger: ["MainAccount", "Department"], fallback: ["Department"] },
 });
 

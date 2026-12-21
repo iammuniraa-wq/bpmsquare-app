@@ -19,7 +19,7 @@ function fake(sets: Record<string, Record<string, unknown>[]>): OnlineClient & {
 const SETS = {
   LegalEntities: [{ LegalEntityId: "PCBC", Name: "PCBC" }],
   Ledgers: [{ LegalEntityId: "PCBC", ChartOfAccounts: "PCBS", AccountingCurrency: "SAR", FiscalCalendar: "FY" }],
-  NumberSequences: [{ Name: "Customer account" }],
+  NumberSequencesV2References: [{ DataTypeName: "CustAccount", NumberSequenceCode: "Acco_2", ScopeValue: "pcbc" }, { DataTypeName: "CustInvoiceId", NumberSequenceCode: "", ScopeValue: "pcbc" }],
   DimensionIntegrationFormats: [{ DimensionFormatName: "L", DimensionFormatType: "DataEntityLedgerDimensionFormat", IsActive: "Yes", FinancialDimensionFormat: "MainAccount-Department" }],
   MainAccounts: [{ MainAccountId: "1000" }],
 };
