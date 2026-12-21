@@ -8,7 +8,7 @@ type Unique = { name: string; cols: string[]; where?: (r: Row) => boolean };
 type Table = { cols: Record<string, { def?: () => unknown; notNull?: boolean }>; unique: Unique[]; child?: boolean; numeric?: string[]; identity?: string };
 
 export type LogEntry = { table: string; op: string; eq: Record<string, unknown>; ins: Record<string, number>; rows: number; selectCols: string; tenants: unknown[]; projects: unknown[] };
-export type FakeOptions = { now: () => Date; missing?: "42P01" | "PGRST205"; hooks?: { beforeInsert?: (table: string, rows: Row[]) => void } };
+export type FakeOptions = { now: () => Date; missing?: "42P01" | "PGRST205"; /** Columns that do not exist yet (a migration that has not run): a select or a write that names one is refused like PostgREST does. */ without?: string[]; hooks?: { beforeInsert?: (table: string, rows: Row[]) => void } };
 
 const uid = (): string => globalThis.crypto.randomUUID();
 const col = (notNull = false, def?: () => unknown) => ({ notNull, def });
@@ -59,11 +59,12 @@ export function createFakeDb(opts: FakeOptions) {
       name: col(true), kind: col(true), size: col(true, () => 0), module: col(), step: col(), row_count: col(true, () => 0), columns: col(true, () => []), summary: col(true, () => ({})), created_by: col(), created_at: col(true, iso),
     }, [{ name: "dm_module_files_project_id_name_key", cols: ["project_id", "name"] }]),
     dm_module_answers: child({
-      module: col(true), key: col(true), value: col(), source: col(true), answered_by: col(), answered_at: col(true, iso),
+      module: col(true), key: col(true), value: col(), source: col(true), answered_by: col(), answered_at: col(true, iso), detail: col(), later_at: col(),
     }, [{ name: "dm_module_answers_project_id_module_key_key", cols: ["project_id", "module", "key"] }]),
     dm_module_steps: child({
       module: col(true), step: col(true), status: col(true, () => "todo"), file_name: col(), columns: col(true, () => []), row_count: col(true, () => 0), rows_sealed: col(), mapping: col(true, () => []),
       proposal: col(), model: col(), checked: col(), extra: col(true, () => ({})), done_by: col(), done_at: col(), updated_at: col(true, iso),
+      source_sealed: col(), source_at: col(), source_count: col(), there_sealed: col(), there_at: col(),
     }, [{ name: "dm_module_steps_project_id_module_step_key", cols: ["project_id", "module", "step"] }]),
     dm_jobs: child({
       run_id: col(), seq: col(true, () => ++seq), kind: col(true), worker: col(true, () => "server"), object: col(), company: col(), metric: col(), status: col(true, () => "queued"),
@@ -212,6 +213,9 @@ export function createFakeDb(opts: FakeOptions) {
       const t = this.table;
       if (opts.missing === "PGRST205") return { data: null, error: makeErr("PGRST205", `Could not find the table 'public.${t}' in the schema cache`) };
       if (!tables[t] || opts.missing) return { data: null, error: makeErr("42P01", `relation "${t}" does not exist`) };
+      const named = [...this.selectCols.split(",").map((c) => c.trim()), ...this.payload.flatMap((p) => Object.keys(p)), ...Object.keys(this.patch)];
+      const gone = opts.without?.find((c) => named.includes(c));
+      if (gone) return { data: null, error: makeErr("42703", `column ${t}.${gone} does not exist`) };
       const rowsIn = this.op === "insert" || this.op === "upsert" ? this.payload.length : 0;
       log.push({ table: t, op: this.op, eq: { ...this.eqs }, ins: { ...this.ins }, rows: rowsIn, selectCols: this.selectCols, tenants: [...new Set(this.payload.map((p) => p.tenant_id))], projects: [...new Set(this.payload.map((p) => p.project_id))] });
       if (rowsIn > 500) throw new Error(`fake: ${rowsIn} rows in one statement; keep batches at 500 or fewer`);

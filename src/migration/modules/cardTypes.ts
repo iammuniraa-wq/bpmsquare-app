@@ -78,5 +78,11 @@ export type DecisionDetail = {
   except?: string[];
   /** Keys taken out of a "confirm" card. */
   notThese?: string[];
+  /** What the screen says about an answered card later: the card's title, the option's label and the floor, saved because the card may not be made again. */
+  title?: string;
+  label?: string;
+  floor?: FloorId | null;
+  /** The mapping of a split, as the user gave it. */
+  map?: Record<string, string[]>;
 };
 export type Decision = { card: string; option: string | null; detail: DecisionDetail | null; at: string; later_at?: string | null };

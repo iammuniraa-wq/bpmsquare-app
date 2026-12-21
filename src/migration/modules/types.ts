@@ -206,6 +206,10 @@ export type StepExtra = {
   move?: "as_is" | "change" | "skip";
   /** GL balance per currency, typed from the trial balance, for the sign-off. */
   gl?: Record<string, number>;
+  /** What the reading job found about the item's list: true = D365 answered, false = no such list or no right (with D365's one line). */
+  list?: { found: boolean; message: string | null; at: string } | null;
+  /** The building's reading as a whole (module "build", step "check"): how many lists, how many done, and when D365 asked us to wait. */
+  reading?: { at: string; lists: number; done: number; waiting_until: string | null; failed: number; message: string | null } | null;
   /** The proof that an item can be written to D365 (insert or update), from the first real write. */
   proof?: { writable: boolean; how: "insert" | "update"; at: string; message: string | null } | null;
   /** Scope as read from D365 (dataAreaId or a company field). */
@@ -224,6 +228,8 @@ export type PushState = {
   /** Set-up items written record by record: what happened, and the read-back that decides "loaded". */
   sent?: number; already?: number; updated?: number; left_alone?: number;
   refused?: RefusedRecord[]; refused_count?: number; read_back_at?: string | null; system?: "test" | "live";
+  /** Fields D365 said cannot be written, left out of a record and sent again (section 4.3). */
+  dropped?: string[];
 };
 
 export type StepState = "off" | "waits" | "todo" | "doing" | "done";

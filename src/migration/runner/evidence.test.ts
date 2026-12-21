@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import { OnlineError } from "../contract";
+import { loadBuilding } from "../modules/buildInput";
+import { buildingWorld, type BuildingWorld } from "./buildingHarness";
+import { planReading } from "./evidence";
+import { tick } from "./tick";
+
+const SRC_ROWS = [{ Name: "CASH", dataAreaId: "SRC" }, { Name: "BANK", dataAreaId: "SRC" }];
+const MOP = /CustomerPaymentMethods/;
+
+async function started(): Promise<BuildingWorld> {
+  const w = await buildingWorld();
+  w.d365.sets.set("CustomerPaymentMethods", SRC_ROWS.map((r) => ({ ...r })));
+  await planReading(w.store, w.modules, w.project, { at: w.clock.now.toISOString() });
+  return w;
+}
+const view = (w: BuildingWorld) => loadBuilding({ store: w.store, modules: w.modules, now: () => w.clock.now }, w.project);
+
+describe("the reading jobs", () => {
+  it("keep the source rows and what each target company holds, and say when the reading is done", async () => {
+    const w = await started();
+    await tick(w.deps, w.project.id, 600_000);
+    const ev = (await w.modules.evidences(w.project.id))["ar:mop"];
+    expect(ev.source?.map((r) => r.Name)).toEqual(["CASH", "BANK"]);
+    expect(ev.source_count).toBe(2);
+    expect(ev.there["test:NEW1"].count).toBe(0);
+    const b = await view(w);
+    expect(b.reading.state).toBe("done");
+    expect(b.reading.done).toBe(b.reading.lists);
+  });
+
+  it("never write to D365", async () => {
+    const w = await started();
+    await tick(w.deps, w.project.id, 600_000);
+    expect(w.d365.calls.every((c) => c.method === "GET")).toBe(true);
+  });
+
+  it("read nothing from a target company when the source list is empty", async () => {
+    const w = await started();
+    await tick(w.deps, w.project.id, 600_000);
+    const mine = w.d365.calls.filter((c) => /PaymentDays/.test(c.path));
+    expect(mine.some((c) => decodeURIComponent(c.path).includes("'SRC'"))).toBe(true);
+    expect(mine.some((c) => decodeURIComponent(c.path).includes("'NEW1'"))).toBe(false);
+    expect((await w.modules.evidences(w.project.id))["ar:payd"].there).toEqual({});
+  });
+
+  it("wait when D365 asks, keep the phase they were in, and finish once the time has passed", async () => {
+    const w = await started();
+    let slow = true;
+    w.d365.before = (_m, path) => {
+      if (slow && MOP.test(path) && decodeURIComponent(path).includes("'SRC'")) {
+        slow = false;
+        throw new OnlineError("Too many requests", 429, true, 20);
+      }
+    };
+    await tick(w.deps, w.project.id, 600_000);
+    let b = await view(w);
+    expect(b.reading.state).toBe("waiting");
+    expect(b.reading.wait_s).toBe(20);
+    expect((await w.modules.evidences(w.project.id))["ar:mop"]?.source ?? null).toBeNull();
+    const job = (await w.store.jobs(w.project.id)).find((j) => j.status === "queued");
+    expect(job?.state).toMatchObject({ module: "ar", step: "mop", phase: "source" });
+    w.clock.now = new Date(w.clock.now.getTime() + 25_000);
+    await tick(w.deps, w.project.id, 600_000);
+    b = await view(w);
+    expect(b.reading.state).toBe("done");
+    expect((await w.modules.evidences(w.project.id))["ar:mop"].source).toHaveLength(2);
+  });
+
+  it("keep a list D365 refuses as unread, and not as an empty one", async () => {
+    const w = await started();
+    w.d365.before = (_m, path) => {
+      if (MOP.test(path)) throw new OnlineError("No right to read this list", 403);
+    };
+    await tick(w.deps, w.project.id, 600_000);
+    const row = await w.modules.step(w.project.id, "ar", "mop");
+    expect(row?.extra.list).toMatchObject({ found: false, message: "D365 did not give this list." });
+    expect((await w.modules.evidences(w.project.id))["ar:mop"]?.source ?? null).toBeNull();
+    const b = await view(w);
+    expect(b.reading.state).toBe("done");
+    expect(b.reading.message).not.toBeNull();
+  });
+});

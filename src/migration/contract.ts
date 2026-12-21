@@ -285,11 +285,25 @@ export interface TargetAdapter {
   /** What the new system already has, read only: the facts the prerequisite check and the build-order levels show. */
   facts?(client: OnlineClient, q: FactsQuery): Promise<TargetFacts>;
   /** The records of one public collection of a company, selected fields as text; null when the collection cannot be read. Read only. */
-  records?(client: OnlineClient, q: { set: string; company: string | null; select: string[] }): Promise<Record<string, string>[] | null>;
+  records?(client: OnlineClient, q: { set: string; company: string | null; select: string[]; /** An OData filter added to the company one (a list that is per company through its own field). */ filter?: string }): Promise<Record<string, string>[] | null>;
+  /** Writes one record of a set-up list at a time through OData. A refusal of D365 comes back as a result; anything else is thrown. */
+  writer?: RecordWriter;
   /** Sends the rows of one module step as a Data management package; follow it with `poll`. Only for a step whose data entity is known. */
   pushEntity?(client: OnlineClient, p: { step: string; entity: string; target: string; company: string; tag: string; key: string[]; columns: string[]; rows: Scalar[][] }): Promise<{ ticket: string }>;
   /** The order of the default dimensions in a display value, as the new system writes it. Null when it cannot be read. */
   dimensionOrder?(client: OnlineClient): Promise<DimOrder | null>;
+}
+
+export type WriteScope = "co" | "shared" | { companyField: string };
+export type WriteTarget = { set: string; keys: readonly string[]; scope: WriteScope };
+export type WriteResult =
+  | { ok: true; key: string; dropped: string[] }
+  | { ok: false; key: string; status: number; message: string; dropped: string[] };
+export interface RecordWriter {
+  insert(client: OnlineClient, target: WriteTarget, rec: Record<string, Scalar>, company: string): Promise<WriteResult>;
+  update(client: OnlineClient, target: WriteTarget, rec: Record<string, Scalar>, fields: readonly string[], company: string): Promise<WriteResult>;
+  /** Which of these keys the company holds now, without case. */
+  keys(client: OnlineClient, target: WriteTarget, keys: readonly Record<string, Scalar>[], company: string): Promise<Set<string>>;
 }
 
 /** A read-only look at one collection: does it hold any record, in the company (when `company` is true) or at all. */
@@ -329,6 +343,8 @@ export type ProjectRow = {
     control_accounts?: string[];
     /** Totals the user checked by hand, as "runId|metric|COMPANY". */
     checked?: string[];
+    /** How the project starts (docs/design/migration-2050.md section 3). Absent: "copy" when kind is copy, else "move". */
+    start?: "copy" | "fresh" | "move";
   };
   signed_off_by: string | null; signed_off_at: string | null; signed_off_run: string | null;
   created_by: string | null; created_at: string; updated_at: string;
@@ -374,8 +390,8 @@ export type RunRow = {
 };
 export type TotalRow = { tenant_id: string; project_id: string; run_id: string | null; metric: Metric; company: string; old_amount: number | null; new_amount: number | null };
 
-/** companies, schema, currency, read, control: reading. target_values, check: engine. company, load, poll, totals, finish: one run. */
-export const JOB_KINDS = ["companies", "schema", "currency", "read", "control", "target_values", "check", "company", "load", "poll", "totals", "finish"] as const;
+/** companies, schema, currency, read, control: reading. target_values, check: engine. company, load, poll, totals, finish: one run. evidence: reads one set-up list of D365 (no run). item: writes one set-up list record by record (one run). */
+export const JOB_KINDS = ["companies", "schema", "currency", "read", "control", "target_values", "check", "company", "load", "poll", "totals", "finish", "evidence", "item"] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 export type JobStatus = "queued" | "leased" | "done" | "failed" | "stopped";
 export type JobState = { cursor?: string | null; ticket?: string | null; ids?: string[]; rows?: number; last_seq?: number };

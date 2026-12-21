@@ -97,6 +97,39 @@ describe("supabase module store", () => {
     expect(fake.log.filter((x) => x.table === "dm_module_steps").every((x) => !x.selectCols.includes("rows_sealed") && x.selectCols !== "*")).toBe(true);
   });
 
+  it("seals what was read from D365, and every request of the building names the workspace and the project", async () => {
+    const { fake, a, project } = await supa();
+    await a.putSource(project, "ar", "mop", { rows: [{ Name: "Secret Ltd" }], count: 1 });
+    await a.putThere(project, "ar", "mop", "test:NEW1", [{ Name: "Hidden Co" }]);
+    await a.putDecision(project, "ar", "pp", { value: "One", detail: null }, "u");
+    await a.putLater(project, "gl", "history", "u");
+    await a.evidences(project);
+    await a.decisions(project);
+    await a.pending(project);
+    const dump = JSON.stringify(fake.data.dm_module_steps);
+    expect(dump).not.toContain("Secret Ltd");
+    expect(dump).not.toContain("Hidden Co");
+    for (const e of fake.log.filter((x) => x.table.startsWith("dm_module_") && x.op !== "upsert")) {
+      expect(e.eq.tenant_id, `${e.table} ${e.op} ${e.selectCols}`).toBe("tenant-a");
+      expect(e.eq.project_id ?? "n/a", `${e.table} ${e.op}`).toBe(project);
+    }
+    expect(fake.log.filter((x) => x.op === "upsert").every((x) => x.tenants.every((t) => t === "tenant-a") && x.projects.every((p) => p === project))).toBe(true);
+  });
+
+  it("says 0286 is pending while its columns are missing, and keeps every older call working", async () => {
+    const clock = makeClock();
+    const fake = createFakeDb({ now: clock.now, without: ["detail", "later_at", "source_sealed", "source_at", "source_count", "there_sealed", "there_at"] });
+    const db = fake.client as unknown as SupabaseClient;
+    const p = await supabaseStore(db, "tenant-a", { seal, unseal, now: clock.now }).createProject(proj);
+    const a = supabaseModuleStore(db, "tenant-a", { seal, unseal, now: clock.now });
+    expect(await a.pending(p.id)).toBe("0286");
+    await a.saveAnswer(p.id, "ar", { key: "multi", value: "Yes", source: { kind: "user" } }, "u");
+    await a.saveStep(p.id, "ar", "mop", { status: "done" });
+    expect((await a.answers(p.id, "ar")).map((x) => x.key)).toEqual(["multi"]);
+    expect(await a.steps(p.id, "ar")).toHaveLength(1);
+    await expect(a.evidences(p.id)).rejects.toMatchObject({ code: "42703" });
+  });
+
   it("raises a missing-table error when the update has not been run", async () => {
     const clock = makeClock();
     const fake = createFakeDb({ now: clock.now, missing: "42P01" });

@@ -12,6 +12,7 @@ import * as modules from "./modules";
 import * as steps from "./moduleSteps";
 import * as tabs from "./moduleTabs";
 import * as objects from "./objects";
+import * as building from "./building";
 import * as proof from "./proof";
 import * as projects from "./projects";
 import * as systems from "./systems";
@@ -92,6 +93,16 @@ async function projectRoute(c: Ctx): Promise<Response> {
   if (a === "building") {
     // Temporary (P2): removed in P7 with the old screens.
     if (rest.length === 2 && b === "proof" && m === "POST") return pass(await proof.run(deps, id, request));
+    if (rest.length === 1 && m === "GET") return pass(await building.getBuilding(deps, id, url));
+    if (rest.length === 2 && b === "read" && m === "POST") return pass(await building.read(deps, id, request));
+    if (rest.length === 2 && b === "answer" && m === "POST") return pass(await building.answer(deps, id, request));
+    if (rest.length === 2 && b === "answer" && m === "DELETE") return pass(await building.undo(deps, id));
+    if (rest.length === 2 && b === "later" && m === "POST") return pass(await building.later(deps, id, request));
+    if (rest.length === 2 && b === "say" && m === "POST") return pass(await building.sayIt(deps, id, request));
+    if (rest.length === 2 && b === "load" && m === "POST") return pass(await building.load(deps, id, request));
+    if (rest.length === 2 && b === "hand" && m === "POST") return pass(await building.hand(deps, id, request));
+    if (rest.length === 3 && b === "floors" && m === "GET") return pass(await building.getFloor(deps, id, d, url));
+    if (rest.length === 4 && b === "items" && m === "GET") return pass(await building.getItem(deps, id, d, rest[3], url));
     return no();
   }
   if (a === "modules") return modulesRoute(c);

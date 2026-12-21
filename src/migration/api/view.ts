@@ -28,7 +28,7 @@ const plainCompany = (c: CompanyMap): CompanyMap => ({
 const KIND_LABEL: Record<JobRow["kind"], string> = {
   companies: "Reading the list of companies", schema: "Reading the structure of the old system", currency: "Reading the company currencies", read: "Reading", control: "Reading control totals",
   target_values: "Reading the lists of the new system", check: "Checking", company: "Preparing the companies in the new system", load: "Loading",
-  poll: "Waiting for the new system", totals: "Reading the totals back", finish: "Finishing the run",
+  poll: "Waiting for the new system", totals: "Reading the totals back", finish: "Finishing the run", evidence: "Reading D365", item: "Writing to D365",
 };
 
 function activityOf(jobs: JobRow[]): ProjectView["activity"] {
