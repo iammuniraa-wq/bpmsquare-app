@@ -16,6 +16,11 @@ const text = (v: Scalar | undefined): string => (v === null || v === undefined ?
 const KEY_NUMBER = /^-?\d+(\.\d+)?$/;
 /** A key value in an address: text is quoted, a number of a numeric key is not. D365 keys of the lists in the facts file are all text. */
 const lit = (v: Scalar | undefined): string => (typeof v === "number" || typeof v === "boolean" ? String(v) : KEY_NUMBER.test(text(v)) && typeof v === "number" ? text(v) : q(text(v)));
+/** A key value inside the quotes of the path: the quotes are already doubled, then everything a path cannot carry (/ # ? % & space) percent-encoded. */
+const pathLit = (v: Scalar | undefined): string => {
+  const x = lit(v);
+  return x.startsWith("'") ? `'${encodeURIComponent(x.slice(1, -1))}'` : x;
+};
 
 /** The field that carries the company in the key or body. `dataAreaId` for a record of one company, the named field for a list that is per company through a field. */
 export const companyKey = (scope: Scope): string | null => (scope === "co" ? "dataAreaId" : typeof scope === "object" ? scope.companyField : null);
@@ -36,7 +41,7 @@ export function bodyOf(rec: Row, target: Target, company: string): Row {
 export function keyAddress(target: Target, rec: Row, company: string): string {
   const c = companyKey(target.scope);
   const names = [...(c && !target.keys.includes(c) && target.scope === "co" ? [c] : []), ...target.keys];
-  const parts = names.map((k) => `${k}=${lit(k === c ? company : rec[k])}`);
+  const parts = names.map((k) => `${k}=${pathLit(k === c ? company : rec[k])}`);
   return `/data/${target.set}(${parts.join(",")})`;
 }
 
@@ -76,11 +81,17 @@ export type Written =
   | { ok: true; key: string; dropped: string[] }
   | { ok: false; key: string; status: number; message: string; dropped: string[] };
 
-/** The first field of the record that D365's refusal names, so it can be sent again without it (U10). Never a key or the company. */
+// Only a message that says the field itself cannot be written lets it be left out. A bad value or a missing reference is a refusal to show.
+const CANNOT_WRITE = /read[- ]?only|not editable|cannot be (edited|written|set|modified|updated|changed)|can not be (edited|written|set|modified|updated|changed)|not allowed (on|during|when|for) (a )?(create|creation|insert|new)|property .{0,60}(does not exist|not found|is not defined)|(does not exist|not found) on (the )?(entity )?type|could not find a property/;
+
+/** The first field of the record that D365's refusal says cannot be written at all, so it can be sent again without it (U10). Never a key or the company. */
 export function refusedField(message: string, rec: Row, keep: readonly string[]): string | null {
-  const m = message.toLowerCase();
-  const hit = Object.keys(rec).find((f) => !keep.includes(f) && f.length > 2 && new RegExp(`(^|[^a-z0-9_])${f.toLowerCase()}([^a-z0-9_]|$)`).test(m));
-  return hit ?? null;
+  for (const part of message.toLowerCase().split(/[.;\n]+/)) {
+    if (!CANNOT_WRITE.test(part)) continue;
+    const hit = Object.keys(rec).find((f) => !keep.includes(f) && f.length > 2 && new RegExp(`(^|[^a-z0-9_])${f.toLowerCase()}([^a-z0-9_]|$)`).test(part));
+    if (hit) return hit;
+  }
+  return null;
 }
 
 const REFUSAL = (e: unknown): e is OnlineError => e instanceof OnlineError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429 && e.status !== 401;
