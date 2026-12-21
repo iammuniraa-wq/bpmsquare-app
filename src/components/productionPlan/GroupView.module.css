@@ -1,0 +1,24 @@
+.desk { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 2px; }
+.tune { display: flex; gap: 8px 20px; align-items: center; flex-wrap: wrap; padding: 8px 16px; background: var(--pp-card); border-radius: 18px; font-variant-numeric: tabular-nums; }
+.range { display: flex; align-items: center; gap: 10px; }
+.range input { width: 190px; accent-color: var(--pp-navy); min-height: 44px; }
+.late { color: var(--pp-bad); font-weight: 600; }
+.grp { background: var(--pp-card); border-radius: 18px; padding: 12px 16px 14px; display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 16px; border: 2px solid transparent; }
+.grp h3 { font-size: 16px; margin: 0; }
+.big { font-size: 30px; font-weight: 600; line-height: 1.1; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.note { font-size: 13px; color: var(--pp-ink2); }
+.target { cursor: copy; }
+.target:hover, .grp[data-over="ok"] { border-color: var(--pp-acc); background: var(--pp-accbg); }
+.here { display: block; margin-top: 8px; border: 0; background: var(--pp-navy); color: var(--pp-onnavy); border-radius: 999px; min-height: 44px; padding: 0 14px; font-weight: 600; }
+.lay { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; }
+.sheet { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; border: 0; background: none; color: inherit; padding: 4px; border-radius: 8px; text-align: center; cursor: grab; touch-action: pan-y; min-height: 44px; }
+.sheet:hover { background: var(--pp-soft); }
+.sheet.pick { background: var(--pp-soft); outline: 2px solid var(--pp-acc); }
+.sheet > :first-child { display: block; margin: 0 auto 3px; }
+.sheet span { font-size: 12.5px; white-space: nowrap; }
+.sheet em { font-style: normal; color: var(--pp-ink2); }
+.more { border: 0; background: var(--pp-soft); color: var(--pp-navy); border-radius: 999px; min-height: 44px; padding: 0 16px; font-weight: 600; align-self: center; }
+.empty { background: var(--pp-card); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; color: var(--pp-ink2); }
+.go { border: 0; background: var(--pp-soft); color: var(--pp-navy); border-radius: 999px; min-height: 44px; padding: 0 16px; font-weight: 600; }
+@media (max-width: 860px) { .desk { flex: none; overflow: visible; } .grp { grid-template-columns: minmax(0, 1fr); gap: 8px; } .range input { width: 150px; } }
+@media (prefers-reduced-motion: reduce) { .desk * { transition: none !important; } }

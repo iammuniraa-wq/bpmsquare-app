@@ -1,0 +1,18 @@
+.stage { position: relative; flex: 1; min-height: 240px; border-radius: 20px; overflow: hidden; }
+.empty { flex: 1; min-height: 240px; border-radius: 20px; background: var(--pp-card); padding: 20px; display: flex; flex-direction: column; justify-content: center; gap: 6px; color: var(--pp-ink2); }
+.empty h2 { font-size: 18px; color: var(--pp-ink); margin: 0; }
+.pinned { position: absolute; left: 16px; top: 14px; right: 16px; z-index: 1; pointer-events: none; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.pinned h2 { font-size: 20px; margin: 0; color: var(--pp-ink); text-shadow: 0 1px 8px var(--pp-bg); }
+.num { font-size: 29px; font-weight: 600; line-height: 1.05; letter-spacing: -.01em; font-variant-numeric: tabular-nums; color: var(--pp-ink); text-shadow: 0 1px 8px var(--pp-bg); }
+.num small { font-size: 14px; font-weight: 500; color: var(--pp-ink); margin-left: 7px; letter-spacing: 0; }
+.pick { pointer-events: auto; border: 0; border-radius: 12px; min-height: 44px; padding: 0 10px; background: var(--pp-card); color: var(--pp-ink); font-size: 14px; max-width: 100%; }
+.sides { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 2; display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 6px; max-height: 45%; overflow: auto; }
+.sides button { border: 0; text-align: left; border-radius: 13px; padding: 7px 9px 9px; min-height: 44px; background: var(--pp-card); color: var(--pp-ink2); font-size: 12px; white-space: nowrap; overflow: hidden; }
+.sides b { display: flex; justify-content: space-between; gap: 4px; color: var(--pp-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.sides b span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.sides button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--pp-navy); }
+.met { display: flex; gap: 2px; height: 6px; margin-top: 6px; border-radius: 3px; overflow: hidden; background: var(--pp-soft); }
+.met i { display: block; min-width: 2px; }
+@media (max-width: 860px) { .stage { min-height: 360px; flex: none; } .sides { grid-template-columns: repeat(2, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .stage * { transition: none !important; } }
+.link { align-self: flex-start; border: 0; background: var(--pp-soft); color: var(--pp-navy); border-radius: 999px; min-height: 44px; padding: 0 16px; font-weight: 600; margin-top: 6px; }

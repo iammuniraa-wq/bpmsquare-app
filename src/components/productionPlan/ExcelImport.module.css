@@ -1,0 +1,24 @@
+/* The Excel list dialog. Rendered inside the plan root, so the --pp-* variables apply. */
+.shade { position: fixed; inset: 0; z-index: 1100; background: var(--pp-shade); display: flex; align-items: center; justify-content: center; padding: 12px; }
+.box { background: var(--pp-card); color: var(--pp-ink); border-radius: 22px; width: 560px; max-width: 100%; max-height: calc(100dvh - 24px); overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; outline: none; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.top h2 { font-size: 21px; display: flex; align-items: center; gap: 8px; margin: 0; }
+.close { border: 0; background: var(--pp-soft); color: var(--pp-ink); width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; flex: none; }
+.close svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.state, .error { margin: 0; font-size: 14px; }
+.error, .bad { color: var(--pp-bad); }
+.links { display: flex; align-items: center; gap: 8px; }
+.link { border: 0; background: none; color: var(--pp-navy); font-weight: 600; min-height: 44px; padding: 0 4px; cursor: pointer; text-align: left; }
+.sum { margin: 0; display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; font-size: 15px; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 9px 12px; border-radius: 12px; background: var(--pp-soft); font-size: 14px; }
+.problem { background: var(--pp-badbg); }
+.code { font-weight: 600; overflow-wrap: anywhere; }
+.meta { color: var(--pp-ink2); text-align: right; }
+.why { grid-column: 1 / -1; color: var(--pp-ink2); font-size: 13px; }
+.problem .why { color: var(--pp-bad); }
+.foot { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.primary, .secondary { border-radius: 999px; min-height: 44px; padding: 0 18px; font-weight: 600; cursor: pointer; border: 1px solid var(--pp-line); background: var(--pp-card); color: var(--pp-ink); }
+.primary { background: var(--pp-navy); border-color: var(--pp-navy); color: var(--pp-onnavy); }
+.primary:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 860px) { .foot > * { flex: 1; } }

@@ -1,52 +1,57 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { logChangeBatch } from "@/lib/changeLog";
+import { chunk } from "@/lib/erpInsights/pure";
 import { getAuthUser } from "@/lib/supabase-server";
-import { freePieceNumbers, isIsoDay, placementProblem } from "@/lib/productionPlan/rules";
-import { loadEntries, loadMould, loadPlanItems, openPlanRequest, ENTRY_COLS, UUID_RE } from "@/lib/productionPlan/server";
+import { placeBulk } from "@/lib/productionPlan/placeServer";
+import { failureResponse, loadEntries, openPlanRequest, UUID_RE } from "@/lib/productionPlan/server";
+import { isSource, MAX_PLACES } from "@/lib/productionPlan/writes";
 
-// POST /api/production-plan/entries   { element_item_id, mould_id, plan_date, count? }   plans `count` pieces (default 1) of an item on a mould and day.
-// All or none: the first rule that fails answers 422 with its words. The item, the mould and the project are read here, in this workspace; nothing
-// the body names is trusted.
+// POST   /api/production-plan/entries   { places: [{ element_item_id, mould_id, plan_date }], source? }   puts up to 500 pieces on the board, all or part.
+//        Each place is checked in order; the refused ones come back named with the reason. 201 when at least one was placed, else 422 with the same body.
+// DELETE /api/production-plan/entries   { ids }   takes pieces off the board. Only a planned piece goes; 204 when all went, else 200 { removed, left }.
 
 export async function POST(request: NextRequest) {
   const gate = await openPlanRequest({ write: true });
   if (!gate.ok) return NextResponse.json({ error: gate.error, ...(gate.extra ?? {}) }, { status: gate.status });
-  const { admin, supabase, tenantId, userId } = gate.req;
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   if (!body || typeof body !== "object") return NextResponse.json({ error: "Invalid body" }, { status: 400 });
-  const { element_item_id: itemId, mould_id: mouldId, plan_date: day } = body;
-  if (typeof itemId !== "string" || !UUID_RE.test(itemId)) return NextResponse.json({ error: "Choose an element" }, { status: 422 });
-  if (!isIsoDay(day)) return NextResponse.json({ error: "Choose a day" }, { status: 422 });
-  const count = Number.isInteger(body.count) ? Number(body.count) : 1;
-  if (count < 1 || count > 500) return NextResponse.json({ error: "Plan between 1 and 500 pieces at a time" }, { status: 422 });
-
-  const mould = await loadMould(admin, tenantId, mouldId);
-  if (!mould) return NextResponse.json({ error: "That mould is not in this workspace" }, { status: 422 });
-  const [item] = await loadPlanItems(admin, tenantId, userId, { itemIds: [itemId] });
-  if (!item) return NextResponse.json({ error: "That element is not in this workspace" }, { status: 422 });
-  const { data: project } = await admin.from("contract_projects").select("id, status").eq("id", item.project_id).eq("tenant_id", tenantId).maybeSingle();
-  if (!project) return NextResponse.json({ error: "That element's project is not in this workspace" }, { status: 422 });
-  if ((project as { status: string }).status === "closed") return NextResponse.json({ error: "The project is closed" }, { status: 409 });
-
-  const onDay = await loadEntries(admin, tenantId, { from: day, to: day, mouldId: mould.id });
-  if (onDay.pending) return NextResponse.json({ error: "A database update is needed before the production plan can be used. Ask your administrator to apply it." }, { status: 503 });
-  const problem = placementProblem({ element: item, mould, day, entries: onDay.entries, count });
-  if (problem) return NextResponse.json({ error: problem }, { status: 422 });
-
-  const { data: usedRows } = await admin.from("production_plan_entries").select("piece_no").eq("tenant_id", tenantId).eq("element_item_id", item.id).limit(5000);
-  const numbers = freePieceNumbers(item.pieces, ((usedRows ?? []) as { piece_no: number }[]).map((r) => r.piece_no), count);
-  if (numbers.length < count) return NextResponse.json({ error: `Only ${numbers.length} piece${numbers.length === 1 ? "" : "s"} of ${item.sku} left to plan` }, { status: 422 });
-
-  const { data, error } = await admin.from("production_plan_entries").insert(numbers.map((n) => ({
-    tenant_id: tenantId, project_id: item.project_id, element_item_id: item.id, piece_no: n, mould_id: mould.id, plan_date: day, hours: item.hours,
-    volume_m3: item.volume_m3, steel_t: item.steel_t, status: "planned", created_by: userId,
-  }))).select(ENTRY_COLS);
-  if (error) return NextResponse.json({ error: error.code === "23505" ? "Someone just planned one of those pieces. Try again." : "The pieces could not be planned" }, { status: error.code === "23505" ? 409 : 500 });
-
+  if ("source" in body && !isSource(body.source)) return NextResponse.json({ error: "The source is user, suggested or excel" }, { status: 422 });
   const who = await getAuthUser();
-  await logChangeBatch(supabase, ((data ?? []) as { id: string; piece_no: number }[]).map((r) => ({
-    tenantId, objectType: "production_plan", objectId: r.id, objectLabel: `${item.sku} #${r.piece_no} · ${mould.name} · ${day}`, action: "create" as const, actorId: who?.id ?? userId, actorEmail: who?.email,
-    changes: [{ field: "Mould", from: null, to: mould.name }, { field: "Day", from: null, to: day }],
-  })));
-  return NextResponse.json({ planned: numbers.length }, { status: 201 });
+  try {
+    const out = await placeBulk(gate.req, body, isSource(body.source) ? body.source : "user", who?.email ?? null);
+    if (!out.ok) return NextResponse.json({ error: out.error, ...(out.extra ?? {}) }, { status: out.status });
+    if (out.result.placed.length === 0) return NextResponse.json({ error: out.result.refused[0]?.why ?? "Nothing was placed", ...out.result }, { status: 422 });
+    return NextResponse.json(out.result, { status: 201 });
+  } catch (e) {
+    return failureResponse(e);
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  const gate = await openPlanRequest({ write: true });
+  if (!gate.ok) return NextResponse.json({ error: gate.error, ...(gate.extra ?? {}) }, { status: gate.status });
+  const { admin, supabase, tenantId, userId } = gate.req;
+  const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+  const ids = body && Array.isArray(body.ids) ? [...new Set(body.ids.filter((x): x is string => typeof x === "string" && UUID_RE.test(x)))] : [];
+  if (ids.length < 1 || ids.length > MAX_PLACES) return NextResponse.json({ error: `Take off between 1 and ${MAX_PLACES} pieces at a time` }, { status: 422 });
+  try {
+    const { entries } = await loadEntries(admin, tenantId, { ids });
+    const found = new Map(entries.map((e) => [e.id, e]));
+    const left: { id: string; sku: string; why: string }[] = [];
+    for (const id of ids) if (!found.has(id)) left.push({ id, sku: "?", why: "That piece is not in this workspace" });
+    const planned = entries.filter((e) => e.status === "planned");
+    for (const e of entries) if (e.status !== "planned") left.push({ id: e.id, sku: e.sku, why: e.status === "released" ? "It was released to D365. Move it instead" : e.status === "cast" ? "It is cast and stays on the record" : "It is in repair and stays on the record" });
+    for (const part of chunk(planned.map((e) => e.id), 200)) {
+      const { error } = await admin.from("production_plan_entries").delete().eq("tenant_id", tenantId).eq("status", "planned").in("id", part);
+      if (error) return NextResponse.json({ error: "The pieces could not be taken off the board" }, { status: 500 });
+    }
+    const who = await getAuthUser();
+    await logChangeBatch(supabase, planned.map((e) => ({
+      tenantId, objectType: "production_plan", objectId: e.id, objectLabel: `${e.sku} #${e.piece_no}`, action: "delete" as const, actorId: who?.id ?? userId, actorEmail: who?.email,
+    })));
+    if (left.length === 0) return new NextResponse(null, { status: 204 });
+    return NextResponse.json({ removed: planned.length, left });
+  } catch (e) {
+    return failureResponse(e);
+  }
 }

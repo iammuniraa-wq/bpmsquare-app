@@ -1,20 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { defaultWorkingDays, loadBoard, openPlanRequest, UUID_RE } from "@/lib/productionPlan/server";
+import { failureResponse, loadBoard, openPlanRequest } from "@/lib/productionPlan/server";
 import { isIsoDay } from "@/lib/productionPlan/rules";
 
-// GET /api/production-plan?week=YYYY-MM-DD&project=<id>   the board of the calendar week that holds `week`: moulds, the pieces planned that week, and what is
-// left to plan. The workspace always comes from the session.
+// GET /api/production-plan?week=YYYY-MM-DD   the board of the three working weeks from the week that holds `week`: moulds, the pieces planned in them,
+// every item of the open projects, the site needs and the settings. The project filter is the screen's, so `project` is accepted and not applied here.
+// The workspace always comes from the session.
 
 export async function GET(request: NextRequest) {
   const gate = await openPlanRequest();
   if (!gate.ok) return NextResponse.json({ error: gate.error, ...(gate.extra ?? {}) }, { status: gate.status });
-  const sp = request.nextUrl.searchParams;
-  const week = sp.get("week");
-  const project = sp.get("project");
-  const board = await loadBoard(gate.req, {
-    week: isIsoDay(week) ? week : null,
-    projectId: project && UUID_RE.test(project) ? project : null,
-    workingDays: await defaultWorkingDays(),
-  });
-  return NextResponse.json(board);
+  const week = request.nextUrl.searchParams.get("week");
+  try {
+    return NextResponse.json(await loadBoard(gate.req, { week: isIsoDay(week) ? week : null }));
+  } catch (e) {
+    return failureResponse(e);
+  }
 }

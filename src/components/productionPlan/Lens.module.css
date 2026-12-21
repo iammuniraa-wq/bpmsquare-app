@@ -1,0 +1,28 @@
+.lens { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; width: 300px; visibility: hidden; }
+.lens.on { visibility: visible; }
+.in { transform: scale(0.35); opacity: 0; transform-origin: var(--ox, 0) 45%; transition: transform 0.42s cubic-bezier(0.2, 1.25, 0.35, 1), opacity 0.18s; }
+.on .in { transform: none; opacity: 1; }
+
+.gl {
+  position: relative; box-sizing: border-box; width: 292px; height: 292px; margin: auto; border-radius: 50%; padding: 7px;
+  background: conic-gradient(from 215deg, #f7f9fb, #8f979f 9%, #e9edf0 17%, #5d656d 30%, #c9ced3 41%, #fff 50%, #7b848c 60%, #dfe3e7 72%, #59616a 84%, #f7f9fb);
+  box-shadow: 0 34px 60px -14px #0a101c99, 0 10px 20px #0a101c40, 0 0 0 1px #2b323b66;
+}
+.gl::before { content: ""; position: absolute; inset: 4.5px; border-radius: 50%; background: #1b2027; }
+.gl canvas, .gl .flat { position: relative; display: block; width: 278px; height: 278px; border-radius: 50%; overflow: hidden; }
+.flat { display: grid; place-items: center; background: var(--pp-card); }
+.gl::after {
+  content: ""; position: absolute; inset: 7px; border-radius: 50%;
+  background: radial-gradient(120% 62% at 32% -14%, #ffffff9c, #ffffff1f 38%, #fff0 54%), radial-gradient(70% 34% at 70% 108%, #ffffff57, #fff0 72%);
+  box-shadow: inset 0 0 26px #0b122066, inset 0 0 3px 1px #ffffff8c, inset 0 -9px 18px -9px #bcd9ff80;
+}
+
+.cp {
+  margin: 12px auto 0; width: max-content; max-width: 100%; text-align: center; font-size: 13.5px; line-height: 1.4; padding: 9px 16px; border-radius: 16px;
+  color: var(--pp-ink); background: #ffffffd6; backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow: 0 12px 28px #0a101c33, inset 0 0 0 1px #fff;
+}
+.cp b { font: 600 16px var(--font-heading, inherit); display: block; }
+:global([data-mode="dark"]) .cp { background: #1c2434d9; box-shadow: 0 12px 28px #0a101c33, inset 0 0 0 1px #ffffff24; }
+
+@media (prefers-reduced-motion: reduce) { .in { transition: none; } }

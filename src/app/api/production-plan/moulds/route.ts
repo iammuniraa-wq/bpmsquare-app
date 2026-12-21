@@ -4,7 +4,8 @@ import { getAuthUser } from "@/lib/supabase-server";
 import { mouldFields } from "@/lib/productionPlan/moulds";
 import { MOULD_COLS, normaliseMould, openPlanRequest, isMissingSchema } from "@/lib/productionPlan/server";
 
-// POST /api/production-plan/moulds   { name, kind, accepts?, capacity_hours?, erp_id?, sort_order? }   adds a mould. The list comes with the board.
+// POST /api/production-plan/moulds   { name, board?, kind?, table_no?, slot?, bay?, casts_per_day?, length_m?, accepts?, capacity_hours?, erp_id?, sort_order?,
+//   down_from?, down_to?, down_note? }   adds a mould. The list comes with the board.
 
 export async function POST(request: NextRequest) {
   const gate = await openPlanRequest({ write: true });

@@ -1,14 +1,12 @@
 import { notFound } from "next/navigation";
 import { requireFeature } from "@/lib/tenant";
 import { requireWorkcenterView } from "@/lib/permissions";
-import PageHeader from "@/components/PageHeader";
-import PlanBoardClient from "@/components/productionPlan/PlanBoardClient";
+import PlanScreen from "@/components/productionPlan/PlanScreen";
 import { isIsoDay } from "@/lib/productionPlan/rules";
-import { PLAN_TIPS } from "@/lib/productionPlan/tips";
-import { defaultWorkingDays, loadBoard, openPlanRequest, UUID_RE } from "@/lib/productionPlan/server";
+import { failureOf, loadBoard, openPlanRequest, UUID_RE } from "@/lib/productionPlan/server";
 
-// Production plan: moulds down, working days across, one planned row per element piece. Hidden unless the workspace has the module
-// (feature production_plan, platform-admin only). `?project=` opens the board for one project; `?week=` a given week.
+// Production plan: casting tables and hollow-core lines, working days across. Hidden unless the workspace has the module (feature production_plan,
+// platform-admin only). `?project=` opens it filtered to one project; `?week=` on a given week. The screen fills the height the Shell gives.
 
 export default async function ProductionPlanPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await requireWorkcenterView("production_plan");
@@ -20,11 +18,15 @@ export default async function ProductionPlanPage({ searchParams }: { searchParam
   }
   const sp = await searchParams;
   const projectId = sp.project && UUID_RE.test(sp.project) ? sp.project : null;
-  const board = await loadBoard(gate.req, { week: isIsoDay(sp.week) ? sp.week : null, projectId, workingDays: await defaultWorkingDays() });
+  let board;
+  try {
+    board = await loadBoard(gate.req, { week: isIsoDay(sp.week) ? sp.week : null });
+  } catch (e) {
+    return <p role="alert" style={{ fontSize: 13, color: "var(--amberink)" }}>{failureOf(e).error}</p>;
+  }
   return (
-    <div>
-      <PageHeader title="Production plan" info={PLAN_TIPS.board} />
-      <PlanBoardClient initial={board} today={new Date().toISOString().slice(0, 10)} projectId={projectId} />
+    <div style={{ height: "calc(100dvh - 150px)", minHeight: 480, margin: "-8px -12px 0", display: "flex", flexDirection: "column" }}>
+      <PlanScreen initial={board} projectId={projectId} />
     </div>
   );
 }

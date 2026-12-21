@@ -1,0 +1,15 @@
+/* The Ask drawer: the mock-up's ask bar and its three questions. Colours come from the --pp-* variables of the plan root. */
+.wrap { display: flex; flex-direction: column; gap: 10px; }
+.bar { display: flex; align-items: center; gap: 8px; background: var(--pp-card); border-radius: 20px; padding: 7px 8px 7px 16px; box-shadow: 0 4px 18px #1a206018; }
+.spark { width: 22px; flex: none; fill: var(--pp-acc); }
+.input { flex: 1; min-width: 0; border: 0; background: none; min-height: 44px; font-size: 16px; border-radius: 8px; color: var(--pp-ink); }
+.input::placeholder { color: var(--pp-ink2); }
+.input:focus-visible { outline: 2px solid var(--pp-acc); outline-offset: 2px; }
+.send { border: 1px solid var(--pp-navy); background: var(--pp-navy); color: var(--pp-onnavy); border-radius: 999px; min-height: 44px; padding: 0 18px; font-weight: 600; cursor: pointer; flex: none; }
+.send:disabled { opacity: .45; cursor: not-allowed; }
+.ideas { display: flex; flex-wrap: wrap; gap: 6px; }
+.idea { border: 0; background: var(--pp-soft); color: var(--pp-ink); border-radius: 999px; min-height: 44px; padding: 0 14px; font-size: 13.5px; cursor: pointer; text-align: left; }
+.idea:disabled { opacity: .5; cursor: progress; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (min-width: 861px) { .idea { min-height: 36px; } }
+@media (prefers-reduced-motion: reduce) { .bar, .idea { transition: none; } }

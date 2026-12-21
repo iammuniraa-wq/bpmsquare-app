@@ -1,24 +1,25 @@
 import "server-only";
 import { logChangeBatch } from "@/lib/changeLog";
 import { chunk } from "@/lib/erpInsights/pure";
-import { addDays, isIsoDay, weekStartOf } from "./rules";
+import { addDays, firstWeekday, isIsoDay, weekStartOf } from "./rules";
 import { applyResults, buildDrafts, releasable, tally, type ReleaseTally } from "./release";
 import { orderWriterFor } from "./erpOrders";
-import { loadEntries, loadPlanItems, type Failure, type PlanCtx } from "./server";
+import { loadEntries, loadPlanConfig, loadPlanItems, needsUpdate, todayIso, type Failure, type PlanCtx } from "./server";
 import type { PlanEntry } from "./types";
 
-// Release the planned pieces of a week (or of one project in it) to D365. Tenant-scoped on every query; the caller has passed the write gate.
+// Release the planned pieces of a working week (the workspace's own, from its settings) or of one project in it to D365. Tenant-scoped on every query; the caller has passed the write gate.
 
 export type ReleaseOutcome = ReleaseTally & { wired: boolean; left: { id: string; sku: string; why: string }[]; held: string | null; total: number };
 
 export async function releaseWeek(ctx: PlanCtx, body: { week?: unknown; project_id?: unknown; only_planned?: unknown }, actorEmail: string | null): Promise<{ ok: true; outcome: ReleaseOutcome } | ({ ok: false } & Failure)> {
   const { admin, tenantId, supabase } = ctx;
-  const day = isIsoDay(body.week) ? body.week : new Date().toISOString().slice(0, 10);
-  const from = weekStartOf(day), to = addDays(from, 6);
+  const day = isIsoDay(body.week) ? body.week : todayIso();
+  const { settings } = await loadPlanConfig(admin, tenantId);
+  const from = weekStartOf(day, firstWeekday(settings.workingDays)), to = addDays(from, 6);
   const projectId = typeof body.project_id === "string" && body.project_id ? body.project_id : undefined;
 
   const ent = await loadEntries(admin, tenantId, { from, to, projectId });
-  if (ent.pending) return { ok: false, status: 503, error: "A database update is needed before the production plan can be used. Ask your administrator to apply it." };
+  if (ent.pending) return { ok: false, ...needsUpdate() };
   const open = ent.entries.filter((e) => e.status === "planned" || (body.only_planned !== true && e.status === "released" && e.erp_state !== "created"));
   if (open.length === 0) return { ok: true, outcome: { created: 0, waiting: 0, failed: 0, wired: false, left: [], held: null, total: 0 } };
 
