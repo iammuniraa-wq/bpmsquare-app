@@ -73,6 +73,14 @@ describe("saving a connection", () => {
     expect(cleared.config?.currency_id).toBe("1f8fad5b-d9cb-469f-a165-70867728950e");
   });
 
+  it("a connection save keeps the read-back limits, which have no field on the form", async () => {
+    const d = db();
+    await saveConnection(d.client, T1, "u-1", body({}));
+    const row = d.tables.tenant_connectors[0] as { config: Record<string, unknown> };
+    row.config.insights = { max_rows: 300000 };
+    expect((await saveConnection(d.client, T1, "u-1", body({}))).config?.insights).toEqual({ max_rows: 300000 });
+  });
+
   it("outbound: null is Reset to standard; left out keeps the custom maps", async () => {
     const d = db();
     await saveConnection(d.client, T1, "u-1", body({ outbound: { quote: { field_map: { description: "{ref}" } } } }));

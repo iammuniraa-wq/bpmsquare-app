@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
   const raw = Array.isArray(body?.links) ? (body.links as Record<string, unknown>[]) : [];
   if (!raw.length || raw.length > MAX) return NextResponse.json({ error: `Send between 1 and ${MAX} moulds` }, { status: 400 });
   const places = await loadErpPlaces(admin, tenantId);
-  if (!places.tables.length) return NextResponse.json({ error: "The D365 tables have not been read yet. Read Production resources on the Integration middleware page first." }, { status: 409 });
+  if (!places.tables.length) return NextResponse.json({ error: "The D365 tables have not been read yet. Read Casting beds on the Integration middleware page first." }, { status: 409 });
 
   const want = new Map<string, { erp_id: string; erp_bay: string | null }>();
   for (const l of raw) {

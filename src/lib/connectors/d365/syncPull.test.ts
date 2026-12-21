@@ -11,7 +11,7 @@ vi.mock("@/lib/masterRef", () => ({
 import { runPull, runPushFenceProjects } from "./server";
 import { fakeDb, seedConnector, stubFetch, acct, TENANT, type Row } from "./syncHarness";
 import {
-  nextModifiedWatermark, parseCursor, formatCursor, keysetFilter, selectFields, scopedExternalId, splitExternalId,
+  nextModifiedWatermark, parseCursor, formatCursor, parsePosition, formatPosition, keysetFilter, selectFields, scopedExternalId, splitExternalId,
   accountLookupKeys, withDataArea, rotateStart, mapPullRow, normalizeModified,
 } from "./mapping";
 
@@ -69,12 +69,11 @@ describe("pull: Finance & Operations keyset cursor (C1)", () => {
   const fo = () => seedConnector({ product: "fo", company: "USMF" });
   const cust = (id: string, area = "usmf") => ({ CustomerAccount: id, dataAreaId: area, OrganizationName: `Customer ${id}`, AddressCity: "Riyadh" });
 
-  it("reads in id order, resumes after the last id it reached, and starts over once the table is done", async () => {
+  it("reads in id order, resumes after the rows it already read (never with a text comparison, which F&O refuses), and starts over once the table is done", async () => {
     const db = fakeDb(fo());
     const all = ["C1", "C2", "C3"].map((i) => cust(i));
     const calls = stubFetch((url) => {
-      const m = (url.searchParams.get("$filter") ?? "").match(/CustomerAccount gt '([^']+)'/);
-      return { value: all.filter((r) => !m || r.CustomerAccount > m[1]) };
+      return { value: all.slice(Number(url.searchParams.get("$skip") ?? 0)) };
     });
 
     const r1 = await runPull(db.client, TENANT, "customers", { trigger: "manual", userId: null, maxRows: 2 });
@@ -82,18 +81,37 @@ describe("pull: Finance & Operations keyset cursor (C1)", () => {
     expect(calls[0].searchParams.get("$filter")).toBe("((dataAreaId eq 'usmf'))");
     expect(calls[0].searchParams.get("cross-company")).toBe("true");
     expect(r1.counts).toMatchObject({ read: 2, created: 2 });
-    expect(lastRun(db, "customers")?.watermark).toBe("k|usmf|C2");
+    expect(lastRun(db, "customers")?.watermark).toMatch(/^n\|usmf\|[^|]+\|2$/);
 
     const r2 = await runPull(db.client, TENANT, "customers", { trigger: "manual", userId: null, maxRows: 2 });
-    expect(calls[1].searchParams.get("$filter")).toBe("((dataAreaId eq 'usmf')) and CustomerAccount gt 'C2'");
+    expect(calls[1].searchParams.get("$filter")).toBe("((dataAreaId eq 'usmf'))");
+    expect(calls[1].searchParams.get("$skip")).toBe("2");
     expect(r2.counts).toMatchObject({ read: 1, created: 1 });
-    expect(lastRun(db, "customers")?.watermark).toBe("k|usmf|");
+    expect(lastRun(db, "customers")?.watermark).toMatch(/^n\|usmf\|[^|]+\|$/);
 
     // finished: the next run is a fresh scan from the top and finds nothing new
     const r3 = await runPull(db.client, TENANT, "customers", { trigger: "manual", userId: null });
     expect(calls[2].searchParams.get("$filter")).toBe("((dataAreaId eq 'usmf'))");
+    expect(calls[2].searchParams.get("$skip")).toBeNull();
     expect(r3.counts).toMatchObject({ read: 3, unchanged: 3, created: 0 });
     expect(db.tables.accounts).toHaveLength(3);
+  });
+
+  it("a position saved the old way (the last id) starts F&O again from the top instead of failing every night", async () => {
+    const db = fakeDb(fo());
+    db.tables.connector_sync_runs = [{ id: "r0", tenant_id: TENANT, connector_id: "dynamics365", entity: "customers", direction: "pull", status: "succeeded", watermark: "k|usmf|C2", started_at: "2026-10-01T00:00:00Z" }];
+    const calls = stubFetch(() => ({ value: [cust("C1")] }));
+    expect((await runPull(db.client, TENANT, "customers", { trigger: "schedule", userId: null })).error).toBeNull();
+    expect(calls[0].searchParams.get("$filter")).toBe("((dataAreaId eq 'usmf'))");
+    expect(calls[0].searchParams.get("$skip")).toBeNull();
+  });
+
+  it("a position belongs to its company and its filter", () => {
+    expect(parsePosition(formatPosition("USMF", "a1", 40), "usmf", "a1")).toBe(40);
+    expect(parsePosition(formatPosition("USMF", "a1", 40), "ussi", "a1")).toBe(0);
+    expect(parsePosition(formatPosition("USMF", "a1", 40), "usmf", "b2")).toBe(0);
+    expect(parsePosition(formatPosition("USMF", "a1", 0), "usmf", "a1")).toBe(0);
+    expect(parsePosition(null, "usmf", "a1")).toBe(0);
   });
 
   it("a full sync ignores the cursor; a cursor from another company is ignored", async () => {

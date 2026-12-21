@@ -17,10 +17,11 @@ import {
   PROJECT_ITEMS_ENTITY, addProjectItem, buildSelection, describeSelection, isFreshLink, projectCoverageLine, projectItemsFilter, splitProjectItems,
   type BuiltSelection, type RunSelection,
 } from "./selection";
+import { scopeHash } from "@/lib/erpInsights/pure";
 import { SCOPE_CHANGED_LINE, buildScopeFilter, hasScope, scopeWords } from "./scope";
 import {
   mapPullRow, fingerprint, buildPushBody, modifiedSinceFilter, odataString, buildTargetRecord, normalizeModified, nextModifiedWatermark,
-  formatCursor, parseCursor, keysetFilter, accountLookupKeys, selectFields, scopedExternalId, splitExternalId, withDataArea, isRawMaterialGroup, projectStageKind,
+  formatCursor, parseCursor, formatPosition, parsePosition, keysetFilter, accountLookupKeys, selectFields, scopedExternalId, splitExternalId, withDataArea, isRawMaterialGroup, projectStageKind,
 } from "./mapping";
 import {
   D365_AUTH_FOR_PRODUCT, d365TargetFor,
@@ -404,7 +405,10 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
     // restarts from the top.
     const modifiedMode = !!ec.modified_field && IDENT_RE.test(ec.modified_field);
     const keysetMode = !modifiedMode && IDENT_RE.test(ec.id_field);
-    const cursorStart = keysetMode ? parseCursor(startMark, cfg.company).lastId : null;
+    const byPosition = keysetMode && cfg.product === "fo";
+    const positionSig = scopeHash([baseFilter ?? ""]);
+    const positionStart = byPosition ? parsePosition(startMark, cfg.company, positionSig) : 0;
+    const cursorStart = keysetMode && !byPosition ? parseCursor(startMark, cfg.company).lastId : null;
     const startIso = modifiedMode && startMark && /^\d{4}-/.test(startMark) ? startMark : null;
     const filter = modifiedMode ? modifiedSinceFilter(ec.modified_field!, startIso, baseFilter)
       : keysetMode ? keysetFilter(ec.id_field, cursorStart, baseFilter) : baseFilter;
@@ -567,7 +571,7 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
     async function* readAll() {
       for (const f of requests) {
         if (counts.read >= maxRows) return;
-        const rows = client.list(entitySet, { select: columns, filter: f, orderby, maxRows: maxRows - counts.read, extraQuery: q.extraQuery });
+        const rows = client.list(entitySet, { select: columns, filter: f, orderby, skip: positionStart || undefined, maxRows: maxRows - counts.read, extraQuery: q.extraQuery });
         yield* fullNames ? withFullNames(rows) : rows;
       }
     }
@@ -747,7 +751,8 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
       watermark = next.watermark;
       if (next.releasedStall) issues.push("Some rows could not be applied and were passed over so the sync could move on; they are tried again only when they change in Dynamics or on a full sync.");
     } else if (keysetMode) {
-      watermark = formatCursor(cfg.company, incomplete ? lastId : null);
+      watermark = byPosition ? formatPosition(cfg.company, positionSig, incomplete ? positionStart + counts.read : 0)
+        : formatCursor(cfg.company, incomplete ? lastId : null);
     }
     if (filtered) {
       if (stoppedEarly) issues.push("Stopped at this run's time limit; run it again to continue.");

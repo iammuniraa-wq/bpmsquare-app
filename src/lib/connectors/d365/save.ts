@@ -150,8 +150,10 @@ export async function saveConnection(admin: SupabaseClient, tenantId: string, us
     orders: p?.orders,
     // The item push settings have their own route (Mapping); a connection save keeps them.
     item_push: p?.item_push,
+    // The read-back limits (rows kept, finished statuses) are set apart from the connection form; a connection save keeps them.
+    insights: p?.insights,
   };
-  for (const k of ["secret_expires_on", "price_list_id", "currency_id", "outbound", "orders", "item_push"] as const) if (cfg[k] === undefined) delete cfg[k];
+  for (const k of ["secret_expires_on", "price_list_id", "currency_id", "outbound", "orders", "item_push", "insights"] as const) if (cfg[k] === undefined) delete cfg[k];
   await validateConfig(cfg).catch((e: { status?: number; message?: string }) => { throw new SaveError(e.status ?? 422, e.message ?? "Invalid configuration"); });
 
   const { data: row } = await admin.from("tenant_connectors").select("credentials").eq("tenant_id", tenantId).eq("connector_id", CONNECTOR_ID).maybeSingle();

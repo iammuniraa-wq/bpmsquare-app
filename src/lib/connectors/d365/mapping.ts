@@ -256,6 +256,19 @@ export function parseCursor(watermark: string | null, company: string | undefine
   return { lastId: rest.slice(bar + 1) || null };
 }
 
+/** Finance & Operations cannot compare text ("ItemNumber gt 'X'" answers 400), so there an unfinished scan is kept as the
+ *  number of rows already read. `sig` ties it to the filter it was counted under: another filter starts from the top. */
+export function formatPosition(company: string | undefined, sig: string, rows: number): string {
+  return `n|${(company ?? "").toLowerCase()}|${sig}|${rows > 0 ? Math.floor(rows) : ""}`;
+}
+
+export function parsePosition(watermark: string | null, company: string | undefined, sig: string): number {
+  const head = `n|${(company ?? "").toLowerCase()}|${sig}|`;
+  if (!watermark?.startsWith(head)) return 0;
+  const n = Number(watermark.slice(head.length));
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
+}
+
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** `IdField gt 'last'` (a GUID is written bare, anything else as a string). */

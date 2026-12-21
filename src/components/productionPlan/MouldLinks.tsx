@@ -51,7 +51,7 @@ export default function MouldLinks({ onBack }: { onBack: () => void }) {
         <h2>D365 tables <InfoTip label="D365 tables">{SCREEN_TIPS.link}</InfoTip></h2>
         <button type="button" className={`${s.btn} ${s.sm} ${s.pri}`} disabled={busy || !r?.links.length} data-guide="plan.link.save" onClick={() => void save()}>{r?.links.length ? `Link ${r.links.length}` : "Link"}</button>
       </div>
-      {places && !places.tables.length ? <p className={v.err} role="alert">The D365 tables have not been read yet. Read Production resources on the Integration middleware page, then come back.</p> : (
+      {places && !places.tables.length ? <p className={v.err} role="alert">The D365 tables have not been read yet. Read Casting beds on the Integration middleware page, then come back.</p> : (
         <>
           <div className={s.chips} role="group" aria-label="What to link">
             {([["tables", "Casting tables"], ["lines", "Hollow-core lines"]] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={kind === k} data-guide={`plan.link.${k}`} onClick={() => { setKind(k); setErr(""); }}>{l}</button>)}

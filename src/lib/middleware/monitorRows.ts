@@ -72,6 +72,9 @@ export function classifyIntegrationRow(r: { object_type?: unknown; object_id?: u
   return null;
 }
 
+/** Why a sync run failed, in the run's own words: the counts alone never say it. */
+const whyWord = (r: Record<string, unknown>): string => (r.status !== "ok" && s(r.error) ? `. ${s(r.error)}` : "");
+
 function documentWord(entity: string | null, sum: Record<string, unknown>): string {
   if (sum.test === true) return "Test quote";
   return (TARGET_KINDS as readonly string[]).includes(entity ?? "") ? TARGET_LABEL[entity as TargetKind] : "Quote";
@@ -107,6 +110,7 @@ const integration: SourceSpec = {
       } else if (s(sum.ref)) summary = `${s(sum.ref)} ${s(sum.outcome) ?? ""}${s(sum.erp_number) ? ` → ${s(sum.erp_number)}` : ""}`.trim();
       else summary = s(r.entity) ?? "Message";
     }
+    if (sum.kind === "connector_run") summary += whyWord(r);
     const objectType = s(r.object_type);
     const kind = classifyIntegrationRow(r);
     const entity = s(r.entity);
@@ -281,7 +285,7 @@ const connector: SourceSpec = {
     return {
       id: `connector:${r.id}`, source: "connector", at: String(r.started_at), direction: r.direction === "pull" ? "in" : "out", channel: "connector",
       counterpart: connectorWord(s(r.connector_id)),
-      summary: `${s(r.entity) ?? "Sync"}: ${c.read ?? 0} read, ${c.created ?? 0} created, ${c.updated ?? 0} updated, ${c.failed ?? 0} failed${unknownWord(c)}`,
+      summary: `${s(r.entity) ?? "Sync"}: ${c.read ?? 0} read, ${c.created ?? 0} created, ${c.updated ?? 0} updated, ${c.failed ?? 0} failed${unknownWord(c)}${whyWord(r)}`,
       status: st === "succeeded" ? "ok" : st === "running" ? "pending" : "failed", record: null,
       duration_ms: Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, end - start) : null,
       what: ENTITY_WORD[s(r.entity) ?? ""] ?? s(r.entity) ?? "Sync",
