@@ -2,6 +2,9 @@ import type { FieldRule, JobRow, LoadPoll, LoadRecord, Metric, ObjectId, Problem
 import { METRICS } from "../contract";
 import { compareTotals } from "../engine/totals";
 import { sum } from "../engine/decimal";
+import { MODULES } from "../modules/defs";
+import type { PushState } from "../modules/types";
+import { pushKey, savePush } from "./pushes";
 import type { RState, StepResult, Tick } from "./util";
 import { KEY_PAGE, LEASE_S, POLL_WAIT_MS, StepError, clientFor, cut, ensureFields, isoAfter, newCompanies, saveCounts, targetRole } from "./util";
 
@@ -113,6 +116,7 @@ export async function loadStep(t: Tick, job: JobRow, run: RunRow | null): Promis
     const page = await t.store.records(pid, { object, new_company: company, states: [...LOADABLE], after: cursor, limit: Math.max(1, adapter.batch) });
     if (!page.length) {
       await saveCounts(t.store, pid, object);
+      await noteObject(t, r, object, company);
       return { done: true, state: { cursor, rows } };
     }
     // What an earlier final load put into the live system is not sent there again.
@@ -142,6 +146,21 @@ export async function loadStep(t: Tick, job: JobRow, run: RunRow | null): Promis
   const cutover = t.project.cutover ?? r.started_at.slice(0, 10);
   const { ticket } = await adapter.start(client, { object, company, records, tag: state.tag ?? r.tag, extra: fields.filter((f) => f.field.startsWith("x:")), cutover });
   return { done: false, state: { cursor, rows, ids, ticket, ...own } };
+}
+
+/**
+ * The building reads "loaded" for an object in one company from what its load wrote down here, not from the record counts, which do not say which company or which
+ * system. Done when no record of this company is left to send; the live system has its own key.
+ */
+async function noteObject(t: Tick, run: RunRow, object: ObjectId, company: string): Promise<void> {
+  const modules = t.deps.modules;
+  if (!modules) return;
+  const left = await t.store.records(t.project.id, { object, new_company: company, states: ["read", "ready", "waiting", "failed"], limit: 1 });
+  const at = t.deps.now().toISOString();
+  const system = run.kind === "final" ? "live" : "test";
+  const ok = left.length === 0;
+  const push: PushState = { ticket: null, company, at, state: ok ? "done" : "failed", system, read_back_at: ok ? at : null, message: ok ? null : "Some records were not loaded" };
+  for (const def of MODULES) for (const s of def.steps) if (s.kind === "object" && s.object === object) await savePush(modules, t.project.id, def.id, s.id, pushKey(company, system), push);
 }
 
 /** Old and new for one new company: the old side from the control totals, the new side read back from the new system by the run's tag. */
@@ -187,7 +206,17 @@ export async function runCounts(t: Tick): Promise<{ loaded: number; missing: num
   return { loaded, missing };
 }
 
-export async function finishStep(t: Tick, _job: JobRow, run: RunRow | null): Promise<StepResult> {
+/** The old final load is one run for everything. A building load is one run per company: the migration is live when each company of it has had its final run. */
+async function everyCompanyLive(t: Tick, job: JobRow): Promise<boolean> {
+  if (!job.company) return true;
+  const wanted = (t.project.options.copy_targets ?? []).map((c) => c.code);
+  if (wanted.length < 2) return true;
+  const runs = new Map((await t.store.runs(t.project.id)).map((x) => [x.id, x]));
+  const done = new Set((await t.store.jobs(t.project.id)).filter((j) => j.kind === "finish" && j.company && runs.get(j.run_id ?? "")?.kind === "final" && runs.get(j.run_id ?? "")?.status === "done").map((j) => j.company));
+  return wanted.every((c) => done.has(c));
+}
+
+export async function finishStep(t: Tick, job: JobRow, run: RunRow | null): Promise<StepResult> {
   const r = need(run);
   const { loaded, missing } = await runCounts(t);
   await t.store.updateRun(r.id, {
@@ -195,7 +224,7 @@ export async function finishStep(t: Tick, _job: JobRow, run: RunRow | null): Pro
     message: missing === 0 ? null : missing === 1 ? "1 record was not loaded" : `${missing.toLocaleString("en-US")} records were not loaded`,
   });
   // With gaps the migration stays signed off, so another final load can send what is missing.
-  if (r.kind === "final" && missing === 0 && t.project.stage === "signed_off") {
+  if (r.kind === "final" && missing === 0 && t.project.stage === "signed_off" && (await everyCompanyLive(t, job))) {
     await t.store.updateProject(t.project.id, { stage: "live" });
     t.project = { ...t.project, stage: "live" };
   }

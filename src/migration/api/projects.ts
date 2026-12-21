@@ -78,6 +78,9 @@ export async function createProject(deps: ApiDeps, request: Request): Promise<Re
   if (!SOURCE_INFO[source].access.includes(access)) throw new ApiError(422, `${SOURCE_INFO[source].label} cannot be read by ${access}`);
   const cutover = isoDate(b.cutover, "Cut-over date");
   const copy = kind === "copy" ? copyBody(b.copy) : null;
+  // How the new company starts. Missing = what the kind implies (startOf), so an older client keeps working.
+  const start = b.start === undefined || b.start === null || b.start === "" ? null : oneOf(b.start, "How it starts", ["copy", "fresh", "move"] as const);
+  if (start && (kind === "copy") !== (start === "copy")) throw new ApiError(422, kind === "copy" ? "A company copy starts as a copy" : "Only a company copy starts as a copy");
   if (copy?.targets) {
     const problem = targetProblem(copy.targets, target, copy.old_code);
     if (problem) throw new ApiError(422, problem);
@@ -93,7 +96,7 @@ export async function createProject(deps: ApiDeps, request: Request): Promise<Re
     from = { project: fp, systems: await deps.store.systems(fp.id) };
   }
 
-  const p = await deps.store.createProject({ name, kind, source_type: source, target_type: target, access, cutover, options: copy ? { copy_company: copy.old_code, ...(copy.targets ? { copy_targets: copy.targets } : {}) } : {}, created_by: deps.userId });
+  const p = await deps.store.createProject({ name, kind, source_type: source, target_type: target, access, cutover, options: { ...(copy ? { copy_company: copy.old_code, ...(copy.targets ? { copy_targets: copy.targets } : {}) } : {}), ...(start ? { start } : {}) }, created_by: deps.userId });
   if (copy) {
     const wanted = new Set<string>(copy.objects);
     await seedObjects(deps, p, (_id, group, optional) => wanted.has(group) && !optional);

@@ -1,4 +1,4 @@
-import type { ProjectRow } from "../contract";
+import type { JobRow, ProjectRow } from "../contract";
 import type { BuildingView, FloorCard, FloorView, ItemDetail, RecordState, SayResult } from "../modules/buildingView";
 import { currentJob, loadBuilding, startOf, type Built } from "../modules/buildInput";
 import { resolveEffects, type Card, type Effect } from "../modules/cards";
@@ -11,8 +11,10 @@ import { say } from "../modules/say";
 import { floorCounts } from "../modules/state";
 import type { StoredDecision } from "../modules/store";
 import { planReading } from "../runner/evidence";
+import { understand } from "../modules/buildingAi";
+import { signoffCompared } from "./signoff";
 import { LoadError, startLoad as start } from "../runner/buildingLoad";
-import { sign } from "./actions";
+
 import type { ApiDeps } from "./deps";
 import { assertEditable, assertOpen, projectOf, runningRun } from "./guard";
 import { ApiError, bool, obj, readJson, str } from "./http";
@@ -27,10 +29,17 @@ const modulesOf = (deps: ApiDeps) => {
   if (!deps.modules) throw new ApiError(503, "The modules are not available");
   return deps.modules;
 };
-const build = (deps: ApiDeps, p: ProjectRow, o: { compared?: boolean; without?: string } = {}): Promise<Built> => loadBuilding({ store: deps.store, modules: modulesOf(deps), now: deps.now }, p, o);
+async function build(deps: ApiDeps, p: ProjectRow, o: { compared?: boolean; without?: string } = {}): Promise<Built> {
+  const first = await loadBuilding({ store: deps.store, modules: modulesOf(deps), now: deps.now }, p, o);
+  // The comparisons are made only when the sign-off card could show: every company is loaded and nobody signed yet.
+  const load = first.input.load;
+  if (o.compared !== undefined || !load || load.signed || !first.targets.length || first.targets.some((t) => !(load.companies ?? []).includes(t.code))) return first;
+  if (!(await signoffCompared(deps, p))) return first;
+  return loadBuilding({ store: deps.store, modules: modulesOf(deps), now: deps.now }, p, { ...o, compared: true });
+}
 async function startLoad(deps: ApiDeps, p: ProjectRow, o: { company: string; system: "test" | "live"; retry?: boolean }): Promise<void> {
   try {
-    await start(deps, p, o);
+    await start({ ...deps, supports: (object) => deps.runner.targets[p.target_type].supports(object) }, p, o);
   } catch (e) {
     if (e instanceof LoadError) throw new ApiError(e.status, e.message);
     throw e;
@@ -119,10 +128,10 @@ export async function viewOf(deps: ApiDeps, p: ProjectRow, o: { company?: string
   const done = new Set(b.input.load?.companies ?? []);
   const last = b.run ?? null;
   const job = currentJob(b.jobs, last);
-  const st = job?.state as { module?: string; step?: string } | undefined;
-  const itemId = job?.kind === "item" && st?.module && st.step ? `${st.module}:${st.step}`
-    : job?.kind === "load" && job.object ? b.defs.flatMap((d) => d.steps.filter((x) => x.kind === "object" && x.object === job.object).map((x) => `${d.id}:${x.id}`))[0] ?? null
-    : null;
+  const objectItem = (object: string | null | undefined): string | null => (object ? b.defs.flatMap((d) => d.steps.filter((x) => x.kind === "object" && x.object === object).map((x) => `${d.id}:${x.id}`))[0] ?? null : null);
+  // The item the run is on. A job that only reads the new system (target values) names none, so the screen shows the next one that does.
+  const named = (j: JobRow): string | null => (j.kind === "item" && (j.state as { module?: string; step?: string }).module && (j.state as { step?: string }).step ? `${(j.state as { module: string }).module}:${(j.state as { step: string }).step}` : j.kind === "load" || j.kind === "check" ? objectItem(j.object) : null);
+  const itemId = job ? named(job) ?? b.jobs.filter((j) => j.run_id === last?.id && (j.status === "leased" || j.status === "queued") && j.seq > job.seq).sort((x, y) => x.seq - y.seq).map(named).find((x) => x !== null) ?? null : null;
   // A leased job's time is its lease. Only a job that went back to the queue with a time ahead is waiting for D365.
   const wait = job && job.status === "queued" ? Math.ceil((Date.parse(job.not_before) - deps.now().getTime()) / 1000) : 0;
   const undo = undoable(b);
@@ -179,14 +188,24 @@ async function backToTesting(deps: ApiDeps, p: ProjectRow): Promise<void> {
   if (p.stage === "signed_off") await deps.store.updateProject(p.id, { stage: "testing", signed_off_by: null, signed_off_at: null, signed_off_run: null });
 }
 
+/** The building signs off on its own gates: every company loaded in test and every comparison made, which is what puts the sign-off card on the screen. */
+async function signBuilding(deps: ApiDeps, p: ProjectRow, b: Built): Promise<void> {
+  if (p.stage === "live" || p.stage === "cleared") throw new ApiError(409, "This migration can no longer be signed off");
+  if (!b.picture.cards.some((c) => c.rule === "signoff")) throw new ApiError(409, "Load every company and compare the totals first");
+  const run = [...(await deps.store.runs(p.id))].filter((r) => r.kind === "test" && r.status === "done").sort((x, y) => y.no - x.no)[0];
+  await deps.store.updateProject(p.id, { stage: "signed_off", signed_off_by: deps.userId, signed_off_at: deps.now().toISOString(), signed_off_run: run?.id ?? null });
+  await deps.audit({ id: p.id, label: label(p), action: "update", note: "Signed off" });
+}
+
 async function apply(deps: ApiDeps, p: ProjectRow, b: Built, card: Card, option: string, detail: { value?: string; except?: string[]; notThese?: string[]; map?: Record<string, string[]> }, company: string | null): Promise<void> {
   const modules = modulesOf(deps);
   const effects = resolveEffects(card, option, detail);
   if (!effects) throw new ApiError(422, "That answer is not allowed");
   const o = card.options.find((x) => x.id === option);
-  const touchesRecords = effects.some((e) => e.do !== "open" && e.do !== "read" && e.do !== "sign" && e.do !== "company" && e.do !== "retry");
-  if (touchesRecords || card.rule === "decide") {
-    await backToTesting(deps, p);
+  const touchesRecords = effects.some((e) => e.do !== "open" && e.do !== "read" && e.do !== "sign" && e.do !== "company" && e.do !== "retry" && e.do !== "later");
+  const later = effects.some((e) => e.do === "later");
+  if (touchesRecords || later || card.rule === "decide") {
+    if (!later) await backToTesting(deps, p);
     const stored: DecisionDetail = { effects, label: o?.label, title: card.title, floor: card.floor, ...detail };
     let key = keyOf(card);
     if (isRefusalCard(card)) {
@@ -198,7 +217,7 @@ async function apply(deps: ApiDeps, p: ProjectRow, b: Built, card: Card, option:
   await deps.audit({ id: p.id, label: label(p), action: "update", note: `Answered: ${card.title.slice(0, 80)}` });
   for (const e of effects) {
     if (e.do === "read") await planReading(deps.store, modules, p, { at: deps.now().toISOString() });
-    if (e.do === "sign") await sign(deps, p.id);
+    if (e.do === "sign") await signBuilding(deps, p, b);
     if (e.do === "retry") await startLoad(deps, p, { company: company ?? card.company ?? companyOf(b, null) ?? "", system: b.system, retry: true });
   }
 }
@@ -239,7 +258,7 @@ export async function answer(deps: ApiDeps, id: string, request: Request): Promi
   }
   for (const k of Object.keys(detail) as (keyof typeof detail)[]) if (detail[k] === undefined) delete detail[k];
   await apply(deps, p, b, card, option, detail, b.picture.cards.some((c) => c.id === card.id) ? (card.company ?? null) : null);
-  return viewOf(deps, p);
+  return viewOf(deps, await projectOf(deps.store, id));
 }
 
 async function undoNow(deps: ApiDeps, p: ProjectRow): Promise<void> {
@@ -285,6 +304,17 @@ export async function sayIt(deps: ApiDeps, id: string, request: Request): Promis
   const card = (cardId ? b.picture.cards.find((c) => c.id === cardId) : undefined) ?? b.picture.cards[0] ?? null;
   const said = say(text, card);
   const running = !!b.run;
+  // Fixed words first. Only when they find nothing, and the workspace has AI, the card and the words go to the model, which only suggests: nothing is stored here.
+  if (said.do === "none" && deps.ai && card && !running) {
+    const u = await understand(deps.ai, card, text);
+    if (u.intent === "show" && isFloorId(u.floor)) return { did: "show", floor: u.floor };
+    if (u.intent === "choose" && u.option) {
+      const o = card.options.find((x) => x.id === u.option);
+      if (o) return { did: "confirm", confirm: { option: o.id, value: null, text: `${o.label}?` } };
+    }
+    if (u.intent === "value" && u.option && u.value && card.edit) return { did: "confirm", confirm: { option: u.option, value: u.value, text: `Use ${u.value}?` } };
+    if (u.intent === "ask" && u.say) return { did: "said", say: u.say };
+  }
   if (said.do === "show") return { did: "show", floor: said.floor };
   if (said.do === "none" || (running && !(said.do === "choose" && card && isRefusalCard(card)))) {
     const last = card?.options[card.options.length - 1];

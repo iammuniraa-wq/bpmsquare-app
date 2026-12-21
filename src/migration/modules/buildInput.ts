@@ -1,5 +1,5 @@
 import type { JobRow, ProjectRow, RunRow, Store, SystemRow } from "../contract";
-import { buildPicture, type CardsInput, type Decision, type DocAnswerRow, type Picture, type RefusalRow, type Start, type TargetCompany } from "./cards";
+import { buildPicture, effectsOf, type CardsInput, type Decision, type DocAnswerRow, type Picture, type RefusalRow, type Start, type TargetCompany } from "./cards";
 import { MODULES } from "./defs";
 import { prefillRows } from "./engine";
 import { exactMapping, fieldsOf, mapAndCheck } from "./entity";
@@ -73,10 +73,16 @@ export function toDecision(d: StoredDecision): Decision {
 const isRow = (r: unknown): r is EvidenceRow => !!r && typeof r === "object";
 
 /** What the engine knows of one item: what was read, what a file brought, the standard rows, the field list. */
-async function evidenceOf(deps: BuildDeps, p: ProjectRow, def: ModuleDef, step: StepDef, row: StepRow | undefined, ev: StepEvidence | undefined, role: "test" | "live", targets: readonly TargetCompany[], answers: Map<string, Answer>, objectTotals: Map<string, number | null>): Promise<ItemEvidence> {
+const SAMPLE_ROWS = 2000;
+
+async function evidenceOf(deps: BuildDeps, p: ProjectRow, def: ModuleDef, step: StepDef, row: StepRow | undefined, ev: StepEvidence | undefined, role: "test" | "live", targets: readonly TargetCompany[], answers: Map<string, Answer>, objectTotals: Map<string, number | null>, splitOpen: boolean): Promise<ItemEvidence> {
   const e = emptyEvidence();
   if (step.kind === "object") {
     e.sourceCount = objectTotals.get(step.object) ?? null;
+    if (splitOpen && targets.length >= 2 && /master/i.test(step.group)) {
+      const page = await deps.store.records(p.id, { object: step.object, limit: SAMPLE_ROWS });
+      e.sample = page.map((r) => ({ ...r.raw }));
+    }
     return e;
   }
   if (step.kind !== "entity") return e;
@@ -193,12 +199,14 @@ export async function loadBuilding(deps: BuildDeps, p: ProjectRow, o: { compared
 
   const objectTotals = new Map<string, number | null>(objects.map((r) => [r.object, r.read_at ? r.total : null]));
   const evidences: Record<string, ItemEvidence> = {};
+  // An object item whose split is answered needs no sample of its records any more.
+  const assigned = new Set(effectsOf(decisions).flatMap((e) => (e.do === "assign" ? [e.item] : [])));
   for (const d of available) {
     const ctxAnswers = new Map(answers.filter((a) => a.module === d.id && a.value !== null).map((a) => [a.key, { key: a.key, value: a.value, source: a.source }] as const));
     for (const s of d.steps) {
       if (s.kind === "questions") continue;
       const id = `${d.id}:${s.id}`;
-      evidences[id] = await evidenceOf(deps, p, d, s, steps.get(id), evidence[id], system, targets, ctxAnswers, objectTotals);
+      evidences[id] = await evidenceOf(deps, p, d, s, steps.get(id), evidence[id], system, targets, ctxAnswers, objectTotals, !assigned.has(id));
     }
   }
 
@@ -210,7 +218,13 @@ export async function loadBuilding(deps: BuildDeps, p: ProjectRow, o: { compared
       const id = `${d.id}:${s.id}`;
       if (s.kind === "object") {
         const row = objects.find((r) => r.object === s.object);
-        if (row && row.total > 0 && row.loaded === row.total) for (const t of targets) loaded.push(`${id}|${t.code}`);
+        const pushes = steps.get(id)?.extra.pushes ?? {};
+        for (const t of targets) {
+          // Test: the record counts or the note a load wrote. Live: only the note of the live load, since the counts do not say which system.
+          const noted = pushes[system === "live" ? `live:${t.code}` : t.code];
+          const byCounts = system === "test" && !!row && row.total > 0 && row.loaded === row.total;
+          if (byCounts || (noted?.state === "done" && !!noted.read_back_at)) loaded.push(`${id}|${t.code}`);
+        }
         continue;
       }
       const pushes = steps.get(id)?.extra.pushes ?? {};
@@ -219,7 +233,7 @@ export async function loadBuilding(deps: BuildDeps, p: ProjectRow, o: { compared
         if (!ps) continue;
         if (ps.state === "done" && ps.read_back_at) loaded.push(`${id}|${t.code}`);
         if (ps.state === "failed" && ps.refused?.length) {
-          for (const g of groupRefusals(ps.refused)) if (stopsLoad(g.kind)) refusals.push({ module: d.id, step: s.id, company: t.code, kind: g.kind, records: g.records });
+          for (const g of groupRefusals(ps.refused)) if (stopsLoad(g.kind)) refusals.push({ module: d.id, step: s.id, company: t.code, kind: g.kind, records: g.records, explained: g.kind === "unknown" ? ps.explained ?? null : null });
         }
       }
     }
@@ -251,7 +265,8 @@ export async function loadBuilding(deps: BuildDeps, p: ProjectRow, o: { compared
   // The companies that are completely loaded feed the "next company", "by hand" and "sign off" cards, so the picture is made again once they are known.
   const counted = picture.items.filter((i) => i.state !== "na" && i.state !== "off" && i.state !== "hand" && i.state !== "checked");
   const done = targets.filter((t) => {
-    const mine = counted.filter((i) => i.company === t.code);
+    // The sign-off comparisons are not loaded: they belong to the sign-off card, so they never hold a company back.
+    const mine = counted.filter((i) => i.company === t.code && i.kind !== "reconcile");
     return mine.length > 0 && mine.every((i) => i.state === "loaded" || i.state === "shared");
   }).map((t) => t.code);
   const handOpen = hand.filter((h) => !h.done).length;

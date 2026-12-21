@@ -34,6 +34,30 @@ function discovery(project: ProjectRow, runId: string | null): NewJob[] {
   return [{ ...base, kind: "companies", worker: "server" }];
 }
 
+/**
+ * The jobs that put ONE object into ONE new company, in the order the building loads: the check that settles its records against what the new system holds now,
+ * then the load. The first object of a run also reads the new system's codes and counts used values from zero. Every guard of a final load stays in
+ * unansweredBatches and waitingRecords, which the caller runs before it adds these.
+ */
+export function objectJobs(project: ProjectRow, run: RunRow, object: ObjectId, company: string, o: { first: boolean }): NewJob[] {
+  const base = { project_id: project.id, run_id: run.id, worker: "server" as const };
+  return [
+    ...(o.first ? [{ ...base, kind: "target_values" as const }] : []),
+    withState({ ...base, kind: "check" as const, object }, { full: true, ...(o.first ? { reset: true } : {}) }),
+    { ...base, kind: "load" as const, object, company },
+  ];
+}
+
+/** Records of these objects that wait for a decision or were never checked. A final load does not start while there is one. */
+export async function waitingRecords(store: Store, projectId: string, objects: readonly ObjectId[]): Promise<number> {
+  let waiting = 0;
+  for (const object of objects) {
+    const c = await store.countRecords(projectId, object);
+    waiting += c.waiting + c.read;
+  }
+  return waiting;
+}
+
 function checkJobs(projectId: string, runId: string | null, objects: readonly ObjectId[], full: boolean): NewJob[] {
   return objects.map((object, i) => withState({ project_id: projectId, run_id: runId, kind: "check", worker: "server", object }, full ? { full: true, ...(i === 0 ? { reset: true } : {}) } : {}));
 }
@@ -160,11 +184,7 @@ export async function planLoads(store: Store, project: ProjectRow, run: RunRow, 
   if (!mayPlan) return true;
   const included = await includedObjects(store, project.id);
   if (run.kind === "final") {
-    let waiting = 0;
-    for (const object of included) {
-      const c = await store.countRecords(project.id, object);
-      waiting += c.waiting + c.read;
-    }
+    const waiting = await waitingRecords(store, project.id, included);
     if (waiting > 0) {
       const text = waiting === 1 ? "1 record waits for a decision" : `${waiting.toLocaleString("en-US")} records wait for a decision`;
       await store.updateRun(run.id, { status: "failed", finished_at: now().toISOString(), loaded: 0, failed: waiting, message: `${text}. Nothing was loaded into the live system` });

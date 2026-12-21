@@ -1,11 +1,14 @@
-import type { JobRow, NewJob, ProjectRow, Store } from "../contract";
+import type { JobRow, NewJob, ObjectId, ProjectRow, RunRow, Store } from "../contract";
 import { loadBuilding, type Built } from "../modules/buildInput";
 import { loadPlan, mayLoad, type LoadItem } from "../modules/loadPlan";
 import type { ModuleStore } from "../modules/store";
+import { objectJobs, unansweredBatches, waitingRecords } from "./plan";
 import type { RState } from "./util";
+import { newCompanies } from "./util";
 
-// Starting a load of one company (section 8 of docs/design/migration-2050.md): one run, one `item` job per set-up list in floor order, a read-again job for each
-// list the new system must hold already, then the job that closes the run. Objects (how = run) are not part of it: the existing run loads them.
+// Starting a load of one company (section 8 of docs/design/migration-2050.md): one run, then in floor order one `item` job per set-up list and, in the same place of
+// the order, the jobs of each object (customers, open invoices, terms, groups: how = run) that the existing runner loads; a read-again job for each list the new
+// system must hold already; the totals; the job that closes the run. There is one load path: the object jobs are the ones planRun makes.
 
 export class LoadError extends Error {
   constructor(message: string, readonly status: number) {
@@ -14,18 +17,32 @@ export class LoadError extends Error {
   }
 }
 
-export type LoadDeps = { store: Store; modules?: ModuleStore; userId: string | null; now(): Date; audit(p: { id: string; label: string; action: "create" | "update" | "delete"; note?: string }): Promise<void> };
+export type LoadDeps = { store: Store; modules?: ModuleStore; userId: string | null; now(): Date; audit(p: { id: string; label: string; action: "create" | "update" | "delete"; note?: string }): Promise<void>; /** Whether the new system loads this object. All objects when absent. */ supports?(object: ObjectId): boolean };
 
 /** The jobs of a load, from the picture. Pure. */
-export function loadJobs(b: Built, o: { project: string; run: string; company: string; retry?: boolean }): NewJob[] {
+export function loadJobs(b: Built, o: { project: ProjectRow; run: RunRow; company: string; retry?: boolean; /** The company has to be made first. */ create?: boolean; supports?: (object: ObjectId) => boolean }): NewJob[] {
   const mine = b.picture.items.filter((i) => i.company === o.company);
+  const objectOf = (id: string): ObjectId | null => {
+    const [module, step] = id.split(":");
+    const def = b.defs.find((d) => d.id === module)?.steps.find((s) => s.id === step);
+    return def?.kind === "object" ? def.object : null;
+  };
   const items: LoadItem[] = mine.map((i, n) => {
     const step = b.defs.find((d) => d.id === i.module)?.steps.find((s) => s.id === i.step);
     return { id: i.id, floor: i.floor, state: o.retry && i.state === "refused" ? "ready" : i.state, how: i.how, order: n, after: step && "after" in step && Array.isArray(step.after) ? (step.after as string[]) : [], reconcile: i.kind === "reconcile" };
   });
-  const base = { project_id: o.project, run_id: o.run, worker: "server" as const, company: o.company };
-  const jobs: NewJob[] = [];
+  const base = { project_id: o.project.id, run_id: o.run.id, worker: "server" as const, company: o.company };
+  const jobs: NewJob[] = o.create ? [{ ...base, kind: "company" }] : [];
+  let objects = 0;
   for (const s of loadPlan(items)) {
+    if (s.how === "run") {
+      const object = objectOf(s.id);
+      // What is loaded stays loaded; an object the new system does not take has no load.
+      if (!object || mine.find((i) => i.id === s.id)?.state === "loaded" || (o.supports && !o.supports(object))) continue;
+      jobs.push(...objectJobs(o.project, o.run, object, o.company, { first: objects === 0 }));
+      objects += 1;
+      continue;
+    }
     if (s.how !== "odata" && s.how !== "package") continue;
     const [module, step] = s.id.split(":");
     jobs.push({ ...base, kind: "item", state: { module, step, phase: "check" } as RState });
@@ -34,6 +51,7 @@ export function loadJobs(b: Built, o: { project: string; run: string; company: s
     if (i.state !== "checked") continue;
     jobs.push({ ...base, kind: "evidence", state: { module: i.module, step: i.step, phase: "target", company: o.company, done: 0 } as RState });
   }
+  if (objects > 0) jobs.push({ ...base, kind: "totals" });
   jobs.push({ ...base, kind: "finish" });
   return jobs;
 }
@@ -51,15 +69,25 @@ export async function startLoad(deps: LoadDeps, p: ProjectRow, o: { company: str
   const b = await loadBuilding({ store: deps.store, modules: deps.modules, now: deps.now }, p);
   if (!b.targets.some((t) => t.code === o.company)) throw new LoadError("That company is not part of this migration", 422);
   if (b.reading.state === "reading" || b.reading.state === "waiting" || b.reading.state === "none") throw new LoadError("D365 has not been read yet", 409);
-  if (b.picture.cards.some((c) => c.blocks)) throw new LoadError("Answer the open question first", 409);
+  // A refusal card is the very question "load on?": answering it with retry is what starts this load.
+  if (b.picture.cards.some((c) => c.blocks && !(o.retry && c.rule === "refusal"))) throw new LoadError("Answer the open question first", 409);
   const mine = b.picture.items.filter((i) => i.company === o.company);
   const ready = o.retry ? mine.map((i) => ({ state: i.state === "refused" ? ("ready" as const) : i.state })) : mine;
   if (!mayLoad(ready)) throw new LoadError("Nothing is ready to load", 409);
+  const objects = (await deps.store.objects(p.id)).filter((x) => x.included).map((x) => x.object);
+  // The same guard as the old final load: nothing goes live while a record still waits for a decision.
+  if (o.system === "live") {
+    const waiting = await waitingRecords(deps.store, p.id, objects);
+    if (waiting > 0) throw new LoadError(`${waiting === 1 ? "1 record waits" : `${waiting.toLocaleString("en-US")} records wait`} for a decision. Nothing was loaded into the live system`, 409);
+  }
   const run = await deps.store.createRun(p.id, { kind: o.system === "live" ? "final" : "test", started_by: deps.userId }).catch((e: unknown) => {
     if ((e as { code?: string } | null)?.code === "running") throw new LoadError("A load is going", 409);
     throw e;
   });
-  const jobs = loadJobs(b, { project: p.id, run: run.id, company: o.company, retry: o.retry });
+  const create = newCompanies(await deps.store.companies(p.id)).create.some((c) => c.new_code === o.company);
+  // Before anything else: batches an earlier final load sent and never heard back about are finished first, under the tag they were sent with.
+  if (o.system === "live") await deps.store.addJobs(await unansweredBatches(deps.store, p.id, run.id));
+  const jobs = loadJobs(b, { project: p, run, company: o.company, retry: o.retry, create, supports: deps.supports });
   await deps.store.addJobs(jobs);
   if (p.stage === "setup") await deps.store.updateProject(p.id, { stage: "testing" });
   await deps.audit({ id: p.id, label: `${p.ref} ${p.name}`, action: "update", note: `Load started: company ${o.company}, ${o.system} system` });

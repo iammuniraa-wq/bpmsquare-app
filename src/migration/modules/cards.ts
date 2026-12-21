@@ -20,7 +20,7 @@ export type { Card, CardRule, Decision, DecisionDetail, Effect, Option, Start } 
 
 export type TargetCompany = { code: string; name: string };
 export type DocAnswerRow = { module: ModuleId; key: string; value: string; file: string; section: string; quote: string; verified: boolean };
-export type RefusalRow = { module: ModuleId; step: string; company: string; kind: RefusalKind; records: { key: string; status: number; message: string }[] };
+export type RefusalRow = { module: ModuleId; step: string; company: string; kind: RefusalKind; records: { key: string; status: number; message: string }[]; explained?: string | null };
 
 export type CardsInput = {
   defs: readonly ModuleDef[];
@@ -340,7 +340,7 @@ export function buildPicture(inp: CardsInput): Picture {
       const rkeys = ri.step.kind === "entity" ? keysOfStep(ri.step, fieldsOf(ri.step, ev(ri.id).model)) : [];
       return { label: ri.step.label, item: ri.id, keys: rows.map((x) => keyText(x, rkeys)) };
     })();
-    const c = refusalCard({ module: r.module, step: r.step, item: it.id, label: it.step.label, floor: it.floor, company: r.company, refItem, records: r.records, kind: r.kind, sourceName: inp.source?.name ?? null });
+    const c = refusalCard({ module: r.module, step: r.step, item: it.id, label: it.step.label, floor: it.floor, company: r.company, refItem, records: r.records, kind: r.kind, explained: r.explained ?? null, sourceName: inp.source?.name ?? null });
     if (c) add([0, 0, 0], c, [it.id]);
   }
 
@@ -514,7 +514,7 @@ export function buildPicture(inp: CardsInput): Picture {
       }
     }
     if (targets.length >= 2 && st.kind === "object" && /master/i.test(st.group) && !adopted.has(it.id)) {
-      const rows = ev(it.id).source ?? [];
+      const rows = ev(it.id).sample ?? ev(it.id).source ?? [];
       const cands = rows.length ? [...new Set(rows.flatMap((r) => Object.keys(r)))].map((f) => ({ f, vals: distinct(rows, f) })).filter((c) => c.vals.length >= 2 && c.vals.length <= 8).sort((a, b) => a.vals.length - b.vals.length).slice(0, 2) : [];
       const match = (c: { vals: string[] }): boolean => c.vals.every((x) => targets.some((t) => lc(t.code) === lc(x) || lc(t.name) === lc(x)));
       const mapOf = (vals: string[]): Record<string, string[]> => Object.fromEntries(vals.map((x) => [x, targets.filter((t) => lc(t.code) === lc(x) || lc(t.name) === lc(x)).map((t) => t.code)]));
@@ -619,7 +619,7 @@ export function buildPicture(inp: CardsInput): Picture {
   const loadedCos = new Set(L?.companies ?? []);
   const cur = targets.find((t) => loadedCos.has(t.code));
   if (cur && (L?.handOpen ?? 0) > 0) {
-    add([8, 0, 0], { id: "hand:build:list", rule: "hand", module: "build", floor: null, company: null, ...handText.list(L!.handOpen!), options: [opt("show", "Show the list", [{ do: "open", panel: "hand" }], ["show", "list", "open"])], counts: {}, records: L!.handOpen!, blocks: false, later: false, info: "hand" });
+    add([8, 0, 0], { id: "hand:build:list", rule: "hand", module: "build", floor: null, company: null, ...handText.list(L!.handOpen!), options: [opt("show", "Show the list", [{ do: "open", panel: "hand" }], ["show", "list", "open"]), opt("later", "Carry on, I do these later", [{ do: "later" }], ["later", "carry", "on", "skip"])], counts: {}, records: L!.handOpen!, blocks: false, later: false, info: "hand" });
   }
   const notYet = targets.filter((t) => !loadedCos.has(t.code));
   if (cur && notYet.length) {

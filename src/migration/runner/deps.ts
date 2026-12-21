@@ -1,3 +1,4 @@
+import type { AskAi } from "../modules/buildingAi";
 import type { ModuleStore } from "../modules/store";
 import type { BridgePack, OnlineClient, OnlinePack, SourceType, Store, SystemRow, TargetAdapter, TargetType } from "../contract";
 
@@ -13,4 +14,6 @@ export type RunnerDeps = {
   now(): Date;
   /** The module answers, steps and what was read from D365. Only the jobs of the building (evidence, item) need it. */
   modules?: ModuleStore;
+  /** The workspace's AI, metered by whoever builds the deps. Without it nothing is explained and nothing else changes. */
+  ai?: AskAi;
 };
