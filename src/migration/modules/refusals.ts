@@ -18,13 +18,16 @@ const PATTERNS: { kind: RefusalKind; test: (r: Refusal) => boolean }[] = [
   { kind: "missing_ref", test: (r) => /does not exist|not found|is not valid/i.test(r.message) },
 ];
 
+const KINDS: readonly string[] = ["missing_ref", "sequence", "rights", "not_writable", "closed", "unknown"];
+
 export const classify = (r: Refusal): RefusalKind => PATTERNS.find((p) => p.test(r))?.kind ?? "unknown";
 
 export type RefusalGroup = { kind: RefusalKind; records: Refusal[] };
 export function groupRefusals(refused: readonly RefusedRecord[]): RefusalGroup[] {
   const by = new Map<RefusalKind, Refusal[]>();
   for (const r of refused) {
-    const k = classify(r);
+    // A kind stored with the record wins: a read-back problem has no D365 wording to classify.
+    const k = KINDS.includes(r.kind as RefusalKind) ? (r.kind as RefusalKind) : classify(r);
     by.set(k, [...(by.get(k) ?? []), { key: r.key, status: r.status, message: r.message }]);
   }
   return [...by].map(([kind, records]) => ({ kind, records }));

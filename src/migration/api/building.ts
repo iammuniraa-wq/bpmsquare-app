@@ -1,6 +1,6 @@
 import type { ProjectRow } from "../contract";
 import type { BuildingView, FloorCard, FloorView, ItemDetail, RecordState, SayResult } from "../modules/buildingView";
-import { loadBuilding, startOf, type Built } from "../modules/buildInput";
+import { currentJob, loadBuilding, startOf, type Built } from "../modules/buildInput";
 import { resolveEffects, type Card, type Effect } from "../modules/cards";
 import type { DecisionDetail } from "../modules/cardTypes";
 import { keysOfStep } from "../modules/plan";
@@ -118,9 +118,13 @@ export async function viewOf(deps: ApiDeps, p: ProjectRow, o: { company?: string
   const counted = mine.filter((i) => i.state !== "na" && i.state !== "off" && i.state !== "hand" && i.state !== "checked");
   const done = new Set(b.input.load?.companies ?? []);
   const last = b.run ?? null;
-  const job = b.jobs.find((j) => j.status === "leased" && (j.kind === "item" || j.kind === "load"));
+  const job = currentJob(b.jobs, last);
   const st = job?.state as { module?: string; step?: string } | undefined;
-  const wait = job ? Math.ceil((Date.parse(job.not_before) - deps.now().getTime()) / 1000) : 0;
+  const itemId = job?.kind === "item" && st?.module && st.step ? `${st.module}:${st.step}`
+    : job?.kind === "load" && job.object ? b.defs.flatMap((d) => d.steps.filter((x) => x.kind === "object" && x.object === job.object).map((x) => `${d.id}:${x.id}`))[0] ?? null
+    : null;
+  // A leased job's time is its lease. Only a job that went back to the queue with a time ahead is waiting for D365.
+  const wait = job && job.status === "queued" ? Math.ceil((Date.parse(job.not_before) - deps.now().getTime()) / 1000) : 0;
   const undo = undoable(b);
   return {
     project: { id: p.id, name: p.name, start: startOf(p), stage: p.stage },
@@ -134,7 +138,7 @@ export async function viewOf(deps: ApiDeps, p: ProjectRow, o: { company?: string
     dots: { answered: b.picture.answered.length, open: b.picture.cards.length },
     undo: undo ? { label: undo.detail?.label ?? undo.value ?? "the last answer" } : null,
     reading: b.reading,
-    run: last ? { id: last.id, state: wait > 0 ? "waiting" : "running", floor: st?.module ? (b.picture.items.find((i) => i.id === `${st.module}:${st.step}`)?.floor ?? null) : null, item: st?.module ? `${st.module}:${st.step}` : null, wait_s: wait > 0 ? wait : null } : null,
+    run: last ? { id: last.id, state: wait > 0 ? "waiting" : "running", floor: itemId ? (b.picture.items.find((i) => i.id === itemId)?.floor ?? null) : null, item: itemId, wait_s: wait > 0 ? wait : null } : null,
     may_load: may,
     why_not: whyNot(b, company, may),
     hand_open: b.hand.filter((h) => !h.done).length,
@@ -314,11 +318,10 @@ export async function getFloor(deps: ApiDeps, id: string, floorId: string | unde
   const company = companyOf(b, url.searchParams.get("company"));
   const items = b.picture.items.filter((i) => i.floor === floorId && i.company === (company ?? i.company));
   const refused = (item: string): number => (b.input.load?.refusals ?? []).filter((r) => `${r.module}:${r.step}` === item && r.company === company).reduce((n, r) => n + r.records.length, 0);
-  const newest = undoable(b);
   const answeredHere = b.stored.filter((d) => d.value !== null && d.detail?.floor === floorId && !/@\d+$/.test(d.key));
   const cards = [
     ...b.picture.cards.filter((c) => c.floor === floorId).map((c) => ({ id: c.id, title: c.title, answered: null as string | null, may_change: false })),
-    ...answeredHere.map((d) => ({ id: d.key.startsWith("c:") ? d.key.slice(2) : `decide:${d.module}:${d.key}`, title: d.detail?.title ?? d.key, answered: d.detail?.label ?? d.value, may_change: newest?.key === d.key && newest.module === d.module })),
+    ...answeredHere.map((d) => ({ id: d.key.startsWith("c:") ? d.key.slice(2) : `decide:${d.module}:${d.key}`, title: d.detail?.title ?? d.key, answered: d.detail?.label ?? d.value, may_change: !b.run && !inD365(b, d) })),
   ];
   return {
     floor: floorCard(b, floorId, company), company, cards,
@@ -330,7 +333,7 @@ export async function getFloor(deps: ApiDeps, id: string, floorId: string | unde
         object: def?.kind === "object" ? def.object : null,
       };
     }),
-    hand: b.hand.filter((h) => h.floor === floorId).map((h) => ({ id: h.id, module: h.module, step: h.step, item: h.item, label: h.label, path: h.path, link: null, done: h.done, by: h.by, at: h.at })),
+    hand: b.hand.filter((h) => h.floor === floorId).map((h) => ({ id: h.id, module: h.module, step: h.step, item: h.item, label: h.label, path: h.path, link: h.link, done: h.done, by: h.by, at: h.at })),
     not_used: b.picture.items.filter((i) => i.floor === floorId && i.company === (company ?? i.company) && i.state === "off").map((i) => ({ id: i.id, label: i.label, why: i.note ?? "" })),
   };
 }

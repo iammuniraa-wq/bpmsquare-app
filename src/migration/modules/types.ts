@@ -103,7 +103,7 @@ export type EntityDef = {
 /** Which uploaded files belong to a step: a part of the file name, or headings that only this step's file has. Score: name 3, each heading 1 (at most 6), 3 needed. */
 export type Signals = { names: string[]; headings: string[] };
 
-export type ManualItem = { id: string; label: string; detail: string; /** Menu path in D365, shown as text; a link is built only when the system address is known. */ d365: string; /** Needed only when this question is not answered "No". */ on?: string };
+export type ManualItem = { id: string; label: string; detail: string; /** Menu path in D365, shown as text; a link is built only when the system address is known. */ d365: string; /** The name of the menu item, when it is known. Only then does the hand list get a link (UNVERIFIED for every item until read from a system). */ menuItem?: string; /** Needed only when this question is not answered "No". */ on?: string };
 
 type Common = {
   id: string;
@@ -152,7 +152,7 @@ export type CoverageState =
   | { state: "sameAs"; item: string }
   /** Daily work, not set-up. */
   | { state: "dailyWork" };
-export type CoverageItem = { id: string; label: string; /** D365 menu path, as text. */ path: string } & CoverageState;
+export type CoverageItem = { id: string; label: string; /** D365 menu path, as text. */ path: string; /** The name of the menu item, when it is known. */ menuItem?: string } & CoverageState;
 export const COVERAGE_STATES = ["load", "ifYes", "manual", "notUsed", "otherModule", "sameAs", "dailyWork"] as const;
 
 export type ModuleDef = {

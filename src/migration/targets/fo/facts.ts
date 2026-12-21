@@ -1,4 +1,5 @@
 import type { CompanyFacts, FactsQuery, OnlineClient, Scalar, TargetFacts } from "../../contract";
+import { OnlineError } from "../../contract";
 import type { BuiltFile } from "./entities";
 import { encodeTicket, send } from "./dmf";
 import * as read from "./read";
@@ -53,9 +54,19 @@ export async function facts(client: OnlineClient, query: FactsQuery): Promise<Ta
   return { companies, dimensions: f ? { ledger: f.ledger?.segments ?? null, fallback: f.fallback?.segments ?? null } : null };
 }
 
-export async function records(client: OnlineClient, p: { set: string; company: string | null; select: string[]; filter?: string }): Promise<Record<string, string>[] | null> {
+/** D365's own line of a refusal, on one line, without addresses, at most 160 characters. */
+export const shortWhy = (message: string): string => message.split(/\r?\n/)[0].replace(/https?:\/\/\S+/gi, "").replace(/\s+/g, " ").trim().slice(0, 160);
+
+export async function records(client: OnlineClient, p: { set: string; company: string | null; select: string[]; filter?: string; why?: { message: string | null } }): Promise<Record<string, string>[] | null> {
   if (!/^[A-Za-z][A-Za-z0-9_]{1,59}$/.test(p.set) || p.select.some((s) => !/^[A-Za-z][A-Za-z0-9_]{0,59}$/.test(s))) return null;
-  const rows = await read.soft(() => read.list(client, read.path(p.set, { company: p.company, filter: p.filter, select: p.select.length ? p.select : undefined })), null as Row[] | null);
+  const rows = await read.soft(async () => {
+    try {
+      return await read.list(client, read.path(p.set, { company: p.company, filter: p.filter, select: p.select.length ? p.select : undefined }));
+    } catch (e) {
+      if (p.why && e instanceof OnlineError) p.why.message = shortWhy(e.message) || null;
+      throw e;
+    }
+  }, null as Row[] | null);
   return rows ? rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, str(v)]))) : null;
 }
 
