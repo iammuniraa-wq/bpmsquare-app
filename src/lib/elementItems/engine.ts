@@ -51,8 +51,12 @@ export function typeCodeOf(el: Pick<EngineElement, "element_code" | "element_typ
 }
 
 /** True when a rule that names `types` applies to this type code (`*` = all). */
-export const appliesTo = (types: readonly string[], code: string | null): boolean =>
-  types.some((t) => t === "*" || (code !== null && t.toUpperCase() === code));
+/** `*` is every type, a code is that type, and `!HC` leaves HC out even where `*` takes it in. */
+export const appliesTo = (types: readonly string[], code: string | null): boolean => {
+  const c = code === null ? null : code.toUpperCase();
+  if (c !== null && types.some((t) => t.startsWith("!") && t.slice(1).toUpperCase() === c)) return false;
+  return types.some((t) => t === "*" || (c !== null && t.toUpperCase() === c));
+};
 
 function computeLine(el: EngineElement, line: ComponentLine): { qty: number } | { skip: "not_carried" } | { skip: "no_basis" } {
   const base = basisQuantity(el, line.basis, line.attr);

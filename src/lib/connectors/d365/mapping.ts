@@ -178,6 +178,36 @@ export function isRawMaterialGroup(group: unknown): boolean {
   return typeof group === "string" && group.trim().toUpperCase().startsWith("RM");
 }
 
+const UNIT_T = new Set(["t", "ton", "tons", "tonne", "tonnes", "mt"]);
+const UNIT_KG = new Set(["kg", "kgs", "kilogram", "kilograms"]);
+
+/** A cost per `from` unit as a cost per `to` unit (the same unit, or tonnes and kilograms either way). Null = the two cannot be compared. */
+export function costInUnit(cost: number, from: unknown, to: unknown): number | null {
+  const f = typeof from === "string" ? from.trim().toLowerCase() : "";
+  const t = typeof to === "string" ? to.trim().toLowerCase() : "";
+  if (!Number.isFinite(cost) || !f || !t) return null;
+  if (f === t) return cost;
+  if (UNIT_T.has(f) && UNIT_KG.has(t)) return cost / 1000;
+  if (UNIT_KG.has(f) && UNIT_T.has(t)) return cost * 1000;
+  return null;
+}
+
+/** The cost an item is issued from stock at: the cost of its latest issues over their quantity (both negative), and the newest date among
+ *  them. That is the cost the ERP puts on what consumes the item (a production order), so it is the cost an estimate should use. */
+export function issueCost(rows: readonly Record<string, unknown>[]): { unit: number; asOf: string | null } | null {
+  let qty = 0, cost = 0, asOf: string | null = null;
+  for (const r of rows) {
+    const q = Number(r.Qty);
+    if (!(q < 0)) continue;
+    qty += q;
+    cost += (Number(r.CostAmountPosted) || 0) + (Number(r.CostAmountAdjustment) || 0);
+    const d = typeof r.DateFinancial === "string" ? r.DateFinancial.slice(0, 10) : "";
+    if (d && d > "1901" && (!asOf || d > asOf)) asOf = d;
+  }
+  if (!(qty < 0) || !(cost < 0)) return null;
+  return { unit: cost / qty, asOf };
+}
+
 /** An OData string literal ('O''Brien'). */
 export function odataString(v: string): string {
   return `'${v.replace(/'/g, "''")}'`;

@@ -1,4 +1,4 @@
-import type { ConversionSetting, ItemPushConfig, ItemPushEntity, ItemPushEntityKey, ItemPushOverride } from "./types";
+import type { ConversionSetting, ItemPushConfig, ItemPushEntity, ItemPushEntityKey, ItemPushOverride, RouteRule } from "./types";
 import { CONVERSION_KINDS, ITEM_PUSH_ENTITY_KEYS } from "./types";
 
 // The generic Finance & Operations defaults for the item / bill of materials / route push. Entity sets and field names are
@@ -104,7 +104,12 @@ export function resolveItemPushConfig(extension?: ItemPushOverride | null, saved
     if (typeof o.routes === "boolean") out.routes = o.routes;
     if (typeof o.test_prefix === "string") out.test_prefix = o.test_prefix;
     if (o.route_defaults) out.route_defaults = merge ? { ...out.route_defaults, ...o.route_defaults } : { ...o.route_defaults };
-    if (o.route_rule) out.route_rule = { ...o.route_rule };
+    // The route rules go together: a layer that sets either one replaces both, so a saved single rule is never left behind an extension's list.
+    if (o.route_rule || o.route_rules) {
+      out.route_rule = o.route_rule ? { ...o.route_rule } : undefined;
+      out.route_rules = o.route_rules ? o.route_rules.map((x) => ({ ...x })) : undefined;
+    }
+    if (typeof o.type_code_pattern === "string") out.type_code_pattern = o.type_code_pattern;
     if (o.conversions) for (const k of CONVERSION_KINDS) if (o.conversions[k]) out.conversions[k] = { ...out.conversions[k], ...o.conversions[k] };
     if (o.approval) {
       const a = o.approval;
@@ -147,6 +152,22 @@ const KNOWN_PLACEHOLDERS = new Set([
 export class ItemPushConfigError extends Error {}
 
 /** Validate what a person saved. Throws with a sentence naming the field; returns only what is allowed. */
+function cleanRouteRule(raw: unknown, where: string): RouteRule {
+  const x = raw as { operation_id?: unknown; hours_per_m3?: unknown; hours_per_m2?: unknown; categories?: unknown; type_codes?: unknown } | null;
+  if (!x || typeof x !== "object" || typeof x.operation_id !== "string" || !x.operation_id.trim() || x.operation_id.length > 60) throw new ItemPushConfigError(`${where} needs an operation.`);
+  const per = x.hours_per_m2 !== undefined && x.hours_per_m2 !== null ? "m2" : "m3";
+  const h = Number(per === "m2" ? x.hours_per_m2 : x.hours_per_m3);
+  if (!Number.isFinite(h) || h <= 0 || h > 1000) throw new ItemPushConfigError(`${where}: hours per ${per === "m2" ? "square" : "cubic"} metre must be above 0 and at most 1000.`);
+  const list = (v: unknown, what: string): string[] | undefined => {
+    if (v === undefined || v === null) return undefined;
+    if (!Array.isArray(v) || v.length > 50 || v.some((s) => typeof s !== "string" || !s.trim() || s.length > 60)) throw new ItemPushConfigError(`${where}: ${what} must be a list of short texts.`);
+    return (v as string[]).map((s) => s.trim());
+  };
+  const categories = list(x.categories, "categories");
+  const type_codes = list(x.type_codes, "type_codes");
+  return { operation_id: x.operation_id.trim(), ...(per === "m2" ? { hours_per_m2: h } : { hours_per_m3: h }), ...(categories ? { categories } : {}), ...(type_codes ? { type_codes } : {}) };
+}
+
 export function cleanItemPushOverride(raw: unknown): ItemPushOverride {
   if (raw === null || raw === undefined) return {};
   if (typeof raw !== "object" || Array.isArray(raw)) throw new ItemPushConfigError("The item push settings must be an object.");
@@ -200,12 +221,16 @@ export function cleanItemPushOverride(raw: unknown): ItemPushOverride {
       out.route_defaults[op] = { resource: s(x.resource), route_group: s(x.route_group), cost_category: s(x.cost_category) };
     }
   }
-  if (r.route_rule !== undefined) {
-    const x = r.route_rule as { operation_id?: unknown; hours_per_m3?: unknown } | null;
-    if (!x || typeof x !== "object" || typeof x.operation_id !== "string" || !x.operation_id.trim() || x.operation_id.length > 60) throw new ItemPushConfigError("route_rule needs an operation.");
-    const h = Number(x.hours_per_m3);
-    if (!Number.isFinite(h) || h <= 0 || h > 1000) throw new ItemPushConfigError("route_rule: hours per cubic metre must be above 0 and at most 1000.");
-    out.route_rule = { operation_id: x.operation_id.trim(), hours_per_m3: h };
+  if (r.route_rule !== undefined) out.route_rule = cleanRouteRule(r.route_rule, "route_rule");
+  if (r.route_rules !== undefined) {
+    if (!Array.isArray(r.route_rules) || r.route_rules.length > 20) throw new ItemPushConfigError("route_rules must be a list of at most 20 rules.");
+    out.route_rules = r.route_rules.map((x, i) => cleanRouteRule(x, `route_rules ${i + 1}`));
+  }
+  if (r.type_code_pattern !== undefined) {
+    const p = r.type_code_pattern;
+    if (typeof p !== "string" || p.length > 100) throw new ItemPushConfigError("type_code_pattern must be text of at most 100 characters.");
+    try { new RegExp(p); } catch { throw new ItemPushConfigError("type_code_pattern is not a valid regular expression."); }
+    out.type_code_pattern = p;
   }
   if (r.conversions !== undefined) {
     if (!r.conversions || typeof r.conversions !== "object" || Array.isArray(r.conversions)) throw new ItemPushConfigError("conversions must be an object.");

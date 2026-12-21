@@ -21,8 +21,10 @@ export type ConversionKind = (typeof CONVERSION_KINDS)[number];
 /** One conversion a workspace may switch on: 1 `from_unit` = factor `to_unit` (units as F&O spells them). Off, or a unit left empty, = never sent. */
 export type ConversionSetting = { enabled: boolean; from_unit: string; to_unit: string };
 
-/** The process time of a route when the drawing gives none: `hours_per_m3` times the element volume, on one operation. */
-export type RouteRule = { operation_id: string; hours_per_m3: number };
+/** The process time of a route when the drawing gives none, on one operation: `hours_per_m3` times the element volume, or `hours_per_m2` times
+ *  its area (exactly one of the two). `categories` (ERP item groups) and `type_codes` (the element type read from the item number) narrow a
+ *  rule to those items; a rule with neither applies to every item. */
+export type RouteRule = { operation_id: string; hours_per_m3?: number; hours_per_m2?: number; categories?: string[]; type_codes?: string[] };
 
 /** How a BOM or route version reports and takes approval in F&O. Field names are data: a wrong one is corrected in the settings, never in code. */
 export type ApprovalEntity = {
@@ -57,6 +59,10 @@ export type ItemPushConfig = {
   route_defaults: Record<string, RouteOperationDefaults>;
   /** Where a route's process time comes from when the product has no route list. Absent = no route without a list. */
   route_rule?: RouteRule;
+  /** Rules by kind of item, tried in order before `route_rule`; the first that applies gives the route. */
+  route_rules?: RouteRule[];
+  /** A regular expression with one group: the element type code inside an item number (P26/29-C20M-MO-IPL-1001 gives IPL). */
+  type_code_pattern?: string;
   /** Per kind: sent to F&O as a product-specific unit conversion only when switched on. */
   conversions: Record<ConversionKind, ConversionSetting>;
   approval: ApprovalConfig;
@@ -76,6 +82,8 @@ export type ItemPushOverride = {
   test_prefix?: string;
   route_defaults?: Record<string, RouteOperationDefaults>;
   route_rule?: RouteRule;
+  route_rules?: RouteRule[];
+  type_code_pattern?: string;
   conversions?: Partial<Record<ConversionKind, Partial<ConversionSetting>>>;
   approval?: { approver?: string; approver_field?: string; bom?: Partial<ApprovalEntity>; route?: Partial<ApprovalEntity> };
   requirement_key_field?: string;

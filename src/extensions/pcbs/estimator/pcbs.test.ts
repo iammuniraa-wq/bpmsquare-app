@@ -213,3 +213,31 @@ describe("the scenario levers of the PCBS templates", () => {
     }
   });
 });
+
+describe("costs as D365 charges them (UAT, 2026-12-21)", () => {
+  const rateOf = (t: typeof HC, key: string) => t.rates.find((r) => r.key === key)!.value;
+  it("charges labour, indirect labour and plant overhead per route hour: 40.49 per hour", () => {
+    expect(rateOf(EL, "labour_rate_hr") + rateOf(EL, "indirect_rate_hr") + rateOf(EL, "plant_overhead_rate_hr")).toBeCloseTo(40.49, 2);
+  });
+  it("gives D365's conversion cost for panel order 190506: 2.15 m3, 43 hours, 780.02 labour and 961.05 overhead", () => {
+    const r = el({ wall_n: 1, wall_l: 2.15, wall_w: 1, wall_t: 1, col_n: 0, beam_n: 0 });
+    expect(qty(r.lines, "lab")).toBeCloseTo(43, 6);
+    const cost = (code: string) => r.lines.find((l) => l.code === code)!.cost_total!;
+    expect(cost("lab")).toBeCloseTo(780.02, 2);
+    expect(cost("ind") + cost("ovh")).toBeCloseTo(961.05, 2);
+  });
+  it("puts boundary wall columns at 27 and beams and footings at 31 route hours per m3", () => {
+    const one = { wall_n: 0, col_n: 1, col_l: 1, col_w: 1, col_t: 1, beam_n: 1, beam_l: 1, beam_w: 1, beam_t: 1 };
+    expect(qty(el(one).lines, "lab")).toBeCloseTo(40, 6);
+    expect(qty(el({ ...one, bw_use: "boundary" }).lines, "lab")).toBeCloseTo(58, 6);
+  });
+  it("puts hollow core at 0.218 route hours per m2 of slab, not 20 per m3", () => {
+    const r = hc();
+    expect(qty(r.lines, "lab")).toBeCloseTo(qty(r.lines, "a_slabs") * 0.218, 2);
+  });
+  it("prices every material from its D365 item", () => {
+    for (const k of ["sand_cost_t", "agg38_cost_t", "agg34_cost_t", "cement_cost_t", "strand_cost_kg", "rebar_cost_kg", "hyperplast_cost_l"]) {
+      expect(EL.rates.find((r) => r.key === k)?.product_sku, k).toMatch(/^0\d{9}$/);
+    }
+  });
+});

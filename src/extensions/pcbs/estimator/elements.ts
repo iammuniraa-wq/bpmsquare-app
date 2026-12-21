@@ -1,13 +1,15 @@
 // PCBS precast elements estimate: wall panels, columns, beams, stairs and double tees. Dimensions give a volume per family; the
 // concrete is worked out from PCBS's own consumption per m3 (BCC), reinforcement from kg per m3 per family (editable), accessories
-// from per-m3 factors, man-hours at 20 h per m3 (BCC). Moulds are amortised over their repetitions, and the yard time grows with
-// them, which is the trade-off the Scenarios tab shows. Prices are PLACEHOLDERS (see tables.ts); factors named BCC are PCBS's.
+// from per-m3 factors. Route hours are D365's: 20 h per m3, and for boundary wall pieces 27 (columns) and 31 (beams and footings), as on
+// PCBS's completed 2026 production orders. Labour and overhead are those hours at D365's rates per hour (common.ts), material prices
+// follow the D365 items. Moulds are amortised over their repetitions, and the yard time grows with them, which is the trade-off the
+// Scenarios tab shows. Moulds, yard, transport and erection prices are still PLACEHOLDERS (see tables.ts).
 
 import type { StarterTemplate } from "@/lib/estimator/starterTemplates";
 import { BASIS_GROUP, CHECKS_GROUP } from "@/lib/estimator/basis";
 import { groupSlug } from "@/lib/estimator/types";
 import type { TemplateInput, TemplateRate, TemplateRule } from "@/lib/estimator/types";
-import { COMMON_RATES, FREE_RATE, MIX_RATES } from "./common";
+import { COMMON_RATES, D365_ITEM, FREE_RATE, MIX_RATES } from "./common";
 
 const G_MAT = "Concrete materials";
 const G_REB = "Reinforcement and accessories";
@@ -40,17 +42,20 @@ const vol = (f: Family): string => `${f.key}_n * ${f.key}_l * ${f.key}_w * ${f.k
 const SUM = (fn: (f: Family) => string): string => ELEMENT_FAMILIES.map(fn).join(" + ");
 
 const ELEMENT_RATES: TemplateRate[] = [
+  { key: "mh_per_m3", label: "Route hours per m³ (D365, PC Form)", unit: "h/m³", value: 20 },
+  { key: "mh_bw_col_m3", label: "Route hours per m³, boundary wall columns (D365)", unit: "h/m³", value: 27 },
+  { key: "mh_bw_beam_m3", label: "Route hours per m³, boundary wall beams and footings (D365)", unit: "h/m³", value: 31 },
   ...ELEMENT_FAMILIES.map((f) => ({ key: `rebar_kg_m3_${f.key}`, label: `Reinforcement in ${f.label.toLowerCase()} (placeholder, typed per element in BCC)`, unit: "kg/m³", value: f.rebar })),
   { key: "spacers_per_m3", label: "Spacers per m³ (BCC: face area x 5.25 x 1.05)", unit: "nr/m³", value: 22 },
   { key: "chamfer_per_m3", label: "Plastic chamfer per m³ (BCC)", unit: "nr/m³", value: 6 },
   { key: "tie_wire_roll_per_kg", label: "Tie wire rolls per kg of reinforcement (BCC: kg x 20 / 7 / 1000)", unit: "roll/kg", value: 0.00286 },
   { key: "anchors_per_element", label: "Lifting anchors per element (BCC)", unit: "nr", value: 2 },
   { key: "eps_board_m2", label: "Polystyrene board size (BCC: area / 0.75)", unit: "m²/board", value: 0.75 },
-  { key: "spacer_cost", label: "Spacer price (placeholder)", unit: "per nr", value: 0.35 },
-  { key: "chamfer_cost", label: "Plastic chamfer price (placeholder)", unit: "per nr", value: 1.2 },
-  { key: "tie_wire_cost_roll", label: "Tie wire roll price (placeholder)", unit: "per roll", value: 38 },
-  { key: "anchor_cost", label: "Lifting anchor price (placeholder)", unit: "per nr", value: 14 },
-  { key: "eps_cost_board", label: "Polystyrene board price (placeholder)", unit: "per board", value: 45 },
+  { key: "spacer_cost", label: "Chair spacer price (D365)", unit: "per pcs", value: 0.09, product_sku: D365_ITEM.spacer },
+  { key: "chamfer_cost", label: "Plastic chamfer price (D365)", unit: "per pcs", value: 1, product_sku: D365_ITEM.chamfer },
+  { key: "tie_wire_cost_roll", label: "Tie wire roll price (D365)", unit: "per roll", value: 30, product_sku: D365_ITEM.tie_wire },
+  { key: "anchor_cost", label: "Lifting anchor 2.5 t price (D365)", unit: "per pcs", value: 1.4, product_sku: D365_ITEM.anchor },
+  { key: "eps_cost_board", label: "Polystyrene sheet 50 mm price (D365)", unit: "per sheet", value: 13, product_sku: D365_ITEM.eps },
   { key: "mould_cost_m3", label: "Steel mould price per m³ of element (placeholder)", unit: "per m³", value: 2400, low: 1900, high: 3000 },
   { key: "mould_reuse_pct", label: "Share of a mould's cost recovered on later jobs (placeholder)", unit: "%", value: 40 },
   { key: "factory_day_cost", label: "Casting line and yard time per day (placeholder)", unit: "per day", value: 650, low: 500, high: 850 },
@@ -72,6 +77,8 @@ export const PCBS_ELEMENTS_STARTER: StarterTemplate = {
 
   inputs: [
     ...ELEMENT_FAMILIES.flatMap(famInputs),
+    { key: "bw_use", label: "Elements for", type: "select", default: "building", section: "Concrete",
+      options: [{ key: "building", label: "A building", value: 1 }, { key: "boundary", label: "A boundary wall", value: 2 }] },
     { key: "white_pct", label: "White-cement face (share of the concrete)", type: "number", default: 0, min: 0, max: 100, unit: "%", section: "Concrete", scenario_values: [10, 25, 50] },
     { key: "eps_pct", label: "Insulated share of the wall panel area", type: "number", default: 0, min: 0, max: 100, unit: "%", section: "Concrete", scenario_values: [50, 100] },
     { key: "mould_reps", label: "Casts from each mould (repetitions)", type: "number", default: 12, min: 1, max: 300, unit: "nr", section: "Production", scenario_values: [4, 8, 24, 48] },
@@ -94,7 +101,8 @@ export const PCBS_ELEMENTS_STARTER: StarterTemplate = {
 
     // ── Concrete materials (BCC consumption per m3) ──
     rule({ code: "sand", group: G_MAT, description: "Sand", uom: "t", qty: "qty_v_total * mix_sand_t_m3", waste_pct: "concrete_waste_pct", component: "materials", cost: rt("sand_cost_t") }),
-    rule({ code: "agg", group: G_MAT, description: "Aggregate 3/8 and 3/4 inch", uom: "t", qty: "qty_v_total * mix_agg_t_m3", waste_pct: "concrete_waste_pct", component: "materials", cost: rt("agg_cost_t") }),
+    rule({ code: "agg38", group: G_MAT, description: "Aggregate 3/8 inch", uom: "t", qty: "qty_v_total * mix_agg38_t_m3", waste_pct: "concrete_waste_pct", component: "materials", cost: rt("agg38_cost_t") }),
+    rule({ code: "agg34", group: G_MAT, description: "Aggregate 3/4 inch", uom: "t", qty: "qty_v_total * mix_agg34_t_m3", waste_pct: "concrete_waste_pct", component: "materials", cost: rt("agg34_cost_t") }),
     rule({ code: "cem", group: G_MAT, description: "Grey cement", uom: "t", qty: "qty_v_total * (1 - white_pct / 100) * mix_cement_t_m3", waste_pct: "concrete_waste_pct", component: "materials", cost: rt("cement_cost_t") }),
     rule({ code: "wcem", group: G_MAT, description: "White cement", uom: "t", qty: "qty_v_total * white_pct / 100 * mix_white_cement_t_m3", waste_pct: "concrete_waste_pct", component: "materials", cost: rt("white_cement_cost_t") }),
     rule({ code: "msi", group: G_MAT, description: "Micro silica", uom: "t", qty: "qty_v_total * mix_msilica_t_m3", waste_pct: "concrete_waste_pct", component: "materials", cost: rt("msilica_cost_t") }),
@@ -113,7 +121,9 @@ export const PCBS_ELEMENTS_STARTER: StarterTemplate = {
     // ── Moulds, labour and yard ──
     rule({ code: "mld", group: G_PROD, description: "Moulds (a mould serves its repetitions, then the rest is recovered on later jobs)", uom: "m3",
       qty: `(${SUM((f) => `ceil(${f.key}_n / mould_reps) * ${f.key}_l * ${f.key}_w * ${f.key}_t`)}) * (1 - mould_reuse_pct / 100)`, component: "moulds", cost: rt("mould_cost_m3") }),
-    rule({ code: "lab", group: G_PROD, description: "Casting labour", uom: "h", qty: "qty_v_total * mh_per_m3", component: "labour", cost: rt("labour_rate_hr") }),
+    // Route hours: 20 per m3, except boundary wall columns (27) and beams and footings (31).
+    rule({ code: "lab", group: G_PROD, description: "Production labour (route hours)", uom: "h",
+      qty: "qty_v_total * mh_per_m3 + (bw_use == 2) * (qty_vol_col * (mh_bw_col_m3 - mh_per_m3) + qty_vol_beam * (mh_bw_beam_m3 - mh_per_m3))", component: "labour", cost: rt("labour_rate_hr") }),
     rule({ code: "fac", group: G_PROD, description: "Casting line and yard time", uom: "day", qty: "qty_days", component: "other", cost: rt("factory_day_cost") }),
 
     // ── Transport and erection ──
@@ -123,7 +133,9 @@ export const PCBS_ELEMENTS_STARTER: StarterTemplate = {
     rule({ code: "erc", group: G_DEL, description: "Erection crew", uom: "h", qty: "qty_v_total * erect_mh_per_m3", component: "erection", cost: rt("erect_crew_rate_hr") }),
 
     // ── Overhead, then contingency on everything before it ──
-    rule({ code: "ovh", group: G_OVH, description: "Factory and yard overhead", uom: "cost", qty: `${sub(G_MAT)} + ${sub(G_REB)} + ${sub(G_PROD)}`, component: "overhead", cost: rt("overhead_factor") }),
+    // D365 charges overhead per route hour, not as a share of the cost.
+    rule({ code: "ind", group: G_OVH, description: "Indirect labour", uom: "h", qty: "qty_lab", component: "overhead", cost: rt("indirect_rate_hr") }),
+    rule({ code: "ovh", group: G_OVH, description: "Plant overhead", uom: "h", qty: "qty_lab", component: "overhead", cost: rt("plant_overhead_rate_hr") }),
     rule({ code: "cnt", group: G_CNT, description: "Contingency", uom: "cost", qty: `${sub(G_MAT)} + ${sub(G_REB)} + ${sub(G_PROD)} + ${sub(G_DEL)} + ${sub(G_OVH)}`, component: "other", cost: rt("contingency_factor") }),
 
     // ── Checks ──

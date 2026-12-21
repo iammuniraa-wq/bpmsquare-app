@@ -79,6 +79,7 @@ export const PCBS_ELEMENT_ITEMS: ElementItemConfig = {
     { id: "schedule", label: "Reinforcement, embeds and accessories, from the element's own schedule columns", types: ["*"], lines: fromSchedule },
   ],
   operations: [
-    { id: "pc-form", name: "PC Form", types: ["*"], basis: "per_m3", hours: 20, route_group: "RT", note: "PCBS rule: 20 man-hours per m3 of concrete. The only precast operations in F&O are Mix, Extrusion, Hole form and PC Form." },
+    { id: "pc-form", name: "PC Form", types: ["*", "!HC", "!HCS"], basis: "per_m3", hours: 20, route_group: "RT", note: "D365: 20 route hours per m3 (boundary wall columns 27, beams and footings 31: set those in D365 before approving the route)." },
+    { id: "hole-form", name: "Hole form", types: ["HC", "HCS"], basis: "per_m2", hours: 0.218, route_group: "RT", note: "D365: 0.218 route hours per m2 of hollow-core slab, whatever the thickness." },
   ],
 };

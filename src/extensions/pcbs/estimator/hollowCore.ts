@@ -30,6 +30,8 @@ const TABLE_RATES: TemplateRate[] = [
 ];
 
 const HC_RATES: TemplateRate[] = [
+  // D365: every hollow-core order carries 0.218 route hours per m2 of slab, whatever the thickness (9,213 orders read 2026-12-21).
+  { key: "hc_mh_per_m2", label: "Route hours per m² of slab (D365, Hole form)", unit: "h/m²", value: 0.218 },
   { key: "joint_grout_m3_m", label: "Joint grout per metre of joint (indicative)", unit: "m³/m", value: 0.005 },
   { key: "grout_cost_m3", label: "Joint grout price (placeholder)", unit: "per m³", value: 650 },
   { key: "topping_cost_m3", label: "Topping concrete price, delivered (placeholder)", unit: "per m³", value: 330, low: 290, high: 380 },
@@ -92,7 +94,8 @@ export const PCBS_HOLLOW_CORE_STARTER: StarterTemplate = {
 
     // ── Concrete and strand ──
     rule({ code: "sand", group: G_MAT, description: "Sand", uom: "t", qty: "qty_v_conc * mix_sand_t_m3", waste_pct: "concrete_waste_pct", component: "materials", cost: rt("sand_cost_t") }),
-    rule({ code: "agg", group: G_MAT, description: "Aggregate 3/8 and 3/4 inch", uom: "t", qty: "qty_v_conc * mix_agg_t_m3", waste_pct: "concrete_waste_pct", component: "materials", cost: rt("agg_cost_t") }),
+    rule({ code: "agg38", group: G_MAT, description: "Aggregate 3/8 inch", uom: "t", qty: "qty_v_conc * mix_agg38_t_m3", waste_pct: "concrete_waste_pct", component: "materials", cost: rt("agg38_cost_t") }),
+    rule({ code: "agg34", group: G_MAT, description: "Aggregate 3/4 inch", uom: "t", qty: "qty_v_conc * mix_agg34_t_m3", waste_pct: "concrete_waste_pct", component: "materials", cost: rt("agg34_cost_t") }),
     rule({ code: "cem", group: G_MAT, description: "Grey cement", uom: "t", qty: "qty_v_conc * mix_cement_t_m3", waste_pct: "concrete_waste_pct", component: "materials", cost: rt("cement_cost_t") }),
     rule({ code: "msi", group: G_MAT, description: "Micro silica", uom: "t", qty: "qty_v_conc * mix_msilica_t_m3", waste_pct: "concrete_waste_pct", component: "materials", cost: rt("msilica_cost_t") }),
     rule({ code: "hyp", group: G_MAT, description: "Hyper Plast ES915", uom: "L", qty: "qty_v_conc * mix_hyperplast_l_m3", waste_pct: "concrete_waste_pct", component: "materials", cost: rt("hyperplast_cost_l") }),
@@ -105,7 +108,7 @@ export const PCBS_HOLLOW_CORE_STARTER: StarterTemplate = {
     rule({ code: "grt", group: G_JOINT, description: "Joint grout", uom: "m3", qty: "qty_n_slabs * hc_span_m * joint_grout_m3_m", waste_pct: 5, component: "materials", cost: rt("grout_cost_m3") }),
 
     // ── Production and handling ──
-    rule({ code: "lab", group: G_PROD, description: "Casting labour", uom: "h", qty: "qty_v_conc * mh_per_m3", component: "labour", cost: rt("labour_rate_hr") }),
+    rule({ code: "lab", group: G_PROD, description: "Production labour (route hours)", uom: "h", qty: "qty_a_slabs * hc_mh_per_m2", component: "labour", cost: rt("labour_rate_hr") }),
     rule({ code: "bed", group: G_PROD, description: "Casting line, saw and power", uom: "m2", qty: "qty_a_slabs", component: "moulds", cost: rt("hc_line_cost_m2") }),
     rule({ code: "cut", group: G_PROD, description: "Cutting openings", uom: "h", qty: "hc_cutouts_n * cutout_h_each", component: "labour", cost: rt("labour_rate_hr") }),
     rule({ code: "yrd", group: G_PROD, description: "Yard storage and curing", uom: "m2-day", qty: "qty_a_slabs * yard_days", component: "other", cost: rt("yard_cost_m2_day") }),
@@ -117,7 +120,9 @@ export const PCBS_HOLLOW_CORE_STARTER: StarterTemplate = {
     rule({ code: "erc", group: G_DEL, description: "Erection crew", uom: "h", qty: "qty_a_slabs * erect_mh_per_m2", component: "erection", cost: rt("erect_crew_rate_hr") }),
 
     // ── Overhead, then contingency on everything before it ──
-    rule({ code: "ovh", group: G_OVH, description: "Factory and yard overhead", uom: "cost", qty: `${sub(G_MAT)} + ${sub(G_JOINT)} + ${sub(G_PROD)}`, component: "overhead", cost: rt("overhead_factor") }),
+    // D365 charges overhead per route hour, not as a share of the cost.
+    rule({ code: "ind", group: G_OVH, description: "Indirect labour", uom: "h", qty: "qty_lab", component: "overhead", cost: rt("indirect_rate_hr") }),
+    rule({ code: "ovh", group: G_OVH, description: "Plant overhead", uom: "h", qty: "qty_lab", component: "overhead", cost: rt("plant_overhead_rate_hr") }),
     rule({ code: "cnt", group: G_CNT, description: "Contingency", uom: "cost", qty: `${sub(G_MAT)} + ${sub(G_JOINT)} + ${sub(G_PROD)} + ${sub(G_DEL)} + ${sub(G_OVH)}`, component: "other", cost: rt("contingency_factor") }),
 
     // ── Checks: a line here means something needs an engineer's look ──

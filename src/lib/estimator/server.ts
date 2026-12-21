@@ -473,14 +473,20 @@ export type CalcOutput =
 async function loadRateProducts(supabase: SupabaseClient, tenantId: string, skus: string[]): Promise<Map<string, RateProduct>> {
   const out = new Map<string, RateProduct>();
   if (skus.length === 0) return out;
-  const { data, error } = await supabase.from("products").select("name, sku, uom, cost_price, cost_price_as_of").eq("tenant_id", tenantId).in("sku", skus);
+  // The last purchase columns come with migration 0289; without them the cost alone is read, as before.
+  const withLast = await supabase.from("products").select("name, sku, uom, cost_price, cost_price_as_of, last_purchase_price, last_purchase_on").eq("tenant_id", tenantId).in("sku", skus);
+  const { data, error } = withLast.error ? await supabase.from("products").select("name, sku, uom, cost_price, cost_price_as_of").eq("tenant_id", tenantId).in("sku", skus) : withLast;
   if (error) {
     const retry = await supabase.from("products").select("name, sku, uom, cost_price").eq("tenant_id", tenantId).in("sku", skus);
     for (const p of (retry.data ?? []) as { name: string; sku: string; uom: string | null; cost_price: number | null }[]) out.set(p.sku, { ...p, cost_price: p.cost_price === null ? null : Number(p.cost_price), cost_price_as_of: null });
     return out;
   }
-  for (const p of (data ?? []) as { name: string; sku: string; uom: string | null; cost_price: number | string | null; cost_price_as_of: string | null }[]) {
-    out.set(p.sku, { name: p.name, sku: p.sku, uom: p.uom, cost_price: p.cost_price === null ? null : Number(p.cost_price), cost_price_as_of: p.cost_price_as_of });
+  type Row = { name: string; sku: string; uom: string | null; cost_price: number | string | null; cost_price_as_of: string | null; last_purchase_price?: number | string | null; last_purchase_on?: string | null };
+  for (const p of (data ?? []) as Row[]) {
+    out.set(p.sku, {
+      name: p.name, sku: p.sku, uom: p.uom, cost_price: p.cost_price === null ? null : Number(p.cost_price), cost_price_as_of: p.cost_price_as_of,
+      last_purchase_price: p.last_purchase_price == null ? null : Number(p.last_purchase_price), last_purchase_on: p.last_purchase_on ?? null,
+    });
   }
   return out;
 }

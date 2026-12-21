@@ -348,6 +348,11 @@ deploy for an automatic schema change.
   `docs/design/migration-2050.md` section 7). Run AFTER 0284 and 0285. Adds `detail` and `later_at` to `dm_module_answers` and the sealed
   `source_*` / `there_*` columns to `dm_module_steps`; no new table, RLS unchanged (service role only). Additive and idempotent. While it is
   pending the building shows "A database update is needed (0287)" and the old view keeps working; nothing else changes.
+- **0289_products_last_purchase.sql — PENDING on the PCBS instance database** (written 2026-12-21, PCBS costing, branch `feat/pcbs-costing`).
+  Adds `products.last_purchase_price` and `last_purchase_on`; internal like `cost_price` (no API select, stripped from the change feed). No new
+  table, RLS unchanged. While pending the D365 product sync keeps no purchase price and estimates show no "last purchase" warning; the item cost
+  itself (stock issue cost) works without it. Then run `scripts/refresh-pcbs-estimate-templates-2026-12-21.sql` (independent of 0289) to bring the
+  two locked PCBS estimate templates to the D365 rates.
 - Dev DB **and** main/production DB: migrations through **0091** applied
   (owner confirmed 2026-08-19).
 - 0092_wfm_face_punch.sql — applied to both DBs (owner ran it 2026-08-20):

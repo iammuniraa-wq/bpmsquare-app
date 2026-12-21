@@ -31,8 +31,8 @@ export const HC_LOAD_CLASSES = [
 /** The standard mix per m3 of concrete, from BCC (the sand, aggregate, cement and admixture columns). BCC. */
 export const MIX = {
   sand_t_m3: 0.697,
-  /** 3/8" (0.46) plus 3/4" (0.69) aggregate. */
-  agg_t_m3: 1.15,
+  agg38_t_m3: 0.46,
+  agg34_t_m3: 0.69,
   cement_t_m3: 0.395,
   white_cement_t_m3: 0.4,
   msilica_t_m3: 0.025,

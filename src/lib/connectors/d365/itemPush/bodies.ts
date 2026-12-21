@@ -81,12 +81,40 @@ export function readRoute(customData: Record<string, unknown> | null | undefined
   return { ops, problems };
 }
 
-/** The route's process time in hours when the drawing gives none: the rule's hours per cubic metre times the element volume (0.33 m3 at 20 h/m3 = 6.6 h).
- *  Null when the volume is not a positive number. */
-export function routeHours(volumeM3: unknown, rule: Pick<RouteRule, "hours_per_m3">): number | null {
-  const v = typeof volumeM3 === "number" ? volumeM3 : Number(volumeM3);
-  if (!Number.isFinite(v) || v <= 0 || !(rule.hours_per_m3 > 0)) return null;
-  return Math.round(v * rule.hours_per_m3 * 10_000) / 10_000;
+/** The route's process time in hours when the drawing gives none: the rule's hours per cubic metre times the element volume (0.33 m3 at 20 h/m3 = 6.6 h),
+ *  or its hours per square metre times the area (8.64 m2 at 0.218 h/m2 = 1.8835 h). Null when that measure is not a positive number. */
+export function routeHours(volumeM3: unknown, rule: Pick<RouteRule, "hours_per_m3" | "hours_per_m2">, areaM2?: unknown): number | null {
+  const perArea = (rule.hours_per_m2 ?? 0) > 0;
+  const rate = perArea ? rule.hours_per_m2! : rule.hours_per_m3 ?? 0;
+  const raw = perArea ? areaM2 : volumeM3;
+  const v = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(v) || v <= 0 || !(rate > 0)) return null;
+  return Math.round(v * rate * 10_000) / 10_000;
+}
+
+/** The element type code inside an item number, by the workspace's pattern (its first group, upper case). Null without a pattern or a match. */
+export function typeCodeOf(sku: string | null | undefined, pattern: string | undefined): string | null {
+  if (!sku || !pattern) return null;
+  try {
+    const m = new RegExp(pattern).exec(sku);
+    return m?.[1] ? m[1].toUpperCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The rule that gives a product its route: the first of `route_rules` whose item groups or type codes include the product (a rule naming
+ *  neither takes any product), else `route_rule`. */
+export function routeRuleFor(cfg: Pick<ItemPushConfig, "route_rule" | "route_rules" | "type_code_pattern">, p: Pick<ProductForPush, "sku" | "category">): RouteRule | null {
+  const code = typeCodeOf(p.sku, cfg.type_code_pattern);
+  const group = (p.category ?? "").trim().toLowerCase();
+  for (const r of cfg.route_rules ?? []) {
+    const named = (r.categories?.length ?? 0) + (r.type_codes?.length ?? 0) > 0;
+    if (!named) return r;
+    if (group && r.categories?.some((c) => c.toLowerCase() === group)) return r;
+    if (code && r.type_codes?.some((t) => t.toUpperCase() === code)) return r;
+  }
+  return cfg.route_rule ?? null;
 }
 
 /** What a route needs from the operations master, as the words a person acts on, in the order they are asked for. */
@@ -242,10 +270,12 @@ export function planProduct(a: {
     const r = readRoute(p.custom_data);
     for (const x of r.problems) warnings.push(x);
     let list = r.ops;
-    if (!list.length && cfg.route_rule) {
-      const hours = routeHours((p.custom_data?.cad as { volume_m3?: unknown } | undefined)?.volume_m3, cfg.route_rule);
-      if (hours !== null) list = [{ operation_id: cfg.route_rule.operation_id, process_time: hours }];
-      else warnings.push("No route: the product has no volume, so the route's process time cannot be worked out.");
+    const rule = list.length ? null : routeRuleFor(cfg, p);
+    if (rule) {
+      const cad = p.custom_data?.cad as { volume_m3?: unknown; area_m2?: unknown } | undefined;
+      const hours = routeHours(cad?.volume_m3, rule, cad?.area_m2);
+      if (hours !== null) list = [{ operation_id: rule.operation_id, process_time: hours }];
+      else warnings.push(`No route: the product has no ${(rule.hours_per_m2 ?? 0) > 0 ? "area" : "volume"}, so the route's process time cannot be worked out.`);
     }
     if (list.length) {
       const ops: PlannedOp[] = list.map((o, idx) => {

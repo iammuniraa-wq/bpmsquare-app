@@ -38,6 +38,9 @@ describe("the type of an element", () => {
     expect(appliesTo(["IPL", "SPL"], "SPL")).toBe(true);
     expect(appliesTo(["IPL"], "PP")).toBe(false);
     expect(appliesTo(["IPL"], null)).toBe(false);
+    expect(appliesTo(["*", "!HC"], "HC")).toBe(false);
+    expect(appliesTo(["*", "!HC"], "IPL")).toBe(true);
+    expect(appliesTo(["*", "!HC"], null)).toBe(true);
   });
 });
 

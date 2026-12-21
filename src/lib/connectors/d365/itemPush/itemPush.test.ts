@@ -10,7 +10,7 @@ vi.mock("@/lib/middleware/messages", () => ({ recordMessage: async (_a: unknown,
 
 import type { ErpHttp } from "@/lib/middleware/erp";
 import { checkItemPush, sendItemPush, plainError, erpNumberOfSteps } from "./server";
-import { allowLines, conversionLookupFields, itemNumberOf, keyPath, missingFields, planConversions, erpUnit, planProduct, readConversions, readRoute, renderBody, renderValue, routeHours } from "./bodies";
+import { allowLines, conversionLookupFields, itemNumberOf, keyPath, missingFields, planConversions, erpUnit, planProduct, readConversions, readRoute, renderBody, renderValue, routeHours, routeRuleFor, typeCodeOf } from "./bodies";
 import { diffBomLines, erpNumbersOf } from "./compare";
 import { cleanItemPushOverride, itemPrefix, resolveItemPushConfig, ITEM_PUSH_DEFAULTS } from "./config";
 import { PCBS_ITEM_PUSH } from "@/extensions/pcbs/erpItemPush";
@@ -167,6 +167,26 @@ describe("route time and conversions (pure)", () => {
     expect(routeHours("1.5", { hours_per_m3: 20 })).toBe(30);
     expect(routeHours(0, { hours_per_m3: 20 })).toBeNull();
     expect(routeHours(null, { hours_per_m3: 20 })).toBeNull();
+    // Hollow core: per m2 of slab, from the area.
+    expect(routeHours(0.4, { hours_per_m2: 0.218 }, 8.64)).toBe(1.8835);
+    expect(routeHours(0.4, { hours_per_m2: 0.218 }, null)).toBeNull();
+  });
+  it("picks PCBS's route by kind of item: hollow core on Hole form per m2, every other element on PC Form per m3", () => {
+    const cfg = resolveItemPushConfig(PCBS_ITEM_PUSH, null);
+    expect(typeCodeOf("P26/29-C20M-MO-IPL-1001", cfg.type_code_pattern)).toBe("IPL");
+    expect(routeRuleFor(cfg, { sku: "P26/29-C20M-MO-IPL-1001", category: "Precast" })).toMatchObject({ operation_id: "PC Form", hours_per_m3: 20 });
+    expect(routeRuleFor(cfg, { sku: "P26/29-C20M-MO-HC-1001", category: "Precast" })).toMatchObject({ operation_id: "Hole form", hours_per_m2: 0.218 });
+    expect(routeRuleFor(cfg, { sku: "PCBS-000082", category: "HollowCore" })).toMatchObject({ operation_id: "Hole form" });
+    expect(cfg.route_defaults["PC Form"]).toEqual({ resource: "PC Forming", cost_category: "PC Forming" });
+    // Without route_rules the single rule still applies, as before.
+    expect(routeRuleFor(resolveItemPushConfig(null, { route_rule: { operation_id: "X", hours_per_m3: 5 } }), { sku: "A", category: null })?.operation_id).toBe("X");
+    expect(routeRuleFor(ITEM_PUSH_DEFAULTS, { sku: "A", category: null })).toBeNull();
+  });
+  it("keeps route rules through a save and refuses a bad one", () => {
+    const ok = cleanItemPushOverride({ route_rules: [{ operation_id: "Hole form", hours_per_m2: 0.218, type_codes: ["HC"] }, { operation_id: "PC Form", hours_per_m3: 20 }], type_code_pattern: "-([A-Z]+)-\\d+$" });
+    expect(ok.route_rules).toEqual([{ operation_id: "Hole form", hours_per_m2: 0.218, type_codes: ["HC"] }, { operation_id: "PC Form", hours_per_m3: 20 }]);
+    expect(() => cleanItemPushOverride({ route_rules: [{ operation_id: "x", hours_per_m2: -1 }] })).toThrow();
+    expect(() => cleanItemPushOverride({ type_code_pattern: "([" })).toThrow();
   });
   it("reads only usable conversions and plans only the ones switched on with both units", () => {
     expect(readConversions({ fo_conversions: [{ kind: "area", factor: 3.33 }, { kind: "area", factor: 4 }, { kind: "colour", factor: 1 }, { kind: "volume", factor: -1 }] })).toEqual([{ kind: "area", factor: 3.33 }]);

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import crypto from "crypto";
 import { buildClientAssertion, validDirectory, tokenUrl, checkCertificatePair } from "./jwt";
-import { mapPullRow, fingerprint, renderPushTemplate, buildPushBody, odataString, modifiedSinceFilter, buildTargetRecord, isRawMaterialGroup } from "./mapping";
+import { mapPullRow, fingerprint, renderPushTemplate, buildPushBody, odataString, modifiedSinceFilter, buildTargetRecord, isRawMaterialGroup, costInUnit, issueCost } from "./mapping";
 import { D365Client, D365Error, retryDelayMs, idFromEntityIdHeader } from "./odata";
 import { entityConfig, apiBase, allowedHost, resourceFor, sovereignHost, D365_DEFAULTS } from "./catalog";
 
@@ -255,5 +255,29 @@ describe("item type from the F&O item group", () => {
     expect(isRawMaterialGroup(" rmconcem ")).toBe(true);
     expect(isRawMaterialGroup("Precast")).toBe(false);
     expect(isRawMaterialGroup(undefined)).toBe(false);
+  });
+});
+
+describe("item cost from the stock issues", () => {
+  it("is the cost of the latest issues over their quantity, dated by the newest", () => {
+    const rows = [
+      { Qty: -2, CostAmountPosted: -392.86, CostAmountAdjustment: 0, DateFinancial: "2026-10-31T12:00:00Z" },
+      { Qty: -1, CostAmountPosted: -190, CostAmountAdjustment: -6.43, DateFinancial: "2026-10-29T12:00:00Z" },
+    ];
+    const c = issueCost(rows);
+    expect(c?.unit).toBeCloseTo(196.43, 2);
+    expect(c?.asOf).toBe("2026-10-31");
+  });
+  it("gives nothing without issues or without a cost", () => {
+    expect(issueCost([])).toBeNull();
+    expect(issueCost([{ Qty: 5, CostAmountPosted: 100 }])).toBeNull();
+    expect(issueCost([{ Qty: -5, CostAmountPosted: 0 }])).toBeNull();
+  });
+  it("turns a cost per tonne into a cost per kilogram and back, and refuses other units", () => {
+    expect(costInUnit(2717, "t", "kg")).toBeCloseTo(2.717, 6);
+    expect(costInUnit(2.717, "kg", "t")).toBeCloseTo(2717, 6);
+    expect(costInUnit(13, "Sheet", "sheet")).toBe(13);
+    expect(costInUnit(13, "Sheet", "Pcs")).toBeNull();
+    expect(costInUnit(13, "", "t")).toBeNull();
   });
 });

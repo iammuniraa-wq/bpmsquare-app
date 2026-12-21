@@ -22,6 +22,7 @@ import { SCOPE_CHANGED_LINE, buildScopeFilter, hasScope, scopeWords } from "./sc
 import {
   mapPullRow, fingerprint, buildPushBody, modifiedSinceFilter, odataString, buildTargetRecord, normalizeModified, nextModifiedWatermark,
   formatCursor, parseCursor, formatPosition, parsePosition, keysetFilter, accountLookupKeys, selectFields, scopedExternalId, splitExternalId, withDataArea, isRawMaterialGroup, projectStageKind,
+  costInUnit, issueCost,
 } from "./mapping";
 import {
   D365_AUTH_FOR_PRODUCT, d365TargetFor,
@@ -463,10 +464,16 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
     const legacyClaimed = new Set<string>();
     const entitySet = ec.entity_set;
     const selected = selectFields(key, ecRun, cfg.product);
-    const columns = selected && key === "products" && cfg.product === "fo" && entitySet === "ReleasedProductsV2" ? [...new Set([...selected, "PurchasePrice", "PurchasePriceQuantity"])] : selected;
+    const columns = selected && key === "products" && cfg.product === "fo" && entitySet === "ReleasedProductsV2" ? [...new Set([...selected, "PurchasePrice", "PurchasePriceQuantity", "InventoryUnitSymbol"])] : selected;
     // The released-product table carries only the search name, which F&O shortens; the full name lives on the product
     // master. Names are fetched a page at a time for exactly the items just read, and the search name is the fallback.
     const fullNames = key === "products" && cfg.product === "fo" && entitySet === "ReleasedProductsV2";
+    // An item's cost is what it is issued from stock at (InventTransBiEntities), the cost F&O puts on a production order that uses it. Off for
+    // the rest of the run when the ERP refuses that entity; the price list and purchase price are then used, as before.
+    let issueCostOn = fullNames;
+    // The last purchase price is kept only once migration 0289 has added its two columns; it is a warning for estimates, never the cost.
+    const keepLastPurchase = fullNames && !(await admin.from("products").select("last_purchase_price").limit(1)).error;
+    const uomField = /^[A-Za-z_][A-Za-z0-9_]*$/.test(ecRun.field_map?.uom ?? "") ? ecRun.field_map.uom : "InventoryUnitSymbol";
     async function* withFullNames(rows: AsyncGenerator<Record<string, unknown>>) {
       let batch: Record<string, unknown>[] = [];
       const flush = async () => {
@@ -488,6 +495,47 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
           // InventItemPricesV3: it is inventory value divided by quantity on hand, per item. Reading it needs the OData entity that exposes
           // on-hand value for the company, which PCBS's F&O team has to name and enable; until then this price stays the cost shown.
           try {
+            const issued = new Map<string, { unit: number; asOf: string | null }>();
+            if (issueCostOn) {
+              const queue = [...ids];
+              const issueFilter = (i: string) => `ItemId eq ${odataString(i)} and Qty lt 0 and StatusIssue eq Microsoft.Dynamics.DataEntities.StatusIssue'Sold'`;
+              const worker = async () => {
+                for (let i = queue.shift(); i !== undefined && issueCostOn; i = queue.shift()) {
+                  const got: Record<string, unknown>[] = [];
+                  for await (const t of client.list("InventTransBiEntities", {
+                    select: ["Qty", "CostAmountPosted", "CostAmountAdjustment", "DateFinancial"], filter: q.filter ? `(${q.filter}) and ${issueFilter(i)}` : issueFilter(i),
+                    orderby: "DateFinancial desc", pageSize: 20, maxRows: 20, extraQuery: q.extraQuery,
+                  })) got.push(t);
+                  const c = issueCost(got);
+                  if (c) issued.set(i, c);
+                }
+              };
+              try {
+                await Promise.all(Array.from({ length: Math.min(6, queue.length) }, worker));
+              } catch (e) {
+                if (e instanceof D365DeadlineError) throw e;
+                issueCostOn = false;
+                if (issues.length < 25) issues.push(`Item cost could not be read from the stock issues (${((e as Error).message ?? "").slice(0, 120)}); the price list or purchase price is used.`);
+              }
+            }
+            const bought = new Map<string, { unit: number; unitSymbol: string; on: string }>();
+            if (keepLastPurchase) {
+              const since = new Date(Date.now() - 365 * 86_400_000).toISOString().slice(0, 10);
+              const pf = `PurchasePrice gt 0 and RequestedDeliveryDate ge ${since}T00:00:00Z and (${ids.map((i) => `ItemNumber eq ${odataString(i)}`).join(" or ")})`;
+              try {
+                for await (const l of client.list("PurchaseOrderLinesV2", {
+                  select: ["ItemNumber", "PurchasePrice", "PurchasePriceQuantity", "PurchaseUnitSymbol", "RequestedDeliveryDate", "PurchaseOrderLineStatus"],
+                  filter: q.filter ? `(${q.filter}) and ${pf}` : pf, orderby: "RequestedDeliveryDate desc", maxRows: ids.length * 50, extraQuery: q.extraQuery,
+                })) {
+                  const item = typeof l.ItemNumber === "string" ? l.ItemNumber : "";
+                  if (!item || bought.has(item) || l.PurchaseOrderLineStatus === "Canceled") continue;
+                  const per = Number(l.PurchasePriceQuantity) > 0 ? Number(l.PurchasePriceQuantity) : 1;
+                  bought.set(item, { unit: Number(l.PurchasePrice) / per, unitSymbol: String(l.PurchaseUnitSymbol ?? ""), on: String(l.RequestedDeliveryDate ?? "").slice(0, 10) });
+                }
+              } catch (e) {
+                if (e instanceof D365DeadlineError) throw e;
+              }
+            }
             const rows = new Map<string, { type: string; unit: number; from: string }[]>();
             const today = new Date().toISOString().slice(0, 10);
             const idFilter = ids.map((i) => `ItemNumber eq ${odataString(i)}`).join(" or ");
@@ -507,8 +555,21 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
               const hit = newest("Cost") ?? newest("Purch");
               const master = Number(r.PurchasePrice);
               const masterQty = Number(r.PurchasePriceQuantity) > 0 ? Number(r.PurchasePriceQuantity) : 1;
-              r.PurchasePrice = hit ? hit.unit : master > 0 ? master / masterQty : null;
-              r.__costAsOf = hit?.from || null;
+              // Stock is costed per inventory unit; the product counts in its own unit (rebar is stocked in t and sold in kg).
+              const unit = r[uomField] ?? r.InventoryUnitSymbol;
+              const own = issued.get(item);
+              const ownCost = own ? costInUnit(own.unit, r.InventoryUnitSymbol, unit) : null;
+              if (own && ownCost === null && issues.length < 25) issues.push(`${item}: its stock cost is per ${String(r.InventoryUnitSymbol)} but it counts in ${String(unit)}, so the price list is used.`);
+              if (own && ownCost !== null && ownCost > 0) {
+                r.PurchasePrice = ownCost;
+                r.__costAsOf = own.asOf;
+              } else {
+                r.PurchasePrice = hit ? costInUnit(hit.unit, r.InventoryUnitSymbol, unit) ?? hit.unit : master > 0 ? master / masterQty : null;
+                r.__costAsOf = hit?.from || null;
+              }
+              const b = bought.get(item);
+              const last = b ? costInUnit(b.unit, b.unitSymbol, unit) : null;
+              if (b && last !== null && last > 0) { r.__lastPrice = last; r.__lastOn = b.on; }
             }
           } catch (e) {
             if (e instanceof D365DeadlineError) throw e;
@@ -622,6 +683,10 @@ export async function runPull(admin: SupabaseClient, tenantId: string, key: Excl
         if (key === "products" && cfg.product === "fo") {
           if (typeof row.PurchasePrice === "number" && row.PurchasePrice > 0) values.cost_price = Math.round(row.PurchasePrice * 100) / 100;
           if (values.cost_price != null && typeof row.__costAsOf === "string" && row.__costAsOf) values.cost_price_as_of = row.__costAsOf;
+          if (keepLastPurchase && typeof row.__lastPrice === "number") {
+            values.last_purchase_price = Math.round(row.__lastPrice * 10_000) / 10_000;
+            values.last_purchase_on = typeof row.__lastOn === "string" && row.__lastOn ? row.__lastOn : null;
+          }
         }
         if (key === "contacts" || key === "projects") {
           const accId = m.accountExternalId ? [...accountLookupKeys(m.area, m.accountExternalId), `party|${m.accountExternalId.toLowerCase()}`].map((k) => accountOf.get(k)).find(Boolean) : undefined;

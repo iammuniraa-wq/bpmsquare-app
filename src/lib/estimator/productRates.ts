@@ -5,7 +5,14 @@ import type { EstimateTemplateBody, TemplateRate } from "./types";
 // rate cannot be converted to. Tonnes and kilograms convert; anything else must match as written, and when it does not the placeholder
 // stays and the line says why, so a wrong unit never becomes a silent wrong price.
 
-export type RateProduct = { name: string; sku: string; uom: string | null; cost_price: number | null; cost_price_as_of: string | null };
+export type RateProduct = {
+  name: string; sku: string; uom: string | null; cost_price: number | null; cost_price_as_of: string | null;
+  /** The newest purchase price in the product's unit, when the ERP sync brings one (migration 0289). Only ever a warning, never the cost. */
+  last_purchase_price?: number | null; last_purchase_on?: string | null;
+};
+
+/** A last purchase this much above the cost used is worth a line: the next stock will cost more than the estimate assumes. */
+export const PURCHASE_ABOVE_COST = 0.05;
 
 export type RateSource = { sku: string; name: string; cost: number; as_of: string | null };
 
@@ -43,6 +50,10 @@ export function applyProductRates(template: EstimateTemplateBody, products: Read
     if (f === null) { notes.push(`Rate "${r.label}": ${p.name} is priced per ${p.uom ?? "unit"} but the rate is ${r.unit || "unitless"}, so its own value is used.`); return r; }
     const value = Math.round((p.cost_price / f) * 10_000) / 10_000;
     used[r.key] = { sku: p.sku, name: p.name, cost: value, as_of: p.cost_price_as_of };
+    const last = p.last_purchase_price != null && p.last_purchase_price > 0 ? Math.round((p.last_purchase_price / f) * 10_000) / 10_000 : null;
+    if (last !== null && value > 0 && last > value * (1 + PURCHASE_ABOVE_COST)) {
+      notes.push(`Rate "${r.label}": the last purchase${p.last_purchase_on ? ` (${p.last_purchase_on})` : ""} was ${last} per ${r.unit.replace(/^per\s+/i, "")}, ${Math.round((last / value - 1) * 100)}% above the cost used (${value}).`);
+    }
     // The placeholder's risk range described the placeholder, not a cost read from the product.
     const { low: _low, high: _high, ...rest } = r;
     return { ...rest, value };

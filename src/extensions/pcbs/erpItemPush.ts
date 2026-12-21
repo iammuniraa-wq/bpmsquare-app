@@ -5,7 +5,7 @@ import type { ItemPushOverride } from "@/lib/connectors/d365/itemPush/types";
 // live write of one ZZ- test item on 2026-12-07 (docs/design/pcbs-fo-write-entities-2026-12-07.md). A saved connection setting
 // (config.item_push) overrides all of it, so the F&O team can change any value without a release.
 //   item model group WA, storage dimension group SW, inventory and BOM unit Pcs, tax group Standard, production site Main,
-//   route group RT, and the one operation whose resource and cost category are known (Hole form: HF, "Hole forming").
+//   route group RT, and the two production operations with their resource and cost category (read from PCBS's own routes, 2026-12-21).
 export const PCBS_ITEM_PUSH: ItemPushOverride = {
   entities: {
     item: {
@@ -23,14 +23,21 @@ export const PCBS_ITEM_PUSH: ItemPushOverride = {
     route_version: { field_map: { ProductionSiteId: "Main" } },
     route_properties: { field_map: { ProductionSiteId: "Main" } },
   },
-  // The route is sent. Its process time is 20 hours per cubic metre of the element (0.33 m3 -> 6.6 h), on the one operation PCBS's precast route
-  // has. The resource and cost category are the ones read from a real PCBS route; a drawing whose route lacks one is sent without the route
-  // and the screen says what to set up.
+  // The route is sent, with PCBS's own hours (read from every 2026 production order on UAT, 2026-12-21): hollow core on "Hole form" at 0.218 hours
+  // per m2 of slab whatever the thickness, every other precast element on "PC Form" at 20 hours per m3 (0.33 m3 -> 6.6 h). Boundary wall pieces
+  // run at 27 to 31 h/m3 in D365, but their item numbers carry no reliable code, so they get 20 here and the engineer corrects the route in D365
+  // before approving it (routes are sent unapproved). A drawing whose route lacks a resource or cost category is sent without the route and the
+  // screen says what to set up.
   routes: true,
-  route_rule: { operation_id: "Hole form", hours_per_m3: 20 },
+  type_code_pattern: "-([A-Z]+)-\\d+[A-Z]?$",
+  route_rules: [
+    { operation_id: "Hole form", hours_per_m2: 0.218, categories: ["HollowCore"], type_codes: ["HC", "HCS"] },
+    { operation_id: "PC Form", hours_per_m3: 20 },
+  ],
   route_defaults: {
     "*": { route_group: "RT" },
     "Hole form": { resource: "HF", cost_category: "Hole forming" },
+    "PC Form": { resource: "PC Forming", cost_category: "PC Forming" },
   },
   // PCBS's D365 refuses an item requirement without its own Table and Bay fields, and OData does not offer them (tried on UAT 2026-12-16). The send opens
   // by itself once the F&O partner exposes the two fields and the field map names them.

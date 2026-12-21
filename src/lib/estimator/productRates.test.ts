@@ -39,3 +39,21 @@ describe("a rate that points at a product", () => {
     expect(src.placeholder).toBe(false);
   });
 });
+
+describe("the last purchase price", () => {
+  it("adds a line when the last purchase is more than 5% above the cost used, and never changes the cost", () => {
+    const r = applyProductRates(tpl([rate({ label: "Sand price (D365)", product_sku: "0101020001" })]), map(prod({ cost_price: 13.71, last_purchase_price: 15, last_purchase_on: "2026-10-29" })));
+    expect(r.template.rates[0].value).toBe(13.71);
+    expect(r.notes).toEqual(['Rate "Sand price (D365)": the last purchase (2026-10-29) was 15 per t, 9% above the cost used (13.71).']);
+  });
+  it("says nothing within 5%, below the cost, or without a purchase", () => {
+    for (const last of [14.3, 12, null, 0]) {
+      expect(applyProductRates(tpl([rate({ product_sku: "0101020001" })]), map(prod({ cost_price: 13.71, last_purchase_price: last }))).notes).toEqual([]);
+    }
+  });
+  it("compares in the rate's unit", () => {
+    const r = applyProductRates(tpl([rate({ unit: "per kg", product_sku: "0101020001" })]), map(prod({ uom: "t", cost_price: 2717, last_purchase_price: 3000 })));
+    expect(r.template.rates[0].value).toBe(2.717);
+    expect(r.notes[0]).toMatch(/was 3 per kg, 10% above the cost used \(2\.717\)/);
+  });
+});

@@ -54,8 +54,8 @@ const SCOPE_FOR_TYPE: Record<string, string> = {
 /** Columns that are internal by design and are kept out of every API select; the feed must not
  *  carry them back out as the from/to of a change. */
 const INTERNAL_FIELDS: Record<string, ReadonlySet<string>> = {
-  products: new Set(["cost_price"]),
-  product: new Set(["cost_price"]),
+  products: new Set(["cost_price", "last_purchase_price", "last_purchase_on"]),
+  product: new Set(["cost_price", "last_purchase_price", "last_purchase_on"]),
 };
 
 /** Fields of a type that are internal by their NAME: a BOQ row's typed unit cost is logged as "BOQ cost <item>", and "BOQ price all" carries the markup. */
