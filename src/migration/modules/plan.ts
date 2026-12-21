@@ -227,6 +227,16 @@ export function planOf(i: PlanInput): Plan {
     }
   }
 
+  // Only after a decision about the item they belong to: without one, a record whose owner is missing is a fault to show, not one to leave out.
+  const follows = i.step.entity.follows;
+  if (follows && i.effects.some((e) => (e.do === "assign" && e.item === follows.item && e.by !== "all") || (e.do === "skip" && e.item === follows.item && !e.later))) {
+    const owners = i.known?.(follows.item, null);
+    if (owners) {
+      const here = new Set([...owners].map((v) => v.toLowerCase()));
+      rows = rows.filter((r) => here.has(lower(r[follows.field])));
+    }
+  }
+
   const problems: PlanProblem[] = [];
   if (lastBy) {
     const by = lastBy;

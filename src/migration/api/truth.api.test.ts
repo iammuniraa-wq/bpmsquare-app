@@ -19,11 +19,17 @@ const SRC: Record<string, Rec[]> = {
     { Region: "NEW2", CustomerAccount: "C2", OrganizationName: "Beta", SalesCurrencyCode: "AED", CustomerGroupId: "G2", PaymentTerms: "N60", PaymentMethod: "CARD" },
     { Region: "NEW1", CustomerAccount: "C3", OrganizationName: "Gamma", SalesCurrencyCode: "AED", CustomerGroupId: "G1", PaymentTerms: "N30", PaymentMethod: "CASH" },
   ],
+  // They belong to a customer, so they go where the customer goes.
+  CustomerBankAccounts: [
+    { Region: "NEW1", CustomerAccountNumber: "C1", BankAccountId: "B1", Name: "Alpha bank" },
+    { Region: "NEW2", CustomerAccountNumber: "C2", BankAccountId: "B2", Name: "Beta bank" },
+  ],
 };
+const DIVIDED = ["CustomersV3", "CustomerBankAccounts"];
 // Which source record is planned for which company, for the way the customers were divided.
 type Divide = "all" | "region";
 const planned = (set: string, company: string, divide: Divide, many: boolean): Rec[] =>
-  SRC[set].filter((r) => set !== "CustomersV3" || !many || divide === "all" || r.Region === company);
+  SRC[set].filter((r) => !DIVIDED.includes(set) || !many || divide === "all" || r.Region === company);
 
 let checked = 0;
 let w: BuildingWorld;
@@ -55,8 +61,8 @@ async function pump(): Promise<void> {
   }
 }
 
-const KEY: Record<string, string> = { PaymentTerms: "Name", CustomerGroups: "CustomerGroupId", CustomerPaymentMethods: "Name", CustomersV3: "CustomerAccount" };
-const STEPS: Record<string, string> = { PaymentTerms: "terms", CustomerGroups: "grp", CustomerPaymentMethods: "mop", CustomersV3: "cust" };
+const KEY: Record<string, string> = { PaymentTerms: "Name", CustomerGroups: "CustomerGroupId", CustomerPaymentMethods: "Name", CustomersV3: "CustomerAccount", CustomerBankAccounts: "BankAccountId" };
+const STEPS: Record<string, string> = { PaymentTerms: "terms", CustomerGroups: "grp", CustomerPaymentMethods: "mop", CustomersV3: "cust", CustomerBankAccounts: "bank" };
 
 /** Everything the screen shows as loaded is really there, and nothing is there that no plan named. */
 async function assertTruth(system: "test" | "live", companies: string[], divide: Divide, extra: { company: string; set: string; key: string }[]): Promise<void> {
@@ -140,14 +146,15 @@ async function walk(o: { targets: string[]; otherSource: boolean; divide: Divide
 
   checked = 0;
   for (const co of o.targets) { await buildingApi.load(id(), co, "live"); await pump(); await assertTruth("live", o.targets, o.divide, []); }
-  // Both companies, all four lists: the live check was not an empty one.
-  expect(checked).toBeGreaterThanOrEqual(o.targets.length * 4);
+  // Every company, all five lists: the live check was not an empty one.
+  expect(checked).toBeGreaterThanOrEqual(o.targets.length * 5);
   v = await buildingApi.get(id(), o.targets[o.targets.length - 1]);
   expect(v.card?.rule).toBe("done");
   expect(v.project.stage).toBe("live");
 }
 
-describe("the truth: what the screen calls loaded is in D365", () => {
+// Each walk is six whole loads, so it gets its own time limit.
+describe("the truth: what the screen calls loaded is in D365", { timeout: 120_000 }, () => {
   it("two companies in one D365, everyone to every company", () => walk({ targets: ["NEW1", "NEW2"], otherSource: false, divide: "all" }));
   it("two companies in one D365, each customer to the company its region names", () => walk({ targets: ["NEW1", "NEW2"], otherSource: false, divide: "region" }));
   it("one company", () => walk({ targets: ["NEW1"], otherSource: false, divide: "all" }));

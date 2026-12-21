@@ -70,6 +70,22 @@ describe("planOf", () => {
   });
 });
 
+describe("records that belong to a record of another item", () => {
+  const banks = [{ Code: "B1", Owner: "C1" }, { Code: "B2", Owner: "C2" }];
+  const s = step({ keys: ["Code"], follows: { field: "Owner", item: "ar:cust" } });
+  const f: EntityField[] = [{ name: "Code", label: "Code", type: "text", key: true }, { name: "Owner", label: "Owner", type: "text" }];
+  const run = (effects: PlanInput["effects"], known: PlanInput["known"] = () => new Set(["c1"])): string[] =>
+    planOf(base({ step: s, fields: f, effects, known }, { source: banks })).rows.map((r) => String(r.Code));
+  it("go only where the owner goes once the owners are divided or left out", () => {
+    expect(run([{ do: "assign", item: "ar:cust", by: { field: "Region", map: { a: ["NEW1"], b: ["NEW2"] } } }])).toEqual(["B1"]);
+    expect(run([{ do: "skip", item: "ar:cust", keys: ["C2"] }])).toEqual(["B1"]);
+  });
+  it("all stay without such a decision, or while the owners are not known", () => {
+    expect(run([{ do: "assign", item: "ar:cust", by: "all" }])).toEqual(["B1", "B2"]);
+    expect(run([{ do: "skip", item: "ar:cust", keys: ["C2"] }], () => null)).toEqual(["B1", "B2"]);
+  });
+});
+
 describe("helpers", () => {
   it("cuts at a whole word", () => expect(cutAtWord("alpha beta gamma", 12)).toBe("alpha beta"));
   it("retargets a prefix or a whole word", () => {

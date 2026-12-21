@@ -91,6 +91,8 @@ export type EntityDef = {
   perCompany?: string[];
   /** A field whose value must exist in another item ("module:step") before D365 takes the record. `match` is the field of that item that holds the value. */
   refs?: { field: string; item: string; match?: string }[];
+  /** The records belong to a record of another item (the bank account of a customer). When that item is divided or records of it are left out, these go only where their record goes. */
+  follows?: { field: string; item: string };
   /** never: D365 holds the list but the cockpit does not write it (it needs an activation or a wizard). It is checked by reading. */
   write?: "never";
   /** The records of one company are divided between several new companies: the building asks how (the split card). */
