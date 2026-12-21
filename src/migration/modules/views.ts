@@ -1,6 +1,9 @@
 import type { ObjectId, ObjectView, ProposalItem, Scalar } from "../contract";
 import type { FileSummary } from "./store";
 import type { Recon } from "./recon";
+import type { Issue } from "./entity";
+import type { Existence, ExistsRow, ExistsSummary } from "./existing";
+import type { PushItem } from "./push";
 import type { ModuleId, StepKind, StepStatus } from "./types";
 
 // What the screens read. The module's own definition is not sent whole: the engine has already turned it into what the user sees.
@@ -18,7 +21,7 @@ export type ModuleCard = {
 export type ModulesView = { files: FileView[]; modules: ModuleCard[]; sections: { number: string; title: string; module: string }[]; ai: boolean };
 
 export type SourceChip = { text: string; kind: "doc" | "data" | "user" | "none"; detail: string | null };
-export type QuestionView = { key: string; label: string; sub: string | null; options: string[]; value: string | null; source: SourceChip; verified: boolean | null };
+export type QuestionView = { key: string; label: string; sub: string | null; group: string; options: string[]; value: string | null; source: SourceChip; verified: boolean | null };
 export type PrereqView = { id: string; label: string; sub: string; section: string | null; done: boolean; status: string; kind: "object" | "confirm"; object: ObjectId | null; done_by: string | null; done_at: string | null };
 export type StepView = {
   id: string; label: string; group: string; kind: StepKind; section: string | null; status: StepStatus;
@@ -27,9 +30,21 @@ export type StepView = {
   object: ObjectId | null; entity: string | null;
   file: string | null; rows: number; ready: number | null;
 };
+/** One D365 menu item the cockpit loads (or would, if the answer were yes), with the state of the step that does it. */
+export type WhatRow = { id: string; label: string; step: string; kind: StepKind; status: StepStatus; off: boolean; note: string | null };
+export type NotDoneItem = { id: string; label: string; path: string; kind: "manual" | "notUsed" | "otherModule" | "other"; note: string | null; ticked: boolean | null; step: string | null; tick: string | null };
+export type WhatGroup = { path: string; rows: WhatRow[] };
+export type WhatView = {
+  groups: WhatGroup[];
+  /** Steps that are not menu items: the sign-off. */
+  signoff: { id: string; label: string; status: StepStatus }[];
+  not_done: { manual: number; notUsed: number; otherModule: number; other: number; total: number; items: NotDoneItem[] };
+};
 export type ModuleView = {
   id: ModuleId; label: string; frd: string; target_ok: boolean; target_note: string | null;
-  prereqs: PrereqView[]; questions: QuestionView[]; steps: StepView[];
+  prereqs: PrereqView[]; questions: QuestionView[]; steps: StepView[]; what: WhatView;
+  /** Rows D365 would refuse, over every file of the module; refused records of an object step are counted there too. */
+  problems: number;
   summary: { needed: number; done: number; open_questions: number; from_doc: number; from_data: number; prereqs_open: number };
   gate: { ok: boolean; why: string | null };
   cutover: string | null; access: "bridge" | "online" | "files";
@@ -65,3 +80,32 @@ export type Intake = {
   /** Data steps to choose from when a data file was not placed. */
   choices: { module: string; step: string; label: string }[];
 };
+
+// ---- corrections, what D365 has, push -----------------------------------------------------------------------------------------------------
+
+export type IssueView = Issue & { line: number; fixable: boolean };
+export type CorrectionStep = {
+  id: string; label: string; kind: "entity" | "object"; rows: number; problems: number;
+  fields: { name: string; label: string }[]; kinds: { kind: Issue["kind"]; rows: number }[];
+  issues: IssueView[]; more: number;
+  /** An object step is corrected on its own records screen. */
+  object: string | null;
+};
+export type CorrectionsView = { steps: CorrectionStep[] };
+
+export type ExistsStep = {
+  id: string; label: string; kind: "entity" | "object";
+  /** read: compared; nofile: nothing to compare yet; unreadable: D365 could not say (or the collection is not known), see note. */
+  state: "read" | "nofile" | "unreadable"; note: string | null;
+  summary: ExistsSummary | null; rows: (ExistsRow & { state: Existence })[]; more: number;
+};
+export type ExistsView = { company: string | null; companies: string[]; steps: ExistsStep[]; read_at: string | null };
+
+export type PushView = {
+  company: string | null; companies: string[];
+  items: PushItem[]; next: PushItem | null;
+  /** Why the button is locked; null = it may be pressed. */
+  lock: string | null;
+  running: boolean;
+};
+export type PushResult = { view: PushView; did: { how: PushItem["how"]; step: string; label: string; url: string | null } };

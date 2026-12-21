@@ -26,6 +26,8 @@ export type DataRule = {
 export type Question = {
   key: string;
   label: string;
+  /** The heading it sits under on the Set-up tab. */
+  group: string;
   sub?: string;
   options: string[];
   /** Tells the AI what to look for in the requirements document. */
@@ -45,9 +47,6 @@ export type EntityDef = {
   target?: string;
   /** UNVERIFIED hint for a copy: the records are shared by every company in D365 (no dataAreaId). Reading the field list replaces the hint with what D365 says. */
   shared?: boolean;
-  /** What reading the field list told: the OData collection (to read records back) and whether the entity is one company's (dataAreaId) or shared by every company. */
-  set?: string | null;
-  company?: boolean | null;
   /** The fields we know without asking D365. The full list replaces them once read. */
   fields: EntityField[];
   prefill?: PrefillRow[];
@@ -148,6 +147,9 @@ export type StepExtra = {
   ticks?: Record<string, Tick>;
   /** Overrides the entity name used to read the field list. */
   entity?: string;
+  /** What reading the field list told: the OData collection (to read records back), and whether the entity is shared by every company (no dataAreaId). */
+  set?: string | null;
+  shared?: boolean | null;
   /** GL balance per currency, typed from the trial balance, for the sign-off. */
   gl?: Record<string, number>;
   accepted?: { reason: string; by: string | null; at: string; difference: number } | null;

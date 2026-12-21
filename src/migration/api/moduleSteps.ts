@@ -200,7 +200,7 @@ export async function readFields(deps: ApiDeps, id: string, moduleText: string |
   if (!got.fields.length) throw new ApiError(502, "The new system gave no fields for that entity");
   const columns = row?.columns ?? [];
   await store.saveStep(p.id, def.id, step.id, {
-    model: got.fields, extra: { ...(row?.extra ?? {}), entity: got.entity },
+    model: got.fields, extra: { ...(row?.extra ?? {}), entity: got.entity, set: got.set ?? null, shared: got.company === undefined || got.company === null ? null : !got.company },
     mapping: mergeRules(row?.mapping ?? [], columns.length ? exactMapping(fieldsOf(e, got.fields), columns) : []), checked: null,
   });
   await deps.audit({ id: p.id, label: p.name, action: "update", note: `${def.label} / ${step.label}: read ${got.fields.length} fields of ${got.entity}` });

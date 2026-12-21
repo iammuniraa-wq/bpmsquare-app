@@ -3,13 +3,14 @@ import { FileError, parseFile } from "../sources/files";
 import { kindOfName, placeData } from "../modules/classify";
 import { MODULE_BY_ID, MODULES, isModuleId } from "../modules/defs";
 import { prereqStatus, stepStatus, summarise, loadGate, type Context } from "../modules/engine";
+import { coverageRows, loadGroups, notDoneHere } from "../modules/coverage";
 import { dataEvidence, docAnswers, mayReplace, sourceChip } from "../modules/evidence";
 import { READ_SCHEMA, READ_SYSTEM, readPrompt, sectionsOf } from "../modules/ai";
 import { exactMapping, fieldsOf, mergeRules } from "../modules/entity";
 import { unzip, ZipError } from "../modules/unzip";
 import type { FileRow, ModuleStore } from "../modules/store";
 import type { Answer, ModuleDef, StepDef, StepRow } from "../modules/types";
-import type { FileView, Intake, ModuleCard, ModulesView, ModuleView, PrereqView, QuestionView, StepView } from "../modules/views";
+import type { FileView, Intake, ModuleCard, ModulesView, ModuleView, NotDoneItem, PrereqView, QuestionView, StepView, WhatView } from "../modules/views";
 import type { ApiDeps } from "./deps";
 import { ApiError, idParam, list, oneOf, readJson, str } from "./http";
 import { assertChangeable, projectOf } from "./guard";
@@ -313,12 +314,29 @@ const stageOf = (s: StepDef, row: StepRow | undefined, status: StepView["status"
   return row.checked.problems ? 3 : 4;
 };
 
+/** "What we set up": only what the cockpit loads, by D365 menu path; the rest is a line at the bottom with the list behind it. */
+export function whatOf(def: ModuleDef, ctx: Context): WhatView {
+  const rows = coverageRows(def, ctx);
+  const items: NotDoneItem[] = rows.filter((r) => r.shown !== "load" && r.shown !== "off").map((r) => ({
+    id: r.item.id, label: r.item.label, path: r.item.path, kind: r.shown === "manual" ? "manual" : r.shown === "notUsed" ? "notUsed" : r.shown === "otherModule" ? "otherModule" : "other",
+    note: r.note, ticked: r.ticked, step: r.item.state === "manual" ? r.item.step : null, tick: r.item.state === "manual" ? r.item.tick : null,
+  }));
+  return {
+    groups: loadGroups(rows).map((g) => ({
+      path: g.path,
+      rows: g.rows.map((r) => ({ id: r.item.id, label: r.item.label, step: r.step?.id ?? "", kind: r.step?.kind ?? "entity", status: r.step?.status ?? { state: "off", label: "Not needed", blocked: null }, off: r.shown === "off", note: r.note })),
+    })),
+    signoff: def.steps.filter((s) => s.kind === "reconcile").map((s) => ({ id: s.id, label: s.label, status: stepStatus(def, s, ctx) })),
+    not_done: { ...notDoneHere(rows), items },
+  };
+}
+
 export async function getModule(deps: ApiDeps, id: string, moduleText: string | undefined): Promise<ModuleView> {
   const { p, def, store } = await moduleOf(deps, id, moduleText);
   const ctx = await contextOf(deps, p, def, store);
   const questions: QuestionView[] = def.questions.map((q) => {
     const a = ctx.answers.get(q.key);
-    return { key: q.key, label: q.label, sub: q.sub ?? null, options: q.options, value: a?.value ?? null, source: sourceChip(a), verified: a?.source.kind === "doc" ? a.source.verified : null };
+    return { key: q.key, label: q.label, sub: q.sub ?? null, group: q.group, options: q.options, value: a?.value ?? null, source: sourceChip(a), verified: a?.source.kind === "doc" ? a.source.verified : null };
   });
   const prereqs: PrereqView[] = def.prereqs.map((pr) => {
     const row = ctx.rows.get(`pre:${pr.id}`);
@@ -339,7 +357,9 @@ export async function getModule(deps: ApiDeps, id: string, moduleText: string | 
   const target_ok = def.targets.includes(p.target_type);
   return {
     id: def.id, label: def.label, frd: def.frd, target_ok, target_note: target_ok ? null : `${def.label} is built for Finance & Operations. It is not available for Business Central yet.`,
-    prereqs, questions, steps, summary: summarise(def, ctx, ctx.rows), gate: loadGate(def, ctx, ctx.rows), cutover: p.cutover, access: p.access,
+    prereqs, questions, steps, what: whatOf(def, ctx),
+    problems: def.steps.reduce((t, s) => t + (s.kind === "entity" ? ctx.rows.get(s.id)?.checked?.problems ?? 0 : s.kind === "object" ? ctx.objects.get(s.object)?.failed ?? 0 : 0), 0),
+    summary: summarise(def, ctx, ctx.rows), gate: loadGate(def, ctx, ctx.rows), cutover: p.cutover, access: p.access,
   };
 }
 

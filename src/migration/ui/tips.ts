@@ -41,6 +41,10 @@ export const TIPS = {
   levels: "D365 is set up from the core upward. A level opens when the one below it is done.",
   levelMark: "For a level we cannot read, say it is done in D365 yourself. The date is kept.",
   dimOrder: "The order of financial dimensions the client's requirements name, for example Department-CostCenter. It is compared with D365; it changes nothing.",
+  moduleWhat: "Only what this module loads, in the order of the D365 menu. Open an item to work on it.",
+  moduleFix: "Only rows D365 would refuse. A value is corrected in your own file, one row or every row with the same wrong value.",
+  moduleExists: "A read of D365 that says what is already there, so nothing is loaded twice. It changes nothing.",
+  modulePush: "Items go to D365 in the order it needs them, one at a time. The button is locked until the reason shown is cleared.",
   clear: "Removes the copied records, the values, the secrets and the bridge token. Runs and totals stay as proof.",
 } as const;
 
