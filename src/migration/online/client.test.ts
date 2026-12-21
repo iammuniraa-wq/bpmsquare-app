@@ -95,6 +95,20 @@ describe("retries and errors", () => {
     await expect(client.get("/data/A")).rejects.toMatchObject({ status: 429, retryable: true });
   });
 
+  it("hands a 429 on with its Retry-After when the client is paced", async () => {
+    let n = 0;
+    const r = rig((c) => (c.url.includes("login.") ? token() : (n += 1, json({ error: { message: "slow down" } }, 429, { "retry-after": "45" }))));
+    const client = await createOnlineClient({ product: "fo", config: FO, secrets, fetch: r.fetch, sleep: async () => {}, retryOn429: false });
+    await expect(client.get("/data/A")).rejects.toMatchObject({ status: 429, retryable: true, retryAfter: 45 });
+    expect(n).toBe(1);
+  });
+
+  it("keeps the Retry-After on the error when the wait is too long", async () => {
+    const r = rig((c) => (c.url.includes("login.") ? token() : json({}, 429, { "retry-after": "120" })));
+    const client = await createOnlineClient({ product: "fo", config: FO, secrets, fetch: r.fetch, sleep: async () => {} });
+    await expect(client.get("/data/A")).rejects.toMatchObject({ status: 429, retryAfter: 120 });
+  });
+
   it("retries 5xx a few times, then reports it as retryable", async () => {
     const r = rig((c) => (c.url.includes("login.") ? token() : json({ error: { message: "boom" } }, 503)));
     const client = await createOnlineClient({ product: "fo", config: FO, secrets, fetch: r.fetch, sleep: async () => {}, retryBudgetMs: 60_000 });

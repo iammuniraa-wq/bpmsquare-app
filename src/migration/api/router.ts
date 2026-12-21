@@ -12,6 +12,7 @@ import * as modules from "./modules";
 import * as steps from "./moduleSteps";
 import * as tabs from "./moduleTabs";
 import * as objects from "./objects";
+import * as proof from "./proof";
 import * as projects from "./projects";
 import * as systems from "./systems";
 import * as values from "./values";
@@ -86,6 +87,11 @@ async function projectRoute(c: Ctx): Promise<Response> {
     if (rest.length === 1 && m === "GET") return pass(await build.getBuild(deps, id));
     if (rest.length === 2 && b === "check" && m === "POST") return pass(await build.checkBuild(deps, id));
     if (rest.length === 3 && b === "levels" && m === "PUT") return pass(await build.markLevel(deps, id, d, request));
+    return no();
+  }
+  if (a === "building") {
+    // Temporary (P2): removed in P7 with the old screens.
+    if (rest.length === 2 && b === "proof" && m === "POST") return pass(await proof.run(deps, id, request));
     return no();
   }
   if (a === "modules") return modulesRoute(c);

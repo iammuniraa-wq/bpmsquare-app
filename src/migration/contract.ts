@@ -228,7 +228,8 @@ export interface OnlinePack {
 
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 export class OnlineError extends Error {
-  constructor(message: string, readonly status: number, readonly retryable = false) {
+  /** `retryAfter`: seconds the system asked us to wait (HTTP 429 Retry-After), when it said. */
+  constructor(message: string, readonly status: number, readonly retryable = false, readonly retryAfter?: number) {
     super(message);
     this.name = "OnlineError";
   }
