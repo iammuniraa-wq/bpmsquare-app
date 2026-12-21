@@ -10,12 +10,13 @@ import { useProject } from "./api";
 import Building from "./Building";
 import { FailedCard, FloorLoading, HoldCard, LoadingCard, ReadingCard, SkeletonCard, UpdateCard } from "./BuildingFaces";
 import { connectionRole, useBuildingPanels } from "./BuildingPanels";
+import FilesCard from "./BuildingFiles";
 import FloorCardView from "./FloorCardView";
 import ItemPanel from "./ItemPanel";
 import QuestionCard from "./QuestionCard";
 import SayBar from "./SayBar";
 import { ProjectFrame, ProjectGate } from "./ProjectScreen";
-import { countOf, faceOf, floorWithHand, hasEffect, isLocalOption, pinsOf, placeholderFor, skeletonFloors } from "./buildingLogic";
+import { countOf, faceOf, floorWithHand, hasEffect, isLocalOption, needsFiles, pinsOf, placeholderFor, skeletonFloors } from "./buildingLogic";
 import { useBuilding } from "./useBuilding";
 import { TIPS } from "./tips";
 import s from "./building.module.css";
@@ -28,7 +29,21 @@ export default function BuildingScreen({ id, onNeedsUpdate }: { id: string; /** 
   const panels = useBuildingPanels(id, project, () => { void b.refresh(); });
   const [item, setItem] = useState<{ module: FloorView["items"][number]["module"]; step: string; title: string } | null>(null);
   const [acted, setActed] = useState(false);
+  const [skipFiles, setSkipFiles] = useState(false);
+  const [handFloor, setHandFloor] = useState<FloorId | null>(null);
+  const rightRef = useRef<HTMLDivElement>(null);
   const view = b.view;
+
+  useEffect(() => { try { if (window.sessionStorage.getItem(`mig:files:${id}`) === "1") setSkipFiles(true); } catch { /* storage is off */ } }, [id]);
+  const continueFiles = () => { setSkipFiles(true); try { window.sessionStorage.setItem(`mig:files:${id}`, "1"); } catch { /* storage is off */ } };
+
+  // On a phone the card sits below the building: a floor that was just opened brings its card into view.
+  const floorId = b.floor?.data ? b.floor.id : null;
+  useEffect(() => {
+    if (!floorId || typeof window === "undefined" || !window.matchMedia("(max-width: 900px)").matches) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    rightRef.current?.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
+  }, [floorId]);
 
   useEffect(() => { if (b.update && onNeedsUpdate) onNeedsUpdate(b.update); }, [b.update, onNeedsUpdate]);
 
@@ -62,10 +77,10 @@ export default function BuildingScreen({ id, onNeedsUpdate }: { id: string; /** 
   const floors = view ? view.floors : skeletonFloors();
   const count = view && !skeleton ? countOf(view) : null;
 
-  const openFloor = (fid: FloorId) => { setActed(true); void b.openFloor(fid); };
+  const openFloor = (fid: FloorId) => { setActed(true); setHandFloor(null); void b.openFloor(fid); };
   const afterRun = () => { void project.reload(); };
 
-  const choose = async (opt: Option, value?: string) => {
+  const choose = async (opt: Option, value?: string, detail?: { except?: string[]; notThese?: string[]; map?: Record<string, string[]> }) => {
     const card = view?.card;
     if (!card) return;
     setActed(true);
@@ -76,14 +91,14 @@ export default function BuildingScreen({ id, onNeedsUpdate }: { id: string; /** 
           else if (e.panel === "companies") panels.open({ kind: "companies" });
           else if (e.panel === "files") panels.open({ kind: "data" });
           else if (e.panel === "day") panels.open({ kind: "details" });
-          else if (view) { const f = floorWithHand(view); if (f) void b.openFloor(f); }
+          else if (view) { const f = floorWithHand(view); if (f) { setHandFloor(f); void b.openFloor(f); } }
         } else if (e.do === "read") { await b.read(false); afterRun(); }
         else if (e.do === "sign") { if (await project.act("sign")) void b.refresh(); }
         else if (e.do === "company") b.pickCompany(e.code);
       }
       return;
     }
-    const ok = await b.choose(card.id, opt.id, value);
+    const ok = await b.choose(card.id, opt.id, value, detail);
     if (ok) {
       if (hasEffect(opt, "retry")) afterRun();
       const panel = hasEffect(opt, "open")?.panel;
@@ -114,6 +129,11 @@ export default function BuildingScreen({ id, onNeedsUpdate }: { id: string; /** 
   );
 
   const frameView = { ...pv, activity: null };
+  const address = (() => {
+    const url = pv.systems.find((x) => x.role === (view?.system === "live" ? "target_live" : "target_test"))?.config.url;
+    try { return url ? new URL(url).host : null; } catch { return null; }
+  })();
+  const askFiles = !!view && face === "card" && needsFiles(view, skipFiles);
   const problem = project.problem ?? b.problem ?? (b.error && !view ? b.error : null);
   const sayOff = !view || face === "update" || (face === "loading" && !refusal) || (face === "reading");
 
@@ -124,7 +144,7 @@ export default function BuildingScreen({ id, onNeedsUpdate }: { id: string; /** 
     right = b.floor.data ? (
       <FloorCardView
         projectId={id} view={b.floor.data} sourceCode={view.source?.code ?? null} busy={busy}
-        onBack={b.closeFloor} onCard={(cid) => void b.showCard(cid)}
+        onBack={b.closeFloor} openHand={handFloor === b.floor.id} onCard={(cid) => void b.showCard(cid)}
         onItem={(module, step) => setItem({ module, step, title: b.floor?.data?.items.find((i) => i.module === module && i.step === step)?.label ?? "Item" })}
         onTick={(line, done) => void b.tick(line.module, line.step, line.item, done)}
       />
@@ -132,22 +152,23 @@ export default function BuildingScreen({ id, onNeedsUpdate }: { id: string; /** 
   } else if (face === "loading" && view.run) right = <LoadingCard run={view.run} onStop={stop} busy={busy} />;
   else if (face === "reading") right = <ReadingCard reading={view.reading} source={view.source} onStop={stop} busy={busy} />;
   else if (face === "failed") right = <FailedCard reading={view.reading} busy={busy} onConnection={() => panels.open({ kind: "connect", role: connectionRole(pv) })} onRetry={() => void b.read(true).then(afterRun)} />;
+  else if (askFiles) right = <FilesCard id={id} busy={busy} onContinue={continueFiles} onUpdate={() => { void project.reload(); }} />;
   else if (face === "card" && view.card) {
     right = (
       <QuestionCard
         key={view.card.id} card={view.card} recommended={view.card.recommended} dots={view.dots} undo={view.undo}
-        sourceCode={view.source?.code ?? null} confirm={b.confirm && b.confirm.card === view.card.id ? b.confirm : null} busy={busy} focus={acted}
-        onChoose={(oid, value) => { const o = view.card?.options.find((x) => x.id === oid); if (o) void choose(o, value); }}
+        sourceCode={view.source?.code ?? null} companies={view.companies.map((c) => c.code)} confirm={b.confirm && b.confirm.card === view.card.id ? b.confirm : null} busy={busy} focus={acted}
+        onChoose={(oid, value, detail) => { const o = view.card?.options.find((x) => x.id === oid); if (o) void choose(o, value, detail); }}
         onLater={() => view.card && void b.later(view.card.id)}
         onUndo={() => void b.undo()}
         onOpenItem={(itemId) => { const [module, step] = itemId.split(":"); if (module && step) setItem({ module: module as FloorView["items"][number]["module"], step, title: "Item" }); }}
       />
     );
-  } else right = <HoldCard view={view} busy={busy} onHold={() => void hold()} onUndo={() => void b.undo()} />;
+  } else right = <HoldCard view={view} address={address} busy={busy} onHold={() => void hold()} onUndo={() => void b.undo()} />;
 
   return (
     <>
-      <ProjectFrame view={frameView} primary={null} busy={project.busy} menu={menu} problem={problem} onDismiss={() => { project.clearProblem(); b.clearProblem(); }} onAct={(a) => { if (a === "details") panels.open({ kind: "details" }); }}>
+      <ProjectFrame compact view={frameView} primary={null} busy={project.busy} menu={menu} problem={problem} onDismiss={() => { project.clearProblem(); b.clearProblem(); }} onAct={(a) => { if (a === "details") panels.open({ kind: "details" }); }}>
         <div className={s.bar}>
           {view && view.companies.length > 1 ? (
             <div className={s.seg} role="group" aria-label="Company">
@@ -168,7 +189,7 @@ export default function BuildingScreen({ id, onNeedsUpdate }: { id: string; /** 
               {count ? <><span className={s.big}>{count.big}</span><span className={s.muted}>{count.caption}</span></> : <span className={s.muted}>{view ? "Nothing is read yet." : "\u00a0"}<InfoTip label="the building">{TIPS.building}</InfoTip></span>}
             </div>
           </div>
-          <div className={s.right}>
+          <div className={s.right} ref={rightRef}>
             {view && view.reading.state === "failed" && face !== "failed" && view.reading.message ? <p className={s.warnLine} role="status">D365 said: {view.reading.message}</p> : null}
             {right}
           </div>

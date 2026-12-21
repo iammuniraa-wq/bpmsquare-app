@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ITEM_PILL, announce, countOf, dotsOf, faceOf, floorSummary, floorWithHand, hasEffect, isLocalOption, itemCounts, lookShare, pinsOf, placeholderFor, skeletonFloors, sourceChip, waitLine } from "./buildingLogic";
+import { ITEM_PILL, announce, countOf, dotsOf, faceOf, floorSummary, floorWithHand, hasEffect, isLocalOption, itemCounts, lookShare, pinsOf, leaveOutId, leaveOutKind, leftOutLine, needsFiles, placeholderFor, skeletonFloors, splitComplete, sourceChip, waitLine } from "./buildingLogic";
 import { ITEM_STATES, card, floorCards, option, view } from "./building.fixture";
 
 const reading = (state: "none" | "reading" | "waiting" | "done" | "old" | "failed", over = {}) => ({ state, done: 3, lists: 61, at: null, wait_s: null, message: null, ...over });
@@ -113,7 +113,7 @@ describe("options", () => {
     expect(sourceChip(undefined, "SRC")).toBeNull();
   });
 
-  it("reads a bar from '12 of 40' and nothing from a plain value", () => {
+  it("reads a bar from a count pair and nothing from a plain value", () => {
     expect(lookShare("30 of 37").share).toBeCloseTo(30 / 37, 5);
     expect(lookShare("1,200 of 2,400").share).toBe(0.5);
     expect(lookShare("0 of 0").share).toBeNull();
@@ -131,5 +131,34 @@ describe("options", () => {
     const f = skeletonFloors();
     expect(f).toHaveLength(8);
     expect(f.every((x) => x.total === 0 && x.available)).toBe(true);
+  });
+});
+
+describe("starts, left-out answers and the split map", () => {
+  const readCard = { id: "setup:build:read", rule: "setup" } as never;
+  const mk = (start: "copy" | "fresh" | "move", state = "none", c = readCard) => ({ project: { start }, card: c, reading: reading(state as "none") }) as never;
+  it("only a fresh or moved project asks for files, before anything is read and until they are skipped", () => {
+    expect(needsFiles(mk("fresh"), false)).toBe(true);
+    expect(needsFiles(mk("move"), false)).toBe(true);
+    expect(needsFiles(mk("copy"), false)).toBe(false);
+    expect(needsFiles(mk("fresh"), true)).toBe(false);
+    expect(needsFiles(mk("fresh", "done"), false)).toBe(false);
+    expect(needsFiles(mk("fresh", "none", { id: "setup:build:x", rule: "setup" } as never), false)).toBe(false);
+  });
+  it("leaves out items on a same card and module:key answers on a confirm card, nothing elsewhere", () => {
+    expect(leaveOutKind({ rule: "same" })).toBe("except");
+    expect(leaveOutKind({ rule: "confirm" })).toBe("notThese");
+    expect(leaveOutKind({ rule: "split" })).toBeNull();
+    expect(leaveOutId({ rule: "same" }, { label: "Tax", item: "tax:terms" })).toBe("tax:terms");
+    expect(leaveOutId({ rule: "same" }, { label: "Tax" })).toBeNull();
+    expect(leaveOutId({ rule: "confirm" }, { label: "gl:history = Closing" })).toBe("gl:history");
+    expect(leftOutLine(0)).toBeNull();
+    expect(leftOutLine(2)).toBe("2 left out");
+  });
+  it("a split map is complete when every value has a real company", () => {
+    expect(splitComplete({ a: ["N"], b: ["N", "S"] }, ["N", "S"])).toBe(true);
+    expect(splitComplete({ a: [] }, ["N", "S"])).toBe(false);
+    expect(splitComplete({ a: ["X"] }, ["N", "S"])).toBe(false);
+    expect(splitComplete({}, ["N"])).toBe(false);
   });
 });

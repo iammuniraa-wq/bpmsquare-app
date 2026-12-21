@@ -3,7 +3,7 @@ import type { Card } from "./cardTypes";
 import { explainRefusal, scrubMessage, understand, type AskAi } from "./buildingAi";
 
 const card: Card = {
-  id: "decide:ar:name", rule: "decide", module: "ar", floor: "customers", company: null, title: "Which name should it carry?", why: "The name is too long.",
+  id: "decide:ar:name", rule: "decide", module: "ar", floor: "ar", company: null, title: "Which name should it carry?", why: "The name is too long.",
   options: [{ id: "o1", label: "Use the short name", effects: [], words: [] }, { id: "o2", label: "Leave it out", effects: [], words: [] }],
   edit: { item: "customers", key: "K1", field: "name", label: "Short name", value: "Secret Record Value", max: 10 },
   look: [{ label: "Row", value: "Hidden Look Value" }], counts: {}, records: 1, blocks: false, later: true,

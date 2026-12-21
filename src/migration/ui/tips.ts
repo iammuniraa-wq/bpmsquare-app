@@ -55,6 +55,9 @@ export const TIPS = {
   floorItems: "Each item is one list in D365. Press one to see its records and what will happen to each.",
   itemRecords: "New records will be written, same ones are left, and left alone are in D365 only. Nothing is edited here; questions change them.",
   lookInside: "The rows behind this question. A row with an arrow opens its item.",
+  filesDrop: "The client's document and the exports of the old system. Each file finds its place, and the document's answers are only used after you confirm them.",
+  leaveOut: "Untick what you do not want. Those answers or items are left out and asked about one by one.",
+  splitMap: "Each value of the field goes to the companies you press. Every value needs at least one.",
 } as const;
 
 export type TipId = keyof typeof TIPS;

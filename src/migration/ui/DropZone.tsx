@@ -43,7 +43,7 @@ export function fileRows(data: ModulesView | null, results: { intake: Intake; fi
   return out;
 }
 
-export default function DropZone({ id, data, onChanged, onUpdate }: { id: string; data: ModulesView | null; onChanged: () => Promise<void>; onUpdate: () => void }) {
+export default function DropZone({ id, data, onChanged, onUpdate, bare }: { id: string; data: ModulesView | null; onChanged: () => Promise<void>; onUpdate: () => void; /** Without its own card and heading, inside a card that has them. */ bare?: boolean }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [over, setOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,20 +73,20 @@ export default function DropZone({ id, data, onChanged, onUpdate }: { id: string
   const rows = fileRows(data, results);
   const shown = all ? rows : rows.slice(0, FEW);
   return (
-    <section className={s.card} aria-label="Files">
-      <div className={s.cardHead}><h2>Requirements and data</h2><InfoTip label="Requirements and data">{TIPS.modulesDrop}</InfoTip></div>
+    <section className={bare ? undefined : s.card} aria-label="Files">
+      {bare ? null : <div className={s.cardHead}><h2>Requirements and data</h2><InfoTip label="Requirements and data">{TIPS.modulesDrop}</InfoTip></div>}
       {error ? <div className={`${s.note} ${s.note_bad}`} role="alert"><span>{error}</span><div className={s.r}><Button size="sm" onClick={() => setError(null)}>Close</Button></div></div> : null}
       <div
-        className={m.drop} data-over={over}
+        className={m.drop} data-over={over} data-compact={bare && rows.length > 0}
         onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); void send([...e.dataTransfer.files]); }}
       >
         <div className={m.glyph} aria-hidden="true">PDF</div>
         <div>
-          <b>{busy ? `Reading ${busy}…` : "Drop files here"}</b>
-          <span className={s.muted}>The client's document, exports, or a zip of them</span>
+          <b>{busy ? `Reading ${busy}…` : bare && rows.length ? "Drop more files" : "Drop files here"}</b>
+          {bare && rows.length ? null : <span className={s.muted}>The client's document, exports, or a zip of them</span>}
         </div>
-        <Button variant="primary" loading={!!busy} disabled={!!busy} onClick={() => input.current?.click()}>Choose files</Button>
+        <Button variant={bare && rows.length ? "secondary" : "primary"} loading={!!busy} disabled={!!busy} onClick={() => input.current?.click()}>{bare && rows.length ? "Add files" : "Choose files"}</Button>
         <input ref={input} type="file" multiple hidden accept=".pdf,.docx,.xlsx,.xlsm,.csv,.tsv,.txt,.zip" aria-label="Choose files" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; void send(f); }} />
       </div>
       {shown.map((r) => (

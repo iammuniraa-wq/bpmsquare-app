@@ -208,21 +208,30 @@
 /* ---- the old view while the update is pending ---- */
 .oldNote { margin: 0 0 8px; padding: 9px 14px; border-radius: 12px; background: var(--amberbg); color: var(--amberink); font-size: 13.5px; }
 
-/* ---- phone: one column, the building small and above the count, the bar sticky ---- */
+/* ---- phone: one column; the building (at most 200 px) with its count beside it, so the question is in view; the bar sticky on the page's own background ---- */
 @media (max-width: 900px) {
-  .stage { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .left { position: static; }
-  .right { align-self: start; }
-  .svg { max-height: 270px; }
-  .big { font-size: 30px; }
+  .bar { min-height: 44px; margin-bottom: 0; gap: 8px; }
+  .stage { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 0 0 4px; }
+  .left { position: static; display: grid; grid-template-columns: minmax(0, 190px) minmax(0, 1fr); gap: 0 12px; align-items: center; }
+  .right { align-self: start; scroll-margin-top: 8px; }
+  .svg { max-height: 200px; }
+  .name { font-size: 24px; }
+  .tiny { display: none; }
+  .count { flex-direction: column; align-items: flex-start; gap: 0; margin: 0; min-height: 0; }
+  .big { font-size: 28px; }
   .kbd { display: none; }
   .seg button { min-height: 44px; padding: 0 16px; }
-  .system { margin-left: 0; }
-  .sayDock { position: sticky; bottom: 0; z-index: 3; margin: 12px -4px 0; padding: 8px 4px calc(8px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--panel2) 94%, transparent); }
-  .status { margin-inline: 12px; }
+  .system { margin-left: auto; }
+  .card { padding: 16px; border-radius: 20px; }
+  .title { font-size: 20px; }
+  .why { margin: 8px 0 14px; font-size: 14.5px; }
+  .dots { margin-bottom: 12px; }
+  .sayDock { position: sticky; bottom: 0; z-index: 3; margin: 10px -4px 0; padding: 8px 4px calc(6px + env(safe-area-inset-bottom)); background: var(--panel2); box-shadow: 0 -10px 10px -2px var(--panel2); }
+  .status { margin: 4px 12px 0; min-height: 20px; }
   .lookRow { grid-template-columns: minmax(0, 1fr) 56px auto 14px; }
   .wide { display: none; }
   .opt { padding: 12px 16px; }
+  .sayTip { margin-inline: 6px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -232,3 +241,27 @@
 }
 
 .itemHead .chip { max-width: none; }
+
+/* ---- left out, mapping, drop ---- */
+.lookTick { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 6px; padding: 0; }
+.lookTickGo { grid-template-columns: 44px minmax(0, 1fr) auto 44px; }
+.chk { display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
+.chk input { width: 18px; height: 18px; margin: 0; accent-color: var(--mig-accent); cursor: pointer; }
+.chk:focus-within { outline: 2px solid var(--mig-accent); outline-offset: -2px; border-radius: 10px; }
+.lookGo { width: 44px; height: 44px; border: 0; border-radius: 10px; background: none; color: var(--muted); font: inherit; font-size: 18px; cursor: pointer; }
+.lookGo:hover { background: var(--panel2); }
+.lookGo:focus-visible { outline: 2px solid var(--mig-accent); outline-offset: -2px; }
+.mapBox { display: grid; gap: 8px; }
+.mapRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 48px; }
+.mapVal { font-weight: 600; overflow-wrap: anywhere; }
+.mapCos { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.mapCo { min-height: 44px; min-width: 52px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 999px; background: none; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.mapCo[aria-pressed="true"] { background: color-mix(in srgb, var(--mig-accent) 14%, var(--card-bg, var(--panel))); border-color: var(--mig-accent); }
+.mapCo:focus-visible { outline: 2px solid var(--mig-accent); outline-offset: 2px; }
+.dropAct { margin-top: 10px; }
+@media (max-width: 900px) {
+}
+.dropCard [data-over] { margin: 4px 0 0; }
+.dropCard [class*="fileRow"] { padding-inline: 0; }
+.dropCard { display: grid; gap: 4px; }
+.addr { margin: -6px 0 14px; font-size: 13.5px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }

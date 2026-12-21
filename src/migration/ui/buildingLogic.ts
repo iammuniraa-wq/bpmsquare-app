@@ -132,3 +132,38 @@ export function floorWithHand(view: Pick<BuildingView, "floors">): FloorId | nul
 export function skeletonFloors(): FloorCard[] {
   return FLOORS.map((f) => ({ id: f.id, label: f.label, short: f.short, level: f.level, lane: f.lane, available: true, total: 0, ready: 0, loaded: 0, open: 0, hand: 0, state: "empty" as const }));
 }
+
+// ---- starts, left-out answers and the split -----------------------------------------------------------------------------------------------
+
+/** A fresh set-up or a move has nothing to read before the person has dropped the document and the files (or said there are none). */
+export function needsFiles(view: Pick<BuildingView, "project" | "card" | "reading">, skipped: boolean): boolean {
+  return !skipped && view.project.start !== "copy" && view.reading.state === "none" && view.card?.rule === "setup" && view.card.id.endsWith(":read");
+}
+
+/** Which rows of a card can be left out, and what leaving one out is called in the answer: a "same" card names items, a "confirm" card names `module:key`. */
+export function leaveOutKind(card: Pick<Card, "rule">): "except" | "notThese" | null {
+  return card.rule === "same" ? "except" : card.rule === "confirm" ? "notThese" : null;
+}
+
+/** The id a row is left out by: the item of a "same" row (floor rows have none), or the `module:key` a confirm row starts with. */
+export function leaveOutId(card: Pick<Card, "rule">, row: { label: string; item?: string }): string | null {
+  const kind = leaveOutKind(card);
+  if (kind === "except") return row.item ?? null;
+  if (kind === "notThese") { const k = row.label.split(" = ")[0].trim(); return k.includes(":") ? k : null; }
+  return null;
+}
+
+/** "2 left out", said next to "Look inside". */
+export const leftOutLine = (n: number): string | null => (n > 0 ? `${num(n)} left out` : null);
+
+export type SplitMap = Record<string, string[]>;
+/** What a field option of a split card proposes: the field and which companies each value goes to. null for an option that is not a field. */
+export function splitProposal(o: Pick<Option, "effects">): { field: string; map: SplitMap } | null {
+  const e = o.effects.find((x): x is Extract<Effect, { do: "assign" }> => x.do === "assign");
+  return e && e.by !== "all" ? { field: e.by.field, map: e.by.map } : null;
+}
+/** Every value goes to at least one company, and only to companies that exist. */
+export const splitComplete = (map: SplitMap, companies: readonly string[]): boolean => {
+  const values = Object.keys(map);
+  return values.length > 0 && values.every((v) => map[v].length > 0 && map[v].every((c) => companies.includes(c)));
+};

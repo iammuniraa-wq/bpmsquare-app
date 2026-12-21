@@ -61,7 +61,7 @@ export type CopyInput = {
   /** Several new companies (a split). The first is also new_code, new_name and currency. */
   targets?: { code: string; name: string; currency: string }[];
 };
-export type NewProjectInput = { name: string; kind: ProjectKind; source_type: SourceType; target_type: TargetType; access: AccessMode; cutover?: string | null; copy?: CopyInput };
+export type NewProjectInput = { name: string; kind: ProjectKind; source_type: SourceType; target_type: TargetType; access: AccessMode; cutover?: string | null; copy?: CopyInput; /** How the project starts (section 3 of docs/design/migration-2050.md). The server keeps it in options.start. */ start?: "copy" | "fresh" | "move" };
 export type SystemInput = { url: string; directory_id: string; client_id: string; client_secret?: string };
 export type TestAnswer = { ok: boolean; message: string };
 export type ProjectAction = "read" | "check" | "runs" | "stop" | "sign" | "final" | "clear";

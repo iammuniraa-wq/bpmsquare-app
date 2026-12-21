@@ -120,3 +120,6 @@
   .lvlHead .pillCol { grid-column: 2 / 4; grid-row: 2; }
   .lvlHead, .lvlRow, .lvlMod { min-height: 44px; }
 }
+.drop[data-compact="true"] { padding: 8px 12px; }
+.drop[data-compact="true"] .glyph { display: none; }
+.drop[data-compact="true"] { grid-template-columns: minmax(0, 1fr) auto; }
