@@ -46,6 +46,15 @@ export const TIPS = {
   moduleExists: "A read of D365 that says what is already there, so nothing is loaded twice. It changes nothing.",
   modulePush: "Items go to D365 in the order it needs them, one at a time. The button is locked until the reason shown is cleared.",
   clear: "Removes the copied records, the values, the secrets and the bridge token. Runs and totals stay as proof.",
+  building: "The company as a building, one floor per area. A floor fills as its items become ready and turns solid when they are in D365.",
+  buildLoad: "Loads floor by floor into the test system. It stops by itself when D365 refuses something and asks one question to fix it.",
+  buildSystem: "Test loads go into the test system. The live system opens only after you sign off.",
+  sayBar: "Type undo, later, show a floor, or the answer. With AI on, other words work too, and you confirm what it understood first.",
+  floorHand: "Things D365 gives us no list for, or does not let us write. Do them in D365 and tick them here.",
+  floorNotUsed: "Items the source does not use, or that an answer switched off. Nothing is asked about them.",
+  floorItems: "Each item is one list in D365. Press one to see its records and what will happen to each.",
+  itemRecords: "New records will be written, same ones are left, and left alone are in D365 only. Nothing is edited here; questions change them.",
+  lookInside: "The rows behind this question. A row with an arrow opens its item.",
 } as const;
 
 export type TipId = keyof typeof TIPS;

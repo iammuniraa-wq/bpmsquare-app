@@ -1,0 +1,102 @@
+"use client";
+
+import { useState } from "react";
+import type { FloorView } from "../modules/buildingView";
+import { InfoTip } from "../host/ui";
+import { ITEM_PILL, floorSummary, itemCounts, sourceChip } from "./buildingLogic";
+import { useRemembered } from "./useBuilding";
+import { TIPS } from "./tips";
+import { num, pill, when } from "./words";
+import s from "./building.module.css";
+
+const SHOW = 6;
+
+/** A group that opens and closes and remembers which, per floor and project. */
+function Group({ k, title, count, tip, initial, children }: { k: string; title: string; count: number; tip?: string; initial: boolean; children: React.ReactNode }) {
+  const [open, setOpen] = useRemembered(k, initial);
+  if (count === 0) return null;
+  return (
+    <section className={s.group}>
+      <div className={s.groupHead}>
+        <button type="button" className={s.groupBtn} aria-expanded={open} onClick={() => setOpen(!open)}>
+          <span className={`${s.caret} ${open ? s.caretOpen : ""}`} aria-hidden="true" />{title}<span className={s.groupCount}>{num(count)}</span>
+        </button>
+        {tip ? <InfoTip label={title}>{tip}</InfoTip> : null}
+      </div>
+      {open ? <div className={s.groupBody}>{children}</div> : null}
+    </section>
+  );
+}
+
+/** What the floor holds, in the card's place: the questions that are for you, the items with one word each, what is by hand, what is not used. */
+export default function FloorCardView({ projectId, view, sourceCode, busy, onBack, onCard, onItem, onTick }: {
+  projectId: string;
+  view: FloorView;
+  sourceCode: string | null;
+  busy: boolean;
+  onBack: () => void;
+  onCard: (id: string) => void;
+  onItem: (module: FloorView["items"][number]["module"], step: string) => void;
+  onTick: (line: FloorView["hand"][number], done: boolean) => void;
+}) {
+  const f = view.floor;
+  const [all, setAll] = useState(false);
+  const key = (g: string) => `mig:building:${projectId}:${f.id}:${g}`;
+  const open = view.cards.filter((c) => c.answered === null);
+  const answered = view.cards.filter((c) => c.answered !== null);
+  const items = all ? view.items : view.items.slice(0, SHOW);
+  return (
+    <section className={`${s.card} ${s.in}`} aria-live="polite" data-floor-view={f.id}>
+      <h2 className={s.title}>{f.label}</h2>
+      <p className={s.why}>{floorSummary(f)}</p>
+      {open.length || answered.length ? (
+        <div className={s.forYou}>
+          <p className={s.sub}>For you</p>
+          {open.map((c) => <button key={c.id} type="button" className={s.opt} onClick={() => onCard(c.id)}><span className={s.optMain}><b>{c.title}</b></span><span className={s.go} aria-hidden="true">›</span></button>)}
+          {answered.map((c) => (
+            <div key={c.id} className={s.done}>
+              <span className={s.doneText}><span>{c.title}</span><b>{c.answered}</b></span>
+              {c.may_change ? <button type="button" className={s.lnk} onClick={() => onCard(c.id)}>Change</button> : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {view.items.length ? (
+        <div className={s.items}>
+          <p className={s.sub}>Items<InfoTip label="Items">{TIPS.floorItems}</InfoTip></p>
+          {items.map((i) => {
+            const chipOf = ITEM_PILL[i.state];
+            const chip = sourceChip(i.source ?? undefined, sourceCode);
+            const counts = itemCounts(i);
+            return (
+              <button key={i.id} type="button" className={s.itemRow} onClick={() => onItem(i.module, i.step)}>
+                <span className={s.itemName}>{i.label}{counts ? <small>{counts}</small> : null}</span>
+                {chip ? <span className={s.chip}>{chip}</span> : null}
+                {pill(chipOf.label, chipOf.tone)}
+              </button>
+            );
+          })}
+          {view.items.length > SHOW ? <button type="button" className={s.lnk} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${num(view.items.length)}`}</button> : null}
+        </div>
+      ) : null}
+      <Group k={key("hand")} title="By hand" count={view.hand.length} tip={TIPS.floorHand} initial={false}>
+        {view.hand.map((h) => {
+          const checked = view.items.find((i) => i.id === h.item)?.state === "checked";
+          const path = h.link ? <a href={h.link} target="_blank" rel="noopener noreferrer">{h.path}</a> : <>{h.path}</>;
+          return (
+            <div key={h.id} className={s.handRow}>
+              <span className={s.itemName}>{h.label}<small>{path}</small>{h.by ? <small>Ticked by {h.by}{h.at ? `, ${when(h.at)}` : ""}</small> : null}</span>
+              {checked
+                ? pill(h.done ? "There" : "Not there yet", h.done ? "ok" : "warn")
+                : <button type="button" className={`${s.tick} ${h.done ? s.ticked : ""}`} role="checkbox" aria-checked={h.done} aria-label={`${h.label}: done in D365`} disabled={busy} onClick={() => onTick(h, !h.done)}>{h.done ? "Done" : "Tick"}</button>}
+            </div>
+          );
+        })}
+      </Group>
+      <Group k={key("off")} title="Not used" count={view.not_used.length} tip={TIPS.floorNotUsed} initial={false}>
+        {view.not_used.map((n) => <div key={n.id} className={s.handRow}><span className={s.itemName}>{n.label}<small>{n.why}</small></span></div>)}
+      </Group>
+      <div className={s.foot}><button type="button" className={s.lnk} onClick={onBack}>Back</button></div>
+    </section>
+  );
+}

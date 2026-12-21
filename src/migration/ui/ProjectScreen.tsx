@@ -119,7 +119,7 @@ export function ProjectGate({ state, message, onRetry }: { state: "loading" | "u
   );
 }
 
-function DetailsPanel({ id, view, onClose, onSaved }: { id: string; view: ProjectView; onClose: () => void; onSaved: () => Promise<void> }) {
+export function DetailsPanel({ id, view, onClose, onSaved }: { id: string; view: ProjectView; onClose: () => void; onSaved: () => Promise<void> }) {
   const [name, setName] = useState(view.project.name);
   const [cutover, setCutover] = useState(view.project.cutover ?? "");
   const [control, setControl] = useState((view.project.options.control_accounts ?? []).join(", "));
