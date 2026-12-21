@@ -11,7 +11,9 @@ import type { ItemState } from "../modules/state";
 import type { ModuleStore } from "../modules/store";
 import type { ModuleDef, PushState, RefusedRecord, StepDef, StepExtra } from "../modules/types";
 import { paced } from "../online/pace";
+import { explainRefusal } from "../modules/buildingAi";
 import { readList } from "./lists";
+import { pushKey, savePush } from "./pushes";
 import type { RState, StepResult, Tick } from "./util";
 import { DEFAULT_WAIT_S, StepError, targetRole } from "./util";
 
@@ -89,14 +91,6 @@ async function clientOf(t: Tick, run: RunRow | null): Promise<OnlineClient> {
   const inner = await t.deps.client(system, { retryOn429: false });
   // One pacer for the whole job: the clients of a tick are made once per role.
   return paced(inner).client;
-}
-
-const pushKey = (company: string, system: "test" | "live"): string => (system === "live" ? `live:${company}` : company);
-
-async function savePush(modules: ModuleStore, projectId: string, module: string, step: string, key: string, push: PushState, mut?: (e: StepExtra) => StepExtra): Promise<void> {
-  const row = await modules.step(projectId, module, step);
-  const extra: StepExtra = { ...(row?.extra ?? {}), pushes: { ...(row?.extra.pushes ?? {}), [key]: push } };
-  await modules.saveStep(projectId, module, step, { extra: mut ? mut(extra) : extra });
 }
 
 async function stopRun(t: Tick, run: RunRow | null, message: string): Promise<void> {
@@ -256,8 +250,13 @@ async function closeItem(t: Tick, modules: ModuleStore, c: Close): Promise<StepR
 async function finishRefused(t: Tick, run: RunRow | null, modules: ModuleStore, c: { module: string; step: string; company: string; system: "test" | "live"; label: string; sent: number; updated: number; already: number; refused: RefusedRecord[]; refusedCount: number; dropped: string[]; at: string }): Promise<StepResult> {
   const kinds = c.refused.map((r) => r.kind);
   const notWritable = kinds.length > 0 && kinds.every((k) => k === "not_writable");
+  const previous = (await modules.step(t.project.id, c.module, c.step))?.extra.pushes?.[pushKey(c.company, c.system)];
+  const unknown = !notWritable && c.refused.length > 0 && c.refused.every((r) => (r.kind ?? classify(r)) === "unknown");
+  const first = c.refused[0]?.message ?? "";
+  // Asked once per stop. A failed question is not a problem: the card falls back to D365's own line.
+  const explained = unknown && t.deps.ai ? (previous?.refused?.[0]?.message === first && previous.explained ? previous.explained : await explainRefusal(t.deps.ai, c.label, first)) : null;
   const push: PushState = {
-    ticket: null, company: c.company, at: c.at, state: "failed", system: c.system, sent: c.sent, already: c.already, updated: c.updated, refused: c.refused, refused_count: c.refusedCount,
+    ticket: null, company: c.company, at: c.at, state: "failed", system: c.system, explained, sent: c.sent, already: c.already, updated: c.updated, refused: c.refused, refused_count: c.refusedCount,
     read_back_at: null, dropped: c.dropped, message: `${c.refusedCount} ${c.refusedCount === 1 ? "record was" : "records were"} refused`,
   };
   await savePush(modules, t.project.id, c.module, c.step, pushKey(c.company, c.system), push, (e) => (notWritable ? { ...e, proof: { writable: false, how: "insert", at: c.at, message: c.refused[0]?.message.slice(0, 200) ?? null } } : e));

@@ -32,6 +32,8 @@ export type ItemEvidence = {
   model: ModelField[] | null;
   /** Whether the entity carries dataAreaId, from the same reading. */
   hasDataAreaId: boolean | null;
+  /** Some of the source records of an object item, read only while its split question is open, to find the fields that tell the new companies apart. */
+  sample?: Row[] | null;
 };
 
 export const emptyEvidence = (): ItemEvidence => ({ source: null, sourceCount: null, doc: [], file: [], fileByUser: false, standard: [], there: {}, listFound: null, proof: null, model: null, hasDataAreaId: null });

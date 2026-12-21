@@ -58,7 +58,7 @@ async function postingChart(deps: ApiDeps, projectId: string): Promise<{ account
   };
 }
 
-async function reconOf(deps: ApiDeps, p: ProjectRow, def: ModuleDef, store: ModuleStore): Promise<NonNullable<StepDetail["recon"]>> {
+export async function reconOf(deps: ApiDeps, p: ProjectRow, def: ModuleDef, store: ModuleStore): Promise<NonNullable<StepDetail["recon"]>> {
   const row = await store.step(p.id, def.id, "rec");
   const pp = def.steps.find((s) => s.kind === "entity" && s.propose === "posting_profiles");
   let control: string[] = p.options.control_accounts ?? [];

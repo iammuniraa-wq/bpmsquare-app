@@ -230,6 +230,8 @@ export type PushState = {
   refused?: RefusedRecord[]; refused_count?: number; read_back_at?: string | null; system?: "test" | "live";
   /** Fields D365 said cannot be written, left out of a record and sent again (section 4.3). */
   dropped?: string[];
+  /** One plain sentence about a refusal the cockpit has no wording for, asked once when the item stopped. Never needed to load. */
+  explained?: string | null;
 };
 
 export type StepState = "off" | "waits" | "todo" | "doing" | "done";

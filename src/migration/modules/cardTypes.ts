@@ -22,6 +22,8 @@ export type Effect =
   | { do: "keep"; item: string; company: string; side: "d365" | "plan" }
   | { do: "retry" }
   | { do: "open"; panel: "connection" | "companies" | "files" | "day" | "hand" }
+  /** "I do these later": the card is answered, nothing else changes. */
+  | { do: "later" }
   | { do: "read" } | { do: "sign" } | { do: "company"; code: string };
 
 export type Option = {

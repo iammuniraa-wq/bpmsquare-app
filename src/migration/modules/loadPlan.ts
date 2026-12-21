@@ -40,8 +40,9 @@ export function loadPlan(items: readonly LoadItem[]): LoadStep[] {
 }
 
 /** The load may start only when every item that counts is ready or loaded: nothing above an item that is not ready is loaded (owner decision D1). */
-export function mayLoad(items: readonly { state: ItemState }[]): boolean {
-  const count = items.filter((i) => i.state !== "na" && i.state !== "off" && i.state !== "hand" && i.state !== "shared" && i.state !== "checked");
+export function mayLoad(items: readonly { state: ItemState; kind?: string }[]): boolean {
+  // A sign-off comparison is never loaded, so it neither holds the load back nor starts one.
+  const count = items.filter((i) => i.kind !== "reconcile").filter((i) => i.state !== "na" && i.state !== "off" && i.state !== "hand" && i.state !== "shared" && i.state !== "checked");
   return count.length > 0 && count.every((i) => i.state === "ready" || i.state === "loaded") && count.some((i) => i.state === "ready");
 }
 

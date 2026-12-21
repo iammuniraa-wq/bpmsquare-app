@@ -40,7 +40,7 @@ export type RefusalInput = {
   module: ModuleId; step: string; item: string; label: string; floor: FloorId | null; company: string;
   /** The reference item and its keys the source company has, when the message names a missing reference. */
   refItem: { label: string; item: string; keys: string[] } | null;
-  records: Refusal[]; kind: RefusalKind; sourceName: string | null;
+  records: Refusal[]; kind: RefusalKind; sourceName: string | null; explained?: string | null;
 };
 
 const opt = (id: string, label: string, effects: Option["effects"], words: string[], sub?: string): Option => ({ id, label, sub, effects, words });
@@ -64,6 +64,6 @@ export function refusalCard(i: RefusalInput): Card | null {
   else options = [retry, skip];
   return {
     id: `refusal:${i.module}:${i.step}:${i.company}`, rule: "refusal", module: i.module, floor: i.floor, company: i.company,
-    title: t.title, why: t.why, options: options.slice(0, 3), counts: i.floor ? { [i.floor]: 1 } : {}, records: n, blocks: true, later: false, info: "refusal",
+    title: t.title, why: i.kind === "unknown" && i.explained ? i.explained : t.why, options: options.slice(0, 3), counts: i.floor ? { [i.floor]: 1 } : {}, records: n, blocks: true, later: false, info: "refusal",
   };
 }
