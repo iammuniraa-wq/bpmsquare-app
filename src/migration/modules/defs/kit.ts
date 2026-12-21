@@ -11,7 +11,7 @@ export type EntitySpec = {
   entity: string;
   /** The OData list. With `keys` it marks the item as read from a live system (facts file). */
   set?: string; keys?: string[]; scope?: Scope; shape?: "list" | "one"; required?: string[]; extra?: EntityField[];
-  shared?: boolean; verified?: boolean; write?: "never"; perCompany?: string[]; refs?: EntityDef["refs"]; lines?: EntityDef["lines"]; public?: string;
+  shared?: boolean; verified?: boolean; write?: "never"; perCompany?: string[]; refs?: EntityDef["refs"]; follows?: EntityDef["follows"]; lines?: EntityDef["lines"]; public?: string;
   signals?: { names: string[]; headings: string[] };
   prefill?: PrefillRow[]; journal?: true; splits?: true; cutover?: boolean; keyMax?: number;
 };
@@ -28,7 +28,7 @@ export function entityStep(s: EntitySpec): StepDef {
     name: s.entity, public: s.public ?? s.entity, fields,
     ...(s.set ? { set: s.set } : {}), ...(s.keys ? { keys: s.keys } : {}), ...(s.scope ? { scope: s.scope } : {}), ...(s.shape ? { shape: s.shape } : {}),
     ...(s.shared ? { shared: true } : {}), ...(s.verified ? { verified: READ_ON } : {}), ...(s.write ? { write: s.write } : {}), ...(s.perCompany ? { perCompany: s.perCompany } : {}),
-    ...(s.refs ? { refs: s.refs } : {}), ...(s.lines ? { lines: s.lines } : {}), ...(s.prefill ? { prefill: s.prefill } : {}), ...(s.journal ? { journal: true as const } : {}), ...(s.splits ? { splits: true as const } : {}),
+    ...(s.refs ? { refs: s.refs } : {}), ...(s.follows ? { follows: s.follows } : {}), ...(s.lines ? { lines: s.lines } : {}), ...(s.prefill ? { prefill: s.prefill } : {}), ...(s.journal ? { journal: true as const } : {}), ...(s.splits ? { splits: true as const } : {}),
   };
   return {
     id: s.id, kind: "entity", label: s.label, group: s.group, part: s.part, on: s.on, section: s.section, floor: s.floor, after: s.after, signals: s.signals, ...(s.cutover ? { cutover: true } : {}), entity,

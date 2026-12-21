@@ -123,13 +123,13 @@ const steps: StepDef[] = [
   },
   entityStep({
     id: "addr", label: "Addresses and contacts", group: MASTERS, section: "6.1", after: ["ar:cust"],
-    entity: "CustomerPostalAddressV2", set: "CustomerPostalAddressesV2", keys: ["CustomerAccount", "AddressLocationId"], scope: "co", verified: true, shared: true,
+    entity: "CustomerPostalAddressV2", set: "CustomerPostalAddressesV2", keys: ["CustomerAccount", "AddressLocationId"], scope: "co", verified: true, shared: true, follows: { field: "CustomerAccount", item: "ar:cust" },
     extra: [t("AddressStreet", "Street", { max: 250 }), t("AddressCity", "City", { max: 60 }), t("AddressZipCode", "Postcode", { max: 20 }), t("AddressCountryRegionId", "Country"), t("ContactName", "Contact name", { max: 100 }), t("ContactPhone", "Phone", { max: 30 }), t("ContactEmail", "E-mail", { max: 80 })],
     signals: { names: ["address", "contacts?"], headings: ["addressstreet", "addresscity", "contactpersonid", "contactperson", "partyaddress"] },
   }),
   entityStep({
     id: "bank", label: "Customer bank accounts", group: MASTERS, after: ["ar:cust"],
-    entity: "CustomerBankAccount", set: "CustomerBankAccounts", keys: ["CustomerAccountNumber", "BankAccountId"], scope: "co", verified: true,
+    entity: "CustomerBankAccount", set: "CustomerBankAccounts", keys: ["CustomerAccountNumber", "BankAccountId"], scope: "co", verified: true, follows: { field: "CustomerAccountNumber", item: "ar:cust" },
     extra: [t("Name", "Name", { max: 60 }), t("BankAccountNumber", "Account number", { max: 40 }), t("IBAN", "IBAN", { max: 40 }), t("SWIFTNo", "SWIFT"), t("CurrencyCode", "Currency")],
     signals: { names: ["customer.?bank", "bank.?accounts?"], headings: ["bankaccountid", "iban", "swiftcode", "bankgroupid"] },
   }),
