@@ -7,6 +7,7 @@ export type RunnerDeps = {
   onlinePacks: Partial<Record<SourceType, OnlinePack>>;
   targets: Record<TargetType, TargetAdapter>;
   /** A signed-in client of one connected system. */
-  client(system: SystemRow): Promise<OnlineClient>;
+  /** `retryOn429: false` hands a 429 to the caller (the pacer) with its Retry-After instead of waiting inside the client. */
+  client(system: SystemRow, o?: { retryOn429?: boolean }): Promise<OnlineClient>;
   now(): Date;
 };

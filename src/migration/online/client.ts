@@ -97,6 +97,8 @@ export type ClientParams = {
   /** Tests only. */
   sleep?: (ms: number) => Promise<void>;
   retryBudgetMs?: number;
+  /** false for a paced client: a 429 is not retried here but handed to the pacer with the Retry-After it carried. Default true. */
+  retryOn429?: boolean;
 };
 
 export async function createOnlineClient(p: ClientParams): Promise<OnlineClient> {
@@ -166,11 +168,16 @@ export async function createOnlineClient(p: ClientParams): Promise<OnlineClient>
       if (res.status >= 300 && res.status < 400) throw new OnlineError("The system answered with a redirect, which is not followed.", res.status);
       const text = await res.text();
       const message = errorLine(text, res.status, hidden);
+      if (res.status === 429 && p.retryOn429 === false) {
+        const ms = retryAfterMs(res);
+        throw new OnlineError(message, 429, true, ms === null ? undefined : Math.ceil(ms / 1000));
+      }
       if (retryable && attempt < MAX_RETRIES) {
         const delay = retryAfterMs(res) ?? 1000 * 2 ** attempt;
         if (now().getTime() - started + delay <= budget) { await sleep(delay); continue; }
       }
-      throw new OnlineError(message, res.status, retryable);
+      const ms = res.status === 429 ? retryAfterMs(res) : null;
+      throw new OnlineError(message, res.status, retryable, ms === null ? undefined : Math.ceil(ms / 1000));
     }
   };
 

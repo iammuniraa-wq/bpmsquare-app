@@ -39,9 +39,9 @@ function build(p: Parts, db: ReturnType<Parts["host"]["serviceDb"]>, tenantId: s
       onlinePacks: p.sources.ONLINE_PACKS,
       targets: p.targets.TARGETS,
       now: () => new Date(),
-      client: async (system: SystemRow) => {
+      client: async (system: SystemRow, o?: { retryOn429?: boolean }) => {
         const secrets: SystemSecrets = system.secrets ? (JSON.parse(p.host.unseal(system.secrets)) as SystemSecrets) : {};
-        return p.online.createOnlineClient({ product: system.product as OnlineProduct, config: system.config, secrets, fetch: p.host.safeFetch });
+        return p.online.createOnlineClient({ product: system.product as OnlineProduct, config: system.config, secrets, fetch: p.host.safeFetch, retryOn429: o?.retryOn429 });
       },
     },
   };
