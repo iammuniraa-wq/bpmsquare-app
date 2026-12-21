@@ -93,6 +93,8 @@ export type EntityDef = {
   refs?: { field: string; item: string; match?: string }[];
   /** never: D365 holds the list but the cockpit does not write it (it needs an activation or a wizard). It is checked by reading. */
   write?: "never";
+  /** The records of one company are divided between several new companies: the building asks how (the split card). */
+  splits?: true;
   /** Journal lines: no natural key, so a second send would post twice. Never sent record by record. */
   journal?: true;
   /** The fields we know without asking D365. The full list replaces them once read. */
@@ -127,7 +129,8 @@ type Common = {
 };
 export type StepDef = Common & (
   | { kind: "questions" }
-  | { kind: "object"; object: ObjectId }
+  /** `copyAs`: when the project starts as a copy of a company, the building treats this step as the entity item it names (read from the source company, planned per company, written record by record). The old view keeps the object. */
+  | { kind: "object"; object: ObjectId; copyAs?: EntityDef }
   | { kind: "entity"; entity: EntityDef; propose?: "posting_profiles" }
   | { kind: "manual"; items: ManualItem[] }
   | { kind: "reconcile" }

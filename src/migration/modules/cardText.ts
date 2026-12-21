@@ -73,6 +73,7 @@ export const fixText = {
   type: (n: number, field: string, type: string): Words => W(`${n} ${field.toLowerCase()} values are not a ${type}. Leave these records out?`, "D365 would refuse them. You can also fix them in the file."),
   per_company: (field: string, company: string): Words => W(`${field} must be different in ${company}. Use these?`, `The old value names the company it comes from. Each new value replaces that code with ${company}.`),
   ref: (n: number, item: string, ref: string): Words => W(`${n} ${item.toLowerCase()} use ${ref.toLowerCase()} that are not in the plan. Bring those too?`, `D365 refuses a record whose ${ref.toLowerCase()} does not exist yet.`),
+  unmapped: (n: number, item: string): Words => W(`${n} ${item.toLowerCase()} belong to no company. Put them in every company?`, "Their value was not matched to a company. Nothing is left out unless you choose it."),
   cut: (max: number): string => label(`Cut at ${max} characters`),
 };
 

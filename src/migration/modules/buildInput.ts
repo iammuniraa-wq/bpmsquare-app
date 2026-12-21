@@ -1,6 +1,6 @@
 import type { JobRow, ProjectRow, RunRow, Store, SystemRow } from "../contract";
 import { buildPicture, effectsOf, type CardsInput, type Decision, type DocAnswerRow, type Picture, type RefusalRow, type Start, type TargetCompany } from "./cards";
-import { MODULES } from "./defs";
+import { defsFor } from "./copyDefs";
 import { prefillRows } from "./engine";
 import { exactMapping, fieldsOf, mapAndCheck } from "./entity";
 import { floorOf, type FloorId } from "./floors";
@@ -54,6 +54,7 @@ export type Built = {
   defs: readonly ModuleDef[];
 };
 
+export const SHARED_OBJECTS: ReadonlySet<string> = new Set(["main_accounts", "dimension_values"]);
 export const startOf = (p: ProjectRow): Start => p.options.start ?? (p.kind === "copy" ? "copy" : "move");
 export const systemOf = (p: ProjectRow): "test" | "live" => (p.stage === "signed_off" || p.stage === "live" ? "live" : "test");
 const hostOf = (s: SystemRow | undefined): string | null => {
@@ -164,7 +165,7 @@ function readingOf(check: StepRow | undefined, jobs: readonly JobRow[], now: Dat
 
 /** Gathers the stores into the engine's input and runs the engine once. `compared` is the sign-off check the API layer made. */
 export async function loadBuilding(deps: BuildDeps, p: ProjectRow, o: { compared?: boolean; defs?: readonly ModuleDef[]; companiesLoaded?: readonly string[]; /** A card id whose stored answer is left out, to make that card again. */ without?: string } = {}): Promise<Built> {
-  const defs = o.defs ?? MODULES;
+  const defs = o.defs ?? defsFor(p);
   const available = defs.filter((d) => d.available);
   const start = startOf(p);
   const system = systemOf(p);
@@ -217,14 +218,12 @@ export async function loadBuilding(deps: BuildDeps, p: ProjectRow, o: { compared
     for (const s of d.steps) {
       const id = `${d.id}:${s.id}`;
       if (s.kind === "object") {
-        const row = objects.find((r) => r.object === s.object);
         const pushes = steps.get(id)?.extra.pushes ?? {};
-        for (const t of targets) {
-          // Test: the record counts or the note a load wrote. Live: only the note of the live load, since the counts do not say which system.
-          const noted = pushes[system === "live" ? `live:${t.code}` : t.code];
-          const byCounts = system === "test" && !!row && row.total > 0 && row.loaded === row.total;
-          if (byCounts || (noted?.state === "done" && !!noted.read_back_at)) loaded.push(`${id}|${t.code}`);
-        }
+        // Loaded for a company only when the records OF THAT company were loaded and read back (the note a load writes); the counts say nothing about which company.
+        const own = (code: string): boolean => { const n = pushes[system === "live" ? `live:${code}` : code]; return n?.state === "done" && !!n.read_back_at; };
+        // Main accounts and dimension values are one list for every company of a D365: loaded once, they are loaded for all of them.
+        const everywhere = SHARED_OBJECTS.has(s.object) && targets.some((t) => own(t.code));
+        for (const t of targets) if (everywhere || own(t.code)) loaded.push(`${id}|${t.code}`);
         continue;
       }
       const pushes = steps.get(id)?.extra.pushes ?? {};
@@ -248,6 +247,7 @@ export async function loadBuilding(deps: BuildDeps, p: ProjectRow, o: { compared
   })();
 
   const input: CardsInput = {
+    excluded: objects.filter((x) => !x.included).map((x) => x.object),
     defs, start, source, targets, sameSystem, setup: setupFlags, evidence: evidences, answers, docAnswers, decisions,
     load: { loaded, running, refusals, companies: o.companiesLoaded ? [...o.companiesLoaded] : [], handOpen: 0, compared: o.compared ?? false, signed: p.stage === "signed_off" || p.stage === "live" },
   };

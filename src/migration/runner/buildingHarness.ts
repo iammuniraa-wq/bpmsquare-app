@@ -79,25 +79,27 @@ export function fakeD365(): FakeD365 {
 }
 
 export type BuildingWorld = {
-  world: MemoryWorld; store: MemoryStore; modules: ModuleStore; deps: RunnerDeps; d365: FakeD365; project: ProjectRow; clock: { now: Date };
+  world: MemoryWorld; store: MemoryStore; modules: ModuleStore; deps: RunnerDeps; d365: FakeD365; /** The live system when the project has its own: a second state, so a live load never sees what the test load wrote. */ d365Live: FakeD365; /** The test system: the same object as `d365` unless the source is another D365. */ d365Target: FakeD365; project: ProjectRow; clock: { now: Date };
 };
 
 /** A copy project: company SRC copied to NEW1, source and test system connected. */
-export async function buildingWorld(o: { start?: "copy" | "fresh" | "move"; targets?: string[] } = {}): Promise<BuildingWorld> {
+export async function buildingWorld(o: { start?: "copy" | "fresh" | "move"; targets?: string[]; /** The source is another D365 than the new system. */ otherSource?: boolean } = {}): Promise<BuildingWorld> {
   const world = newMemoryWorld();
   const clock = { now: new Date("2026-12-21T10:00:00Z") };
   const store = memoryStore("tenant-a", { world, now: () => clock.now });
   const modules = memoryModuleStore(store, () => clock.now);
   const d365 = fakeD365();
+  const d365Live = fakeD365();
+  const d365Source = o.otherSource ? fakeD365() : d365;
   const targets = (o.targets ?? ["NEW1"]).map((code) => ({ code, name: `Company ${code}`, currency: "AED" }));
   const project = await store.createProject({
     name: "Test", kind: "copy", source_type: "fo", target_type: "fo", access: "online", created_by: "user-1", cutover: "2026-12-31",
     options: { copy_company: "SRC", copy_targets: targets, start: o.start ?? "copy" },
   } as never);
-  const system = { product: "fo" as const, config: { url: "https://x.operations.dynamics.com", directory_id: "d", client_id: "c" }, secrets: "sealed:{}", status: "ok" as const, info: { companies: [{ code: "SRC", name: "Source", currency: "AED" }] } };
-  await store.saveSystem(project.id, "source", system);
+  const system = { product: "fo" as const, config: { url: o.otherSource ? "https://target.operations.dynamics.com" : "https://x.operations.dynamics.com", directory_id: "d", client_id: "c" }, secrets: "sealed:{}", status: "ok" as const, info: { companies: [{ code: "SRC", name: "Source", currency: "AED" }] } };
+  await store.saveSystem(project.id, "source", { ...system, config: { ...system.config, url: "https://x.operations.dynamics.com" } });
   await store.saveSystem(project.id, "target_test", { ...system, info: { companies: targets } });
   await store.saveSystem(project.id, "target_live", { ...system, info: { companies: targets } });
-  const deps = { store, modules, bridgePacks: {}, onlinePacks: {}, targets: { fo: foTarget }, now: () => clock.now, client: async () => d365.client() } as unknown as RunnerDeps;
-  return { world, store, modules, deps, d365, project, clock };
+  const deps = { store, modules, bridgePacks: {}, onlinePacks: {}, targets: { fo: foTarget }, now: () => clock.now, client: async (sys: { role: string }) => (sys.role === "target_live" ? d365Live.client() : sys.role === "source" ? d365Source.client() : d365.client()) } as unknown as RunnerDeps;
+  return { world, store, modules, deps, d365: d365Source, d365Live, d365Target: d365, project, clock };
 }
