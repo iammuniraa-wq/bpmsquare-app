@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { c } from "@/lib/theme";
 import { useCurrency } from "@/lib/tenant-context";
-import { moneyFormatter, moneyLabel } from "@/lib/currency";
+import { CURRENCY_CODES, moneyFormatter, moneyLabel } from "@/lib/currency";
 import { ROUTES, UOM_OPTIONS } from "@/lib/constants";
 import AdaptObjectDrawer from "@/components/AdaptObjectDrawer";
 import ObjectFormPage from "@/components/page/ObjectFormPage";
@@ -14,6 +14,8 @@ import Field from "@/components/ui/Field";
 import { Input, Select, Textarea } from "@/components/ui/Input";
 
 type InventoryOption = { id: string; sku: string | null; name: string; uom: string; unit_cost: number | null };
+
+type Option = { value: string; label: string };
 
 type Line = {
   id: string;
@@ -29,12 +31,14 @@ function newLine(): Line {
 }
 
 export default function PurchaseOrderForm({
-  suppliers, quotes, cases, items,
+  suppliers, quotes, cases, items, commercial,
 }: {
   suppliers: { id: string; name: string }[];
   quotes: { id: string; ref: string }[];
   cases: { id: string; ref: string }[];
   items: InventoryOption[];
+  /** null while the columns are not there yet. */
+  commercial: { buyers: Option[]; entities: Option[] } | null;
 }) {
   const cur = useCurrency();
   const inr = moneyFormatter(cur, { maximumFractionDigits: 0 });
@@ -50,6 +54,8 @@ export default function PurchaseOrderForm({
   const [notes, setNotes] = useState("");
   const [terms, setTerms] = useState("");
   const [lines, setLines] = useState<Line[]>([newLine()]);
+  const [extra, setExtra] = useState<Record<string, string>>({});
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setExtra((v) => ({ ...v, [k]: e.target.value }));
 
   function updateLine(id: string, patch: Partial<Line>) {
     setLines((ls) => ls.map((l) => (l.id === id ? { ...l, ...patch } : l)));
@@ -86,6 +92,7 @@ export default function PurchaseOrderForm({
           expected_date: expectedDate || null,
           notes: notes || null,
           terms: terms || null,
+          ...extra,
           lines: cleanLines.map((l) => ({
             inventory_item_id: l.inventory_item_id,
             description: l.description,
@@ -148,6 +155,41 @@ export default function PurchaseOrderForm({
           <Textarea value={terms} onChange={(e) => setTerms(e.target.value)} placeholder="Payment terms, delivery conditions…" />
         </Field>
       </Card>
+
+      {commercial && (
+        <Card title="Commercial" padding={18}>
+          <div className="fg2">
+            <Field label="Delivery terms"><Input value={extra.delivery_terms ?? ""} onChange={set("delivery_terms")} maxLength={200} /></Field>
+            <Field label="Delivery period" info="For example: Month of August 2026. Empty prints the expected date.">
+              <Input value={extra.delivery_period ?? ""} onChange={set("delivery_period")} maxLength={100} />
+            </Field>
+            <Field label="Payment terms"><Input value={extra.payment_terms ?? ""} onChange={set("payment_terms")} maxLength={200} /></Field>
+            <Field label="Currency">
+              <Select value={extra.currency ?? ""} onChange={set("currency")}>
+                <option value="">— Workspace currency —</option>
+                {CURRENCY_CODES.map((code) => <option key={code} value={code}>{code}</option>)}
+              </Select>
+            </Field>
+            <Field label="Discount"><Input type="number" min="0" step="0.01" value={extra.discount ?? ""} onChange={set("discount")} /></Field>
+            <Field label="Other charges"><Input type="number" min="0" step="0.01" value={extra.other_charges ?? ""} onChange={set("other_charges")} /></Field>
+            <Field label="Buyer" info="The procurement person printed on the order.">
+              <Select value={extra.buyer_id ?? ""} onChange={set("buyer_id")}>
+                <option value="">— None —</option>
+                {commercial.buyers.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </Select>
+            </Field>
+            {commercial.entities.length > 0 && (
+              <Field label="Company" info="The legal entity that places the order. Empty uses the default one.">
+                <Select value={extra.entity_id ?? ""} onChange={set("entity_id")}>
+                  <option value="">— Default —</option>
+                  {commercial.entities.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </Select>
+              </Field>
+            )}
+          </div>
+          <Field label="Remarks" style={{ marginBottom: 0 }}><Textarea value={extra.remarks ?? ""} onChange={set("remarks")} maxLength={2000} /></Field>
+        </Card>
+      )}
 
       <Card
         title="Line items"

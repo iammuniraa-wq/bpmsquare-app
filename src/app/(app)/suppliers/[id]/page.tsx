@@ -129,7 +129,7 @@ export default async function SupplierDetailPage({
               objectType="supplier"
               record={supplier as unknown as Record<string, unknown>}
               patchUrl={`/api/suppliers/${supplier.id}`}
-              exclude={["name", "type", "city", "status"]}
+              exclude={["name", "type", "city", "status", ...("address" in data ? [] : ["address"])]}
             />
           ),
         },

@@ -1,6 +1,11 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { requireFeature, getUserRole, getTenantCurrency } from "@/lib/tenant";
+import { requireFeature, getUserRole, getTenant, getTenantCurrency } from "@/lib/tenant";
+import { createAdminSupabase } from "@/lib/supabase-server";
+import { listMembersForPicker } from "@/lib/sales/opportunityServer";
+import { PO_COMMERCIAL_KEYS } from "@/lib/purchaseOrders/commercial";
+import SendPurchaseOrder from "./SendPurchaseOrder";
+import BuyerEntityFields from "./BuyerEntityFields";
 import { moneyFormatter } from "@/lib/currency";
 import { getPurchaseOrderLive } from "@/lib/data/live";
 import { c, type PillarKey } from "@/lib/theme";
@@ -25,6 +30,8 @@ const STATUS_TONE: Record<PurchaseOrderStatus, PillarKey> = {
 const STATUS_LABEL: Record<PurchaseOrderStatus, string> = {
   draft: "Draft", sent: "Sent", partially_received: "Partially received", received: "Received", cancelled: "Cancelled",
 };
+
+const COMMERCIAL_FIELDS = [...PO_COMMERCIAL_KEYS];
 
 const fmtDate = (s: string) =>
   new Date(s).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
@@ -60,6 +67,12 @@ export default async function PurchaseOrderDetailPage({
   const { po, lines, supplier, quote, serviceCase } = data;
   const isAdmin = role === "admin";
   const basePath = ROUTES.purchaseOrder(po.id);
+  // 0290 pending: the row has no commercial columns, so their fields are not offered.
+  const hasCommercial = "delivery_terms" in po;
+  const tenant = await getTenant();
+  const buyers = hasCommercial && tenant ? await listMembersForPicker(createAdminSupabase(), tenant.id) : [];
+  const number = po.erp_id || po.ref;
+  const companyName = tenant?.name || "our team";
 
   const canReceive = !["received", "cancelled"].includes(po.status) && lines.some((l) => l.qty_received < l.qty_ordered);
   const isDraft = po.status === "draft";
@@ -82,15 +95,27 @@ export default async function PurchaseOrderDetailPage({
       meta={`Procurement${supplier?.name ? ` · ${supplier.name}` : ""}`}
       status={<StatusPill label={STATUS_LABEL[po.status]} tone={STATUS_TONE[po.status]} />}
       primaryAction={
-        isDraft
-          ? <RecordActionButton action={markSent} />
-          : canReceive
-            ? <Button href={`${basePath}?tab=lines`} variant="primary">Receive stock</Button>
-            : undefined
+        <>
+          {isDraft
+            ? <RecordActionButton action={markSent} />
+            : canReceive
+              ? <Button href={`${basePath}?tab=lines`} variant="primary">Receive stock</Button>
+              : null}
+          {po.status !== "cancelled" && (
+            <SendPurchaseOrder
+              poId={po.id}
+              defaultRecipient={supplier?.email ?? ""}
+              subject={`Purchase order ${number} from ${companyName}`}
+              body={`Dear ${supplier?.name ?? "Sir/Madam"},\n\nPlease find attached our purchase order ${number}.\n\nRegards,\n${companyName}`}
+            />
+          )}
+        </>
       }
       menu={
         <RecordMoreMenu
           inlineEdit={{ overviewHref: basePath }}
+          printHref={`/api/purchase-orders/${po.id}/pdf`}
+          extraItems={[{ label: "Download PDF", href: `/api/purchase-orders/${po.id}/pdf?download=1`, newTab: true }]}
           actions={actions}
           adapt={{ objectType: "purchase_order", objectLabel: "Purchase Order", isAdmin }}
           remove={isDraft ? { endpoint: `/api/purchase-orders/${po.id}`, recordName: po.ref, entityLabel: "draft purchase order", afterHref: ROUTES.purchaseOrders } : undefined}
@@ -114,7 +139,7 @@ export default async function PurchaseOrderDetailPage({
               objectType="purchase_order"
               record={po as unknown as Record<string, unknown>}
               patchUrl={`/api/purchase-orders/${po.id}`}
-              exclude={["ref"]}
+              exclude={["ref", ...(hasCommercial ? [] : COMMERCIAL_FIELDS)]}
             />
           ),
         },
@@ -193,6 +218,15 @@ export default async function PurchaseOrderDetailPage({
           <CtxRow label="Order date" value={po.order_date ? fmtDate(po.order_date) : "—"} />
           <CtxRow label="Expected" value={po.expected_date ? fmtDate(po.expected_date) : "—"} />
           <CtxRow label="Created" value={fmtDate(po.created_at)} />
+          {hasCommercial && (
+            <BuyerEntityFields
+              poId={po.id}
+              buyerId={po.buyer_id ?? ""}
+              entityId={po.entity_id ?? ""}
+              buyers={buyers.map((m) => ({ value: m.user_id, label: m.name || m.email || "A colleague" }))}
+              entities={(tenant?.config?.entities ?? []).map((e) => ({ value: e.id, label: e.name }))}
+            />
+          )}
         </Card>
       }
     />

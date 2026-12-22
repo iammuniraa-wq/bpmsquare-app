@@ -14,6 +14,7 @@ import {
   type PreparedRow,
 } from "@/lib/import/server";
 import type { RowOutcome } from "@/lib/import/types";
+import { cleanPoCommercial, withoutEmpty } from "@/lib/purchaseOrders/commercial";
 
 export async function POST(request: NextRequest) {
   let supabase, tenantId, userId;
@@ -83,6 +84,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const commercial = cleanPoCommercial(Object.fromEntries(Object.entries(v).filter(([k]) => k !== "buyer_id" && k !== "entity_id")));
+    if (!commercial.ok) {
+      outcomes.push({ rowNum, status: "failed", reason: commercial.error });
+      continue;
+    }
+
     const custom = collectCustomData(values);
     const ref = `PO-${now.getFullYear()}-${String(seq).padStart(4, "0")}`;
     seq++;
@@ -101,6 +108,7 @@ export async function POST(request: NextRequest) {
         terms: v.terms ?? null,
         total: 0,
         created_by: userId,
+        ...withoutEmpty(commercial.patch),
         ...(custom ? { custom_data: custom } : {}),
       },
     });

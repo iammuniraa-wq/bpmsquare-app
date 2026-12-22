@@ -926,6 +926,8 @@ export type Supplier = {
   status: SupplierStatus;
   custom_data: Record<string, unknown> | null;
   created_at: string;
+  /** 0290: absent while pending. */
+  address?: string | null;
 };
 
 // ── Project Estimator (0131, docs/estimator-architecture.md) ─────────────────
@@ -1210,6 +1212,20 @@ export type PurchaseOrder = {
   custom_data: Record<string, unknown> | null;
   created_by: string | null;
   created_at: string;
+  // 0290: absent from the row while the migration is pending.
+  delivery_terms?: string | null;
+  payment_terms?: string | null;
+  delivery_period?: string | null;
+  discount?: number | null;
+  other_charges?: number | null;
+  tax_amount?: number | null;
+  currency?: string | null;
+  buyer_id?: string | null;
+  entity_id?: string | null;
+  remarks?: string | null;
+  source?: "app" | "d365" | null;
+  erp_id?: string | null;
+  erp_synced_at?: string | null;
 };
 
 export type PurchaseOrderLine = {
@@ -1226,6 +1242,8 @@ export type PurchaseOrderLine = {
   qty_received: number;
   rate: number;
   amount: number;
+  item_code?: string | null;
+  discount?: number | null;
 };
 
 // ABM (0180-0182): the entity types live with their vocabulary in src/lib/abm/types.ts.

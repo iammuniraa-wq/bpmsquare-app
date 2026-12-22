@@ -1,6 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireTenantUser, getAuthUser } from "@/lib/supabase-server";
 import { diffForLog, logChange } from "@/lib/changeLog";
+import { getTenant } from "@/lib/tenant";
+import { cleanPoCommercial } from "@/lib/purchaseOrders/commercial";
+import { poLinkProblem } from "@/lib/purchaseOrders/links";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   let supabase, tenantId;
@@ -43,6 +46,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const allowed = ["notes", "terms", "order_date", "expected_date", "status", "custom_data"];
   const patch: Record<string, unknown> = {};
   for (const key of allowed) if (key in body) patch[key] = body[key];
+  const commercial = cleanPoCommercial(body);
+  if (!commercial.ok) return NextResponse.json({ error: commercial.error }, { status: 400 });
+  const linkProblem = await poLinkProblem(supabase, tenantId, (await getTenant())?.config, commercial.patch);
+  if (linkProblem) return NextResponse.json({ error: linkProblem }, { status: 422 });
+  Object.assign(patch, commercial.patch);
 
   const { data: before } = await supabase
     .from("purchase_orders")

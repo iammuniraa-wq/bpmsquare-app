@@ -363,6 +363,13 @@ const PO_FIELDS: QueryableField[] = [
   { path: "expected_date", type: "date" },
   { path: "total", type: "number" },
   { path: "created_at", type: "date" },
+  { path: "delivery_terms", type: "string" },
+  { path: "payment_terms", type: "string" },
+  { path: "delivery_period", type: "string" },
+  { path: "currency", type: "string" },
+  { path: "discount", type: "number" },
+  { path: "other_charges", type: "number" },
+  { path: "tax_amount", type: "number" },
 ];
 
 // Contact phone/email are encrypted at rest (bpmsquarecore §7) -- they are
@@ -834,6 +841,8 @@ export const LIST_SOURCES: Record<string, ListSource> = {
         supplier: { id: po.supplier_id, name: nameById.get(po.supplier_id) ?? null },
         quote_id: po.quote_id, case_id: po.case_id, order_date: po.order_date,
         expected_date: po.expected_date, total: po.total, created_at: po.created_at,
+        delivery_terms: po.delivery_terms ?? null, payment_terms: po.payment_terms ?? null, delivery_period: po.delivery_period ?? null,
+        currency: po.currency ?? null, discount: po.discount ?? null, other_charges: po.other_charges ?? null, tax_amount: po.tax_amount ?? null,
         _links: { self: `/api/v1/purchase-orders/${po.id}` },
       }));
     },
