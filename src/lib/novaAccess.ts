@@ -35,6 +35,8 @@ export const NOVA_OBJECTS: Record<string, { table: string; feature: string; work
   // Site receipt and Site expenses (0258, 0259): a thread on the record, for a member of a workspace that owns the module.
   site_expenses: { table: "site_expenses", feature: "site_expenses", workcenters: ["site_expenses"] },
   site_receipts: { table: "site_receipts", feature: "site_receipts", workcenters: ["site_receipts"] },
+  quality_checks: { table: "quality_checks", feature: "quality", workcenters: ["quality"] },
+  quality_ncrs: { table: "quality_ncrs", feature: "quality", workcenters: ["quality"] },
   inventory: { table: "inventory_items", feature: "inventory", workcenters: ["inventory"] },
   purchase_orders: { table: "purchase_orders", feature: "purchase_orders", workcenters: ["purchase_orders"] },
   // Workforce supervisors reach employees through the WFM hub, not an "employees" grant.

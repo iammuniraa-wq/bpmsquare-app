@@ -17,6 +17,8 @@ export const CREATE_ACTIONS: CreateAction[] = [
   { label: "New Asset",     href: "/assets/new",      featureKey: "assets", workcenterKey: "assets" },
   { label: "New Supplier",  href: "/suppliers/new",   featureKey: "suppliers", workcenterKey: "suppliers" },
   { label: "New Product",   href: "/products/new",    featureKey: "products", workcenterKey: "products" },
+  { label: "New quality check", href: "/quality?new=check", featureKey: "quality", workcenterKey: "quality" },
+  { label: "Raise NCR", href: "/quality?tab=ncrs&new=ncr", featureKey: "quality", workcenterKey: "quality" },
   { label: "New Deal",      href: "/pipeline/new",    featureKey: "pipeline", workcenterKey: "pipeline" },
   { label: "New Tender",    href: "/pipeline/new/tender", featureKey: "gcc_tender", workcenterKey: "pipeline" },
   { label: "New Contract Project", href: "/contract-projects/new", featureKey: "contract_projects", workcenterKey: "contract_projects" },

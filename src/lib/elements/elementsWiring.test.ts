@@ -136,7 +136,7 @@ describe("the API and Talk to data carry no cost", () => {
 
   it("the MCP manifest has the two tools and a bumped version", () => {
     const mcp = JSON.parse(read("mcp-server/mcp.json")) as { version: string; tools: { name: string; path: string; method: string }[] };
-    expect(mcp.version).toBe("1.22.0");
+    expect(mcp.version).toBe("1.23.0");
     expect(mcp.tools.filter((t) => ["list_contract_projects", "get_project_elements"].includes(t.name)).map((t) => `${t.method} ${t.path}`).sort()).toEqual(["GET /api/v1/contract-projects", "GET /api/v1/contract-projects/{id}/elements"]);
   });
 });

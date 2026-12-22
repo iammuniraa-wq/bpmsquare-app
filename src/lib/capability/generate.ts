@@ -80,6 +80,7 @@ export const MODULE_LABEL: Record<Key, string> = {
   erp_insights: "D365 insights (production read-back)",
   production_visualize: "Visualize production orders",
   production_plan: "Production plan",
+  quality: "Quality",
   crew: "AI automation", crew_tender_watch: "AI automation: Tender Watch", crew_attendance: "AI automation: Attendance Anomalies", data_migration: "Migration",
 };
 
@@ -90,6 +91,7 @@ export const OBJECT_MODULE: Record<PilotObjectType, Key> = {
   purchase_order: "purchasing", inventory: "purchasing", employee: "business_roles", product: "products",
   drawing: "drawing_register",
   project: "wfm_projects", opportunity: "pipeline", rfq: "rfq", estimate: "estimator", process_study: "process_studio", newsletter: "newsletter_studio", abm_program: "abm", abm_target: "abm", abm_member: "abm", standard_quote: "standard_quotes", sales_order: "sales_orders", site_expense: "site_expenses", site_receipt: "site_receipts",
+  quality_check: "quality", quality_ncr: "quality", quality_test_sample: "quality",
 };
 
 /** Limitations that must travel with a connector. The D365 one is the owner's: it stays visible as it is. */

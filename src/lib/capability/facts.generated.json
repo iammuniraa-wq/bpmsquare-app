@@ -285,6 +285,10 @@
       "comment": "Production plan (docs/design/production-plan.md): the plant board (moulds down, working days across), planned elements per mould and day, and their release to Finance & Operations as production orders."
     },
     {
+      "key": "quality",
+      "comment": "Quality (docs/design/quality-workcenter.md): checklist templates, quality checks, test samples, NCRs and the piece's quality state."
+    },
+    {
       "key": "data_migration",
       "comment": "Migration (docs/design/migration-app.md): moves a company's data from an old Dynamics system (AX 2009/2012/2019, NAV, BC on-premises, GP or files) into Dynamics 365 Finance & Operations or Business Central, with a test r"
     }
@@ -348,7 +352,7 @@
     }
   ],
   "mcp": {
-    "version": "1.22.0",
+    "version": "1.23.0",
     "tools": [
       {
         "name": "list_accounts",
@@ -461,6 +465,30 @@
       {
         "name": "get_site_expense",
         "description": "Fetch one site expense by id: the header fields, the VAT, the amount in the project currency and the posted amount."
+      },
+      {
+        "name": "list_quality_checks",
+        "description": "List the tenant's quality checks (the Quality module)."
+      },
+      {
+        "name": "get_quality_check",
+        "description": "Fetch one quality check by id."
+      },
+      {
+        "name": "list_quality_ncrs",
+        "description": "List the tenant's ncrs (the Quality module)."
+      },
+      {
+        "name": "get_quality_ncr",
+        "description": "Fetch one NCR by id."
+      },
+      {
+        "name": "list_quality_tests",
+        "description": "List the tenant's test samples (the Quality module)."
+      },
+      {
+        "name": "get_quality_test",
+        "description": "Fetch one test sample by id."
       },
       {
         "name": "list_site_receipts",
@@ -1091,6 +1119,18 @@
       "status": "live",
       "plain": "Purchase orders to suppliers, receiving, and inventory records of the stock you hold.",
       "rules": []
+    },
+    "quality": {
+      "status": "experimental",
+      "plain": "Quality checks on precast and construction work: checklists filled on a tablet with photos and sign-offs, a customer inspection request, concrete test samples with calculated strength, non-conformance reports with approval, and the quality state of each piece.",
+      "rules": [
+        "A check is a filled copy of a template; once submitted it is not edited, and a failed piece is checked again or decided by an NCR.",
+        "A check counts as passed only when every sign-off is in and no customer inspection is waiting or refused.",
+        "A concrete sample passes when the average strength at the last test age reaches the required strength.",
+        "An NCR closes only when every step of the approval chain has approved it.",
+        "Quality records stay in BPMSquare; nothing is sent to the ERP.",
+        "Switched on per workspace by a platform admin; until then there is no menu item."
+      ]
     },
     "quotations": {
       "status": "live",

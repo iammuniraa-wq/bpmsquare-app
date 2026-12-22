@@ -129,6 +129,18 @@ export const DW_CATALOG: Record<ImportObjectId, DwCatalogEntry> = {
     label: "Site receipts", group: "sales", modes: ["export"], keywords: ["site", "delivery", "goods received", "grn"],
     modeNote: { import: "A site receipt needs its count, photos and the receiver's name, so it is made on a phone, never by a file.", update: "A confirmed receipt is evidence and is never edited. A manager cancels it and the site person enters it again." },
   },
+  quality_checks: {
+    label: "Quality checks", group: "sales", modes: ["export"], keywords: ["quality", "inspection", "checklist"],
+    modeNote: { import: "A quality record is evidence with sign-offs, so it is made in the app, never by a file.", update: "A quality record is evidence with sign-offs, so it is made in the app, never by a file." },
+  },
+  quality_ncrs: {
+    label: "NCRs", group: "sales", modes: ["export"], keywords: ["quality", "ncr", "non-conformance"],
+    modeNote: { import: "A quality record is evidence with sign-offs, so it is made in the app, never by a file.", update: "A quality record is evidence with sign-offs, so it is made in the app, never by a file." },
+  },
+  quality_test_samples: {
+    label: "Test samples", group: "sales", modes: ["export"], keywords: ["quality", "concrete", "strength", "lab"],
+    modeNote: { import: "A quality record is evidence with sign-offs, so it is made in the app, never by a file.", update: "A quality record is evidence with sign-offs, so it is made in the app, never by a file." },
+  },
 
   // ── Service ──
   cases: { label: "Cases", group: "service", modes: ALL, keywords: ["tickets", "repairs", "service cases"] },

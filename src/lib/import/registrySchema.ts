@@ -65,6 +65,10 @@ export const REGISTRY_OBJECT_TYPE: Record<ImportObjectId, string | null> = {
   // Site receipt and Site expenses (0258, 0259): Export only (a phone flow with photos and an approval creates them).
   site_expenses: "site_expense",
   site_receipts: "site_receipt",
+  // Quality (0291): Export only.
+  quality_checks: "quality_check",
+  quality_ncrs: "quality_ncr",
+  quality_test_samples: "quality_test_sample",
 };
 
 export type ReferenceFieldDef = {
@@ -257,6 +261,9 @@ const OBJECT_META: Record<ImportObjectId, { label: string; icon: string; descrip
   // Export only; Import and Update have no route (see DW_CATALOG).
   site_expenses: { label: "Site expenses", icon: "▤", description: "", dependsOn: [] },
   site_receipts: { label: "Site receipts", icon: "▥", description: "", dependsOn: [] },
+  quality_checks: { label: "Quality checks", icon: "✓", description: "", dependsOn: [] },
+  quality_ncrs: { label: "NCRs", icon: "!", description: "", dependsOn: [] },
+  quality_test_samples: { label: "Test samples", icon: "◍", description: "", dependsOn: [] },
   // Never read -- tender_boq_lines is null in REGISTRY_OBJECT_TYPE (static spec).
   tender_boq_lines: { label: "Tender BOQ lines", icon: "≣", description: "", dependsOn: ["opportunities"] },
   // Never read -- tender_wbs_items is null in REGISTRY_OBJECT_TYPE (static spec).

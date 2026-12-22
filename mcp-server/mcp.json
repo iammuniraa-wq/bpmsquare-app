@@ -1,6 +1,6 @@
 {
   "name": "bpmsquare",
-  "version": "1.22.0",
+  "version": "1.23.0",
   "description": "BPMSquare MCP server — read access to a workspace's business data (accounts, contacts, quotations, cases, invoices, inventory and more) through the BPMSquare REST API. Generic across every tenant; nothing here is specific to one workspace.",
   "api_base": "https://<your-tenant-domain>/api/v1",
   "auth": {
@@ -614,6 +614,105 @@
           "id": {
             "type": "string",
             "description": "Site expense UUID"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "list_quality_checks",
+      "description": "List the tenant's quality checks (the Quality module). Quality checks: template, stage, status (draft, in_review, done, cancelled), result, date, project and customer inspection state. Needs an API key scoped to \"quality_checks\".",
+      "method": "GET",
+      "path": "/api/v1/quality-checks",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Only this status"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_quality_check",
+      "description": "Fetch one quality check by id. Needs an API key scoped to \"quality_checks\".",
+      "method": "GET",
+      "path": "/api/v1/quality-checks/{id}",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "list_quality_ncrs",
+      "description": "List the tenant's ncrs (the Quality module). Non-conformance reports: status, who it is raised against, cause, disposition, hold and target dates.. Needs an API key scoped to \"quality_ncrs\".",
+      "method": "GET",
+      "path": "/api/v1/quality-ncrs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Only this status"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_quality_ncr",
+      "description": "Fetch one NCR by id. Needs an API key scoped to \"quality_ncrs\".",
+      "method": "GET",
+      "path": "/api/v1/quality-ncrs/{id}",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "list_quality_tests",
+      "description": "List the tenant's test samples (the Quality module). Concrete test samples: mix, cast date, required strength and status (open, passed, failed, cancelled). Needs an API key scoped to \"quality_tests\".",
+      "method": "GET",
+      "path": "/api/v1/quality-tests",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Only this status"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_quality_test",
+      "description": "Fetch one test sample by id. Needs an API key scoped to \"quality_tests\".",
+      "method": "GET",
+      "path": "/api/v1/quality-tests/{id}",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID"
           }
         },
         "required": [

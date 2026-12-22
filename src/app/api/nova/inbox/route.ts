@@ -23,6 +23,7 @@ const LABEL: Record<string, string> = {
   contract_projects: "Contract project",
   drawings: "Drawing",
   site_expenses: "Site expense", site_receipts: "Site receipt",
+  quality_checks: "Quality check", quality_ncrs: "NCR",
   abm_programs: "ABM program", abm_targets: "ABM target account", inbound_emails: "Email",
 };
 const TABLE: Record<string, { table: string; nameCol: string; refCol?: string }> = {
@@ -49,6 +50,8 @@ const TABLE: Record<string, { table: string; nameCol: string; refCol?: string }>
   drawings: { table: "drawings", nameCol: "drawing_no", refCol: "ref" },
   site_expenses: { table: "site_expenses", nameCol: "ref" },
   site_receipts: { table: "site_receipts", nameCol: "ref" },
+  quality_checks: { table: "quality_checks", nameCol: "ref" },
+  quality_ncrs: { table: "quality_ncrs", nameCol: "ref" },
   abm_programs: { table: "abm_programs", nameCol: "name", refCol: "ref" },
   // A target has no name or ref of its own: the inbox shows its id; the record page names the company.
   abm_targets: { table: "abm_target_accounts", nameCol: "id" },

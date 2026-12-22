@@ -106,7 +106,8 @@ export type PilotObjectType =
   | "account" | "contact" | "asset" | "supplier"
   | "case" | "work_order" | "quote" | "invoice" | "purchase_order" | "inventory"
   | "employee" | "product" | "project" | "opportunity" | "rfq" | "estimate" | "process_study" | "newsletter" | "abm_program" | "abm_target" | "abm_member"
-  | "standard_quote" | "sales_order" | "drawing" | "site_expense" | "site_receipt";
+  | "standard_quote" | "sales_order" | "drawing" | "site_expense" | "site_receipt"
+  | "quality_check" | "quality_ncr" | "quality_test_sample";
 
 // ISO 639-1 codes the Newsletter Studio can write in (src/lib/newsletter/types.ts LANGUAGES); duplicated as data
 // here because this registry is imported by client code and must not pull the studio in.
@@ -739,6 +740,49 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
     ],
   },
 
+  // Quality (0291): a record is evidence with sign-offs, made in the app, so every standard field is Data Workbench Export only.
+  quality_check: {
+    sections: ["Check"],
+    fields: [
+      { key: "ref", defaultLabel: "Check ID", widget: "text", defaultSection: "Check", locked: true, editable: false, exportOnly: true },
+      { key: "template_name", defaultLabel: "Template", widget: "text", defaultSection: "Check", locked: true, editable: false, exportOnly: true, keyField: true },
+      { key: "stage", defaultLabel: "Stage", widget: "text", defaultSection: "Check", locked: true, editable: false, exportOnly: true },
+      { key: "status", defaultLabel: "Status", widget: "text", defaultSection: "Check", locked: true, editable: false, exportOnly: true, keyField: true },
+      { key: "outcome", defaultLabel: "Result", widget: "text", defaultSection: "Check", locked: true, editable: false, exportOnly: true, keyField: true },
+      { key: "check_date", defaultLabel: "Date", widget: "text", defaultSection: "Check", locked: true, editable: false, exportOnly: true, keyField: true },
+      { key: "project_label", defaultLabel: "Project", widget: "text", defaultSection: "Check", locked: true, editable: false, exportOnly: true },
+      { key: "place_label", defaultLabel: "Table / bed", widget: "text", defaultSection: "Check", locked: true, editable: false, exportOnly: true },
+      { key: "source_ref", defaultLabel: "Source", widget: "text", defaultSection: "Check", locked: true, editable: false, exportOnly: true },
+      { key: "rfi_status", defaultLabel: "Customer inspection", widget: "text", defaultSection: "Check", locked: true, editable: false, exportOnly: true },
+    ],
+  },
+  quality_ncr: {
+    sections: ["NCR"],
+    fields: [
+      { key: "ref", defaultLabel: "NCR ID", widget: "text", defaultSection: "NCR", locked: true, editable: false, exportOnly: true },
+      { key: "title", defaultLabel: "Title", widget: "text", defaultSection: "NCR", locked: true, editable: false, exportOnly: true, keyField: true },
+      { key: "status", defaultLabel: "Status", widget: "text", defaultSection: "NCR", locked: true, editable: false, exportOnly: true, keyField: true },
+      { key: "against_dept", defaultLabel: "Raised against", widget: "text", defaultSection: "NCR", locked: true, editable: false, exportOnly: true, keyField: true },
+      { key: "cause", defaultLabel: "Cause", widget: "text", defaultSection: "NCR", locked: true, editable: false, exportOnly: true },
+      { key: "disposition", defaultLabel: "Disposition", widget: "text", defaultSection: "NCR", locked: true, editable: false, exportOnly: true, keyField: true },
+      { key: "project_label", defaultLabel: "Project", widget: "text", defaultSection: "NCR", locked: true, editable: false, exportOnly: true },
+      { key: "correction_target", defaultLabel: "Correction target", widget: "text", defaultSection: "NCR", locked: true, editable: false, exportOnly: true },
+      { key: "corrective_target", defaultLabel: "Corrective action target", widget: "text", defaultSection: "NCR", locked: true, editable: false, exportOnly: true },
+      { key: "closed_at", defaultLabel: "Closed", widget: "text", defaultSection: "NCR", locked: true, editable: false, exportOnly: true },
+    ],
+  },
+  quality_test_sample: {
+    sections: ["Sample"],
+    fields: [
+      { key: "ref", defaultLabel: "Sample ID", widget: "text", defaultSection: "Sample", locked: true, editable: false, exportOnly: true },
+      { key: "mix_ref", defaultLabel: "Mix", widget: "text", defaultSection: "Sample", locked: true, editable: false, exportOnly: true, keyField: true },
+      { key: "cast_date", defaultLabel: "Cast date", widget: "text", defaultSection: "Sample", locked: true, editable: false, exportOnly: true, keyField: true },
+      { key: "specimen", defaultLabel: "Specimen", widget: "text", defaultSection: "Sample", locked: true, editable: false, exportOnly: true },
+      { key: "required_mpa", defaultLabel: "Required MPa", widget: "text", defaultSection: "Sample", locked: true, editable: false, exportOnly: true, keyField: true },
+      { key: "status", defaultLabel: "Status", widget: "text", defaultSection: "Sample", locked: true, editable: false, exportOnly: true, keyField: true },
+      { key: "project_label", defaultLabel: "Project", widget: "text", defaultSection: "Sample", locked: true, editable: false, exportOnly: true },
+    ],
+  },
   // Site receipts (0259): created only through the phone flow, so every field here is Data Workbench Export only. The lines, photos and
   // signature are not columns; project_id/package_id/received_by (pointers) are excluded and the export route adds the names.
   site_receipt: {
@@ -903,7 +947,7 @@ const PILOT_OBJECT_TYPES: readonly PilotObjectType[] = [
   "account", "contact", "asset", "supplier",
   "case", "work_order", "quote", "invoice", "purchase_order", "inventory",
   "employee", "product", "project", "opportunity", "rfq", "estimate", "process_study", "newsletter", "abm_program", "abm_target", "abm_member",
-  "standard_quote", "sales_order", "drawing", "site_expense", "site_receipt",
+  "standard_quote", "sales_order", "drawing", "site_expense", "site_receipt", "quality_check", "quality_ncr", "quality_test_sample",
 ];
 
 export function isPilotObjectType(objectType: string): objectType is PilotObjectType {

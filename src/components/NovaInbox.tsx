@@ -24,6 +24,7 @@ const ROUTE_FOR: Record<string, (id: string) => string> = {
   products: ROUTES.product, suppliers: ROUTES.supplier, contract_projects: ROUTES.contractProject,
   drawings: ROUTES.drawing,
   site_expenses: ROUTES.siteExpense, site_receipts: ROUTES.siteReceipt,
+  quality_checks: ROUTES.qualityCheck, quality_ncrs: ROUTES.qualityNcr,
   wfm_projects: ROUTES.wfmProject, opportunities: ROUTES.pipelineDetail,
   rfqs: ROUTES.rfq,
   estimates: ROUTES.estimate,

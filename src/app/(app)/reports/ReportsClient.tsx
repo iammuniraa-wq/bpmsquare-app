@@ -425,6 +425,7 @@ const METRIC_META: Record<AnalyticsMetricId, { label: string; feature?: keyof Te
   inbox_open:             { label: "Inbox KPI",            feature: "inbox", workcenter: "inbox" },
   sales_orders_open:      { label: "Sales Orders KPI",     feature: "sales_orders", workcenter: "sales_orders" },
   drawings_waiting:       { label: "Drawings KPI",         feature: "drawing_register", workcenter: "drawing_register" },
+  quality_open_ncrs:      { label: "Open NCRs KPI",        feature: "quality", workcenter: "quality" },
   sq_pipeline:            { label: "Standard quotes: open and accepted", feature: "standard_quotes", workcenter: "standard_quotes" },
   sq_by_status:           { label: "Standard quotes by status", feature: "standard_quotes", workcenter: "standard_quotes" },
   abm_targets_engaged:    { label: "ABM targets engaged KPI", feature: "abm", workcenter: "abm" },

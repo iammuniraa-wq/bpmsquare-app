@@ -345,6 +345,8 @@ export const actionFor = (object: string): CreateActionDef | undefined => ACTION
  * decision, not an oversight) and when an entry here no longer has a POST (so the list cannot rot).
  */
 export const DEFERRED: Record<string, string> = {
+  // Quality (0291) has no create_record card, by decision: a check needs its template and pieces and an NCR its evidence, so both are made in the workcenter and the
+  // assistant reads them through Talk to data. Its routes are nested under /api/quality, which is why it has no entry of its own here.
   // Buildings and element codes (0253) have no create_record card, by decision: a building is made on the project's or the tender's WBS tab (Add building) and an
   // element is two fields and a code on a line that already exists (Issue codes previews first), so there is nothing to create from a sentence. Its routes are
   // nested under contract-projects and opportunities, which is why it has no entry of its own here.

@@ -136,6 +136,52 @@ const SITE_EXPENSE_FIELDS: QueryableField[] = [
   { path: "posted_amount", type: "number" },
 ];
 
+const QUALITY_CHECK_FIELDS: QueryableField[] = [
+  { path: "id", type: "string" },
+  { path: "ref", type: "string", searchable: true },
+  { path: "template_name", type: "string", searchable: true },
+  { path: "stage", type: "string" },
+  { path: "status", type: "string" },
+  { path: "outcome", type: "string" },
+  { path: "check_date", type: "string" },
+  { path: "project_id", type: "string" },
+  { path: "project_label", type: "string", searchable: true },
+  { path: "place_label", type: "string" },
+  { path: "source_ref", type: "string" },
+  { path: "rfi_status", type: "string" },
+  { path: "created_at", type: "string" },
+];
+
+const QUALITY_NCR_FIELDS: QueryableField[] = [
+  { path: "id", type: "string" },
+  { path: "ref", type: "string", searchable: true },
+  { path: "title", type: "string", searchable: true },
+  { path: "status", type: "string" },
+  { path: "against_dept", type: "string" },
+  { path: "cause", type: "string" },
+  { path: "disposition", type: "string" },
+  { path: "hold", type: "boolean" },
+  { path: "project_id", type: "string" },
+  { path: "project_label", type: "string", searchable: true },
+  { path: "correction_target", type: "string" },
+  { path: "corrective_target", type: "string" },
+  { path: "closed_at", type: "string" },
+  { path: "created_at", type: "string" },
+];
+
+const QUALITY_TEST_FIELDS: QueryableField[] = [
+  { path: "id", type: "string" },
+  { path: "ref", type: "string", searchable: true },
+  { path: "mix_ref", type: "string", searchable: true },
+  { path: "cast_date", type: "string" },
+  { path: "specimen", type: "string" },
+  { path: "required_mpa", type: "number" },
+  { path: "status", type: "string" },
+  { path: "project_id", type: "string" },
+  { path: "project_label", type: "string", searchable: true },
+  { path: "created_at", type: "string" },
+];
+
 const SITE_RECEIPT_FIELDS: QueryableField[] = [
   { path: "id", type: "string" },
   { path: "ref", type: "string", searchable: true },
@@ -600,6 +646,54 @@ export const LIST_SOURCES: Record<string, ListSource> = {
         .order("received_at", { ascending: false })
         .limit(5000);
       return (data ?? []).map((r) => ({ ...r, _links: { self: `/api/v1/site-receipts/${r.id}` } }));
+    },
+  },
+  quality_checks: {
+    label: "Quality checks",
+    description: "Quality checks: template, stage, status (draft, in_review, done, cancelled), result, date, project and customer inspection state. Pieces are on /api/v1/quality-checks/:id. A key reaches them only by naming \"quality_checks\".",
+    relatedWorkcenter: "quality",
+    fields: QUALITY_CHECK_FIELDS,
+    // Header fields only. No answers, no person.
+    load: async (tenantId) => {
+      const { data } = await createAdminSupabase()
+        .from("quality_checks")
+        .select("id, ref, template_name, stage, status, outcome, check_date, project_id, project_label, place_label, source_ref, rfi_status, custom_data, created_at")
+        .eq("tenant_id", tenantId)
+        .order("created_at", { ascending: false })
+        .limit(5000);
+      return (data ?? []).map((r) => ({ ...r, _links: { self: `/api/v1/quality-checks/${r.id}` } }));
+    },
+  },
+  quality_ncrs: {
+    label: "NCRs",
+    description: "Non-conformance reports: status, who it is raised against, cause, disposition, hold and target dates. A key reaches them only by naming \"quality_ncrs\".",
+    relatedWorkcenter: "quality",
+    fields: QUALITY_NCR_FIELDS,
+    // Header fields only. No answers, no person, and NO cost_amount or cost_note: what a defect cost is internal, deliberately absent from every API.
+    load: async (tenantId) => {
+      const { data } = await createAdminSupabase()
+        .from("quality_ncrs")
+        .select("id, ref, title, status, against_dept, cause, disposition, hold, project_id, project_label, correction_target, corrective_target, closed_at, custom_data, created_at")
+        .eq("tenant_id", tenantId)
+        .order("created_at", { ascending: false })
+        .limit(5000);
+      return (data ?? []).map((r) => ({ ...r, _links: { self: `/api/v1/quality-ncrs/${r.id}` } }));
+    },
+  },
+  quality_tests: {
+    label: "Test samples",
+    description: "Concrete test samples: mix, cast date, required strength and status (open, passed, failed, cancelled). Results are on /api/v1/quality-tests/:id. A key reaches them only by naming \"quality_tests\".",
+    relatedWorkcenter: "quality",
+    fields: QUALITY_TEST_FIELDS,
+    // Header fields only. No answers, no person.
+    load: async (tenantId) => {
+      const { data } = await createAdminSupabase()
+        .from("quality_test_samples")
+        .select("id, ref, mix_ref, cast_date, specimen, required_mpa, status, project_id, project_label, custom_data, created_at")
+        .eq("tenant_id", tenantId)
+        .order("created_at", { ascending: false })
+        .limit(5000);
+      return (data ?? []).map((r) => ({ ...r, _links: { self: `/api/v1/quality-tests/${r.id}` } }));
     },
   },
   products: {

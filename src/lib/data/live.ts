@@ -1550,6 +1550,7 @@ export type AnalyticsData = {
     openOrderValue: number;
     /** Drawing revisions waiting for a named approver to release (0255). */
     drawingsWaiting?: number;
+    qualityOpenNcrs?: number;
   };
   accountsByType: Array<{ type: string; label: string; count: number }>;
   leadFunnel: Array<{ stage: string; count: number }>;
@@ -1612,7 +1613,7 @@ export async function getAnalyticsDataLive(opts: { tender?: boolean; closedProje
   const tenantId = await currentTenantId();
   if (!tenantId) {
     return {
-      totals: { accounts: 0, contacts: 0, customerAssets: 0, openCases: 0, workOrders: 0, activeContracts: 0, leads: 0, technicians: 0, products: 0, openDeals: 0, openDealValue: 0, weightedDealValue: 0, openRfqs: 0, rfqsToAward: 0, draftEstimates: 0, quotedEstimates: 0, abmTargets: 0, abmEngaged: 0, draftOrders: 0, openOrders: 0, openOrderValue: 0, drawingsWaiting: 0 },
+      totals: { accounts: 0, contacts: 0, customerAssets: 0, openCases: 0, workOrders: 0, activeContracts: 0, leads: 0, technicians: 0, products: 0, openDeals: 0, openDealValue: 0, weightedDealValue: 0, openRfqs: 0, rfqsToAward: 0, draftEstimates: 0, quotedEstimates: 0, abmTargets: 0, abmEngaged: 0, draftOrders: 0, openOrders: 0, openOrderValue: 0, drawingsWaiting: 0, qualityOpenNcrs: 0 },
       accountsByType: [], leadFunnel: [], assetsByKind: [],
       loanerStock: { available: 0, onLoan: 0, total: 0 },
       quotesByStatus: [], standardQuotes: { open: 0, openValue: 0, acceptedValue: 0, byStatus: [] }, quoteTrend: [], casesByStatus: [], workOrdersByStatus: [],
@@ -1681,6 +1682,9 @@ export async function getAnalyticsDataLive(opts: { tender?: boolean; closedProje
   const drawingsWaiting = tenant?.features?.drawing_register === true
     ? (await supabase.from("drawing_revisions").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("status", "in_review")).count ?? 0
     : 0;
+  const qualityNcrCount = tenant?.features?.quality === true
+    ? (await supabase.from("quality_ncrs").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).in("status", ["open", "in_approval"])).count
+    : 0;
   const sqRows = (sqRaw ?? []) as Array<{ status: string; total: number | null }>;
   const sqLabels: Record<string, string> = { draft: "Draft", sent: "Sent", accepted: "Accepted", rejected: "Rejected", expired: "Expired" };
   const sqStatuses = [...new Set([...Object.keys(sqLabels), ...sqRows.map((q) => q.status)])];
@@ -1736,6 +1740,8 @@ export async function getAnalyticsDataLive(opts: { tender?: boolean; closedProje
     openOrders:      orderRows.filter((o) => o.status === "confirmed").length,
     openOrderValue:  orderRows.filter((o) => o.status === "confirmed").reduce((s, o) => s + Number(o.total ?? 0), 0),
     drawingsWaiting,
+    // 0291 may be pending on an environment: an error reads as none.
+    qualityOpenNcrs: qualityNcrCount ?? 0,
   };
 
   const accountTypeCounts = new Map<string, number>();
@@ -2424,6 +2430,18 @@ const SEARCH_SPECS: SearchSpec[] = [
     textCols: ["name", "ref"],
     toResult: (r) => ({ id: r.id, title: r.name, subtitle: [r.ref, r.status].filter(Boolean).join(" · ") || "Contract project", href: ROUTES.contractProject(r.id), matched: "name" }),
     featureKeys: ["contract_projects"],
+  },
+  {
+    type: "quality_check", table: "quality_checks", columns: "id, ref, template_name, project_label, status",
+    textCols: ["ref", "template_name", "project_label"],
+    toResult: (r) => ({ id: r.id, title: r.ref || r.template_name, subtitle: [r.template_name, r.project_label].filter(Boolean).join(" · ") || "Quality check", href: ROUTES.qualityCheck(r.id), matched: "ref" }),
+    featureKeys: ["quality"],
+  },
+  {
+    type: "quality_ncr", table: "quality_ncrs", columns: "id, ref, title, status",
+    textCols: ["ref", "title"],
+    toResult: (r) => ({ id: r.id, title: r.title, subtitle: [r.ref, r.status].filter(Boolean).join(" · ") || "NCR", href: ROUTES.qualityNcr(r.id), matched: "title" }),
+    featureKeys: ["quality"],
   },
   {
     // The header only (number, title, reference): a file, its path and a revision's state are never part of a search result.

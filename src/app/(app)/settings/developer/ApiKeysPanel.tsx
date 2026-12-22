@@ -30,6 +30,9 @@ const SCOPABLE_OBJECTS = [
   // Internal cost and delivery evidence: explicit scope only.
   { key: "site_expenses", label: "Site expenses (internal cost)" },
   { key: "site_receipts", label: "Site receipts (deliveries)" },
+  { key: "quality_checks", label: "Quality checks" },
+  { key: "quality_ncrs", label: "NCRs" },
+  { key: "quality_tests", label: "Concrete tests" },
   // Buying groups name people and their role: explicit scope only.
   { key: "abm_targets", label: "ABM target accounts (buying-group roles)" },
   // Numbers, revisions and where each drawing is filed: project IP, explicit scope only.

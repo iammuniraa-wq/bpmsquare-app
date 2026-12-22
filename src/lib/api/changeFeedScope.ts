@@ -40,6 +40,8 @@ const SCOPE_FOR_TYPE: Record<string, string> = {
   drawings: "drawings", drawing_types: "drawings",
   // Site expenses and receipts (0258, 0259): internal cost and evidence, so the explicit scope of each, never the wildcard.
   site_expenses: "site_expenses", site_receipts: "site_receipts",
+  // Quality (0291): evidence and internal cost, so the explicit scopes, never the wildcard.
+  quality_checks: "quality_checks", quality_templates: "quality_checks", quality_ncrs: "quality_ncrs", quality_test_samples: "quality_tests",
   wfm_projects: "projects",
   abm_programs: "abm_programs", abm_program: "abm_programs",
   abm_target_accounts: "abm_targets", abm_buying_group_members: "abm_targets", abm_target: "abm_targets",
