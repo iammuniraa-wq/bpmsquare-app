@@ -12,6 +12,8 @@ import PieceDrawing, { UnknownPlate } from "./PieceDrawing";
 import { lookOf, STATE_LABEL, usePlan, type ItemPatch, type PieceLook } from "./planStore";
 import { knownShape } from "./three/shapes";
 import { useEngine } from "./three/useEngine";
+import QualityPieceChip from "@/components/quality/QualityPieceChip";
+import { useTenantFeature } from "@/lib/tenant-context";
 import css from "./PiecePanel.module.css";
 
 const mm = (n: number) => Math.round(n).toLocaleString("en");
@@ -34,6 +36,7 @@ function Panel() {
   const { opened, itemById, entryById, mouldById, suggestions, data, act, setUi } = s;
   const { engine, version } = useEngine();
   const item = opened ? itemById.get(opened.itemId) : undefined;
+  const quality = useTenantFeature("quality");
   const [tab, setTab] = useState<"3d" | "drawing">("3d");
   const [editing, setEditing] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -173,6 +176,7 @@ function Panel() {
           {hollow && <><dt>Strands <InfoTip label="Strands">{PLAN_TIPS.strands}</InfoTip></dt><dd>{sh.strands ?? "Not known"}<Src item={item} field="strands" /></dd></>}
           <dt>Concrete</dt><dd>{(entry?.volume_m3 ?? item.volume_m3) ? `${entry?.volume_m3 ?? item.volume_m3} m³` : "Not known"}</dd>
           <dt>Project</dt><dd>{item.project_name}</dd>
+          {quality && !!(opened.pieceNo ?? entry?.piece_no) && <><dt>Quality</dt><dd><QualityPieceChip itemId={item.id} pieceNo={(opened.pieceNo ?? entry?.piece_no)!} label={`${item.sku} #${opened.pieceNo ?? entry?.piece_no}`} /></dd></>}
           <dt>Building <InfoTip label="Building">{PLAN_TIPS.building}</InfoTip></dt><dd>{where || "Not set"}{item.side ? <Src item={item} field="side" /> : null}</dd>
           <dt>Drawing</dt>
           <dd>{item.drawing_id ? <Link href={ROUTES.drawing(item.drawing_id)} data-guide="plan.piece.drawing.open">{item.drawing_no ?? "Open"}{item.rev_label ? ` rev ${item.rev_label}` : ""}</Link> : "No drawing"}</dd>

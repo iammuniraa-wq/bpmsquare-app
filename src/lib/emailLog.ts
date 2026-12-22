@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export type EmailLogKind = "quote" | "invoice" | "campaign" | "wfm" | "auth" | "rfq" | "order" | "inbox" | "tender" | "purchase_order";
+export type EmailLogKind = "quote" | "invoice" | "campaign" | "wfm" | "auth" | "rfq" | "order" | "inbox" | "tender" | "purchase_order" | "quality";
 export type EmailLogStatus = "sent" | "failed";
 
 /**

@@ -38,6 +38,7 @@ export const NAV_GLYPHS: Record<string, GlyphComponent> = {
   [ROUTES.drawings]: Compass,
   [ROUTES.productionOrders]: Gauge,
   [ROUTES.productionPlan]: Calendar,
+  [ROUTES.quality]: Shield,
   [ROUTES.siteHome]: Truck,
   [ROUTES.invoices]: Receipt,
   // Service

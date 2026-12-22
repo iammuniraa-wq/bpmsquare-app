@@ -12,6 +12,7 @@ import { ITEM_TIPS } from "@/lib/elementItems/tips";
 import type { ElementItemConfig } from "@/lib/elementItems/types";
 import type { Preview, Unavailable } from "@/lib/elementItems/view";
 import ElementRulesEditor from "./ElementRulesEditor";
+import { useQualitySummaries } from "@/components/quality/QualityPieceChip";
 
 // The "Items and BOM" tab of a contract project: what the released drawing elements would become (a preview, nothing written), one button that
 // writes it, and a result line. Rules are edited at the bottom by an admin. Lists show a few rows plus "show all" (bpmsquarecore 3c rule 4).
@@ -82,6 +83,8 @@ export default function ElementItemsPanel({ projectId }: { projectId: string }) 
     setBusy(false);
     await load();
   }
+
+  const quality = useQualitySummaries(state.kind === "ready" ? state.data.rows.map((r) => r.sku) : []);
 
   if (state.kind === "loading") return <div role="status" style={{ fontSize: 13, color: c.hint }}>Reading the released drawings…</div>;
   if (state.kind === "off") {
@@ -215,6 +218,7 @@ export default function ElementItemsPanel({ projectId }: { projectId: string }) 
               <span style={{ flex: "1 1 220px", minWidth: 0 }}>
                 <span style={{ display: "block", fontSize: 13.5, fontWeight: 600, color: c.ink, overflowWrap: "anywhere" }}>{r.name}</span>
                 <span style={{ display: "block", fontSize: 12, color: c.hint }}>{[r.type_code, `${n(r.pieces)} pieces`, `${r.components} components`, r.left_out ? `${r.left_out} left out` : null, `${r.drawing_no} rev ${r.rev_label}`].filter(Boolean).join(" · ")}</span>
+                {quality[r.sku] && <span style={{ display: "block", fontSize: 12, color: c.muted }}>Quality: {quality[r.sku]}</span>}
               </span>
               <StatusPill label={ACTION_LABEL[r.action]} tone={ACTION_TONE[r.action]} />
             </Row>

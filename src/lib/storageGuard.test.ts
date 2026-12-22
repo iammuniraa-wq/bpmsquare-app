@@ -15,6 +15,7 @@ const CALLS: Record<string, { calls: number; how: string }> = {
   "app/api/sales-orders/[id]/attachments/route.ts": { calls: 2, how: "checked" },
   "app/api/sales-orders/[id]/attachments/[aid]/route.ts": { calls: 2, how: "checked" },
   "app/api/sales-orders/[id]/route.ts": { calls: 1, how: "checked" },
+  "lib/quality/filesServer.ts": { calls: 4, how: "own check: pathBelongsTo before every signed link and every remove of a path read from a row; uploads build their own path" },
   "app/api/cases/[id]/photos/route.ts": { calls: 3, how: "checked" },
   "app/api/rfqs/[id]/attachments/route.ts": { calls: 1, how: "checked" },
   "app/api/estimates/ai/intake/route.ts": { calls: 1, how: "checked" },
