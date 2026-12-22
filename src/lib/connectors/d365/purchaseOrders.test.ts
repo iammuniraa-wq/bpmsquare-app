@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fakeDb, type Row } from "@/lib/marketing/testFakeDb";
 import { D365Error } from "./odata";
-import { foPoStatus, mapPoHeader, mapPoLine, mapPoLines, poTotal } from "./purchaseOrderMap";
+import { foPoStatus, mapPoHeader, mapPoLine, mapPoLines, poTotal, termDescription } from "./purchaseOrderMap";
 
 let connected = true;
 let links: { external_id: string; object_id: string }[] = [];
@@ -130,5 +130,22 @@ describe("reading purchase orders", () => {
     expect(await run(client([], []))).toMatchObject({ notConnected: true });
     connected = true;
     expect((await run(client([], []), "PO-9")).error).toContain("not found");
+  });
+});
+
+describe("termDescription", () => {
+  const rows = [
+    { dataAreaId: "pcbs", Name: "30D", Description: "Net 30 Days" },
+    { dataAreaId: "pcbs", Name: "45D", Description: "Net 45 Days" },
+    { dataAreaId: "pcbs", TermsCode: "Delivered", TermsDescription: "Delivered to PBS Factory" },
+  ];
+  it("finds the text of a code, whatever the key and description fields are called", () => {
+    expect(termDescription(rows, "45D")).toBe("Net 45 Days");
+    expect(termDescription(rows, "delivered")).toBe("Delivered to PBS Factory");
+  });
+  it("gives null for an unknown code, an empty code or a description equal to the code", () => {
+    expect(termDescription(rows, "60D")).toBeNull();
+    expect(termDescription(rows, " ")).toBeNull();
+    expect(termDescription([{ Name: "COD", Description: "COD" }], "COD")).toBeNull();
   });
 });

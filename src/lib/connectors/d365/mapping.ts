@@ -25,7 +25,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TARGET_FIELDS: Record<D365MappedKey, Record<string, "text" | "email" | "number">> = {
   customers: { name: "text", city: "text", phone: "text", email: "email" },
   contacts: { name: "text", phone: "text", email: "email", role: "text" },
-  vendors: { name: "text", city: "text", phone: "text", email: "email" },
+  vendors: { name: "text", city: "text", phone: "text", email: "email", address: "text", gstin: "text" },
   products: { name: "text", sku: "text", uom: "text", list_price: "number", cost_price: "number", description: "text", category: "text" },
   projects: { name: "text", code: "text", status: "text" },
 };

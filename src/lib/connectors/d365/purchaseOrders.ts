@@ -8,8 +8,8 @@ import { D365Error, type D365Client } from "./odata";
 import { accountLookupKeys, odataString, scopedExternalId } from "./mapping";
 import { CONNECTOR_ID, clientFor, fetchLinks, foCompanyQuery, loadD365 } from "./server";
 import {
-  PO_HEADER_OPTIONAL, PO_HEADER_REQUIRED, PO_HEADER_SET, PO_LINE_OPTIONAL, PO_LINE_REQUIRED, PO_LINE_SET,
-  mapPoHeader, mapPoLines, poTotal, type MappedHeader, type MappedLine,
+  PO_HEADER_OPTIONAL, PO_HEADER_REQUIRED, PO_HEADER_SET, PO_LINE_OPTIONAL, PO_LINE_REQUIRED, PO_LINE_SET, TERM_SETS,
+  mapPoHeader, termDescription, mapPoLines, poTotal, type MappedHeader, type MappedLine,
 } from "./purchaseOrderMap";
 
 // Purchase orders are made in Finance & Operations; BPMSquare holds a read-only copy so they can be printed and sent.
@@ -79,6 +79,31 @@ async function readHeaders(client: Pick<D365Client, "list">, company: ReturnType
   }
 }
 
+/**
+ * The printed text of each terms code the orders use (F&O stores "45D"; the order prints "Net 45 Days"). Terms tables are small, so each is read
+ * whole, once per run. An environment that has none of the entity sets keeps the codes.
+ */
+async function termTexts(client: Pick<D365Client, "list">, company: ReturnType<typeof foCompanyQuery>, kind: keyof typeof TERM_SETS, codes: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (codes.length === 0) return out;
+  for (const set of TERM_SETS[kind]) {
+    for (const filter of [company.filter || undefined, undefined]) {
+      try {
+        const rows: Row[] = [];
+        for await (const r of client.list(set, { extraQuery: company.extraQuery, filter, maxRows: 500 })) rows.push(r);
+        for (const code of codes) {
+          const text = termDescription(rows, code);
+          if (text) out.set(code, text);
+        }
+        return out;
+      } catch (e) {
+        if (!(e instanceof D365Error) || !filter) break;
+      }
+    }
+  }
+  return out;
+}
+
 /** True once the columns of migration 0290 are there. */
 async function columnsReady(admin: SupabaseClient, tenantId: string): Promise<boolean> {
   const { error } = await admin.from("purchase_orders").select("erp_id").eq("tenant_id", tenantId).limit(1);
@@ -100,6 +125,15 @@ export async function readPurchaseOrders(admin: SupabaseClient, tenantId: string
       .map(mapPoHeader).filter((h): h is MappedHeader => h !== null);
     if (!opts.number && headers.length >= MAX_ORDERS) note(`Only ${MAX_ORDERS} orders are read at once; get an older one by its number.`);
     if (opts.number && headers.length === 0) return { ...result, error: `Purchase order ${opts.number} was not found in Dynamics 365.` };
+    const uniq = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))];
+    const [deliveryText, paymentText] = await Promise.all([
+      termTexts(client, company, "delivery", uniq(headers.map((h) => h.values.delivery_terms))),
+      termTexts(client, company, "payment", uniq(headers.map((h) => h.values.payment_terms))),
+    ]);
+    for (const h of headers) {
+      if (h.values.delivery_terms) h.values.delivery_terms = deliveryText.get(h.values.delivery_terms) ?? h.values.delivery_terms;
+      if (h.values.payment_terms) h.values.payment_terms = paymentText.get(h.values.payment_terms) ?? h.values.payment_terms;
+    }
 
     const vendorLinks = await fetchLinks<{ external_id: string; object_id: string }>(admin, tenantId, "vendors", "external_id, object_id");
     const supplierOf = new Map(vendorLinks.map((l) => [l.external_id.toLowerCase(), l.object_id]));

@@ -26,7 +26,7 @@ const FO: Defaults = {
   },
   vendors: {
     enabled: true, entity_set: "VendorsV2", id_field: "VendorAccountNumber", key_field: "VendorAccountNumber",
-    field_map: { name: "VendorOrganizationName", city: "AddressCity", phone: "PrimaryPhoneNumber", email: "PrimaryEmailAddress" },
+    field_map: { name: "VendorOrganizationName", city: "AddressCity", phone: "PrimaryPhoneNumber", email: "PrimaryEmailAddress", address: "FormattedPrimaryAddress", gstin: "TaxExemptNumber" },
   },
   products: {
     enabled: true, entity_set: "ReleasedProductsV2", id_field: "ItemNumber", key_field: "ItemNumber",
@@ -211,6 +211,8 @@ export function entityConfig(cfg: Pick<D365Config, "product" | "entities">, key:
 const LEGACY_READBACK: Partial<Record<D365EntityKey, { id_field?: string; modified_field?: string; fields: Record<string, string> }>> = {
   // Projects gained `status <- ProjectStage` (2026-12-07): a stored map that is still the untouched default picks it up.
   projects: { fields: {} },
+  // Vendors gained address and VAT number (2026-12-22, printed on the purchase order): an untouched stored map picks them up.
+  vendors: { fields: {} },
   production_orders: {
     modified_field: "ModifiedDateTime",
     // due_date moved to DeliveryDate 2026-12-07: "late" means past the delivery date D365 shows on its production order list.
