@@ -6,7 +6,7 @@ import { summariseUpdate, updateRows, type PreparedUpdate } from "@/lib/import/u
 import type { RowOutcome } from "@/lib/import/types";
 
 // Mirrors src/app/api/suppliers/[id]/route.ts PATCH.
-const ALLOWED = ["name", "type", "city", "phone", "email", "gstin", "notes", "status", "custom_data"];
+const ALLOWED = ["name", "type", "city", "phone", "email", "gstin", "notes", "status", "custom_data", "address"];
 
 export async function POST(request: NextRequest) {
   let supabase, tenantId;

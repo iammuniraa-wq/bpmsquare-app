@@ -3,6 +3,9 @@ import { requireTenantUser, getAuthUser } from "@/lib/supabase-server";
 import { generateNextPoRef } from "@/lib/poRef";
 import { diffForLog, logChange } from "@/lib/changeLog";
 import { verifiedInventoryItemIds } from "@/lib/inventoryRefs";
+import { getTenant } from "@/lib/tenant";
+import { cleanPoCommercial, withoutEmpty } from "@/lib/purchaseOrders/commercial";
+import { poLinkProblem } from "@/lib/purchaseOrders/links";
 
 export async function GET(request: NextRequest) {
   let supabase, tenantId;
@@ -66,6 +69,11 @@ export async function POST(request: NextRequest) {
   const knownItems = await verifiedInventoryItemIds(supabase, tenantId, rawItemIds);
   if (rawItemIds.some((x) => x && !knownItems.has(x))) return NextResponse.json({ error: "Inventory item not found" }, { status: 404 });
 
+  const commercial = cleanPoCommercial(body);
+  if (!commercial.ok) return NextResponse.json({ error: commercial.error }, { status: 400 });
+  const linkProblem = await poLinkProblem(supabase, tenantId, (await getTenant())?.config, commercial.patch);
+  if (linkProblem) return NextResponse.json({ error: linkProblem }, { status: 422 });
+
   const cleanLines = Array.isArray(lines)
     ? lines
         .filter((l) => l?.description?.trim())
@@ -100,6 +108,7 @@ export async function POST(request: NextRequest) {
     terms: terms || null,
     total,
     created_by: userId,
+    ...withoutEmpty(commercial.patch),
   };
 
   // Retry a few times on a (tenant_id, ref) collision -- same pattern as quotes/route.ts.

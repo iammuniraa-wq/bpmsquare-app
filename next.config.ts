@@ -15,6 +15,8 @@ const nextConfig: NextConfig = {
     "/api/quotes/**": ["./node_modules/@sparticuz/chromium/bin/**/*"],
     "/api/standard-quotes/**": ["./node_modules/@sparticuz/chromium/bin/**/*"],
     "/api/invoices/**": ["./node_modules/@sparticuz/chromium/bin/**/*"],
+    // The purchase order PDF also reads the Arabic-capable font from public/, which a function does not ship by itself.
+    "/api/purchase-orders/**": ["./node_modules/@sparticuz/chromium/bin/**/*", "./public/fonts/DejaVuSans*.ttf"],
   },
 };
 

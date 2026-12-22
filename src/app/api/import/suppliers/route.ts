@@ -70,6 +70,7 @@ export async function POST(request: NextRequest) {
         email: v.email ?? null,
         gstin: v.gstin ?? null,
         notes: v.notes ?? null,
+        ...(v.address ? { address: v.address.slice(0, 500) } : {}),
         status: v.status || "active",
         ...(custom ? { custom_data: custom } : {}),
       },

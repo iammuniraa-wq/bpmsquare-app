@@ -16,10 +16,12 @@ import { DEFAULT_PDF_DESIGN, FRAME_TOKENS, MAX_TOKENS_PER_AREA, TOKEN_LABEL } fr
 import { resolvePdfFrame } from "@/lib/pdf/frame";
 import { PDF_TIPS } from "@/lib/pdf/tips";
 import TemplatesListClient from "@/app/(app)/standard-quotes/templates/TemplatesListClient";
+import type { PoPrintSettings } from "@/lib/pdf/poPrint";
+import PurchaseOrderTab from "./PurchaseOrderTab";
 import s from "./pdf.module.css";
 
-const TABS = ["frame", "layouts"] as const;
-const LABEL: Record<(typeof TABS)[number], string> = { frame: "Page frame", layouts: "Layouts" };
+const QUOTE_TABS = ["frame", "layouts"] as const;
+const LABEL: Record<string, string> = { frame: "Page frame", layouts: "Layouts", "purchase-order": "Purchase order" };
 
 export type LayoutRow = { id: string; name: string; is_default: boolean; updated_at: string };
 
@@ -29,7 +31,7 @@ const COLOR_LABEL: Record<ColorKey, string> = { text: "Text", band: "Header band
 const SAMPLE_ENTITY: TenantEntity = { id: "sample", name: "Your Company", short_name: "", address: "Street, City\nP.O. Box 1234", phone: "+000 00 000 0000", email: "info@example.com", crn: "0000000000", vat_number: "000000000000000", is_default: true, extra_ids: [] };
 
 /** Settings > PDF documents. Two tabs: the page frame every framed PDF wears (with a live A4 preview) and the layouts. */
-export default function PdfDocumentsClient({ initial, layouts, entity, companyInfo, tenantName, logoUrl, accent }: {
+export default function PdfDocumentsClient({ initial, layouts, entity, companyInfo, tenantName, logoUrl, accent, quotes, poPrint }: {
   initial: PdfDesign | null;
   layouts: LayoutRow[];
   entity: TenantEntity | null;
@@ -37,9 +39,14 @@ export default function PdfDocumentsClient({ initial, layouts, entity, companyIn
   tenantName: string;
   logoUrl: string | null;
   accent: string;
+  /** Standard Quotes is on: the page frame and layouts belong to it. */
+  quotes: boolean;
+  /** null = the Purchasing module is off. */
+  poPrint: PoPrintSettings | null;
 }) {
   const router = useRouter();
-  const [tab, setTab] = useUrlTab(TABS);
+  const tabs: string[] = [...(quotes ? QUOTE_TABS : []), ...(poPrint ? ["purchase-order"] : [])];
+  const [tab, setTab] = useUrlTab(tabs);
   const [baseline, setBaseline] = useState<PdfDesign | null>(initial);
   const [design, setDesign] = useState<PdfDesign | null>(initial);
   const [saving, setSaving] = useState(false);
@@ -62,8 +69,9 @@ export default function PdfDocumentsClient({ initial, layouts, entity, companyIn
   return (
     <>
       {tab === "frame" && <SettingsSave dirty={dirty} saving={saving} saved={saved} error={error} onSave={save} />}
-      <Tabs label="PDF documents" tabs={TABS.map((id) => ({ id, label: LABEL[id] }))} value={tab} onChange={(id) => setTab(id)} />
-      <div role="tabpanel" aria-label={LABEL[tab as (typeof TABS)[number]]} style={{ marginTop: 14 }}>
+      <Tabs label="PDF documents" tabs={tabs.map((id) => ({ id, label: LABEL[id] }))} value={tab} onChange={(id) => setTab(id)} />
+      <div role="tabpanel" aria-label={LABEL[tab]} style={{ marginTop: 14 }}>
+        {tab === "purchase-order" && poPrint && <PurchaseOrderTab initial={poPrint} />}
         {tab === "frame" && (
           <FrameTab design={design} onToggleStandard={(on) => { setSaved(false); setDesign(on ? null : DEFAULT_PDF_DESIGN); }} edit={edit} entity={entity} companyInfo={companyInfo} tenantName={tenantName} logoUrl={logoUrl} accent={accent} />
         )}

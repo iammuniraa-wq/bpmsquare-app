@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { requireTenantUser } from "@/lib/supabase-server";
 import { ROUTES } from "@/lib/constants";
-import { getTenant, requireFeature } from "@/lib/tenant";
+import { getTenant } from "@/lib/tenant";
+import { sanitizePoPrint } from "@/lib/pdf/poPrint";
 import { listStandardQuoteTemplates } from "@/lib/data/live";
 import { pickEntity, readPdfDesign } from "@/lib/pdf/frameServer";
 import { PDF_TIPS } from "@/lib/pdf/tips";
@@ -18,9 +19,11 @@ export default async function PdfDocumentsPage() {
     redirect(ROUTES.settings);
   }
   if (role !== "admin") redirect(ROUTES.settings);
-  await requireFeature("standard_quotes");
-
-  const [tenant, templates] = await Promise.all([getTenant(), listStandardQuoteTemplates()]);
+  const tenant = await getTenant();
+  const quotes = tenant?.features?.standard_quotes === true;
+  const purchasing = tenant?.features?.purchasing === true;
+  if (!quotes && !purchasing) redirect(ROUTES.settings);
+  const templates = quotes ? await listStandardQuoteTemplates() : [];
 
   return (
     <>
@@ -34,6 +37,8 @@ export default async function PdfDocumentsPage() {
           tenantName={tenant?.name ?? ""}
           logoUrl={tenant?.company_info?.logo_url || tenant?.logo_url || null}
           accent={tenant?.accent_color ?? ""}
+          quotes={quotes}
+          poPrint={purchasing ? sanitizePoPrint(tenant?.config?.po_print) ?? {} : null}
         />
       </Suspense>
     </>

@@ -4,9 +4,12 @@ import { assertObjectFeature } from "@/lib/objectFeatures";
 import { readImportBody } from "@/lib/import/server";
 import { summariseUpdate, updateRows, type PreparedUpdate } from "@/lib/import/updateServer";
 import type { RowOutcome } from "@/lib/import/types";
+import { cleanPoCommercial, PO_COMMERCIAL_KEYS } from "@/lib/purchaseOrders/commercial";
 
 // Mirrors src/app/api/purchase-orders/[id]/route.ts PATCH's field-editable subset.
 const ALLOWED = ["order_date", "expected_date", "notes", "terms", "custom_data"];
+// Buyer and company are workspace pointers, set on the record and never from a file.
+const FILE_COMMERCIAL = PO_COMMERCIAL_KEYS.filter((k) => k !== "buyer_id" && k !== "entity_id");
 
 export async function POST(request: NextRequest) {
   let supabase, tenantId;
@@ -37,6 +40,13 @@ export async function POST(request: NextRequest) {
 
     const patch: Record<string, unknown> = {};
     for (const key of ALLOWED) if (key in values) patch[key] = values[key] || null;
+
+    const commercial = cleanPoCommercial(Object.fromEntries(Object.entries(values).filter(([k]) => FILE_COMMERCIAL.includes(k))));
+    if (!commercial.ok) {
+      outcomes.push({ rowNum, status: "failed", reason: commercial.error });
+      continue;
+    }
+    Object.assign(patch, commercial.patch);
 
     if (Object.keys(patch).length === 0) {
       outcomes.push({ rowNum, status: "skipped", reason: "No mapped columns to update" });

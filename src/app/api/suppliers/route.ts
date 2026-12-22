@@ -48,6 +48,7 @@ export async function POST(request: NextRequest) {
 
   const body = await request.json();
   const { name, type, city, phone, email, gstin, notes } = body;
+  const address = typeof body.address === "string" ? body.address.trim().slice(0, 500) : "";
 
   if (!name?.trim()) {
     return NextResponse.json({ error: "name is required" }, { status: 400 });
@@ -62,6 +63,7 @@ export async function POST(request: NextRequest) {
       email: email || null,
       gstin: gstin || null,
       notes: notes || null,
+      ...(address ? { address } : {}),
       status: "active",
     }, "*");
 
@@ -71,7 +73,7 @@ export async function POST(request: NextRequest) {
   await logChange(supabase, {
     tenantId, objectType: "suppliers", objectId: data.id, objectLabel: data.name,
     action: "create", actorId: user?.id, actorEmail: user?.email,
-    changes: diffForLog("suppliers", {}, { name: name.trim(), type: type ?? "vendor", city, phone, email, gstin, notes }),
+    changes: diffForLog("suppliers", {}, { name: name.trim(), type: type ?? "vendor", city, phone, email, gstin, notes, ...(address ? { address } : {}) }),
   });
 
   return NextResponse.json(data, { status: 201 });

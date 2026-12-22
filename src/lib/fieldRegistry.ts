@@ -1,6 +1,7 @@
 // Import from the client-safe labels mirror, not "@/lib/data" (the barrel
 // re-exports server-only live.ts data functions, which would otherwise leak
 // into every client component that imports this registry).
+import { CURRENCY_CODES } from "@/lib/currency";
 import {
   ACCOUNT_TYPE_LABEL, ASSET_KIND_LABEL, SUPPLIER_TYPE_LABEL, SUPPLIER_STATUS_LABEL,
   CASE_TYPE_LABEL, INVENTORY_ITEM_STATUS_LABEL,
@@ -309,6 +310,7 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
       { key: "phone", keyField: true,  defaultLabel: "Phone",  widget: "tel",   defaultSection: "Contact" },
       { key: "email",  defaultLabel: "Email",  widget: "email", defaultSection: "Contact" },
       { key: "gstin",  defaultLabel: "GSTIN",  widget: "text",  defaultSection: "Contact" },
+      { key: "address", defaultLabel: "Address", widget: "textarea", defaultSection: "Contact" },
 
       { key: "notes",  defaultLabel: "Notes",  widget: "textarea", defaultSection: "Notes" },
     ],
@@ -792,12 +794,21 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
   },
 
   purchase_order: {
-    sections: ["Identity", "Notes"],
+    sections: ["Identity", "Commercial", "Notes"],
     fields: [
       { key: "ref",           defaultLabel: "PO ID",      widget: "text", defaultSection: "Identity", locked: true, editable: false },
       { key: "order_date", keyField: true,    defaultLabel: "Order date",  widget: "date", defaultSection: "Identity" },
       { key: "expected_date", keyField: true, defaultLabel: "Expected delivery", widget: "date", defaultSection: "Identity" },
       { key: "created_at",    defaultLabel: "Created",     widget: "date", defaultSection: "Identity", locked: true, editable: false, hiddenByDefault: true },
+
+      { key: "delivery_terms", defaultLabel: "Delivery terms", widget: "text", defaultSection: "Commercial" },
+      { key: "delivery_period", defaultLabel: "Delivery period", widget: "text", defaultSection: "Commercial", description: "For example: Month of August 2026. Empty prints the expected date." },
+      { key: "payment_terms", defaultLabel: "Payment terms", widget: "text", defaultSection: "Commercial" },
+      { key: "currency", defaultLabel: "Currency", widget: "enum", defaultSection: "Commercial", enumOptions: CURRENCY_CODES.map((code) => ({ value: code, label: code })) },
+      { key: "discount", defaultLabel: "Discount", widget: "number", defaultSection: "Commercial" },
+      { key: "other_charges", defaultLabel: "Other charges", widget: "number", defaultSection: "Commercial" },
+      { key: "tax_amount", defaultLabel: "VAT amount", widget: "number", defaultSection: "Commercial", description: "Empty works it out from the workspace tax rate." },
+      { key: "remarks", defaultLabel: "Remarks", widget: "textarea", defaultSection: "Commercial" },
 
       { key: "notes", defaultLabel: "Notes", widget: "textarea", defaultSection: "Notes" },
       { key: "terms", defaultLabel: "Terms", widget: "textarea", defaultSection: "Notes" },

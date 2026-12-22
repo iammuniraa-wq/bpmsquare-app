@@ -36,9 +36,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const { id } = await params;
   const body = await request.json();
 
-  const allowed = ["name", "type", "city", "phone", "email", "gstin", "notes", "status", "custom_data"];
+  const allowed = ["name", "type", "city", "phone", "email", "gstin", "notes", "status", "custom_data", "address"];
   const patch: Record<string, unknown> = {};
   for (const key of allowed) if (key in body) patch[key] = body[key];
+  if (typeof patch.address === "string") patch.address = patch.address.trim().slice(0, 500) || null;
 
   const { data: before } = await supabase
     .from("suppliers")

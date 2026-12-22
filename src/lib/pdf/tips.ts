@@ -16,5 +16,9 @@ export const PDF_TIPS = {
   font: "Arial-like is a free look-alike with the same letter widths. Print sans is the font the standard documents use.",
   tableStyle: "Grid draws a line around every cell. Rows draws only the line under each row.",
   layouts: "A layout is the order of sections a document prints: front block, clauses, scope matrix, price table and closing. Each quotation picks one.",
+  poNote: "Printed in bold under the company details. Empty uses the standard sentence about quoting the P.O. number.",
+  poTerms: "One term on each line, up to ten. An order that has its own terms prints those instead.",
+  poFooter: "The last line of the order. Empty says the document is computer-generated and needs no signature.",
+  poApprovals: "Up to six printed names, each with the label under its line. They are not a sign-off step; none leaves the area off.",
   layoutsFrame: "Layouts print inside the page frame. A section marked edit per document can be changed on each quotation.",
 } as const;

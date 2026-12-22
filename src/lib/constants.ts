@@ -1,6 +1,7 @@
 // VeveyCRM constants — routes + navigation IA. Single source of truth.
 // IA follows the customer journey (pillars), per PROJECT.md §4.
 
+import type { PoPrintSettings } from "@/lib/pdf/poPrint";
 import type { ElementItemConfig } from "@/lib/elementItems/types";
 import type { PillarKey } from "./theme";
 import type { CurrencyCode } from "./currency";
@@ -1469,6 +1470,8 @@ export type TenantConfig = {
   standard_quote_id_format?: QuoteIdFormat;
   // Page frame for framed PDFs (PDF redesign, slice 1). Absent = today's output. See PdfDesign.
   pdf_design?: PdfDesign;
+  // Words and approval names on the printed purchase order (Settings > PDF documents). Read through resolvePoPrint.
+  po_print?: PoPrintSettings;
   // Revision history (PDF redesign, slice 2): per object, off unless a workspace turns it on. On = issuing a Standard Quote writes an
   // immutable revision, an issued quote is read-only and "Revise" reopens it as the next revision.
   revisions?: { standard_quote?: boolean };
