@@ -67,6 +67,23 @@ describe("purchase order email", () => {
     expect(sent[0].attachments[0].filename).toBe("PO-2026-0001.pdf");
     expect(db.tables.email_log[0]).toMatchObject({ tenant_id: "t1", kind: "purchase_order", related_object_id: "po1" });
   });
+  it("sends extra files beside the PDF and refuses a wrong type, too many or too large", async () => {
+    const form = (files: File[]) => {
+      const f = new FormData();
+      f.set("email", "buyer@gulf.test");
+      f.set("subject", "PO");
+      for (const x of files) f.append("files", x);
+      return new NextRequest("http://acme.example.com/x", { method: "POST", body: f });
+    };
+    const res = await emailRoute.POST(form([new File(["a"], "drawing 1.pdf"), new File(["b"], "../spec.xlsx")]), ctx);
+    expect(res.status).toBe(200);
+    expect(sent[0].to).toEqual(["buyer@gulf.test"]);
+    expect(sent[0].attachments.map((a) => a.filename)).toEqual(["PO-2026-0001.pdf", "drawing 1.pdf", "spec.xlsx"]);
+    expect((await emailRoute.POST(form([new File(["x"], "run.exe")]), ctx)).status).toBe(400);
+    expect((await emailRoute.POST(form(Array.from({ length: 6 }, (_, i) => new File(["x"], `f${i}.pdf`))), ctx)).status).toBe(400);
+    expect((await emailRoute.POST(form([new File([new Uint8Array(4 * 1024 * 1024 + 1)], "big.pdf")]), ctx)).status).toBe(400);
+    expect(sent).toHaveLength(1);
+  });
   it("does not send a cancelled order", async () => {
     seed(po({ status: "cancelled" }));
     expect((await emailRoute.POST(post(), ctx)).status).toBe(409);
