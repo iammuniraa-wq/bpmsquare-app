@@ -1252,3 +1252,44 @@ export type PurchaseOrderLine = {
 
 // ABM (0180-0182): the entity types live with their vocabulary in src/lib/abm/types.ts.
 export type { AbmProgram, AbmTargetAccount, AbmBuyingGroupMember } from "./abm/types";
+
+// ── Quality (migration 0291) ─────────────────────────────────────────────
+export type QualityTemplate = {
+  id: string; tenant_id: string; name: string; code: string | null; stage: import("@/lib/quality/types").QualityStage; product_group: string | null;
+  definition: import("@/lib/quality/types").TemplateDef; version: number; active: boolean; starter_key: string | null; created_by: string | null; created_at: string; updated_at: string;
+};
+export type QualityCheck = {
+  id: string; tenant_id: string; ref: string | null; client_id: string | null; template_id: string | null; template_name: string; template_version: number;
+  stage: import("@/lib/quality/types").QualityStage; definition: import("@/lib/quality/types").TemplateDef;
+  status: import("@/lib/quality/types").CheckStatus; outcome: import("@/lib/quality/types").CheckOutcome | null;
+  result: import("@/lib/quality/types").CheckResult; signoffs: import("@/lib/quality/types").Signoff[]; comment: string | null; check_date: string;
+  project_id: string | null; project_label: string | null; place_label: string | null; bay_label: string | null;
+  source_type: import("@/lib/quality/types").SourceType; source_id: string | null; source_ref: string | null; recheck_of: string | null;
+  rfi_status: import("@/lib/quality/types").RfiStatus; rfi: import("@/lib/quality/types").Rfi | null;
+  submitted_by: string | null; submitted_at: string | null; done_at: string | null; cancel_reason: string | null; cancelled_by: string | null; cancelled_at: string | null;
+  custom_data: Record<string, unknown>; created_by: string; created_at: string; updated_at: string;
+};
+export type QualitySubject = {
+  id: string; tenant_id: string; owner_type: import("@/lib/quality/types").OwnerType; owner_id: string; position: number; label: string;
+  element_item_id: string | null; piece_no: number | null; plan_entry_id: string | null; outcome: "pass" | "fail" | null; created_at: string;
+};
+export type QualityTestSample = {
+  id: string; tenant_id: string; ref: string | null; status: import("@/lib/quality/types").SampleStatus; project_id: string | null; project_label: string | null;
+  mix_ref: string; cast_date: string; place_label: string | null; shift: string | null; specimen: import("@/lib/quality/types").Specimen;
+  diameter_mm: number | null; height_mm: number | null; side_mm: number | null; required_mpa: number; ages: number[]; specimens_per_age: number;
+  slump_mm: number | null; concrete_temp_c: number | null; air_temp_c: number | null; note: string | null; check_id: string | null; cancel_reason: string | null;
+  custom_data: Record<string, unknown>; created_by: string; created_at: string; updated_at: string;
+};
+export type QualityTestResult = {
+  id: string; tenant_id: string; sample_id: string; age_days: number; specimen_no: number; tested_on: string; weight_g: number | null; load_kn: number;
+  strength_mpa: number; density_kg_m3: number | null; entered_by: string; created_at: string;
+};
+export type QualityNcr = {
+  id: string; tenant_id: string; ref: string | null; status: import("@/lib/quality/types").NcrStatus; title: string; description: string | null;
+  raised_by: string; raised_dept: string | null; against_dept: string | null; cause: string | null; project_id: string | null; project_label: string | null;
+  check_id: string | null; check_item: string | null; sample_id: string | null; disposition: import("@/lib/quality/types").Disposition | null; disposition_note: string | null;
+  correction: string | null; correction_owner: string | null; correction_target: string | null; correction_done: string | null;
+  root_cause: string | null; corrective_action: string | null; corrective_owner: string | null; corrective_target: string | null; corrective_done: string | null;
+  cost_amount: number | null; cost_note: string | null; hold: boolean; approvals: import("@/lib/quality/types").ApprovalStep[];
+  closed_at: string | null; cancel_reason: string | null; custom_data: Record<string, unknown>; created_at: string; updated_at: string;
+};

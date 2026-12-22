@@ -198,6 +198,20 @@ describe("credential tables are not member-writable (audit 2026-10-21)", () => {
     expect(bundle.replace(/\r\n/g, "\n")).toContain(file.replace(/\r\n/g, "\n").trim());
   });
 
+  it("0291 (quality): six tables have tenant_id, RLS and a SELECT policy and nothing that writes; quality_files has no policy", () => {
+    // A result, a sign-off and an approval are things a person has a reason to forge: every write is a service-role route.
+    const file = readFileSync(path.join(DIR, "0291_quality.sql"), "utf8");
+    const sql = file.replace(/--[^\n]*/g, "");
+    for (const table of ["quality_templates", "quality_checks", "quality_test_samples", "quality_test_results", "quality_ncrs", "quality_subjects", "quality_files"]) {
+      expect(sql, table).toMatch(new RegExp(`alter table ${table}\\s+enable row level security`));
+      expect(new RegExp(`create table if not exists ${table} \\([^;]*tenant_id\\s+uuid not null references tenants\\(id\\)`).test(sql), `${table} has tenant_id`).toBe(true);
+      const list = [...(policies.get(table)?.values() ?? [])];
+      if (table === "quality_files") { expect(list).toEqual([]); continue; }
+      expect(list.map((p) => p.cmd), table).toEqual(["select"]);
+      expect(list[0].text, table).toMatch(/tenant_id in \(select tenant_id from tenant_users where user_id = auth\.uid\(\)\)/);
+    }
+  });
+
   it("0216 (ERP documents): erp_documents has RLS and a member SELECT policy and nothing that writes; the bundle carries the file verbatim", () => {
     const file = readFileSync(path.join(DIR, "0216_erp_documents.sql"), "utf8");
     const sql = file.replace(/--[^\n]*/g, "");
@@ -274,7 +288,7 @@ describe("credential tables are not member-writable (audit 2026-10-21)", () => {
   // Tenant isolation 2026-12-05: a row that names a stored file steers what the server does with the service role.
   const PATH_TABLES = [
     "standard_quote_attachments", "sales_order_attachments", "case_photos", "rfq_messages", "inbound_email_attachments", "record_files",
-    "deal_room_files", "tender_boq_sources", "wfm_presence_events", "wfm_face_enrollments", "drawing_revisions", "site_files", "customer_pos",
+    "deal_room_files", "tender_boq_sources", "wfm_presence_events", "wfm_face_enrollments", "drawing_revisions", "site_files", "customer_pos", "quality_files",
   ];
 
   it.each(PATH_TABLES)("%s holds a storage path: no member write policy", (table) => {

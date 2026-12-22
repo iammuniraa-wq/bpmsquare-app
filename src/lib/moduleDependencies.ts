@@ -179,7 +179,7 @@ export const FEATURE_GROUP: Partial<Record<Key, SettingsGroupId>> = {
   products: "sales", suppliers: "sales", purchasing: "sales", pricing_engine: "sales", pricing_engine_quotes: "sales",
   coverage_model: "sales", fence_projects: "sales", estimator: "sales", marketing_scoring: "marketing", process_studio: "sales", newsletter_studio: "marketing", buying_signals: "marketing", marketing_forms: "marketing", abm: "marketing", journeys: "marketing", whatsapp_marketing: "marketing", marketing_attribution: "marketing", marketing_events: "marketing",
   drawing_register: "sales",
-  project_dashboards: "sales", erp_insights: "sales", production_visualize: "sales", production_plan: "sales",
+  project_dashboards: "sales", erp_insights: "sales", production_visualize: "sales", production_plan: "sales", quality: "sales",
   // Service
   cases: "service", work_orders: "service", technicians: "service", assets: "service", amc: "service", dispatch: "service",
   // Workforce

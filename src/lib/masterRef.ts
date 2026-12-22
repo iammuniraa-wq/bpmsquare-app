@@ -8,7 +8,7 @@ import { nextSeqFromRefs, firstFreeRef } from "./refSeq";
 // only -- every mutation still keys on the UUID `id`, per bpmsquarecore.md
 // §3.
 
-export const MASTER_REF_TABLES = ["accounts", "contacts", "assets", "suppliers", "inventory_items", "products", "wfm_projects", "pricing_rfqs", "opportunities", "fence_projects", "estimates", "process_studies", "newsletters", "forms", "abm_programs", "journeys", "whatsapp_templates", "marketing_events", "contract_projects", "contract_project_variations", "project_buyout_packages", "drawings", "site_expenses", "site_receipts"] as const;
+export const MASTER_REF_TABLES = ["accounts", "contacts", "assets", "suppliers", "inventory_items", "products", "wfm_projects", "pricing_rfqs", "opportunities", "fence_projects", "estimates", "process_studies", "newsletters", "forms", "abm_programs", "journeys", "whatsapp_templates", "marketing_events", "contract_projects", "contract_project_variations", "project_buyout_packages", "drawings", "site_expenses", "site_receipts", "quality_checks", "quality_ncrs", "quality_test_samples"] as const;
 export type MasterRefTable = (typeof MASTER_REF_TABLES)[number];
 
 const PREFIX: Record<MasterRefTable, string> = {
@@ -36,6 +36,9 @@ const PREFIX: Record<MasterRefTable, string> = {
   drawings: "DWG",
   site_expenses: "SEX",
   site_receipts: "SRC",
+  quality_checks: "QC",
+  quality_ncrs: "NCR",
+  quality_test_samples: "TS",
 };
 
 export function formatMasterRef(table: MasterRefTable, seq: number): string {

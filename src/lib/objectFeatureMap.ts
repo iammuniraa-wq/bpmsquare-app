@@ -142,6 +142,16 @@ export const OBJECT_FEATURE: Record<string, keyof TenantFeatures | null> = {
   // Production plan (0283): moulds and the planned pieces. In-app routes only: no v1 endpoint, Data Workbench route or MCP tool in the first build.
   production_moulds: "production_plan",
   production_plan: "production_plan",
+  // Quality (0291). Every spelling a surface uses: the tables, the Data Workbench export routes and the v1 endpoints.
+  quality_templates: "quality",
+  quality_checks: "quality",
+  quality_ncrs: "quality",
+  quality_test_samples: "quality",
+  quality_test_results: "quality",
+  quality_tests: "quality",
+  "quality-checks": "quality",
+  "quality-ncrs": "quality",
+  "quality-tests": "quality",
   erp_masters: "contract_projects",
   // After award: variations (0231) and invoicing milestones (0232) of a contract project. In-app routes only: they carry internal cost.
   contract_project_variations: "contract_projects",

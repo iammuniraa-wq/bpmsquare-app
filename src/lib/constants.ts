@@ -150,6 +150,11 @@ export const ROUTES = {
   siteReceipt: (id: string) => `/site-receipts/${id}`,
   siteReceiptNew: "/site/receipt",
   settingsSite: "/settings/site",
+  quality: "/quality",
+  qualityCheck: (id: string) => `/quality/checks/${id}`,
+  qualityNcr: (id: string) => `/quality/ncrs/${id}`,
+  qualityTemplate: (id: string) => `/quality/templates/${id}`,
+  settingsQuality: "/settings/quality",
   settingsContractProjects: "/settings/contract-projects",
   drawings: "/drawings",
   productionOrders: "/production-orders",
@@ -368,6 +373,8 @@ export const NAV: NavGroup[] = [
           { label: "Visualize production orders", href: ROUTES.productionOrders, icon: "◈", pillar: "blue", featureKey: "production_visualize", workcenterKey: "production_visualize" },
           // Production plan (0283): the plant board, moulds against working days, and the release of planned elements to D365.
           { label: "Production plan", href: ROUTES.productionPlan, icon: "▥", pillar: "blue", featureKey: "production_plan", workcenterKey: "production_plan" },
+          // Quality (0291): checklists, test samples, NCRs and the quality state of each piece.
+          { label: "Quality", href: ROUTES.quality, icon: "⊛", pillar: "blue", featureKey: "quality", workcenterKey: "quality" },
           // Site receipt and Site expenses (0258, 0259): the phone home for site people, and the lists a manager approves from.
           { label: "Site", href: ROUTES.siteHome, icon: "⌂", pillar: "blue", featureAnyOf: ["site_receipts", "site_expenses"], workcenterAnyOf: ["site_receipts", "site_expenses"] },
           { label: "Invoices",   href: ROUTES.invoices,   icon: "⊟", pillar: "blue", featureKey: "invoices", workcenterKey: "invoices" },
@@ -909,6 +916,9 @@ export type TenantFeatures = {
   // Production plan (docs/design/production-plan.md): the plant board (moulds down, working days across), planned elements per mould and day, and their
   // release to Finance & Operations as production orders. Platform-admin-only, default OFF, a missing key reads false; needs `contract_projects`.
   production_plan: boolean;
+  // Quality (docs/design/quality-workcenter.md): checklist templates, quality checks, test samples, NCRs and the piece's quality state.
+  // platform-admin-only, default OFF, a missing key reads false; needs nothing.
+  quality: boolean;
   // Migration (docs/design/migration-app.md): moves a company's data from an old Dynamics system (AX 2009/2012/2019, NAV, BC
   // on-premises, GP or files) into Dynamics 365 Finance & Operations or Business Central, with a test run, totals and a sign-off.
   // A platform-admin-only flag: default OFF, missing key reads false; with it off there is no menu item, no route, and every
@@ -1253,6 +1263,7 @@ export type AnalyticsMetricId =
   | "inbox_open"
   | "sales_orders_open"
   | "drawings_waiting"
+  | "quality_open_ncrs"
   | "sq_pipeline" | "sq_by_status"
   | "abm_targets_engaged"
   | "wfm_attendance_today" | "wfm_night_shift_cost"
@@ -1646,6 +1657,15 @@ export type TenantConfig = {
   // The Production plan's working days, closed days and hollow-core type codes. Read through resolvePlanSettings() in src/lib/productionPlan/rules.ts;
   // the starting values come from the workspace's extension (productionPlanDefaults).
   production_plan?: { workingDays?: number[]; closedDays?: string[]; hollowCoreTypes?: string[] };
+  // Settings > Quality, read through resolveQualitySettings() in src/lib/quality/settings.ts.
+  quality?: {
+    stages?: import("@/lib/quality/types").QualityStage[];
+    holdOnFailedTest?: boolean;
+    ncrChain?: { label: string; user_ids?: string[] }[];
+    rfiCodes?: { code: string; label: string; accepts: boolean }[];
+    departments?: string[];
+    causes?: string[];
+  };
   /** Dashboard blocks that carry their own content rather than the tenant's
    * data (owner request 2026-09-20: "if the client is not using the system
    * there is no data to represent"). Both default OFF and are set by a

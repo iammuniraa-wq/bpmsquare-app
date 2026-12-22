@@ -8,7 +8,7 @@ export type WorkcenterKey =
   | "drawing_register"
   | "marketing" | "marketing_segments" | "leads" | "partners"
   | "assets" | "suppliers" | "inventory" | "purchase_orders" | "employees"
-  | "reports" | "data_workbench" | "administration" | "wfm" | "products" | "pricing" | "fence_projects" | "rfqs" | "estimates" | "process_studio" | "marketing_newsletters" | "signals" | "marketing_forms" | "abm" | "marketing_journeys" | "marketing_whatsapp" | "marketing_attribution" | "marketing_events" | "inbox" | "crew" | "site_receipts" | "site_expenses" | "project_finance" | "production_visualize" | "production_plan" | "migration";
+  | "reports" | "data_workbench" | "administration" | "wfm" | "products" | "pricing" | "fence_projects" | "rfqs" | "estimates" | "process_studio" | "marketing_newsletters" | "signals" | "marketing_forms" | "abm" | "marketing_journeys" | "marketing_whatsapp" | "marketing_attribution" | "marketing_events" | "inbox" | "crew" | "site_receipts" | "site_expenses" | "project_finance" | "production_visualize" | "production_plan" | "quality" | "migration";
 
 export const WORKCENTERS: { key: WorkcenterKey; label: string }[] = [
   { key: "dashboard", label: "Dashboard" },
@@ -23,6 +23,7 @@ export const WORKCENTERS: { key: WorkcenterKey; label: string }[] = [
   { key: "drawing_register", label: "Engineering" },
   { key: "production_visualize", label: "Visualize production orders" },
   { key: "production_plan", label: "Production plan" },
+  { key: "quality", label: "Quality" },
   { key: "site_receipts", label: "Site receipts" },
   { key: "site_expenses", label: "Site expenses" },
   { key: "invoices", label: "Invoices" },

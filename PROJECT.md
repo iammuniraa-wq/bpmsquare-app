@@ -353,6 +353,11 @@ deploy for an automatic schema change.
   table, RLS unchanged. While pending the D365 product sync keeps no purchase price and estimates show no "last purchase" warning; the item cost
   itself (stock issue cost) works without it. Then run `scripts/refresh-pcbs-estimate-templates-2026-12-21.sql` (independent of 0289) to bring the
   two locked PCBS estimate templates to the D365 rates.
+- **0291_quality.sql — PENDING on the PCBS instance database** (written 2026-12-22, Quality module, branch `feat/quality`). Seven tables
+  (`quality_templates`, `quality_checks`, `quality_test_samples`, `quality_test_results`, `quality_ncrs`, `quality_subjects`, `quality_files`),
+  the private bucket `quality-evidence` and the e-mail log kind `quality`. SELECT-only policies (none on `quality_files`). Then tick `quality`
+  in /admin/tenants. `scripts/seed-quality-demo.sql` runs AFTER it, on the demo database only. While pending the workcenter says a database
+  update is needed; nothing else changes. (0290 belongs to the purchase order print build.)
 - Dev DB **and** main/production DB: migrations through **0091** applied
   (owner confirmed 2026-08-19).
 - 0092_wfm_face_punch.sql — applied to both DBs (owner ran it 2026-08-20):
