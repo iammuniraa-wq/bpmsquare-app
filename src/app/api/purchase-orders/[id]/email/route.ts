@@ -9,12 +9,14 @@ import { logChange } from "@/lib/changeLog";
 import { renderPurchaseOrderPdf } from "@/lib/purchaseOrders/printServer";
 import { PdfBusyError } from "@/lib/pdf/renderPdf";
 import { poNumber } from "@/lib/pdf/purchaseOrder";
+import { cleanFileName, extraFilesProblem } from "@/lib/purchaseOrders/emailAttachments";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 // POST /api/purchase-orders/[id]/email { email?, subject?, body? } -> the order PDF to the supplier (or the address given),
 // routed by resolveOutbound (a demo workspace never reaches a real supplier). -> { ok, sentTo, redirected, intended }
+// The same fields as multipart/form-data, plus up to five `files`, send those files beside the PDF (limits: emailAttachments.ts).
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   let supabase, tenantId;
   try {
@@ -34,7 +36,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (head.status === "cancelled") return NextResponse.json({ error: "A cancelled purchase order can't be sent." }, { status: 409 });
   if (!process.env.RESEND_API_KEY) return NextResponse.json({ error: "Email sending isn't configured yet (missing RESEND_API_KEY)." }, { status: 500 });
 
-  const body = (await req.json().catch(() => ({}))) as { email?: unknown; subject?: unknown; body?: unknown };
+  let body: { email?: unknown; subject?: unknown; body?: unknown } = {};
+  let extras: { filename: string; content: Buffer }[] = [];
+  if ((req.headers.get("content-type") ?? "").includes("multipart/form-data")) {
+    const form = await req.formData().catch(() => null);
+    if (!form) return NextResponse.json({ error: "The form could not be read." }, { status: 400 });
+    body = { email: form.get("email"), subject: form.get("subject"), body: form.get("body") };
+    const files = form.getAll("files").filter((f): f is File => typeof f === "object" && f !== null && "arrayBuffer" in f);
+    const problem = extraFilesProblem(files);
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+    extras = await Promise.all(files.map(async (f) => ({ filename: cleanFileName(f.name), content: Buffer.from(await f.arrayBuffer()) })));
+  } else {
+    body = (await req.json().catch(() => ({}))) as typeof body;
+  }
   let doc;
   try {
     doc = await renderPurchaseOrderPdf(supabase, tenant, id);
@@ -69,7 +83,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     replyTo: tenant.company_info?.email || undefined,
     subject: mail.subject,
     text: mail.text,
-    attachments: [{ filename: doc.filename, content: doc.pdf }],
+    attachments: [{ filename: doc.filename, content: doc.pdf }, ...extras],
   });
   const sendError = result.error ?? null;
 
@@ -84,7 +98,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
   await logChange(supabase, {
     tenantId, objectType: "purchase_orders", objectId: id, objectLabel: doc.po.ref, action: "update", actorId: user?.id, actorEmail: user?.email,
-    changes: [{ field: "Emailed", from: null, to: mail.redirected ? `${mail.to.join(", ")} (redirected; addressed to ${recipient})` : recipient }],
+    changes: [
+      { field: "Emailed", from: null, to: mail.redirected ? `${mail.to.join(", ")} (redirected; addressed to ${recipient})` : recipient },
+      { field: "Attachments", from: null, to: [doc.filename, ...extras.map((x) => x.filename)].join(", ") },
+    ],
   });
 
   return NextResponse.json({ ok: true, sentTo: mail.to.join(", "), redirected: mail.redirected, intended: recipient });
