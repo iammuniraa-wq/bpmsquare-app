@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { GROUP_TYPE, placeOf, rangeLinks, sharedTables, splitPlaces, suggestBay } from "./erpPlaces";
+import { GROUP_TYPE, placeOf, plantFromErp, rangeLinks, sharedTables, splitPlaces, suggestBay } from "./erpPlaces";
+import { mouldLabel } from "./rules";
 import { ordersOfEntry, placesOfOrders, tableOf, type PlacedPiece } from "./orderPlaces";
 import type { PlanMould } from "./types";
 
@@ -75,5 +76,29 @@ describe("a production order and its place in the plan", () => {
   it("does not give a piece to a second order, and has no answer for an item without a plan", () => {
     const r = placesOfOrders([order("P1"), order("P9", null, "OTHER")], [piece("a", "2026-12-22", "T301A", { order_ref: "P7" })]);
     expect(r.size).toBe(0);
+  });
+});
+
+describe("plantFromErp", () => {
+  const places = { tables: [{ id: "T413C", name: "T413C" }, { id: "T301A", name: "T301A" }, { id: "T301B", name: "T301B" }, { id: "BED-01", name: "Bed 1" }, { id: "P201", name: "Press" }],
+    bays: [{ id: "BAY-1", name: "Bay 1" }, { id: "BAY-3", name: "Bay 3" }, { id: "BAY-4", name: "Bay 4" }] };
+  const mould = (p: Partial<PlanMould>): PlanMould => ({ id: "x", name: "Table 1 mould A", kind: "Casting table", accepts: [], capacity_hours: 8, erp_id: null, sort_order: 0, active: true,
+    board: "precast", table_no: 1, slot: "A", bay: null, casts_per_day: 1, length_m: null, down_from: null, down_to: null, down_note: null, ...p } as PlanMould);
+
+  it("names every D365 table and bed as D365 does, with its bay, and skips other resources", () => {
+    const r = plantFromErp(places, []);
+    expect(r.rows.map((x) => [x.name, x.board, x.table_no, x.slot, x.erp_bay])).toEqual([
+      ["T301A", "precast", 301, "A", "BAY-3"], ["T301B", "precast", 301, "B", "BAY-3"], ["T413C", "precast", 413, "C", "BAY-4"], ["BED-01", "hollow_core", null, null, "BAY-1"]]);
+  });
+  it("keeps a mould already linked to the place, and switches off sample tables and lines only", () => {
+    const linked = mould({ id: "a", erp_id: "T301A" }), sample = mould({ id: "b", table_no: 2 }), line = mould({ id: "c", board: "hollow_core", table_no: null, slot: null, name: "Bay 1 line 1" }),
+      other = mould({ id: "d", table_no: null, slot: null, name: "Column mould" });
+    const r = plantFromErp(places, [linked, sample, line, other]);
+    expect(r.rows.find((x) => x.erp_id === "T301A")?.id).toBe("a");
+    expect(r.off.sort()).toEqual(["b", "c"]);
+  });
+  it("labels a D365-named mould by its D365 name and a sample table by its number", () => {
+    expect(mouldLabel(mould({ name: "T301A", table_no: 301, slot: "A" }))).toBe("T301A");
+    expect(mouldLabel(mould({}))).toBe("1A");
   });
 });

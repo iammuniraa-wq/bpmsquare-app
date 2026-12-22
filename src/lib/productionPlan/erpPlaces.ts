@@ -81,3 +81,41 @@ export function sharedTables(moulds: readonly Pick<PlanMould, "erp_id">[]): stri
   for (const m of moulds) if (m.erp_id) seen.set(m.erp_id, (seen.get(m.erp_id) ?? 0) + 1);
   return [...seen].filter(([, n]) => n > 1).map(([id]) => id).sort();
 }
+
+export type PlantRow = {
+  /** The mould already standing for this D365 place, or null for a new one. */
+  id: string | null;
+  name: string; board: "precast" | "hollow_core"; table_no: number | null; slot: string | null; bay: string | null;
+  erp_id: string; erp_bay: string | null; sort_order: number;
+};
+export type PlantFromErp = { rows: PlantRow[]; /** Numbered tables and hollow-core lines that D365 does not have: switched off, never deleted. */ off: string[] };
+
+const TABLE_RE = /^T(\d{1,4})([A-Z]{0,2})$/i;
+const BED_RE = /^BED-?\d{1,3}$/i;
+
+/**
+ * The plant as D365 has it: every casting table (T301A = table 301, mould A) and every casting bed (BED-01) becomes a mould named exactly as D365
+ * names it, with the bay of its code (T413C stands in BAY-4, a bed in BAY-1). A mould already linked to, or named as, that place keeps its id, so
+ * what is planned on it stays. Numbered tables and lines that are not D365 places are switched off; other moulds are left alone.
+ */
+export function plantFromErp(places: ErpPlaces, moulds: readonly PlanMould[]): PlantFromErp {
+  const byKey = new Map<string, PlanMould>();
+  for (const m of moulds) { byKey.set(m.name.trim().toLowerCase(), m); }
+  for (const m of moulds) if (m.erp_id) byKey.set(m.erp_id.trim().toLowerCase(), m);
+  const bed1 = places.bays.find((b) => plain(b.id) === "bay1")?.id ?? null;
+  const rows: PlantRow[] = [], taken = new Set<string>();
+  const tables = places.tables.map((p) => ({ p, t: TABLE_RE.exec(p.id) })).filter((x) => x.t)
+    .sort((a, b) => Number(a.t![1]) - Number(b.t![1]) || a.t![2].localeCompare(b.t![2]));
+  tables.forEach(({ p, t }, i) => {
+    const hit = byKey.get(p.id.toLowerCase()) ?? null, bay = suggestBay(p.id, places.bays);
+    if (hit) taken.add(hit.id);
+    rows.push({ id: hit?.id ?? null, name: p.id, board: "precast", table_no: Number(t![1]), slot: t![2].toUpperCase() || null, bay, erp_id: p.id, erp_bay: bay, sort_order: i });
+  });
+  places.tables.filter((p) => BED_RE.test(p.id)).forEach((p, i) => {
+    const hit = byKey.get(p.id.toLowerCase()) ?? null;
+    if (hit) taken.add(hit.id);
+    rows.push({ id: hit?.id ?? null, name: p.id, board: "hollow_core", table_no: null, slot: null, bay: bed1, erp_id: p.id, erp_bay: bed1, sort_order: 1000 + i });
+  });
+  const off = moulds.filter((m) => m.active && !taken.has(m.id) && ((m.board === "precast" && m.table_no !== null) || m.board === "hollow_core")).map((m) => m.id);
+  return { rows, off };
+}

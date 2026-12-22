@@ -9,6 +9,7 @@ export const SCREEN_TIPS = {
   d365Table: "The table (resource) this mould is in D365. Item requirements of the pieces planned here take it by themselves.",
   d365Bay: "The bay (resource group) the table stands in in D365. It is filled in from the table and can be changed.",
   link: "Says which D365 table each mould is, for a run of tables at once. Nothing is changed in D365.",
+  loadD365: "Shows every D365 table and bed with its D365 name and bay. Tables D365 does not have are switched off, never deleted.",
   down: "Pieces planned on a mould while it is down are moved to other moulds as suggestions. Nothing moves until you accept.",
   active: "A mould that is off the board is not shown and takes nothing. Pieces already planned on it stay where they are.",
   range: "Makes one mould for every table in the range and every mould letter you list, for example tables 1 to 86 with moulds A and B.",

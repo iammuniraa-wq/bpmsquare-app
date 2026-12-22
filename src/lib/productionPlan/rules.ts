@@ -109,7 +109,9 @@ export const mouldTakes = (m: Pick<PlanMould, "accepts">, typeCode: string | nul
 /** Out of use on that day. No first day = never down; no last day = until it is switched back. */
 export const isDown = (m: Pick<PlanMould, "down_from" | "down_to">, day: string): boolean => m.down_from !== null && day >= m.down_from && (m.down_to === null || day <= m.down_to);
 
-export const mouldLabel = (m: Pick<PlanMould, "name" | "table_no" | "slot">): string => (m.table_no !== null ? `${m.table_no}${m.slot ?? ""}` : m.name);
+// A mould named as D365 names it (T301A) shows that name; a numbered sample table shows its number and slot (14B).
+export const mouldLabel = (m: Pick<PlanMould, "name" | "table_no" | "slot">): string =>
+  (m.table_no !== null && m.name.trim().toUpperCase() !== `T${m.table_no}${m.slot ?? ""}`.toUpperCase() ? `${m.table_no}${m.slot ?? ""}` : m.name);
 
 export type OnBoard = Pick<PlanEntry, "id" | "mould_id" | "plan_date" | "slot_no" | "length_m" | "thickness_mm" | "strands">;
 export const LINE_LENGTH_M = 125;
