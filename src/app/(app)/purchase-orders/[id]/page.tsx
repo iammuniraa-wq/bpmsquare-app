@@ -112,6 +112,7 @@ export default async function PurchaseOrderDetailPage({
               defaultRecipient={supplier?.email ?? ""}
               subject={`Purchase order ${number} from ${companyName}`}
               body={`Dear ${supplier?.name ?? "Sir/Madam"},\n\nPlease find attached our purchase order ${number}.\n\nRegards,\n${companyName}`}
+              filename={`${number.replace(/[^A-Za-z0-9._-]+/g, "-")}.pdf`}
             />
           )}
         </>
