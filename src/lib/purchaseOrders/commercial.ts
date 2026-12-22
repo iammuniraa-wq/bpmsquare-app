@@ -46,3 +46,14 @@ export function cleanPoCommercial(body: Record<string, unknown>): CleanResult {
 export function withoutEmpty(patch: Record<string, string | number | null>): Record<string, string | number> {
   return Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== null)) as Record<string, string | number>;
 }
+
+/** What Dynamics 365 owns on an order read from it: not changed here. Remarks, notes and the buyer stay ours. */
+export const PO_ERP_OWNED = [
+  "status", "order_date", "expected_date", "delivery_terms", "payment_terms", "currency", "discount", "other_charges", "tax_amount",
+] as const;
+
+/** The ERP-owned keys a patch would really change (a form that sends a value back unchanged changes nothing). */
+export function erpOwnedChanges(before: Record<string, unknown>, patch: Record<string, unknown>): string[] {
+  const norm = (v: unknown) => (v === null || v === undefined || v === "" ? "" : typeof v === "number" || /^-?\d+(\.\d+)?$/.test(String(v)) ? String(Number(v)) : String(v));
+  return PO_ERP_OWNED.filter((k) => k in patch && norm(patch[k]) !== norm(before[k]));
+}

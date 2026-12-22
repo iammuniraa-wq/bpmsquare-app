@@ -6,6 +6,7 @@ import { readAllPages } from "@/lib/pagedRead";
 import { CONNECTOR_ID, lastWatermark, runPull, runPushFenceProjects } from "@/lib/connectors/d365/server";
 import { entityConfig } from "@/lib/connectors/d365/catalog";
 import { followUpOrders, hasSentOrders } from "@/lib/connectors/d365/orders";
+import { readPurchaseOrders } from "@/lib/connectors/d365/purchaseOrders";
 import { D365_ENTITY_KEYS, isReadbackKey, type D365Config } from "@/lib/connectors/d365/types";
 import { readbackSchedule } from "@/lib/erpInsights/schedule";
 
@@ -41,6 +42,14 @@ async function runWorkspace(admin: SupabaseClient, tenantId: string, cfg: D365Co
       ? await runPushFenceProjects(admin, tenantId, run)
       : await runPull(admin, tenantId, entity, run);
     a.results.push({ tenant: tenantId, entity, error: res.error, counts: res.counts });
+  }
+  // Finance & Operations purchase orders, nightly, for a workspace that has Purchasing. Bounded by its own window and row cap.
+  if (a.daily && cfg.product === "fo" && cfg.schedule !== "off" && Date.now() <= a.deadline) {
+    const { data: t } = await admin.from("tenants").select("features").eq("id", tenantId).maybeSingle();
+    if ((t?.features as { purchasing?: boolean } | null)?.purchasing) {
+      const po = await readPurchaseOrders(admin, tenantId, { deadline: a.deadline, hardDeadline: a.hardDeadline });
+      a.results.push({ tenant: tenantId, entity: "purchase_orders", error: po.error, counts: { added: po.added, updated: po.updated, skipped: po.skipped } });
+    }
   }
   // After the pulls: sales orders that are not finished get their invoices (and, with the pull off, their status) read
   // again. A bounded batch per workspace, oldest check first. It runs when the Sales orders pull is on and due, or when

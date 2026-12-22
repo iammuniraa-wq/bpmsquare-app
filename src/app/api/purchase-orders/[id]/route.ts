@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requireTenantUser, getAuthUser } from "@/lib/supabase-server";
 import { diffForLog, logChange } from "@/lib/changeLog";
 import { getTenant } from "@/lib/tenant";
-import { cleanPoCommercial } from "@/lib/purchaseOrders/commercial";
+import { cleanPoCommercial, erpOwnedChanges, PO_ERP_OWNED } from "@/lib/purchaseOrders/commercial";
 import { poLinkProblem } from "@/lib/purchaseOrders/links";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -56,6 +56,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .from("purchase_orders")
     .select("*")
     .eq("id", id).eq("tenant_id", tenantId).maybeSingle();
+
+  if (before?.source === "d365") {
+    const owned = erpOwnedChanges(before as Record<string, unknown>, patch);
+    if (owned.length > 0) return NextResponse.json({ error: "This order comes from Dynamics 365. Change it there." }, { status: 409 });
+    for (const key of PO_ERP_OWNED) delete patch[key];
+  }
 
   const { data, error } = await supabase
     .from("purchase_orders")

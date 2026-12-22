@@ -30,6 +30,8 @@ type Props = {
    * renders a second time here, since this component otherwise shows every
    * field the registry knows about. */
   exclude?: string[];
+  /** Field keys shown but not editable on this record (a value another system owns). */
+  readOnly?: readonly string[];
 };
 
 /**
@@ -39,13 +41,14 @@ type Props = {
  * the fields at any time (never a read-only block plus a separate edit form
  * elsewhere on the page).
  */
-export default function ObjectSections({ objectType, record, patchUrl, onSaved, sectionExtras, exclude = [] }: Props) {
+export default function ObjectSections({ objectType, record, patchUrl, onSaved, sectionExtras, exclude = [], readOnly = [] }: Props) {
   const router = useRouter();
   const { sections: allSections, rules, loading } = useEffectiveFieldConfig(objectType);
   const excludeSet = new Set(exclude);
   const sections = allSections.map((section) => ({
     ...section,
-    fields: section.fields.filter((f) => !excludeSet.has(f.field_key)),
+    fields: section.fields.filter((f) => !excludeSet.has(f.field_key))
+      .map((f) => (readOnly.includes(f.field_key) ? { ...f, editable: false } : f)),
   })).filter((section) => section.fields.length > 0);
   const [editing, setEditing] = useState(false);
   const [values, setValues] = useState<Record<string, unknown>>({});
