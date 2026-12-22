@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requireFeature, getUserRole, getTenant, getTenantCurrency } from "@/lib/tenant";
 import { createAdminSupabase } from "@/lib/supabase-server";
 import { listMembersForPicker } from "@/lib/sales/opportunityServer";
-import { PO_COMMERCIAL_KEYS } from "@/lib/purchaseOrders/commercial";
+import { PO_COMMERCIAL_KEYS, PO_ERP_OWNED } from "@/lib/purchaseOrders/commercial";
 import SendPurchaseOrder from "./SendPurchaseOrder";
 import BuyerEntityFields from "./BuyerEntityFields";
 import { moneyFormatter } from "@/lib/currency";
@@ -74,16 +74,21 @@ export default async function PurchaseOrderDetailPage({
   const number = po.erp_id || po.ref;
   const companyName = tenant?.name || "our team";
 
-  const canReceive = !["received", "cancelled"].includes(po.status) && lines.some((l) => l.qty_received < l.qty_ordered);
+  const fromErp = po.source === "d365";
+  const canReceive = !fromErp && !["received", "cancelled"].includes(po.status) && lines.some((l) => l.qty_received < l.qty_ordered);
   const isDraft = po.status === "draft";
 
   const markSent: RecordAction = { label: "Mark as sent", endpoint: `/api/purchase-orders/${po.id}`, body: { status: "sent" }, errorText: "Failed to update status" };
   const actions: RecordAction[] = [
     {
       label: "Cancel order", endpoint: `/api/purchase-orders/${po.id}`, body: { status: "cancelled" }, danger: true,
-      hidden: ["draft", "cancelled", "received"].includes(po.status),
+      hidden: fromErp || ["draft", "cancelled", "received"].includes(po.status),
       confirm: { title: "Cancel this purchase order?", body: "It stays on record as cancelled — nothing is deleted.", confirmLabel: "Cancel PO", cancelLabel: "Keep it", tone: "danger" },
       errorText: "Failed to update status",
+    },
+    {
+      label: "Refresh from D365", endpoint: "/api/purchase-orders/from-d365", method: "POST", body: { number: po.erp_id ?? "" },
+      hidden: !fromErp || !po.erp_id, successText: "Read from Dynamics 365", errorText: "Could not read from Dynamics 365",
     },
   ];
 
@@ -92,7 +97,7 @@ export default async function PurchaseOrderDetailPage({
       backHref={ROUTES.purchaseOrders}
       backLabel="All purchase orders"
       title={po.ref}
-      meta={`Procurement${supplier?.name ? ` · ${supplier.name}` : ""}`}
+      meta={`Procurement${supplier?.name ? ` · ${supplier.name}` : ""}${fromErp ? ` · D365 ${po.erp_id}` : ""}`}
       status={<StatusPill label={STATUS_LABEL[po.status]} tone={STATUS_TONE[po.status]} />}
       primaryAction={
         <>
@@ -139,6 +144,7 @@ export default async function PurchaseOrderDetailPage({
               objectType="purchase_order"
               record={po as unknown as Record<string, unknown>}
               patchUrl={`/api/purchase-orders/${po.id}`}
+              readOnly={fromErp ? [...PO_ERP_OWNED] : undefined}
               exclude={["ref", ...(hasCommercial ? [] : COMMERCIAL_FIELDS)]}
             />
           ),

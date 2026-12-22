@@ -21,8 +21,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ error: "lines is required" }, { status: 400 });
   }
 
-  const { data: po } = await supabase.from("purchase_orders").select("id, ref, status").eq("id", id).eq("tenant_id", tenantId).maybeSingle();
+  const { data: po } = await supabase.from("purchase_orders").select("*").eq("id", id).eq("tenant_id", tenantId).maybeSingle();
   if (!po) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (po.source === "d365") return NextResponse.json({ error: "This order comes from Dynamics 365. Receive it there." }, { status: 409 });
   if (po.status === "cancelled" || po.status === "received") {
     return NextResponse.json({ error: `Cannot receive against a ${po.status} purchase order` }, { status: 409 });
   }

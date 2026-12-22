@@ -11,6 +11,16 @@ const ALLOWED = ["order_date", "expected_date", "notes", "terms", "custom_data"]
 // Buyer and company are workspace pointers, set on the record and never from a file.
 const FILE_COMMERCIAL = PO_COMMERCIAL_KEYS.filter((k) => k !== "buyer_id" && k !== "entity_id");
 
+// The column is absent while 0290 is pending, and then no order is from the ERP.
+async function erpOrderIds(supabase: Awaited<ReturnType<typeof requireTenantUser>>["supabase"], tenantId: string, ids: string[]) {
+  const found = new Set<string>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await supabase.from("purchase_orders").select("id").eq("tenant_id", tenantId).eq("source", "d365").in("id", ids.slice(i, i + 200));
+    for (const r of data ?? []) found.add(r.id as string);
+  }
+  return found;
+}
+
 export async function POST(request: NextRequest) {
   let supabase, tenantId;
   try {
@@ -56,9 +66,16 @@ export async function POST(request: NextRequest) {
     prepared.push({ rowNum, id, patch });
   }
 
-  if (prepared.length === 0) return NextResponse.json(summariseUpdate(outcomes));
+  const fromErp = await erpOrderIds(supabase, tenantId, prepared.map((p) => p.id));
+  const editable = prepared.filter((p) => {
+    if (!fromErp.has(p.id)) return true;
+    outcomes.push({ rowNum: p.rowNum, status: "failed", reason: "This order comes from Dynamics 365 and is changed there" });
+    return false;
+  });
+
+  if (editable.length === 0) return NextResponse.json(summariseUpdate(outcomes));
   const user = await getAuthUser();
-  return NextResponse.json(await updateRows(supabase, "purchase_orders", tenantId, prepared, outcomes, {
+  return NextResponse.json(await updateRows(supabase, "purchase_orders", tenantId, editable, outcomes, {
     objectType: "purchase_orders", labelField: "ref", actorId: user?.id, actorEmail: user?.email,
   }));
 }

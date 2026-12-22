@@ -1,5 +1,9 @@
 import Link from "next/link";
-import { requireFeature, getTenantCurrency } from "@/lib/tenant";
+import { requireFeature, getTenant, getTenantCurrency } from "@/lib/tenant";
+import { createAdminSupabase } from "@/lib/supabase-server";
+import { loadD365 } from "@/lib/connectors/d365/server";
+import Button from "@/components/ui/Button";
+import GetFromD365 from "./GetFromD365";
 import { moneyFormatter } from "@/lib/currency";
 import { requireWorkcenterView } from "@/lib/permissions";
 import { listPurchaseOrdersLive, type PurchaseOrderRow } from "@/lib/data/live";
@@ -44,6 +48,9 @@ export default async function PurchaseOrdersPage({
   const cfParams = colFilterQueryParams(colFilters);
   const { sort, dir } = readSortParams(params);
   const page = Math.max(1, Number(params.page) || 1);
+  const tenant = await getTenant();
+  const d365 = tenant ? await loadD365(createAdminSupabase(), tenant.id) : null;
+  const fromD365 = d365?.cfg.product === "fo";
   const rows = await listPurchaseOrdersLive();
 
   const statusFiltered = statusFilter && statusFilter !== "all" ? rows.filter((r) => r.po.status === statusFilter) : rows;
@@ -95,6 +102,7 @@ export default async function PurchaseOrdersPage({
       subtitle={`Procurement · ${rows.length} orders`}
       newLabel="Purchase Order"
       newHref={ROUTES.purchaseOrderNew}
+      newAction={fromD365 ? <><GetFromD365 /><Button href={ROUTES.purchaseOrderNew} variant="primary">+ New Purchase Order</Button></> : undefined}
       chips={chips}
       search={{
         value: q,
