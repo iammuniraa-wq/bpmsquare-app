@@ -1,4 +1,4 @@
-import { addDays, isDown, lineState, mouldLabel, weekdayOf } from "@/lib/productionPlan/rules";
+import { addDays, isDown, lineState, mouldLabel, tableLabel, weekdayOf } from "@/lib/productionPlan/rules";
 import { groupKeyOf, plannableDays, type PlanBuilding, type PlanCounts } from "@/lib/productionPlan/planners";
 import type { PlanEntry, PlanItem, PlanMould, PlanSettings, SiteNeed, Suggestion } from "@/lib/productionPlan/types";
 
@@ -111,7 +111,7 @@ export function bandColumns(moulds: readonly PlanMould[]): BandColumn[] {
   const pre = moulds.filter((m) => m.board === "precast" && m.active).sort((x, y) => (x.table_no ?? 1e9) - (y.table_no ?? 1e9) || (x.slot ?? "").localeCompare(y.slot ?? "") || x.sort_order - y.sort_order);
   for (const m of pre) {
     if (m.table_no === null) { extra.push({ key: m.id, label: mouldLabel(m), a: m, b: null }); continue; }
-    const col = tables.get(m.table_no) ?? { key: `t${m.table_no}`, label: String(m.table_no), a: null, b: null };
+    const col = tables.get(m.table_no) ?? { key: `t${m.table_no}`, label: tableLabel(m.table_no, [m]), a: null, b: null };
     tables.set(m.table_no, col);
     const wantsB = (m.slot ?? "").toUpperCase() === "B";
     if (wantsB && !col.b) col.b = m;

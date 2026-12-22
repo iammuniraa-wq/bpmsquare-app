@@ -1,4 +1,4 @@
-import { isDown } from "@/lib/productionPlan/rules";
+import { isDown, tableLabel } from "@/lib/productionPlan/rules";
 import type { PlanEntry, PlanItem, PlanMould, Suggestion } from "@/lib/productionPlan/types";
 
 // What each cell of the wall shows, as plain text tokens, so a cell that did not change is not drawn again.
@@ -17,7 +17,7 @@ export function wallRows(moulds: readonly PlanMould[]): { rows: Row[]; slots: nu
     if (m.table_no === null) loose.push(m);
     else tables.set(m.table_no, [...(tables.get(m.table_no) ?? []), m]);
   }
-  const rows: Row[] = [...tables].sort((a, b) => a[0] - b[0]).map(([n, list]) => ({ key: `t${n}`, label: String(n), numbered: true, moulds: list.sort((a, b) => natural.compare(a.slot ?? "", b.slot ?? "") || a.sort_order - b.sort_order) }));
+  const rows: Row[] = [...tables].sort((a, b) => a[0] - b[0]).map(([n, list]) => ({ key: `t${n}`, label: tableLabel(n, list), numbered: true, moulds: list.sort((a, b) => natural.compare(a.slot ?? "", b.slot ?? "") || a.sort_order - b.sort_order) }));
   loose.sort((a, b) => a.sort_order - b.sort_order || natural.compare(a.name, b.name));
   for (const m of loose) rows.push({ key: m.id, label: m.name, numbered: false, moulds: [m] });
   return { rows, slots: Math.max(1, ...rows.map((r) => (r.numbered ? r.moulds.length : 1))) };

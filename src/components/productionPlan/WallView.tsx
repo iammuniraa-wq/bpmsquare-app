@@ -38,7 +38,7 @@ export default function WallView() {
   const ctx = { entries: entriesAt, suggestions: suggestionsAt, moving, closed, today: data.today, itemById, visible, names };
 
   const block = (list: Row[]) => (
-    <div className={v.blk} style={{ ["--cols" as string]: days.length * slots, ["--lab" as string]: named ? "64px" : "26px" }}>
+    <div className={v.blk} style={{ ["--cols" as string]: days.length * slots, ["--lab" as string]: named ? "64px" : list.some((r) => r.label.length > 3) ? "36px" : "26px" }}>
       <span />
       {days.map((d) => (
         <span key={d} className={`${v.d} ${d === data.today ? v.now : ""} ${closed.has(d) ? v.shut : ""}`} style={{ gridColumn: `span ${slots}` }}>

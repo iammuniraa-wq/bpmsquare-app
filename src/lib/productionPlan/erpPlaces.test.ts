@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GROUP_TYPE, placeOf, plantFromErp, rangeLinks, sharedTables, splitPlaces, suggestBay } from "./erpPlaces";
-import { mouldLabel } from "./rules";
+import { mouldLabel, tableLabel } from "./rules";
 import { ordersOfEntry, placesOfOrders, tableOf, type PlacedPiece } from "./orderPlaces";
 import type { PlanMould } from "./types";
 
@@ -100,5 +100,13 @@ describe("plantFromErp", () => {
   it("labels a D365-named mould by its D365 name and a sample table by its number", () => {
     expect(mouldLabel(mould({ name: "T301A", table_no: 301, slot: "A" }))).toBe("T301A");
     expect(mouldLabel(mould({}))).toBe("1A");
+  });
+});
+
+describe("tableLabel", () => {
+  it("says T301 for a table whose moulds carry D365 names, the plain number otherwise", () => {
+    expect(tableLabel(301, [{ name: "T301A", table_no: 301 }, { name: "T301B", table_no: 301 }])).toBe("T301");
+    expect(tableLabel(14, [{ name: "Table 14 mould A", table_no: 14 }])).toBe("14");
+    expect(tableLabel(30, [{ name: "T301A", table_no: 30 }])).toBe("30");
   });
 });
