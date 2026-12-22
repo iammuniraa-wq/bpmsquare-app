@@ -18,6 +18,24 @@ export const PO_LINE_OPTIONAL = [
 
 type Row = Record<string, unknown>;
 
+/** Where F&O keeps the text of a delivery or payment terms code; the first entity set the environment answers is used. */
+export const TERM_SETS = { delivery: ["DeliveryTerms", "DeliveryTermsEntities"], payment: ["PaymentTerms", "PaymentTermsEntities"] } as const;
+
+/** The description of a terms code ("45D" -> "Net 45 Days") among the rows of a terms entity, or null. */
+export function termDescription(rows: Row[], code: string): string | null {
+  const want = code.trim().toLowerCase();
+  if (!want) return null;
+  for (const row of rows) {
+    const keys = Object.keys(row);
+    const isCode = keys.some((k) => !/desc/i.test(k) && typeof row[k] === "string" && (row[k] as string).trim().toLowerCase() === want);
+    if (!isCode) continue;
+    const descKey = keys.find((k) => /^description$/i.test(k)) ?? keys.find((k) => /description/i.test(k) && !/language|translat/i.test(k) && typeof row[k] === "string" && (row[k] as string).trim());
+    const text = descKey ? str(row[descKey], 200) : null;
+    return text && text.toLowerCase() !== want ? text : null;
+  }
+  return null;
+}
+
 const MAX_MONEY = 9_999_999_999.99;
 
 const str = (v: unknown, max: number): string | null => {

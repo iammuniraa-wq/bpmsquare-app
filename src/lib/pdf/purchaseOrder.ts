@@ -62,6 +62,14 @@ export function poTotals(po: PoPrintOrder, lines: PoPrintLine[], tax: TenantTaxC
   };
 }
 
+/** The vendor address on one line: an ERP address arrives with line breaks, and the city is not repeated when the address already holds it. */
+export function vendorAddress(v: Pick<PoPrintVendor, "address" | "city"> | null | undefined): string {
+  const parts = (v?.address ?? "").split(/\r?\n|,/).map((s) => s.trim()).filter(Boolean);
+  const city = v?.city?.trim();
+  if (city && !parts.some((p) => p.toLowerCase().includes(city.toLowerCase()))) parts.push(city);
+  return parts.join(", ");
+}
+
 export function poNumber(po: Pick<PoPrintOrder, "ref" | "erp_id">): string {
   return po.erp_id || po.ref;
 }
@@ -150,7 +158,7 @@ export function buildPurchaseOrderHtml(i: PoPrintInput): { html: string; headerH
 <div class="cur">Currency : ${esc(i.currency)}</div>
 <div class="vendor">
   <div class="h">To:</div>
-  ${rows([["Vendor", vendor?.name], ["Address", [vendor?.address, vendor?.city].filter(Boolean).join(", ")], ["Phone", vendor?.phone], ["Email", vendor?.email], ["Vendor VAT No", vendor?.vat]])}
+  ${rows([["Vendor", vendor?.name], ["Address", vendorAddress(vendor)], ["Phone", vendor?.phone], ["Email", vendor?.email], ["Vendor VAT No", vendor?.vat]])}
 </div>
 <table class="strip">
   <thead><tr><th>P.O DATE</th><th>Delivery Terms</th><th>Date Of delivery</th><th>PAYMENT TERMS</th></tr></thead>

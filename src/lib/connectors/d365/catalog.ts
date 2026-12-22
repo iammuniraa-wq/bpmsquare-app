@@ -26,7 +26,7 @@ const FO: Defaults = {
   },
   vendors: {
     enabled: true, entity_set: "VendorsV2", id_field: "VendorAccountNumber", key_field: "VendorAccountNumber",
-    field_map: { name: "VendorOrganizationName", city: "AddressCity", phone: "PrimaryPhoneNumber", email: "PrimaryEmailAddress" },
+    field_map: { name: "VendorOrganizationName", city: "AddressCity", phone: "PrimaryPhoneNumber", email: "PrimaryEmailAddress", address: "FormattedPrimaryAddress", gstin: "TaxExemptNumber" },
   },
   products: {
     enabled: true, entity_set: "ReleasedProductsV2", id_field: "ItemNumber", key_field: "ItemNumber",

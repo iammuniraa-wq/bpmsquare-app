@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
-import { buildPurchaseOrderHtml, poTotals, type PoPrintInput, type PoPrintLine } from "./purchaseOrder";
+import { buildPurchaseOrderHtml, poTotals, vendorAddress, type PoPrintInput, type PoPrintLine } from "./purchaseOrder";
 import { PO_PRINT_DEFAULTS, PO_PRINT_LIMITS, resolvePoPrint, sanitizePoPrint } from "./poPrint";
 import { PDF_TIPS } from "./tips";
 import { tipTextProblems } from "@/lib/infoTip";
@@ -143,5 +143,14 @@ describe("purchase order commercial fields", () => {
   });
   it("leaves empty values out of an insert, so a create works while the columns are missing", () => {
     expect(withoutEmpty({ delivery_terms: null, buyer_id: null })).toEqual({});
+  });
+});
+
+describe("vendorAddress", () => {
+  it("puts an ERP address on one line and does not repeat the city", () => {
+    expect(vendorAddress({ address: "Street Dammam\nSAU", city: "Dammam" })).toBe("Street Dammam, SAU");
+    expect(vendorAddress({ address: "Al-Jabal St.", city: "Al-Jubail" })).toBe("Al-Jabal St., Al-Jubail");
+    expect(vendorAddress({ address: null, city: "Al-Jubail" })).toBe("Al-Jubail");
+    expect(vendorAddress(null)).toBe("");
   });
 });
