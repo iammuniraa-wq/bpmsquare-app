@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { refInTenant } from "@/lib/tenantRef";
 import { revalidateTag } from "next/cache";
 import { requireTenantUser, getAuthUser } from "@/lib/supabase-server";
 import { encrypt, decrypt, decryptContact } from "@/lib/encryption";
@@ -42,6 +43,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       patch[key] = PII_FIELDS.has(key) ? encrypt(value as string | null) : value;
       patchPlaintext[key] = value;
     }
+  }
+  if ("account_id" in patch && (!patch.account_id || !(await refInTenant(supabase, "accounts", patch.account_id, tenantId)))) {
+    return NextResponse.json({ error: "Account not found" }, { status: 404 });
   }
 
   const { data: before } = await supabase

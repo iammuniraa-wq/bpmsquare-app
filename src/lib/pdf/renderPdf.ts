@@ -112,6 +112,27 @@ async function closeBrowser(browser: Browser): Promise<void> {
   if (how === "hung") browser.process?.()?.kill("SIGKILL");
 }
 
+// The caller's session goes to the app's own origin and nowhere else. A header set on the page would ride along on every
+// request it makes, including an image on a host a workspace admin typed in as a logo, which hands that host the session.
+// A browser cookie bound to the origin is sent only there.
+export function sessionCookiesFor(source: RenderPdfSource): { name: string; value: string; url: string }[] {
+  if (!source.cookie) return [];
+  const raw = source.kind === "url" ? source.url : /<base\s+href="([^"]+)"/i.exec(source.html)?.[1];
+  if (!raw) return [];
+  let origin: string;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return [];
+    origin = u.origin;
+  } catch {
+    return [];
+  }
+  return source.cookie.split(";").map((p) => p.trim()).flatMap((p) => {
+    const i = p.indexOf("=");
+    return i > 0 ? [{ name: p.slice(0, i), value: p.slice(i + 1), url: origin }] : [];
+  });
+}
+
 /** Nothing loads except data: URIs and https from the named hosts (the storage host a workspace's logo lives on). */
 export function allowHostsRule(hosts: string[]): (url: string) => boolean {
   const allow = new Set(hosts.map((h) => h.toLowerCase()));
@@ -217,7 +238,8 @@ async function printWith(browser: Browser, spec: RenderPdfSpec) {
       }
     });
   }
-  if (source.cookie) await page.setExtraHTTPHeaders({ cookie: source.cookie });
+  const cookies = sessionCookiesFor(source);
+  if (cookies.length) await page.setCookie(...cookies);
 
   if (source.kind === "url") {
     const res = await page.goto(source.url, { waitUntil: "networkidle0" });

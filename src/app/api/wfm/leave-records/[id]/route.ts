@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase-server";
 import { requireWfmSupervisor } from "@/lib/wfm/server";
+import { canApproveFor } from "@/lib/wfm/scope";
 
 
 // Capped per route, not via vercel.json. That config carried
@@ -25,6 +26,10 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   const { id } = await params;
 
   const admin = createAdminSupabase();
+  const { data: record } = await admin.from("wfm_leave_records").select("employee_id, date_from").eq("id", id).eq("tenant_id", tenantId).maybeSingle();
+  if (!record) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const allowed = await canApproveFor(ctx, record.employee_id as string, record.date_from as string);
+  if (!allowed.ok) return NextResponse.json({ error: allowed.reason }, { status: 403 });
   const { error } = await admin.from("wfm_leave_records").delete().eq("id", id).eq("tenant_id", tenantId);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true });

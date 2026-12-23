@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase-server";
+import { canApproveFor } from "@/lib/wfm/scope";
 import { requireWfmSupervisor } from "@/lib/wfm/server";
 import { wfmLeaveRecordsPayload } from "@/lib/wfm/bootstrap";
 import { resolveWfmScope } from "@/lib/wfm/scope";
@@ -70,6 +71,11 @@ export async function POST(request: NextRequest) {
   ]);
   if (!employee) return NextResponse.json({ error: "Unknown employee" }, { status: 400 });
   if (!leaveType) return NextResponse.json({ error: "Unknown leave type" }, { status: 400 });
+
+  // Same authority as approving a leave request: never your own, only inside your sites. A record here counts as
+  // granted leave in the monthly summary, so it must not be the way around an approval.
+  const allowed = await canApproveFor(ctx, employee_id, date_from);
+  if (!allowed.ok) return NextResponse.json({ error: allowed.reason }, { status: 403 });
 
   // Rules by employment type bind admin entry too, so Sick cannot be filed by accident for a type that is not offered it.
   const offeredError = await assertLeaveOffered(admin, tenantId, employee_id, leaveType, date_from);
