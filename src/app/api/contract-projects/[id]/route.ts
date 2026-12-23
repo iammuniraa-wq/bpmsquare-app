@@ -78,6 +78,12 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     else if (typeof a !== "string" || !(await accountInTenant(admin, tenantId, a))) return NextResponse.json({ error: "Account not found" }, { status: 404 });
     else patch.account_id = a;
   }
+  if ("manager_id" in body && (body.manager_id ?? null) !== (project.manager_id ?? null)) {
+    // The manager may send the project to D365, so only an admin or the current manager hands that over.
+    if (gate.req.role !== "admin" && project.manager_id !== gate.req.userId) {
+      return NextResponse.json({ error: "Only an admin or the project's manager can change the manager" }, { status: 403 });
+    }
+  }
   if ("manager_id" in body) {
     const m = body.manager_id;
     if (m === null || m === "") patch.manager_id = null;

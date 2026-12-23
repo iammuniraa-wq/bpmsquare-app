@@ -197,7 +197,11 @@ export async function approveExpense(req: SiteCtx, id: string, body: Record<stri
   if (typeof set.category_id === "string" && !category) return fail(422, "That category is not available");
   const lineKey = "line_key" in set ? (isUuid(set.line_key) ? (set.line_key as string) : null) : e.line_key;
   if ("line_key" in set && set.line_key && !(await lineKeyBelongs(req.admin, req.tenantId, e.project_id, set.line_key as string))) return fail(422, "That cost line is not on this project");
-  let inProject = e.amount_project_ccy;
+  // A project-currency figure only means something for a foreign-currency expense. In the project's own currency the
+  // stored amount is the figure: otherwise an approver could type a smaller one to stay under their limit.
+  const sameCurrency = e.currency === (project.currency ?? e.currency);
+  if (sameCurrency) delete set.amount_project_ccy;
+  let inProject = sameCurrency ? e.amount : e.amount_project_ccy;
   if ("amount_project_ccy" in set) {
     const n = typeof set.amount_project_ccy === "number" ? set.amount_project_ccy : Number(set.amount_project_ccy);
     if (!Number.isFinite(n) || n <= 0 || n > SITE_LIMITS.maxAmount) return fail(422, "The amount in the project currency is not valid");

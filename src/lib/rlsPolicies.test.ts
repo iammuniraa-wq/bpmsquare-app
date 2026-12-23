@@ -198,7 +198,7 @@ describe("credential tables are not member-writable (audit 2026-10-21)", () => {
     expect(bundle.replace(/\r\n/g, "\n")).toContain(file.replace(/\r\n/g, "\n").trim());
   });
 
-  it("0291 (quality): six tables have tenant_id, RLS and a SELECT policy and nothing that writes; quality_files has no policy", () => {
+  it("0291 (quality): five tables have tenant_id, RLS and a SELECT policy and nothing that writes; quality_files and quality_ncrs have no policy", () => {
     // A result, a sign-off and an approval are things a person has a reason to forge: every write is a service-role route.
     const file = readFileSync(path.join(DIR, "0291_quality.sql"), "utf8");
     const sql = file.replace(/--[^\n]*/g, "");
@@ -206,7 +206,8 @@ describe("credential tables are not member-writable (audit 2026-10-21)", () => {
       expect(sql, table).toMatch(new RegExp(`alter table ${table}\\s+enable row level security`));
       expect(new RegExp(`create table if not exists ${table} \\([^;]*tenant_id\\s+uuid not null references tenants\\(id\\)`).test(sql), `${table} has tenant_id`).toBe(true);
       const list = [...(policies.get(table)?.values() ?? [])];
-      if (table === "quality_files") { expect(list).toEqual([]); continue; }
+      // quality_ncrs carries cost for admins and approvers only: 0293 withdrew its member read.
+      if (table === "quality_files" || table === "quality_ncrs") { expect(list).toEqual([]); continue; }
       expect(list.map((p) => p.cmd), table).toEqual(["select"]);
       expect(list[0].text, table).toMatch(/tenant_id in \(select tenant_id from tenant_users where user_id = auth\.uid\(\)\)/);
     }

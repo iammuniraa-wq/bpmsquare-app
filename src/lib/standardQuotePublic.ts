@@ -38,7 +38,20 @@ export async function loadPublicStandardQuote(id: string, token: string) {
   const ext = await getExtension(tenant.slug);
   const frame: PdfFrame | null = tenant.config?.pdf_design ? await standardQuoteFrame({ ...tenant, company_info: tenant.company_info ?? {}, config: tenant.config ?? {} }, quote, acc, blocks, null) : null;
   const extras = frame ? await loadQuoteExtras(admin, tenantId, quote, sorted, blocks, ext) : undefined;
+  // Everything returned is serialised into the customer's page, so internal cost, margin checks and team notes stop here.
+  const ct = contact ? decryptContact(contact as Contact) : null;
   return {
-    tenant, quote, lines: sorted, account: acc, contact: contact ? decryptContact(contact as Contact) : null, template: tpl, blocks, frame, extras,
+    tenant,
+    quote: omit(quote, ["loss_reason", "loss_note", "owner_id"]),
+    lines: sorted.map((l) => omit(l, ["unit_cost", "cost_total", "pricing_flags", "margin_pct"])),
+    account: acc ? omit(acc, ["notes", "custom_data", "referred_by_account_id"]) : null,
+    contact: ct ? omit(ct, ["notes", "custom_data", "birthday", "linkedin_url"]) : null,
+    template: tpl, blocks, frame, extras,
   };
+}
+
+function omit<T extends object>(row: T, keys: string[]): T {
+  const out = { ...row } as Record<string, unknown>;
+  for (const k of keys) delete out[k];
+  return out as T;
 }

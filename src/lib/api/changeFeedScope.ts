@@ -64,7 +64,8 @@ const INTERNAL_FIELDS: Record<string, ReadonlySet<string>> = {
 const INTERNAL_FIELD_PREFIXES: Record<string, readonly string[]> = {
   opportunity_tenders: ["BOQ cost ", "BOQ price all"],
   // A project manager's typed estimate to go ("Forecast estimate to go (Material, 1.2)") is internal cost: never in the outbound feed.
-  contract_projects: ["Forecast "],
+  // Buy-out awards (supplier and amount), variations (contract value and cost), budget revisions and allocations are cost too.
+  contract_projects: ["Forecast ", "Package ", "Variation ", "Budget revision", "Allocated", "Costs copied"],
 };
 
 export function scopeForChangeType(objectType: string): string | null {
