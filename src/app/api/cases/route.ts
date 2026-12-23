@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { refInTenant } from "@/lib/tenantRef";
 import { revalidateTag } from "next/cache";
 import { requireTenantUser, getAuthUser } from "@/lib/supabase-server";
 import { firstFreeRef, nextSeqFromRefs } from "@/lib/refSeq";
@@ -29,6 +30,9 @@ export async function POST(request: NextRequest) {
   const { data: acct } = await supabase
     .from("accounts").select("id").eq("id", account_id).eq("tenant_id", tenantId).maybeSingle();
   if (!acct) return NextResponse.json({ error: "Account not found" }, { status: 404 });
+  if (!(await refInTenant(supabase, "technicians", assigned_to, tenantId))) {
+    return NextResponse.json({ error: "Technician not found" }, { status: 404 });
+  }
 
   // asset_ids comes straight from the request body -- verify each belongs to
   // this tenant before it's linked, same pattern as the invoices route uses

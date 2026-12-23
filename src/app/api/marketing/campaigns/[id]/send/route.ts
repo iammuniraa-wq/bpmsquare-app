@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { resolveCampaignContent } from "@/lib/marketingCampaignContent";
 import { Resend } from "resend";
 import { getAuthUser, createAdminSupabase } from "@/lib/supabase-server";
 import { plainCampaignConsent } from "@/lib/newsletter/send";
@@ -50,6 +51,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   // language per person, tracked links). Every other campaign continues below, unchanged.
   if (campaign.newsletter_version_id) return sendNewsletterBranch({ supabase, tenantId, campaign });
   if (!campaign.subject?.trim()) return NextResponse.json({ error: "Add a subject before sending" }, { status: 400 });
+  // The stored body is rebuilt here, not sent as stored: marketing_campaigns can be written outside the campaign routes,
+  // so the template (or the sanitised rich text) is what goes out under the workspace's name, never the raw column.
+  campaign.body = resolveCampaignContent({ template_id: campaign.template_id, custom_message: campaign.custom_message ?? "", subject: campaign.subject, html: campaign.body }).body;
   if (!campaign.body?.trim()) return NextResponse.json({ error: "Add a message before sending" }, { status: 400 });
 
   const { data: tenantRow } = await supabase.from("tenants").select("name, slug, company_info").eq("id", tenantId).single();

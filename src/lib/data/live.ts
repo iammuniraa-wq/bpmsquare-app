@@ -3,6 +3,7 @@ import { unstable_cache } from "next/cache";
 import { loadQuoteLayout } from "@/lib/standardQuoteLayout";
 import { createAdminSupabase, resolveViewerTenantId, getAuthUser } from "@/lib/supabase-server";
 import { decryptAccount, decryptContact, decrypt } from "@/lib/encryption";
+import { sanitizeRichText } from "@/lib/sanitizeHtml";
 import { getAccountNews, getBusinessNews, DEFAULT_NEWS_TOPICS, type AccountNewsItem } from "@/lib/data/news";
 import { getTenant } from "@/lib/tenant";
 import { getWfmLiveBoardSnapshot, requireWfm } from "@/lib/wfm/server";
@@ -879,8 +880,11 @@ async function getQuoteForTenant(id: string, tenantId: string) {
     authorized_by: { kind: wo.auth_kind as "quote" | "contract", id: wo.auth_id as string },
   })) as WorkOrder[];
 
+  // Sanitised on read as well as on write: the quotes table can be written outside the API routes, and this value is
+  // rendered as HTML on screen, in the PDF and on the customer's public link.
+  const q = quote as Quote & { scope_of_work?: string | null };
   return {
-    quote: quote as Quote,
+    quote: ("scope_of_work" in q ? { ...q, scope_of_work: sanitizeRichText(q.scope_of_work) } : q) as Quote,
     account: acc,
     contact,
     site: null,
@@ -901,7 +905,24 @@ export async function getQuoteByPublicTokenLive(id: string) {
   if (!row) return null;
   const tenantId = row.tenant_id as string;
   const result = await getQuoteForTenant(id, tenantId);
-  return result ? { ...result, tenantId } : null;
+  if (!result) return null;
+  // The customer's page is serialised into its HTML, so whatever is returned here is readable in page source. Margin
+  // checks, the loss reason, internal account notes and earlier revisions are for the team, not the customer.
+  const strip = <T extends object>(row: T, keys: string[]): T => {
+    const out = { ...row } as Record<string, unknown>;
+    for (const k of keys) delete out[k];
+    return out as T;
+  };
+  return {
+    ...result,
+    quote: strip(result.quote, ["loss_reason", "loss_note", "internal_notes"]),
+    account: result.account ? strip(result.account, ["notes", "custom_data", "referred_by_account_id"]) : null,
+    contact: result.contact ? strip(result.contact, ["notes", "custom_data", "birthday", "linkedin_url"]) : null,
+    lines: result.lines.map((l) => strip(l, ["pricing_flags", "unit_cost", "cost_price", "margin_pct"])),
+    revisions: [],
+    workOrders: [],
+    tenantId,
+  };
 }
 
 /** Minimal tenant fields needed to render a public quote PDF (company info, logo,

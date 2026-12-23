@@ -15,6 +15,7 @@ function fakePage() {
     setRequestInterception: async (on: boolean) => { log.page.push(`intercept:${on}`); },
     on: (_e: string, h: Handler) => { handler = h; },
     setExtraHTTPHeaders: async (h: unknown) => { log.page.push(`headers:${JSON.stringify(h)}`); },
+    setCookie: async (...c: unknown[]) => { log.page.push(`cookies:${JSON.stringify(c)}`); },
     goto: async (url: string, o: unknown) => { log.page.push(`goto:${url}:${JSON.stringify(o)}`); return { ok: () => navOk }; },
     setContent: async (html: string, o: unknown) => { log.page.push(`setContent:${html.length}:${JSON.stringify(o)}`); },
     evaluate: async () => { log.page.push("evaluate"); return published; },
@@ -29,7 +30,7 @@ vi.mock("puppeteer", () => ({ launch: (o: unknown) => launch(o) }));
 vi.mock("puppeteer-core", () => ({ launch: (o: unknown) => launch({ core: true, ...(o as object) }), defaultArgs: async (o: { args: string[] }) => ["--default", ...o.args] }));
 vi.mock("@sparticuz/chromium", () => ({ default: { args: ["--sparticuz"], executablePath: async () => "/tmp/chromium" } }));
 
-const { renderPdf, allowHostsRule, PdfNavigationError } = await import("./renderPdf");
+const { renderPdf, allowHostsRule, PdfNavigationError, sessionCookiesFor } = await import("./renderPdf");
 
 const margin = { top: "12mm", bottom: "12mm", left: "15mm", right: "15mm" };
 const request = (url: string) => {
@@ -55,12 +56,23 @@ describe("renderPdf: one document, the options the callers always used", () => {
 
   it("navigates with networkidle0 for a URL and forwards the session cookie only when there is one", async () => {
     await renderPdf({ source: { kind: "url", url: "https://app.test/a", cookie: "sb=1" }, margin, settle: false });
-    expect(log.page).toContain('headers:{"cookie":"sb=1"}');
+    expect(log.page).toContain('cookies:[{"name":"sb","value":"1","url":"https://app.test"}]');
+    expect(log.page.some((l) => l.startsWith("headers:"))).toBe(false);
     expect(log.page).toContain('goto:https://app.test/a:{"waitUntil":"networkidle0"}');
     log.page = [];
     await renderPdf({ source: { kind: "url", url: "https://app.test/b", cookie: "" }, margin, settle: false });
-    expect(log.page.some((l) => l.startsWith("headers:"))).toBe(false);
+    expect(log.page.some((l) => l.startsWith("headers:") || l.startsWith("cookies:"))).toBe(false);
     expect(log.page.includes("intercept:true")).toBe(false);
+  });
+
+  it("binds the session to the app origin only, never as a header every request carries", () => {
+    expect(sessionCookiesFor({ kind: "url", url: "https://acme.example.com/q/1/print", cookie: "sb-a=x=y; sb-b=2" })).toEqual([
+      { name: "sb-a", value: "x=y", url: "https://acme.example.com" },
+      { name: "sb-b", value: "2", url: "https://acme.example.com" },
+    ]);
+    expect(sessionCookiesFor({ kind: "html", html: '<head><base href="https://acme.example.com/"></head>', cookie: "sb=1" })).toEqual([{ name: "sb", value: "1", url: "https://acme.example.com" }]);
+    expect(sessionCookiesFor({ kind: "html", html: "<p>no base</p>", cookie: "sb=1" })).toEqual([]);
+    expect(sessionCookiesFor({ kind: "url", url: "javascript:alert(1)", cookie: "sb=1" })).toEqual([]);
   });
 
   it("sets HTML with the load event, the caller's timeout only when given", async () => {

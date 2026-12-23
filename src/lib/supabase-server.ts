@@ -80,6 +80,10 @@ export async function findOrCreateUserForInvite(
   }
 
   if (opts.password) {
+    // A platform admin row may still be matched by e-mail before its user_id is linked (isPlatformAdmin, proxy.ts), so a
+    // login created here with a password the caller chose would sign in as platform admin on every workspace.
+    const { data: reserved } = await admin.from("platform_admins").select("id").eq("email", wanted).maybeSingle();
+    if (reserved) return { error: "That address can't be given a password here. Send an invite instead." };
     const { data: created, error } = await admin.auth.admin.createUser({
       email,
       password: opts.password,

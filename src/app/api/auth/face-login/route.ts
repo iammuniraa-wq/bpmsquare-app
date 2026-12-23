@@ -93,23 +93,27 @@ export async function POST(request: NextRequest) {
   // the same generic message — no signal about which condition failed.
   const { data: employee } = await admin
     .from("employees")
-    .select("id, status")
+    .select("id, status, wfm_role")
     .eq("id", match.employeeId)
     .eq("tenant_id", tenantId)
     .maybeSingle();
   if (!employee || employee.status !== "active") {
     return refuse(`matched ${match.employeeId} but employee is ${employee ? employee.status : "not found in tenant"}`);
   }
+  // A photo is enough to pass this check (no liveness yet), so it only ever opens an employee's own punch login, never
+  // one that approves other people's hours or administers the workspace.
+  if (employee.wfm_role === "supervisor") return refuse(`matched ${match.employeeId} but supervisors sign in with a password`);
 
   const { data: membership } = await admin
     .from("tenant_users")
-    .select("user_id, is_locked, valid_from, valid_to")
+    .select("user_id, role, is_locked, valid_from, valid_to")
     .eq("tenant_id", tenantId)
     .eq("employee_id", match.employeeId)
     .maybeSingle();
   if (!membership || membership.is_locked) {
     return refuse(`matched ${match.employeeId} but ${membership ? "login is locked" : "no login is linked to this employee"}`);
   }
+  if (membership.role === "admin") return refuse(`matched ${match.employeeId} but admins sign in with a password`);
   const today = new Date().toISOString().slice(0, 10);
   if ((membership.valid_from && today < membership.valid_from) || (membership.valid_to && today > membership.valid_to)) {
     return refuse(`matched ${match.employeeId} but membership outside validity window`);
