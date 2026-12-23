@@ -103,6 +103,9 @@ export async function POST(request: NextRequest) {
   }
 
   const admin = createAdminSupabase();
+  // An unrestricted scope skips the subtree test above, so the id still has to be an employee of this workspace.
+  const { data: targetRow } = await admin.from("employees").select("id").eq("id", targetEmployeeId).eq("tenant_id", tenantId).maybeSingle();
+  if (!targetRow) return NextResponse.json({ error: "Unknown employee" }, { status: 400 });
   let autoSubject = subject?.trim() || "";
 
   if (anchor_type === "punch") {

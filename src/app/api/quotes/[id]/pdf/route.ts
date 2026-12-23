@@ -105,7 +105,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       settle: true,
       allowRequest: (url) =>
         url.startsWith("data:") || url.startsWith("blob:") ||
-        url.startsWith(origin) || allowedImages.has(url),
+        sameOrigin(url, origin) || allowedImages.has(url),
       // Worth a line: a logo silently vanishing from a customer-facing
       // quotation is how this went unnoticed until Vikas reported it.
       onBlocked: (url) => console.error(`quote pdf: blocked ${url.slice(0, 120)}`),
@@ -167,4 +167,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const detail = e instanceof Error ? e.message : String(e);
     return NextResponse.json({ error: `PDF generation failed: ${detail}` }, { status: 500 });
   }
+}
+
+// "https://app.host" is a prefix of "https://app.host.evil.tld/" and "https://app.host@evil.tld/"; compare origins.
+function sameOrigin(url: string, origin: string): boolean {
+  try { return new URL(url).origin === origin; } catch { return false; }
 }

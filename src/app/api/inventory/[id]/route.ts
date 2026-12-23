@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { refInTenant } from "@/lib/tenantRef";
 import { requireTenantUser, getAuthUser } from "@/lib/supabase-server";
 import { diffForLog, logChange } from "@/lib/changeLog";
 
@@ -41,6 +42,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const allowed = ["sku", "name", "description", "category", "uom", "supplier_id", "reorder_level", "unit_cost", "notes", "status", "custom_data"];
   const patch: Record<string, unknown> = {};
   for (const key of allowed) if (key in body) patch[key] = body[key];
+  if ("supplier_id" in patch && !(await refInTenant(supabase, "suppliers", patch.supplier_id, tenantId))) {
+    return NextResponse.json({ error: "Supplier not found" }, { status: 404 });
+  }
 
   const { data: before } = await supabase
     .from("inventory_items")

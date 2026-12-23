@@ -25,9 +25,9 @@ async function buildAuthUserIndex(admin: AdminClient): Promise<Map<string, { ema
 }
 
 export async function POST(request: NextRequest) {
-  let tenantId;
+  let tenantId, role;
   try {
-    ({ tenantId } = await requireTenantUser());
+    ({ tenantId, role } = await requireTenantUser());
   } catch (e: unknown) {
     const err = e as { status: number; message: string };
     return NextResponse.json({ error: err.message }, { status: err.status });
@@ -37,6 +37,8 @@ export async function POST(request: NextRequest) {
   // either -- the gate is the same question the nav and the v1 API ask.
   const gate = await assertObjectFeature(tenantId, "users");
   if (gate) return gate;
+  // Every login e-mail of the workspace: the same people who manage users may list them.
+  if (role !== "admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { filters = [] } = (await request.json()) as { filters?: ExportFilter[] };
 

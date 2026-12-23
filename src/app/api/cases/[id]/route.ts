@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { refInTenant } from "@/lib/tenantRef";
 import { revalidateTag } from "next/cache";
 import { requireTenantUser, createAdminSupabase, getAuthUser } from "@/lib/supabase-server";
 import { diffForLog, logChange } from "@/lib/changeLog";
@@ -56,6 +57,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const allowed = ["status", "priority", "description", "custom_data", "notes", "assigned_to", "complaint", "symptom", "equipment_label", "asset_ids"];
   const patch: Record<string, unknown> = {};
   for (const key of allowed) if (key in body) patch[key] = body[key];
+  if ("assigned_to" in patch && !(await refInTenant(supabase, "technicians", patch.assigned_to, tenantId))) {
+    return NextResponse.json({ error: "Technician not found" }, { status: 404 });
+  }
 
   // Keep the legacy single asset_id in sync with the new asset_ids array (primary = first).
   // asset_ids comes straight from the request body -- verify each belongs to
