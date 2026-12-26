@@ -56,6 +56,8 @@ export type ItemDetail = {
   rows: { key: string; state: RecordState; values: Record<string, string>; message: string | null }[];
   more: number;
   note: string | null; object: ObjectId | null;
+  /** The id of the item's own explanation; null = the general one. */
+  tip: string | null;
 };
 
 export type SayResult = {

@@ -1,6 +1,7 @@
 import type { ObjectId, ObjectView, ProposalItem, Scalar } from "../contract";
 import type { FileSummary } from "./store";
 import type { Recon } from "./recon";
+import type { ProjectRecon } from "./reconProject";
 import type { Issue } from "./entity";
 import type { Existence, ExistsRow, ExistsSummary } from "./existing";
 import type { PushItem } from "./push";
@@ -71,6 +72,9 @@ export type StepDetail = {
   manual: ManualLine[] | null;
   posting: { mode: "one" | "group" | null; lines: PostingLine[]; confirmed: boolean; missing: string[]; accounts: { number: string; name: string }[] } | null;
   recon: (Recon & { accepted: { reason: string; at: string; difference: number } | null; typed: Record<string, number> }) | null;
+  project_recon: (ProjectRecon & { accepted: { reason: string; at: string; difference: number } | null }) | null;
+  /** The id of the step's own explanation; null = the general one of its kind. */
+  tip: string | null;
   approved: { by: string | null; at: string | null } | null;
   can_approve: boolean;
   why_not: string | null;

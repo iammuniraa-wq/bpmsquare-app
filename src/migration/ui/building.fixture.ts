@@ -53,5 +53,5 @@ export const itemDetail = (over: Partial<ItemDetail> = {}): ItemDetail => ({
     { key: "N30", state: "new", values: { Name: "Net 30", Days: "30" }, message: null },
     { key: "N45", state: "refused", values: { Name: "Net 45", Days: "45" }, message: "D365 says the term does not exist." },
   ],
-  more: 0, note: null, object: null, ...over,
+  more: 0, note: null, object: null, tip: null, ...over,
 });

@@ -174,6 +174,24 @@ const steps: StepDef[] = [
     { id: "actest", label: "Activity estimates", detail: "Check the estimates on the work breakdown structure; they are planning data.", d365: "Project management and accounting > Projects > All projects > Plan > Work breakdown structure", on: "wbs" },
   ]),
 
+  // ---- opening position. One journal, never sent record by record: it has no key, so a second send would post twice.
+  entityStep({
+    id: "open", tip: "projectOpen", label: "Opening balances of projects", group: OPENING, on: "opening", cutover: true, journal: true, scope: "co",
+    // Not an entity name on purpose: it is never read and never sent.
+    entity: "Project beginning balances journal",
+    keys: ["ProjectID", "Kind", "CategoryId", "LineNumber"], optionalKeys: ["CategoryId"],
+    required: ["TransactionDate", "Amount", "LedgerAccount"],
+    extra: [n("Quantity", "Quantity"), n("SalesAmount", "Sales amount"), t("Description", "Description", { max: 60 })],
+    refs: [{ field: "ProjectID", item: "pma:prj" }, { field: "CategoryId", item: "pma:cat", match: "Category" }],
+    follows: { field: "ProjectID", item: "pma:prj" },
+    after: ["pma:prj", "pma:cat", "pma:post", "gl:jn"],
+    signals: { names: ["project.?(wip|opening|balances?)", "work.?in.?progress", "unbilled"], headings: ["projectid", "wip", "costamount", "ledgeraccount", "kind"] },
+  }),
+  manualStep("ohand", "Before the day", OPENING, undefined, [
+    { id: "unposted", label: "Unposted timesheets, journals and invoice proposals", detail: "Post or delete them in the old company before the day; half-finished documents are not moved.", d365: "Project management and accounting > Journals" },
+    { id: "estrev", label: "Estimates of the running period", detail: "Reverse them in the old company and run them again in the new one.", d365: "Project management and accounting > Periodic > Estimates" },
+  ], { on: "opening" }),
+  { id: "prec", kind: "reconcile", recon: "project", of: "pma:open", posting: "pma:post", tip: "projectRecon", label: "Project balances = ledger", group: "Sign-off", on: "opening", after: ["pma:open", "gl:tb"] },
 ];
 
 // The kinds of the journal are told in the template's "Fields" sheet through the column's name.
@@ -247,6 +265,10 @@ const coverage: CoverageItem[] = [
   hand("phand")("bud", "Project budgets", REC),
   hand("phand")("actest", "Activity estimates", REC),
 
+  ifYes("open", "Opening balances of projects", "Project management and accounting > Journals > Beginning balances", "opening"),
+  hand("ohand")("unposted", "Unposted documents", "Project management and accounting > Journals"),
+  hand("ohand")("estrev", "Estimates of the running period", "Project management and accounting > Periodic > Estimates"),
+  ifYes("prec", "Project balances = ledger", "Sign-off", "opening"),
 
   L("retterms", "Customer retention terms", P, { state: "otherModule", module: "Accounts receivable" }),
   L("oinv", "Open project invoices", "Opening position", { state: "otherModule", module: "Accounts receivable" }),

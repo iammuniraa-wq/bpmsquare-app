@@ -32,7 +32,7 @@ export function ItemBody({ detail, state, sourceCode, projectId, onState }: {
       <div className={s.itemHead}>
         {pill(item.label, item.tone)}
         {chip ? <span className={s.chip}>Comes from {chip}</span> : null}
-        <InfoTip label="records">{TIPS.itemRecords}</InfoTip>
+        <InfoTip label={detail.tip ? detail.label : "records"}>{TIPS[detail.tip as keyof typeof TIPS] ?? TIPS.itemRecords}</InfoTip>
       </div>
       {detail.note ? <p className={detail.state === "unread" ? s.warnLine : s.why}>{detail.note}</p> : null}
       <div className={s.filters} role="group" aria-label="Show records">
