@@ -62,6 +62,8 @@ export const TIPS = {
   leaveOut: "Untick what you do not want. Those answers or items are left out and asked about one by one.",
   reread: "A document is read once, when it is dropped. Questions added since then are only answered by reading it again.",
   splitMap: "Each value of the field goes to the companies you press. Every value needs at least one.",
+  inputs: "Where the values come from: the connected system, a file you drop, or a link the server collects. The other one is kept.",
+  link: "Google Drive, Dropbox and Box links shared with anyone, or any public https address that ends in a file.",
   whyWorkflow: "A workflow is drawn in D365's own editor and moves only by its export and import. No program writes one.",
   whySeqCodes: "D365 has no list for the codes themselves. Run its Generate wizard once per company.",
   whyUnposted: "Posting or deleting somebody's half-finished document is not a program's decision.",

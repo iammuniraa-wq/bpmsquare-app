@@ -268,3 +268,5 @@
 .dropCard [class*="fileRow"] { padding-inline: 0; }
 .dropCard { display: grid; gap: 4px; }
 .addr { margin: -6px 0 14px; font-size: 13.5px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.inputs { display: flex; flex-direction: column; gap: 6px; }
+.inputs input { max-width: 100%; }

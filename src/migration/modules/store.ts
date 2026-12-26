@@ -13,6 +13,10 @@ export type FileSummary = {
   pages?: number | null; sections?: { number: string; title: string; module: string }[]; taken?: number; refused?: number;
   /** A requirements document: the mark of the questions it was read against, and where its bytes are kept. */
   questions?: string; path?: string;
+  /** A file read from a link: the address sealed (never sent to the browser), its host and the store's name. */
+  link?: string; host?: string; store?: string;
+  /** A by-hand item's file: the item, and its first lines. */
+  item?: string; sample?: string[];
   /** A data file that could not be placed, or an entry of a zip that was skipped, and why. */
   note?: string | null;
 };

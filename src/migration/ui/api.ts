@@ -128,7 +128,10 @@ export const modulesApi = {
     if (!(await uploadToStaging(bucket, targets[0].path, targets[0].token, file))) throw new ApiError(`${file.name} could not be sent. Check the connection and try again.`, 0);
     return request<{ results: Intake[] }>("POST", `${p(id)}/modules/files/staged`, { path: targets[0].path, name: file.name, place: place ?? null });
   },
-  readFile: (id: string, fileId: string) => request<{ results: Intake[] }>("POST", `${p(id)}/modules/files/${encodeURIComponent(fileId)}/read`),
+  readFile: (id: string, fileId: string, confirm?: boolean) => request<{ results: Intake[] }>("POST", `${p(id)}/modules/files/${encodeURIComponent(fileId)}/read${confirm ? "?confirm=1" : ""}`),
+  /** The server collects the file behind the link. */
+  link: (id: string, url: string, place?: string) => request<{ results: Intake[] }>("POST", `${p(id)}/building/link`, { url, ...(place ? { place } : {}) }),
+  setInput: (id: string, module: string, step: string, input: "system" | "file" | "link") => request<{ ok: true }>("PUT", `${m(id, module)}/steps/${encodeURIComponent(step)}/input`, { input }),
   removeFile: (id: string, fileId: string) => request<{ ok: true }>("DELETE", `${p(id)}/modules/files/${encodeURIComponent(fileId)}`),
   module: (id: string, module: string) => request<ModuleView>("GET", m(id, module)),
   answer: (id: string, module: string, key: string, value: string | null) => request<ModuleView>("PUT", `${m(id, module)}/answers`, { key, value }),

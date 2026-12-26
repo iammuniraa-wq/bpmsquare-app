@@ -17,6 +17,7 @@ import { rereadFile } from "./modules";
 import { LoadError, startLoad as start } from "../runner/buildingLoad";
 import { holdsSignOff } from "../modules/buildInput";
 import { MIN_REASON } from "../modules/recon";
+import type { FileRow } from "../modules/store";
 
 import type { ApiDeps } from "./deps";
 import { assertEditable, assertOpen, projectOf, runningRun } from "./guard";
@@ -207,7 +208,7 @@ async function apply(deps: ApiDeps, p: ProjectRow, b: Built, card: Card, option:
   if (!effects) throw new ApiError(422, "That answer is not allowed");
   const again = effects.find((e) => e.do === "reread");
   if (again?.do === "reread") {
-    await rereadFile(deps, p.id, again.file);
+    await rereadFile(deps, p.id, again.file, new Request("http://migration.local/read", { method: "POST" }));
     return;
   }
   // "Not now" goes behind the other questions; with none to go behind, it is put away until the questions change again.
@@ -359,6 +360,7 @@ export async function getFloor(deps: ApiDeps, id: string, floorId: string | unde
   if (!isFloorId(floorId)) throw new ApiError(404, "Floor not found");
   const p = await projectOf(deps.store, id);
   const b = await build(deps, p);
+  const files = deps.modules ? await deps.modules.files(p.id) : [];
   const company = companyOf(b, url.searchParams.get("company"));
   const items = b.picture.items.filter((i) => i.floor === floorId && i.company === (company ?? i.company));
   const refused = (item: string): number => (b.input.load?.refusals ?? []).filter((r) => `${r.module}:${r.step}` === item && r.company === company).reduce((n, r) => n + r.records.length, 0);
@@ -377,9 +379,15 @@ export async function getFloor(deps: ApiDeps, id: string, floorId: string | unde
         object: def?.kind === "object" ? def.object : null,
       };
     }),
-    hand: b.hand.filter((h) => h.floor === floorId).map((h) => ({ id: h.id, module: h.module, step: h.step, item: h.item, label: h.label, path: h.path, link: h.link, done: h.done, by: h.by, at: h.at, ...(h.reason ? { reason: h.reason } : {}), ...(h.assist ? { assist: h.assist } : {}) })),
+    hand: b.hand.filter((h) => h.floor === floorId).map((h) => ({ id: h.id, module: h.module, step: h.step, item: h.item, label: h.label, path: h.path, link: h.link, done: h.done, by: h.by, at: h.at, ...(h.reason ? { reason: h.reason } : {}), ...(h.assist ? { assist: h.assist } : {}), ...fileOf(files, h.module, h.step, h.item) })),
     not_used: b.picture.items.filter((i) => i.floor === floorId && i.company === (company ?? i.company) && i.state === "off").map((i) => ({ id: i.id, label: i.label, why: i.note ?? "" })),
   };
+}
+
+/** The newest file given for a by-hand item. */
+function fileOf(files: readonly FileRow[], module: string, step: string, item: string): Pick<FloorView["hand"][number], "file"> {
+  const f = files.filter((x) => x.module === module && x.step === step && x.summary.item === item).pop();
+  return f ? { file: { id: f.id, name: f.name, rows: f.row_count, host: f.summary.host ?? null, sample: f.summary.sample ?? [] } } : {};
 }
 
 const STATES: readonly RecordState[] = ["new", "same", "differs", "left_alone", "refused"];
@@ -436,7 +444,18 @@ export async function getItem(deps: ApiDeps, id: string, module: string | undefi
     }
   }
   const filtered = want ? out.filter((r) => r.state === want) : out;
+  let input: ItemDetail["input"];
+  if (def?.kind === "entity") {
+    const row = b.steps.get(item.id);
+    const given = row?.row_count ? (await modulesOf(deps).files(p.id)).filter((f) => f.module === item.module && f.step === item.step && !f.summary.item).pop() : undefined;
+    const system = b.evidence[item.id]?.source != null;
+    input = {
+      use: row?.extra.input ?? (row?.row_count ? "file" : system ? "system" : "file"), system,
+      file: row?.row_count ? { name: given?.name ?? row.file_name ?? "File", rows: row.row_count, host: given?.summary.host ?? null } : null,
+    };
+  }
   return {
+    ...(input ? { input } : {}),
     id: item.id, module: item.module, step: item.step, label: item.label, company, state: item.unread ? "unread" : item.state, how: item.how, source: item.source, counts, columns,
     rows: filtered.slice(0, MAX_ROWS), more: Math.max(0, filtered.length - MAX_ROWS), note: item.note, object: def?.kind === "object" ? def.object : null, tip: def?.tip ?? null,
   };

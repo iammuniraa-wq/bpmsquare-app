@@ -60,7 +60,7 @@ async function call(method: string, path: string, body?: unknown) {
   const init: RequestInit = { method, headers: {} };
   if (body instanceof FormData) init.body = body;
   else if (body !== undefined) { init.body = JSON.stringify(body); (init.headers as Record<string, string>)["content-type"] = "application/json"; }
-  const res = await handle(new Request(`https://app.example.com/api/migration/${path}`, init), path.split("/"), gate());
+  const res = await handle(new Request(`https://app.example.com/api/migration/${path}`, init), path.split("?")[0].split("/"), gate());
   const text = await res.clone().text();
   let json: any = null;
   try { json = JSON.parse(text); } catch { /* a download */ }
@@ -340,5 +340,59 @@ describe("a requirements document read against older questions", () => {
     d = { ...deps(), store: memoryStore("tenant-b", { world, now: () => clock }) } as ApiDeps;
     d.modules = memoryModuleStore(d.store);
     expect((await call("POST", `projects/${id}/modules/files/${f.id}/read`)).status).toBe(404);
+  });
+});
+
+describe("a link", () => {
+  const URL_ = "https://drive.google.com/file/d/1AbCdEfGhIjKl/view";
+  let content = "";
+  const linked = () => {
+    content = csv([["Name", "Description"], ["CASH", "Cash"]]);
+    d.readLink = vi.fn(async () => ({ name: "methods.csv", bytes: new TextEncoder().encode(content), store: "Google Drive", host: "drive.google.com" }));
+  };
+
+  it("lands in the same intake as a dropped file, with the place, and the address never comes back", async () => {
+    linked();
+    const r = await call("POST", `projects/${id}/building/link`, { url: URL_, place: "ar:mop" });
+    expect(r.status).toBe(200);
+    expect(r.body.results[0]).toMatchObject({ kind: "data", placed: { step: "mop" }, rows: 1 });
+    const list = await call("GET", `projects/${id}/modules`);
+    expect(list.body.files[0]).toMatchObject({ name: "methods.csv", linked: true, summary: { host: "drive.google.com", store: "Google Drive" } });
+    expect(list.text).not.toContain("1AbCdEfGhIjKl");
+    expect((await d.modules!.files(id))[0].summary.link).toBe(`sealed:${URL_}`);
+    expect((await d.modules!.step(id, "ar", "mop"))?.extra.input).toBe("link");
+  });
+
+  it("is read again, and replaces nothing before the change has been shown", async () => {
+    linked();
+    await call("POST", `projects/${id}/building/link`, { url: URL_, place: "ar:mop" });
+    const [f] = (await call("GET", `projects/${id}/modules`)).body.files;
+    content = csv([["Name", "Description"], ["CASH", "Cash"], ["BANK", "Bank"]]);
+    const first = await call("POST", `projects/${id}/modules/files/${f.id}/read`);
+    expect(first.body.results[0]).toMatchObject({ changed: true });
+    expect(first.body.results[0].note).toContain("rows 1 → 2");
+    expect((await d.modules!.step(id, "ar", "mop"))?.row_count).toBe(1);
+    const [now] = (await call("GET", `projects/${id}/modules`)).body.files;
+    await call("POST", `projects/${id}/modules/files/${now.id}/read?confirm=1`);
+    expect((await d.modules!.step(id, "ar", "mop"))?.row_count).toBe(2);
+  });
+
+  it("switches back to the system without losing the rows", async () => {
+    linked();
+    await call("POST", `projects/${id}/building/link`, { url: URL_, place: "ar:mop" });
+    expect((await call("PUT", `projects/${id}/modules/ar/steps/mop/input`, { input: "system" })).status).toBe(200);
+    expect((await d.modules!.step(id, "ar", "mop"))).toMatchObject({ row_count: 1, extra: { input: "system", input_set: true } });
+    expect((await call("PUT", `projects/${id}/modules/gl/steps/dim/input`, { input: "link" })).status).toBe(422);
+  });
+
+  it("keeps the values given for a by-hand item beside it and says why a link failed", async () => {
+    linked();
+    const r = await call("POST", `projects/${id}/building/link`, { url: URL_, place: "gl:glhand:sysacc" });
+    expect(r.body.results[0]).toMatchObject({ placed: { module: "gl", step: "glhand" }, rows: 1 });
+    expect((await d.modules!.files(id))[0].summary).toMatchObject({ item: "sysacc", sample: ["CASH · Cash"] });
+    d.readLink = async () => { throw new Error("The address could not be reached"); };
+    const bad = await call("POST", `projects/${id}/building/link`, { url: URL_ });
+    expect(bad.status).toBe(422);
+    expect(bad.text).toContain("could not be reached");
   });
 });

@@ -5,6 +5,7 @@ import { Button, InfoTip, Select } from "../host/ui";
 import type { Intake, ModulesView } from "../modules/views";
 import { errorText, modulesApi, needsUpdate } from "./api";
 import { TIPS } from "./tips";
+import { LinkField } from "./InputControl";
 import { plural } from "./words";
 import s from "./migration.module.css";
 import m from "./modules.module.css";
@@ -21,7 +22,7 @@ export function tooBig(file: { size: number; name: string }): string | null {
   return file.size > MAX_FILE ? `${file.name} is larger than 25 MB. Save only the finance sections of a document, or send the files of a zip one by one.` : null;
 }
 
-type Row = { key: string; name: string; text: string; choices: Intake["choices"]; file: File | null; fileId: string | null; again?: boolean };
+type Row = { key: string; name: string; text: string; choices: Intake["choices"]; file: File | null; fileId: string | null; again?: boolean; changed?: boolean };
 
 /** One line per file: what it is and where it went. A file the server could not place carries its choice of step until it is placed. */
 export function fileRows(data: ModulesView | null, results: { intake: Intake; file: File | null }[]): Row[] {
@@ -30,15 +31,15 @@ export function fileRows(data: ModulesView | null, results: { intake: Intake; fi
   for (const { intake, file } of results) {
     const stored = data?.files.some((f) => f.name === intake.name);
     // A transient result is shown only while it still needs an action or the file was refused (nothing is stored for it).
-    if (stored && !intake.choices.length) continue;
+    if (stored && !intake.choices.length && !intake.changed) continue;
     seen.add(intake.name);
-    out.push({ key: `t:${intake.name}`, name: intake.name, text: intake.note ?? "Not placed", choices: intake.choices, file, fileId: data?.files.find((f) => f.name === intake.name)?.id ?? null });
+    out.push({ key: `t:${intake.name}`, name: intake.name, text: intake.note ?? "Not placed", choices: intake.choices, file, fileId: data?.files.find((f) => f.name === intake.name)?.id ?? null, changed: intake.changed });
   }
   for (const f of data?.files ?? []) {
     if (seen.has(f.name)) continue;
     const detail = f.kind === "data" ? ` · ${plural(f.rows, "row")}, ${plural(f.columns, "column")}` : f.summary.pages ? ` · ${f.summary.pages} pages` : "";
     const taken = f.kind === "requirements" ? ` · ${plural(f.summary.taken ?? 0, "answer")} taken${f.summary.refused ? ` · ${f.summary.refused} refused` : ""}` : "";
-    out.push({ key: f.id, name: f.name, text: `${kindLabel(f)}${detail}${taken}`, choices: [], file: null, fileId: f.id, again: !!f.stored && !!data?.ai });
+    out.push({ key: f.id, name: f.name, text: `${kindLabel(f)}${detail}${taken}`, choices: [], file: null, fileId: f.id, again: (!!f.stored && !!data?.ai) || !!f.linked });
   }
   return out;
 }
@@ -70,10 +71,27 @@ export default function DropZone({ id, data, onChanged, onUpdate, bare }: { id: 
     await onChanged();
   };
 
-  const readAgain = async (fileId: string, name: string) => {
+  const readAgain = async (fileId: string, name: string, confirm?: boolean) => {
     setError(null);
     setBusy(name);
-    try { await modulesApi.readFile(id, fileId); } catch (e) { setError(errorText(e)); }
+    try {
+      const { results: got } = await modulesApi.readFile(id, fileId, confirm);
+      setResults((r) => [...r.filter((x) => x.intake.name !== name), ...got.map((g) => ({ intake: g, file: null }))]);
+    } catch (e) { setError(errorText(e)); }
+    setBusy(null);
+    await onChanged();
+  };
+
+  const readLink = async (url: string) => {
+    setError(null);
+    setBusy("the link");
+    try {
+      const { results: got } = await modulesApi.link(id, url);
+      setResults((r) => [...r.filter((x) => !got.some((g) => g.name === x.intake.name)), ...got.map((g) => ({ intake: g, file: null }))]);
+    } catch (e) {
+      if (needsUpdate(e)) onUpdate();
+      else setError(errorText(e));
+    }
     setBusy(null);
     await onChanged();
   };
@@ -97,6 +115,10 @@ export default function DropZone({ id, data, onChanged, onUpdate, bare }: { id: 
         <Button variant={bare && rows.length ? "secondary" : "primary"} loading={!!busy} disabled={!!busy} onClick={() => input.current?.click()}>{bare && rows.length ? "Add files" : "Choose files"}</Button>
         <input ref={input} type="file" multiple hidden accept=".pdf,.docx,.xlsx,.xlsm,.csv,.tsv,.txt,.zip" aria-label="Choose files" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; void send(f); }} />
       </div>
+      <div className={m.inline}>
+        <LinkField busy={!!busy} onRead={(url) => void readLink(url)} />
+        <InfoTip label="Read link">{TIPS.link}</InfoTip>
+      </div>
       {shown.map((r) => (
         <div key={r.key} className={m.fileRow}>
           <div><b>{r.name}</b><small>{r.text}</small></div>
@@ -110,7 +132,7 @@ export default function DropZone({ id, data, onChanged, onUpdate, bare }: { id: 
             </div>
           ) : r.fileId ? (
             <div className={m.inline}>
-              {r.again ? <Button size="sm" disabled={!!busy} onClick={() => void readAgain(r.fileId as string, r.name)}>Read again</Button> : null}
+              {r.again ? <Button size="sm" disabled={!!busy} onClick={() => void readAgain(r.fileId as string, r.name, r.changed)}>{r.changed ? "Replace" : "Read again"}</Button> : null}
               <Button size="sm" disabled={!!busy} onClick={() => void modulesApi.removeFile(id, r.fileId as string).then(onChanged).catch((e) => setError(errorText(e)))}>Remove</Button>
             </div>
           ) : <span />}

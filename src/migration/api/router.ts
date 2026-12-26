@@ -100,6 +100,7 @@ async function projectRoute(c: Ctx): Promise<Response> {
     if (rest.length === 2 && b === "later" && m === "POST") return pass(await building.later(deps, id, request));
     if (rest.length === 2 && b === "say" && m === "POST") return pass(await building.sayIt(deps, id, request));
     if (rest.length === 2 && b === "load" && m === "POST") return pass(await building.load(deps, id, request));
+    if (rest.length === 2 && b === "link" && m === "POST") return pass(await modules.linkFile(deps, id, request));
     if (rest.length === 2 && b === "hand" && m === "POST") return pass(await building.hand(deps, id, request));
     if (rest.length === 3 && b === "floors" && m === "GET") return pass(await building.getFloor(deps, id, d, url));
     if (rest.length === 4 && b === "items" && m === "GET") return pass(await building.getItem(deps, id, d, rest[3], url));
@@ -140,7 +141,7 @@ async function modulesRoute(c: Ctx): Promise<Response> {
     if (!b && m === "POST") return pass(await modules.dropFiles(deps, id, request));
     if (b === "prepare" && !d && m === "POST") return pass(await modules.prepareStaged(deps, id, request));
     if (b === "staged" && !d && m === "POST") return pass(await modules.readStaged(deps, id, request));
-    if (b && d === "read" && m === "POST") return pass(await modules.rereadFile(deps, id, b));
+    if (b && d === "read" && m === "POST") return pass(await modules.rereadFile(deps, id, b, request));
     if (b && !d && m === "DELETE") return pass(await modules.deleteFile(deps, id, b));
     return no();
   }
@@ -173,6 +174,7 @@ async function modulesRoute(c: Ctx): Promise<Response> {
       case "confirm": return pass(await steps.confirmPosting(deps, id, a, d));
     }
   }
+  if (m === "PUT" && e === "input") return pass(await modules.setInput(deps, id, a, d, request));
   if (m === "PUT" && e === "move") return pass(await tabs.setMove(deps, id, a, d, request));
   if (m === "POST" && e === "fix") return pass(await tabs.fixCorrection(deps, id, a, d, request));
   if (m === "PATCH" && e === "proposal") return pass(await steps.patchProposal(deps, id, a, d, request));
