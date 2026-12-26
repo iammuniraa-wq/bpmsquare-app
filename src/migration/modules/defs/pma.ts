@@ -173,6 +173,8 @@ const steps: StepDef[] = [
     after: ["pma:fund", "pma:grp", "pma:cal", "ar:cust", "gl:taxg"], follows: { field: "ProjectContractID", item: "pma:con" },
     refs: [{ field: "ProjectGroup", item: "pma:grp", match: "ProjectGroup" }, { field: "CustomerAccount", item: "ar:cust", match: "CustomerAccount" }, { field: "SalesTaxGroup", item: "gl:taxg", match: "TaxGroupCode" }],
     extra: [t("ProjectContractID", "Project contract"), t("CustomerAccount", "Customer account"), t("ProjectStage", "Project stage"), d("ProjectedStartDate", "Projected start date"), t("Calendar", "Working calendar"), t("SalesTaxGroup", "Sales tax group"), t("ParentProjectID", "Parent project")],
+    // UNVERIFIED: the stage names of this D365. The card shows the stage it found, so a person confirms what "finished" means.
+    leaveOut: { field: "ProjectStage", values: ["Finished", "Completed"] },
     signals: { names: ["^projects?$", "project.?(list|master)"], headings: ["projectid", "projectname", "projectgroup", "projectstage"] },
   }),
   item(undefined, {

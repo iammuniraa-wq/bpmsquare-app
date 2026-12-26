@@ -70,6 +70,11 @@ export const splitText = {
   all: label("Everyone to every company"),
 };
 
+export const finishedText = {
+  some: (n: number, stages: string): Words => W(n === 1 ? "1 finished project. Leave it out?" : `${n} finished projects. Leave them out?`, `Stage: ${stages.slice(0, 80)}. A project with a balance stays.`),
+  which: (): Words => W("Which projects are finished?", "Pick the stage that means finished. A project with a balance stays."),
+};
+
 export const fixText = {
   long: (n: number, field: string, max: number): Words => (n === 1
     ? W(`One ${field.toLowerCase()} is longer than D365 takes. Is this short version right?`, `D365 takes ${max} characters. The old value was cut at the last whole word.`)

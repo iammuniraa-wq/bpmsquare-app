@@ -121,7 +121,7 @@ export default function FloorCardView({ projectId, view, sourceCode, busy, openH
             const counts = itemCounts(i);
             return (
               <button key={i.id} type="button" className={s.itemRow} onClick={() => onItem(i.module, i.step)}>
-                <span className={s.itemName}>{i.label}{counts ? <small>{counts}</small> : null}{(i.state === "unread" || i.state === "wait") && i.note ? <small className={s.refusal}>{i.note}</small> : null}</span>
+                <span className={s.itemName}>{i.label}{counts ? <small>{counts}</small> : null}{i.left_out ? <small>{num(i.left_out)} left out, you chose this</small> : null}{i.kept_balance ? <small>{num(i.kept_balance)} finished, kept: still has a balance</small> : null}{(i.state === "unread" || i.state === "wait") && i.note ? <small className={s.refusal}>{i.note}</small> : null}</span>
                 {chip ? <span className={s.chip}>{chip}</span> : null}
                 {pill(chipOf.label, chipOf.tone)}
               </button>

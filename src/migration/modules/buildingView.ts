@@ -40,7 +40,7 @@ export type FloorView = {
   cards: { id: string; title: string; answered: string | null; may_change: boolean }[];
   items: {
     id: string; module: ModuleId; step: string; label: string; state: ItemState; how: How; source: SourceKind | null;
-    records: number; new: number; same: number; differs: number; left_alone: number; refused: number;
+    records: number; new: number; same: number; differs: number; left_alone: number; refused: number; /** Left out as finished, by a person's choice; finished but kept for the money on them. */ left_out?: number; kept_balance?: number;
     note: string | null; object: ObjectId | null;
   }[];
   hand: { id: string; module: ModuleId; step: string; item: string; label: string; path: string; link: string | null; done: boolean; by: string | null; at: string | null; reason?: string; assist?: import("./buildInput").HandAssist;

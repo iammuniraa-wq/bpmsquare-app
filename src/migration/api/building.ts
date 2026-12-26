@@ -375,7 +375,7 @@ export async function getFloor(deps: ApiDeps, id: string, floorId: string | unde
       const def = b.defs.find((d) => d.id === i.module)?.steps.find((s) => s.id === i.step);
       return {
         id: i.id, module: i.module, step: i.step, label: i.label, state: i.unread ? "unread" as const : i.state, how: i.how, source: i.source, records: i.records,
-        new: i.counts.new, same: i.counts.same, differs: i.counts.differs, left_alone: i.counts.left_alone, refused: refused(i.id), note: i.note,
+        new: i.counts.new, same: i.counts.same, differs: i.counts.differs, left_alone: i.counts.left_alone, refused: refused(i.id), note: i.note, ...(i.left_out ? { left_out: i.left_out } : {}), ...(i.kept_balance ? { kept_balance: i.kept_balance } : {}),
         object: def?.kind === "object" ? def.object : null,
       };
     }),
@@ -389,6 +389,9 @@ function fileOf(files: readonly FileRow[], module: string, step: string, item: s
   const f = files.filter((x) => x.module === module && x.step === step && x.summary.item === item).pop();
   return f ? { file: { id: f.id, name: f.name, rows: f.row_count, host: f.summary.host ?? null, sample: f.summary.sample ?? [] } } : {};
 }
+
+const finishedLine = (i: { left_out?: number; kept_balance?: number }): string | null =>
+  [i.left_out ? `${i.left_out} left out, you chose this` : "", i.kept_balance ? `${i.kept_balance} finished, kept: still has a balance` : ""].filter(Boolean).join(" · ") || null;
 
 const STATES: readonly RecordState[] = ["new", "same", "differs", "left_alone", "refused"];
 
@@ -457,7 +460,7 @@ export async function getItem(deps: ApiDeps, id: string, module: string | undefi
   return {
     ...(input ? { input } : {}),
     id: item.id, module: item.module, step: item.step, label: item.label, company, state: item.unread ? "unread" : item.state, how: item.how, source: item.source, counts, columns,
-    rows: filtered.slice(0, MAX_ROWS), more: Math.max(0, filtered.length - MAX_ROWS), note: item.note, object: def?.kind === "object" ? def.object : null, tip: def?.tip ?? null,
+    rows: filtered.slice(0, MAX_ROWS), more: Math.max(0, filtered.length - MAX_ROWS), note: item.note ?? finishedLine(item), object: def?.kind === "object" ? def.object : null, tip: def?.tip ?? null,
   };
 }
 
