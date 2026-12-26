@@ -1,6 +1,6 @@
 import type { Scalar } from "../contract";
 import type { Card, CardRule, Decision, DecisionDetail, Effect, Option, Start } from "./cardTypes";
-import { confirmText, decideText, differsText, disagreeText, fixText, flowText, gapText, handText, label, sameText, setupText, sharedText, splitText, sub } from "./cardText";
+import { confirmText, decideText, differsText, disagreeText, fixText, flowText, gapText, handText, label, rereadText, sameText, setupText, sharedText, splitText, sub } from "./cardText";
 import { compareToTarget, type Compared } from "./compare";
 import { scopeOf } from "./copy";
 import { compareOne, keyText, type OneCompared, type Row } from "./compare";
@@ -40,6 +40,10 @@ export type CardsInput = {
   docAnswers?: readonly DocAnswerRow[];
   /** Every stored decision of the project, oldest first. A row with no option is "ask me later". */
   decisions: readonly Decision[];
+  /** The kept requirements documents, when this workspace can have them read again. */
+  documents?: readonly { id: string; name: string; questions: string | null }[];
+  /** The mark of the questions as they are now. */
+  questionsNow?: string;
   load?: {
     /** "module:step|company" read back as loaded. */
     loaded?: readonly string[];
@@ -61,8 +65,10 @@ export type ItemView = {
   kind: StepDef["kind"]; state: ItemState; how: How; source: SourceKind | null; scope: Scope | null;
   records: number; counts: { new: number; same: number; differs: number; left_alone: number };
   plan: Plan | null; compared: Compared | null; one: OneCompared | null;
-  /** Why it is not used, in words. */
+  /** Why it is not used, or why its list was not read, in words. */
   note: string | null;
+  /** D365 did not give the list: nothing is known about what it holds. */
+  unread: boolean;
 };
 export type Picture = { items: ItemView[]; cards: Card[]; answered: string[]; effects: Effect[]; answers: Map<string, { value: string; from: string }> };
 
@@ -207,7 +213,7 @@ export function buildPicture(inp: CardsInput): Picture {
     if (it.step.kind === "object" && inp.excluded?.includes(it.step.object)) return "Not moved in this migration";
     if (s.kind === "entity" || s.kind === "object") {
       const e = ev(it.id);
-      if (start === "copy" && counted(it) === 0 && !e.file.length) return `${inp.source?.name ?? "The source"} has none`;
+      if (start === "copy" && e.listFound !== false && counted(it) === 0 && !e.file.length) return `${inp.source?.name ?? "The source"} has none`;
     }
     return null;
   };
@@ -274,11 +280,12 @@ export function buildPicture(inp: CardsInput): Picture {
         plan: { hasSource, problems: plan?.problems.length ?? 0, differsOpen: decidedDiffers ? 0 : differsOpen },
       });
       void keep;
+      const notGiven = !off && !handByDecision.has(it.id) && e.listFound === false ? (e.listMessage ?? "D365 did not give this list.") : null;
       views.push({
         id: it.id, module: it.module, step: it.step.id, label: it.step.label, floor: it.floor, company: t.code, kind: it.step.kind, state, how, source: plan?.source ?? null, scope,
         records: plan?.rows.length ?? 0,
         counts: { new: compared?.counts.new ?? 0, same: compared?.counts.same ?? 0, differs: compared?.counts.differs ?? 0, left_alone: compared?.counts.extra ?? 0 },
-        plan, compared, one, note: off,
+        plan, compared, one, note: off ?? notGiven, unread: notGiven !== null,
       });
     }
   }
@@ -327,6 +334,16 @@ export function buildPicture(inp: CardsInput): Picture {
     add([3, 0, 0], {
       id: "setup:build:day", rule: "setup", module: "build", floor: null, company: null, ...setupText.day(),
       options: [opt("day", "Open name and day", [{ do: "open", panel: "day" }], ["day", "date", "open"])], counts: {}, records: 0, blocks: true, later: true, info: "setup",
+    });
+  }
+
+  const stale = (inp.documents ?? []).find((d) => d.questions !== inp.questionsNow && !decided.has(`reread:build:${d.id}:${inp.questionsNow}`));
+  if (stale) {
+    const w = rereadText.card(stale.name);
+    add([-1, 0, 0], {
+      id: `reread:build:${stale.id}:${inp.questionsNow}`, rule: "reread", module: "build", floor: null, company: null, ...w,
+      options: [opt("again", rereadText.again, [{ do: "reread", file: stale.id }], ["read", "again", "yes"]), opt("later", rereadText.notNow, [{ do: "later" }], ["not now", "later", "no", "skip"])],
+      counts: {}, records: 0, blocks: false, later: false, info: "reread",
     });
   }
 

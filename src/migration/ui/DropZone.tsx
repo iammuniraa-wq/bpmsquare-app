@@ -21,7 +21,7 @@ export function tooBig(file: { size: number; name: string }): string | null {
   return file.size > MAX_FILE ? `${file.name} is larger than 25 MB. Save only the finance sections of a document, or send the files of a zip one by one.` : null;
 }
 
-type Row = { key: string; name: string; text: string; choices: Intake["choices"]; file: File | null; fileId: string | null };
+type Row = { key: string; name: string; text: string; choices: Intake["choices"]; file: File | null; fileId: string | null; again?: boolean };
 
 /** One line per file: what it is and where it went. A file the server could not place carries its choice of step until it is placed. */
 export function fileRows(data: ModulesView | null, results: { intake: Intake; file: File | null }[]): Row[] {
@@ -38,7 +38,7 @@ export function fileRows(data: ModulesView | null, results: { intake: Intake; fi
     if (seen.has(f.name)) continue;
     const detail = f.kind === "data" ? ` · ${plural(f.rows, "row")}, ${plural(f.columns, "column")}` : f.summary.pages ? ` · ${f.summary.pages} pages` : "";
     const taken = f.kind === "requirements" ? ` · ${plural(f.summary.taken ?? 0, "answer")} taken${f.summary.refused ? ` · ${f.summary.refused} refused` : ""}` : "";
-    out.push({ key: f.id, name: f.name, text: `${kindLabel(f)}${detail}${taken}`, choices: [], file: null, fileId: f.id });
+    out.push({ key: f.id, name: f.name, text: `${kindLabel(f)}${detail}${taken}`, choices: [], file: null, fileId: f.id, again: !!f.stored && !!data?.ai });
   }
   return out;
 }
@@ -66,6 +66,14 @@ export default function DropZone({ id, data, onChanged, onUpdate, bare }: { id: 
         else setError(errorText(e));
       }
     }
+    setBusy(null);
+    await onChanged();
+  };
+
+  const readAgain = async (fileId: string, name: string) => {
+    setError(null);
+    setBusy(name);
+    try { await modulesApi.readFile(id, fileId); } catch (e) { setError(errorText(e)); }
     setBusy(null);
     await onChanged();
   };
@@ -101,7 +109,10 @@ export default function DropZone({ id, data, onChanged, onUpdate, bare }: { id: 
               <Button size="sm" disabled={!pick[r.name] || !!busy} onClick={() => void send([r.file as File], pick[r.name])}>Place</Button>
             </div>
           ) : r.fileId ? (
-            <Button size="sm" onClick={() => void modulesApi.removeFile(id, r.fileId as string).then(onChanged).catch((e) => setError(errorText(e)))}>Remove</Button>
+            <div className={m.inline}>
+              {r.again ? <Button size="sm" disabled={!!busy} onClick={() => void readAgain(r.fileId as string, r.name)}>Read again</Button> : null}
+              <Button size="sm" disabled={!!busy} onClick={() => void modulesApi.removeFile(id, r.fileId as string).then(onChanged).catch((e) => setError(errorText(e)))}>Remove</Button>
+            </div>
           ) : <span />}
         </div>
       ))}

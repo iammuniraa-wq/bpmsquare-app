@@ -20,6 +20,8 @@ export type ApiDeps = {
   ai?(call: { system: string; prompt: string; schema: Record<string, unknown>; /** PDFs the model reads itself. */ documents?: { pdfBase64: string }[] }): Promise<unknown>;
   /** The module files, answers and step states of a project. Absent where the SQL of the modules cannot be used (tests that do not need it). */
   modules?: ModuleStore;
+  /** Whether the workspace has AI switched on. Absent = `ai` alone decides. */
+  aiOn?(): Promise<boolean>;
   /** Reads a requirements document (PDF or Word) for the AI. Only the real host knows how. */
   readDocument?(name: string, bytes: Uint8Array): Promise<RequirementsInput>;
   /** Large files: the browser sends them to a private bucket and the server reads them back by path. Absent where there is no storage (tests). */
@@ -28,6 +30,8 @@ export type ApiDeps = {
     prepare(projectId: string, names: string[]): Promise<{ path: string; token: string }[]>;
     fetch(projectId: string, path: string): Promise<Uint8Array>;
     remove(projectId: string, path: string): Promise<void>;
+    /** Keeps bytes in the project's folder and returns their path. */
+    put(projectId: string, name: string, bytes: Uint8Array): Promise<string>;
   };
 };
 

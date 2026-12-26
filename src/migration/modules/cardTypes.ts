@@ -6,7 +6,7 @@ import type { ModuleId, SourceKind } from "./types";
 export type Start = "copy" | "fresh" | "move";
 
 export type CardRule =
-  | "setup" | "same" | "confirm" | "disagree" | "decide" | "gap" | "split" | "fix" | "differs" | "shared" | "refusal" | "hand" | "signoff" | "next" | "done";
+  | "setup" | "same" | "confirm" | "disagree" | "decide" | "gap" | "split" | "fix" | "differs" | "shared" | "refusal" | "hand" | "signoff" | "next" | "done" | "reread";
 
 export type Effect =
   | { do: "answer"; module: ModuleId; key: string; value: string }
@@ -21,6 +21,8 @@ export type Effect =
   | { do: "assign"; item: string; by: "all" | { field: string; map: Record<string, string[]> } }
   | { do: "keep"; item: string; company: string; side: "d365" | "plan" }
   | { do: "retry" }
+  /** The stored requirements document is read again. */
+  | { do: "reread"; file: string }
   | { do: "open"; panel: "connection" | "companies" | "files" | "day" | "hand" }
   /** "I do these later": the card is answered, nothing else changes. */
   | { do: "later" }

@@ -5,6 +5,7 @@ import { MODULES } from "./defs";
 
 const words: T.Words[] = [
   T.setupText.sql(), T.setupText.connect(), T.setupText.companies(), T.setupText.source(), T.setupText.read("SRC", ["NEW1", "NEW2"], 400, 7), T.setupText.day(),
+  T.rereadText.card("Finance requirements of the client.pdf"),
   T.sameText.all(12, "SRC"), T.sameText.one("Terms of payment", "SRC"), T.confirmText.all(9),
   T.disagreeText.question("Postings in foreign currencies?", ["Document: Yes", "SRC: No"]), T.disagreeText.item("Customers", ["file", "doc"]),
   T.decideText.asked("Bring ledger history, or only the balances?"), T.decideText.per("Fill the empty fields?", "NEW1"),

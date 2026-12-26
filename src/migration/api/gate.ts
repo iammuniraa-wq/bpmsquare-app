@@ -21,6 +21,7 @@ function build(p: Parts, db: ReturnType<Parts["host"]["serviceDb"]>, tenantId: s
     seal: p.host.seal, unseal: p.host.unseal,
     now: () => new Date(),
     ai: session ? (call) => p.host.askAi(session, call) : undefined,
+    aiOn: session ? () => p.host.aiEnabled(session) : undefined,
     modules,
     readDocument: (name, bytes) => p.docs.readRequirements(name, bytes),
     staging: session
@@ -29,6 +30,7 @@ function build(p: Parts, db: ReturnType<Parts["host"]["serviceDb"]>, tenantId: s
           prepare: (projectId, names) => p.host.stagingPrepare(session, projectId, names),
           fetch: (projectId, path) => p.host.stagingFetch(session, projectId, path),
           remove: (projectId, path) => p.host.stagingRemove(session, projectId, path),
+          put: (projectId, name, bytes) => p.host.stagingPut(session, projectId, name, bytes),
         }
       : undefined,
     audit: async (n) => {

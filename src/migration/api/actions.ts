@@ -4,7 +4,7 @@ import { planCheck, planRead, planRun } from "../runner/plan";
 import { tick } from "../runner/tick";
 import type { ApiDeps } from "./deps";
 import { ApiError, bool, oneOf, readJson, str } from "./http";
-import { assertAnswered, assertOpen, projectOf, runningRun } from "./guard";
+import { assertAnswered, assertOpen, projectOf, runningRun, removeStoredFiles } from "./guard";
 import { signCheck, projectView, tickKey, totalsView } from "./view";
 
 export const TICK_BUDGET_MS = 45_000;
@@ -93,6 +93,7 @@ export async function clear(deps: ApiDeps, id: string) {
   if (p.stage === "cleared") throw new ApiError(409, "The data of this migration has already been cleared");
   if (await runningRun(deps.store, p.id)) throw new ApiError(409, "A run is going. Stop it before clearing the data");
   await deps.store.stopJobs(p.id);
+  await removeStoredFiles(deps, p.id);
   await deps.store.clearData(p.id);
   await deps.store.updateProject(p.id, { stage: "cleared" });
   await deps.audit({ id: p.id, label: label(p), action: "update", note: "Data cleared" });

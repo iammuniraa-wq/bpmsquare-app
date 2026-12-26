@@ -128,6 +128,7 @@ export const modulesApi = {
     if (!(await uploadToStaging(bucket, targets[0].path, targets[0].token, file))) throw new ApiError(`${file.name} could not be sent. Check the connection and try again.`, 0);
     return request<{ results: Intake[] }>("POST", `${p(id)}/modules/files/staged`, { path: targets[0].path, name: file.name, place: place ?? null });
   },
+  readFile: (id: string, fileId: string) => request<{ results: Intake[] }>("POST", `${p(id)}/modules/files/${encodeURIComponent(fileId)}/read`),
   removeFile: (id: string, fileId: string) => request<{ ok: true }>("DELETE", `${p(id)}/modules/files/${encodeURIComponent(fileId)}`),
   module: (id: string, module: string) => request<ModuleView>("GET", m(id, module)),
   answer: (id: string, module: string, key: string, value: string | null) => request<ModuleView>("PUT", `${m(id, module)}/answers`, { key, value }),

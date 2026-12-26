@@ -5,7 +5,7 @@ import { MODULE_BY_ID, MODULES, isModuleId } from "../modules/defs";
 import { prereqStatus, stepStatus, summarise, loadGate, type Context } from "../modules/engine";
 import { coverageRows, loadGroups, notDoneHere } from "../modules/coverage";
 import { dataEvidence, docAnswers, mayReplace, sourceChip } from "../modules/evidence";
-import { READ_SCHEMA, READ_SYSTEM, readPrompt, sectionsOf } from "../modules/ai";
+import { questionsPrint, READ_SCHEMA, READ_SYSTEM, readPrompt, sectionsOf } from "../modules/ai";
 import { isShared } from "../modules/copy";
 import { exactMapping, fieldsOf, mergeRules } from "../modules/entity";
 import { unzip, ZipError } from "../modules/unzip";
@@ -14,7 +14,7 @@ import type { Answer, ModuleDef, StepDef, StepRow } from "../modules/types";
 import type { FileView, Intake, ModuleCard, ModulesView, ModuleView, NotDoneItem, PrereqView, QuestionView, StepView, WhatView } from "../modules/views";
 import type { ApiDeps } from "./deps";
 import { ApiError, idParam, list, oneOf, readJson, str } from "./http";
-import { assertChangeable, projectOf } from "./guard";
+import { assertChangeable, assertOpen, projectOf, runningRun } from "./guard";
 import * as files from "./files";
 import { objectView } from "./view";
 import { OBJECT_BY_ID } from "../model/objects";
@@ -69,7 +69,7 @@ const stepLabel = (module: string | null, step: string | null): string | null =>
   return def && step ? def.steps.find((s) => s.id === step)?.label ?? null : null;
 };
 const fileView = (f: FileRow): FileView => ({
-  id: f.id, name: f.name, kind: f.kind, size: f.size, module: f.module, step: f.step, step_label: stepLabel(f.module, f.step), rows: f.row_count, columns: f.columns.length, summary: f.summary, created_at: f.created_at,
+  id: f.id, name: f.name, kind: f.kind, size: f.size, module: f.module, step: f.step, step_label: stepLabel(f.module, f.step), rows: f.row_count, columns: f.columns.length, summary: { ...f.summary, path: undefined }, created_at: f.created_at, stored: !!f.summary.path,
 });
 
 export async function listModules(deps: ApiDeps, id: string): Promise<ModulesView> {
@@ -122,7 +122,35 @@ async function companyOf(deps: ApiDeps, p: ProjectRow): Promise<string> {
   return c?.old_code ?? "MAIN";
 }
 
-async function readRequirements(deps: ApiDeps, p: ProjectRow, store: ModuleStore, name: string, bytes: Uint8Array, existing: Map<string, Answer>): Promise<Intake> {
+/** A file already in storage; `kept` says it stays there. */
+type Staged = { path: string; kept: boolean };
+
+async function keepBytes(deps: ApiDeps, projectId: string, name: string, bytes: Uint8Array, staged: Staged | null): Promise<string | null> {
+  if (staged) {
+    staged.kept = true;
+    return staged.path;
+  }
+  if (!deps.staging) return null;
+  try {
+    return await deps.staging.put(projectId, name, bytes);
+  } catch (e) {
+    console.error("Migration: a requirements document could not be kept", e);
+    return null;
+  }
+}
+
+/** A confirmation given on other answers would override the new ones, so it is asked again. The same answers stay confirmed. */
+async function askAgainIfChanged(store: ModuleStore, projectId: string, file: string, answers: readonly { module: string; key: string; value: string | null }[]): Promise<void> {
+  if ((await store.pending(projectId)) !== null) return;
+  const key = `c:confirm:build:${file}`;
+  const old = (await store.decisions(projectId)).find((d) => d.module === "build" && d.key === key);
+  if (!old) return;
+  const mark = (list: readonly { module: string; key: string; value: string | null }[]): string => list.map((a) => `${a.module}.${a.key}=${a.value}`).sort().join(";");
+  const confirmed = (old.detail?.effects ?? []).flatMap((e) => (e.do === "answer" ? [e] : []));
+  if (mark(confirmed) !== mark(answers.filter((a) => a.value !== null))) await store.deleteAnswer(projectId, "build", key);
+}
+
+async function readRequirements(deps: ApiDeps, p: ProjectRow, store: ModuleStore, name: string, bytes: Uint8Array, existing: Map<string, Answer>, staged: Staged | null): Promise<Intake> {
   if (!deps.ai || !deps.readDocument) throw new ApiError(503, "AI is not available here, so the document cannot be read");
   if (bytes.length > MAX_DOC) throw new ApiError(413, "The document is larger than 25 MB");
   let doc: Awaited<ReturnType<NonNullable<ApiDeps["readDocument"]>>>;
@@ -141,7 +169,11 @@ async function readRequirements(deps: ApiDeps, p: ProjectRow, store: ModuleStore
   let taken = 0;
   for (const a of read.answers) if (await keepAnswer(store, p.id, a.module, { key: a.key, value: a.value, source: a.source }, existing, deps.userId)) taken += 1;
   const sections = sectionsOf(raw);
-  await store.saveFile(p.id, { name, kind: "requirements", size: bytes.length, module: null, step: null, row_count: 0, columns: [], summary: { pages: doc.kind === "pdf" ? doc.pages : null, sections, taken, refused: read.refused.length } }, deps.userId);
+  const oldPath = (await store.files(p.id)).find((f) => f.name === name)?.summary.path ?? null;
+  const path = await keepBytes(deps, p.id, name, bytes, staged);
+  await askAgainIfChanged(store, p.id, name, read.answers);
+  await store.saveFile(p.id, { name, kind: "requirements", size: bytes.length, module: null, step: null, row_count: 0, columns: [], summary: { pages: doc.kind === "pdf" ? doc.pages : null, sections, taken, refused: read.refused.length, questions: questionsPrint(MODULES), ...(path ? { path } : {}) } }, deps.userId);
+  if (oldPath && oldPath !== path) await deps.staging?.remove(p.id, oldPath).catch(() => undefined);
   await deps.audit({ id: p.id, label: p.name, action: "update", note: `Modules: read ${name}, ${taken} answers taken, ${read.refused.length} refused for want of a quote` });
   return { name, kind: "requirements", placed: null, rows: 0, answers: taken, refused: read.refused.length, note: null, choices: [] };
 }
@@ -199,11 +231,11 @@ async function readData(deps: ApiDeps, p: ProjectRow, store: ModuleStore, name: 
   return { name, kind: "data", placed: { module: def.id, step: step.id, label: step.label }, rows: parsed.rows.length, answers: taken, refused: 0, note, choices: [] };
 }
 
-async function intakeOne(deps: ApiDeps, p: ProjectRow, store: ModuleStore, name: string, bytes: Uint8Array, place: string | null, existing: Map<string, Answer>, depth: number): Promise<Intake[]> {
+async function intakeOne(deps: ApiDeps, p: ProjectRow, store: ModuleStore, name: string, bytes: Uint8Array, place: string | null, existing: Map<string, Answer>, depth: number, staged: Staged | null = null): Promise<Intake[]> {
   const kind = kindOfName(name);
   const short = name.split(/[\\/]/).pop() ?? name;
   try {
-    if (kind === "requirements") return [await readRequirements(deps, p, store, short, bytes, existing)];
+    if (kind === "requirements") return [await readRequirements(deps, p, store, short, bytes, existing, staged)];
     if (kind === "data") return [await readData(deps, p, store, short, bytes, place, existing)];
     if (kind === "archive") {
       if (depth > 0) return [{ name: short, kind: "other", placed: null, rows: 0, answers: 0, refused: 0, note: "A zip inside a zip is not opened.", choices: [] }];
@@ -268,7 +300,7 @@ export async function prepareStaged(deps: ApiDeps, id: string, request: Request)
   return { bucket: staging.bucket, targets: await staging.prepare(p.id, names) };
 }
 
-/** Reads one staged file as if it had been dropped, and removes it from storage whatever happens. */
+/** Reads one staged file as if it had been dropped. It is removed from storage unless it is kept as a requirements document. */
 export async function readStaged(deps: ApiDeps, id: string, request: Request): Promise<{ results: Intake[] }> {
   const p = await projectOf(deps.store, id);
   const store = modulesOf(deps);
@@ -283,12 +315,32 @@ export async function readStaged(deps: ApiDeps, id: string, request: Request): P
   } catch (e) {
     throw e instanceof ApiError ? e : new ApiError(404, text(e));
   }
+  const staged: Staged = { path, kept: false };
   try {
     if (bytes.length > MAX_DOC) return { results: [{ name, kind: "other", placed: null, rows: 0, answers: 0, refused: 0, note: "The file is larger than 25 MB.", choices: [] }] };
-    return { results: await intakeOne(deps, p, store, name, bytes, place, await existingAnswers(store, p.id), 0) };
+    return { results: await intakeOne(deps, p, store, name, bytes, place, await existingAnswers(store, p.id), 0, staged) };
   } finally {
-    await staging.remove(p.id, path).catch(() => undefined);
+    if (!staged.kept) await staging.remove(p.id, path).catch(() => undefined);
   }
+}
+
+/** Reads a kept requirements document once more, against the questions as they are now. */
+export async function rereadFile(deps: ApiDeps, id: string, fileId: string): Promise<{ results: Intake[] }> {
+  const p = await projectOf(deps.store, id);
+  assertOpen(p);
+  if (await runningRun(deps.store, p.id)) throw new ApiError(409, "A load is going. Stop it before reading again");
+  const store = modulesOf(deps);
+  const file = (await store.files(p.id)).find((f) => f.id === idParam(fileId, "File") && f.kind === "requirements");
+  if (!file) throw new ApiError(404, "File not found");
+  const path = file.summary.path;
+  if (!path) throw new ApiError(409, "This file was not kept. Drop it again.");
+  let bytes: Uint8Array;
+  try {
+    bytes = await stagingOf(deps).fetch(p.id, path);
+  } catch {
+    throw new ApiError(404, "The stored file is gone. Drop it again.");
+  }
+  return { results: [await readRequirements(deps, p, store, file.name, bytes, await existingAnswers(store, p.id), { path, kept: false })] };
 }
 
 export async function deleteFile(deps: ApiDeps, id: string, fileId: string): Promise<{ ok: true }> {
@@ -297,6 +349,7 @@ export async function deleteFile(deps: ApiDeps, id: string, fileId: string): Pro
   const gone = await store.deleteFile(p.id, idParam(fileId, "File"));
   if (!gone) throw new ApiError(404, "File not found");
   await store.deleteAnswersOfFile(p.id, gone.name);
+  if (gone.summary.path) await deps.staging?.remove(p.id, gone.summary.path).catch(() => undefined);
   if (gone.module && gone.step && isModuleId(gone.module)) {
     const step = MODULE_BY_ID[gone.module].steps.find((s) => s.id === gone.step);
     const row = await store.step(p.id, gone.module, gone.step);

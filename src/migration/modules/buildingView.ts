@@ -24,7 +24,7 @@ export type BuildingView = {
   card: (Card & { recommended: boolean }) | null;
   dots: { answered: number; open: number };
   undo: { label: string } | null;
-  reading: { state: "none" | "reading" | "waiting" | "done" | "old" | "failed"; done: number; lists: number; at: string | null; wait_s: number | null; message: string | null };
+  reading: { state: "none" | "reading" | "waiting" | "done" | "old" | "failed"; done: number; lists: number; at: string | null; wait_s: number | null; message: string | null; failed?: number; not_given?: string[] };
   run: { id: string; state: "running" | "waiting" | "stopped"; floor: FloorId | null; item: string | null; wait_s: number | null } | null;
   may_load: boolean;
   /** One line, said under the disabled button. */

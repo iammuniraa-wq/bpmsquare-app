@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ITEM_PILL, announce, countOf, dotsOf, faceOf, floorSummary, floorWithHand, hasEffect, isLocalOption, itemCounts, lookShare, pinsOf, leaveOutId, leaveOutKind, leftOutLine, needsFiles, placeholderFor, skeletonFloors, splitComplete, sourceChip, waitLine } from "./buildingLogic";
+import { ITEM_PILL, announce, countOf, dotsOf, faceOf, floorSummary, floorWithHand, hasEffect, isLocalOption, itemCounts, lookShare, notGivenLine, pinsOf, leaveOutId, leaveOutKind, leftOutLine, needsFiles, placeholderFor, skeletonFloors, splitComplete, sourceChip, waitLine } from "./buildingLogic";
 import { ITEM_STATES, card, floorCards, option, view } from "./building.fixture";
 
 const reading = (state: "none" | "reading" | "waiting" | "done" | "old" | "failed", over = {}) => ({ state, done: 3, lists: 61, at: null, wait_s: null, message: null, ...over });
@@ -160,5 +160,14 @@ describe("starts, left-out answers and the split map", () => {
     expect(splitComplete({ a: [] }, ["N", "S"])).toBe(false);
     expect(splitComplete({ a: ["X"] }, ["N", "S"])).toBe(false);
     expect(splitComplete({}, ["N"])).toBe(false);
+  });
+});
+
+describe("the line about lists D365 did not give", () => {
+  const reading = { state: "done" as const, done: 58, lists: 58, at: null, wait_s: null, message: null };
+  it("counts and names them, and says nothing when every list was given", () => {
+    expect(notGivenLine({ ...reading, failed: 1, not_given: ["Retentions held"] })).toBe("57 of 58 lists read · 1 not given: Retentions held");
+    expect(notGivenLine({ ...reading, failed: 0 })).toBeNull();
+    expect(notGivenLine(reading)).toBeNull();
   });
 });

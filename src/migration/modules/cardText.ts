@@ -31,6 +31,12 @@ export const setupText = {
   day: (): Words => W("On which day are the balances?", "Opening balances are read as of one day. Set it in name and day."),
 };
 
+export const rereadText = {
+  card: (file: string): Words => W("The requirements document was read before these questions", `${file}: an answer is taken only where it can be quoted. Your own answers are kept.`),
+  again: label("Read it again"),
+  notNow: label("Not now"),
+};
+
 export const sameText = {
   all: (n: number, source: string): Words => W(`${many(n, "item")} ${n === 1 ? "is" : "are"} the same as ${source}. Copy ${n === 1 ? "it" : "them all"}?`, `I read ${source} in D365 and compared every one.`),
   one: (item: string, source: string): Words => W(`${item} is the same as ${source}. Copy it?`, "Nothing differs from the source. It is left as it is."),

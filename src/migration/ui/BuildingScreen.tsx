@@ -16,7 +16,7 @@ import ItemPanel from "./ItemPanel";
 import QuestionCard from "./QuestionCard";
 import SayBar from "./SayBar";
 import { ProjectFrame, ProjectGate } from "./ProjectScreen";
-import { countOf, faceOf, floorWithHand, hasEffect, isLocalOption, needsFiles, pinsOf, placeholderFor, skeletonFloors } from "./buildingLogic";
+import { countOf, faceOf, floorWithHand, hasEffect, isLocalOption, needsFiles, notGivenLine, pinsOf, placeholderFor, skeletonFloors } from "./buildingLogic";
 import { useBuilding } from "./useBuilding";
 import { TIPS } from "./tips";
 import s from "./building.module.css";
@@ -191,6 +191,7 @@ export default function BuildingScreen({ id, onNeedsUpdate }: { id: string; /** 
           </div>
           <div className={s.right} ref={rightRef}>
             {view && view.reading.state === "failed" && face !== "failed" && view.reading.message ? <p className={s.warnLine} role="status">D365 said: {view.reading.message}</p> : null}
+            {view && view.reading.state !== "failed" && face !== "update" && notGivenLine(view.reading) ? <p className={s.warnLine} role="status">{notGivenLine(view.reading)}</p> : null}
             {right}
           </div>
         </div>

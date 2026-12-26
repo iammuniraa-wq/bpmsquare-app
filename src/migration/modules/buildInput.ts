@@ -1,4 +1,6 @@
 import type { JobRow, ProjectRow, RunRow, Store, SystemRow } from "../contract";
+import { questionsPrint } from "./ai";
+import { MODULES } from "./defs";
 import { buildPicture, effectsOf, type CardsInput, type Decision, type DocAnswerRow, type Picture, type RefusalRow, type Start, type TargetCompany } from "./cards";
 import { defsFor } from "./copyDefs";
 import { prefillRows } from "./engine";
@@ -31,7 +33,7 @@ export function menuLink(base: string | null | undefined, menuItem: string | und
     return null;
   }
 }
-export type Reading = { state: "none" | "reading" | "waiting" | "done" | "old" | "failed"; done: number; lists: number; at: string | null; wait_s: number | null; message: string | null };
+export type Reading = { state: "none" | "reading" | "waiting" | "done" | "old" | "failed"; done: number; lists: number; at: string | null; wait_s: number | null; message: string | null; failed?: number; not_given?: string[] };
 
 export type Built = {
   project: ProjectRow;
@@ -91,6 +93,7 @@ async function evidenceOf(deps: BuildDeps, p: ProjectRow, def: ModuleDef, step: 
   e.model = model;
   e.hasDataAreaId = model?.length ? model.some((f) => f.name.toLowerCase() === "dataareaid") : null;
   e.listFound = row?.extra.list ? row.extra.list.found : null;
+  e.listMessage = row?.extra.list?.message ?? null;
   e.proof = row?.extra.proof ? row.extra.proof.writable : null;
   const x = ev ?? blankEvidence();
   e.source = x.source;
@@ -151,12 +154,12 @@ const waitS = (iso: string | null | undefined, now: Date): number | null => {
   return s > 0 ? s : null;
 };
 
-function readingOf(check: StepRow | undefined, jobs: readonly JobRow[], now: Date): Reading {
+function readingOf(check: StepRow | undefined, jobs: readonly JobRow[], now: Date, notGiven: string[]): Reading {
   const r = check?.extra.reading ?? null;
   if (!r) return { state: "none", done: 0, lists: 0, at: null, wait_s: null, message: null };
   const open = jobs.filter((j) => j.kind === "evidence" && (j.status === "queued" || j.status === "leased"));
   const wait = waitS(r.waiting_until, now);
-  const base = { done: r.done, lists: r.lists, at: r.at, message: r.message };
+  const base = { done: r.done, lists: r.lists, at: r.at, message: r.message, failed: r.failed ?? 0, not_given: notGiven };
   if (open.length) return { ...base, state: wait ? "waiting" : "reading", wait_s: wait };
   const stuck = jobs.filter((j) => j.kind === "evidence" && j.status === "failed");
   if (stuck.length || (r.lists > 0 && r.failed >= r.lists)) return { ...base, state: "failed", wait_s: null, message: stuck[0]?.message ?? r.message };
@@ -164,7 +167,7 @@ function readingOf(check: StepRow | undefined, jobs: readonly JobRow[], now: Dat
 }
 
 /** Gathers the stores into the engine's input and runs the engine once. `compared` is the sign-off check the API layer made. */
-export async function loadBuilding(deps: BuildDeps, p: ProjectRow, o: { compared?: boolean; defs?: readonly ModuleDef[]; companiesLoaded?: readonly string[]; /** A card id whose stored answer is left out, to make that card again. */ without?: string } = {}): Promise<Built> {
+export async function loadBuilding(deps: BuildDeps, p: ProjectRow, o: { compared?: boolean; defs?: readonly ModuleDef[]; companiesLoaded?: readonly string[]; /** A card id whose stored answer is left out, to make that card again. */ without?: string; /** Whether a stored document can be read by AI here. Absent = it cannot. */ canRead?: () => Promise<boolean> } = {}): Promise<Built> {
   const defs = o.defs ?? defsFor(p);
   const available = defs.filter((d) => d.available);
   const start = startOf(p);
@@ -187,7 +190,11 @@ export async function loadBuilding(deps: BuildDeps, p: ProjectRow, o: { compared
   available.forEach((d, i) => steps0[i].forEach((r) => steps.set(`${d.id}:${r.step}`, r)));
   const check = buildSteps.find((r) => r.step === CHECK);
   const run = runs.find((r) => r.status === "running") ?? null;
-  const reading = readingOf(check, jobs, deps.now());
+  const notGiven = available.flatMap((d) => d.steps.filter((s) => s.kind === "entity" && steps.get(`${d.id}:${s.id}`)?.extra.list?.found === false).map((s) => s.label));
+  const reading = readingOf(check, jobs, deps.now(), notGiven);
+  const questionsNow = questionsPrint(MODULES);
+  let documents = o.canRead ? (await deps.modules.files(p.id)).filter((f) => f.kind === "requirements" && !!f.summary.path && f.summary.questions !== questionsNow) : [];
+  if (documents.length && !(await o.canRead!())) documents = [];
   const answers = available.flatMap((d, i) => answers0[i].map((a) => ({ module: d.id, key: a.key, value: a.value, source: a.source })));
   const docAnswers: DocAnswerRow[] = answers.flatMap((a) => (a.source.kind === "doc" && a.value !== null ? [{ module: a.module, key: a.key, value: a.value, file: a.source.file, section: a.source.section, quote: a.source.quote, verified: a.source.verified }] : []));
 
@@ -248,7 +255,7 @@ export async function loadBuilding(deps: BuildDeps, p: ProjectRow, o: { compared
 
   const input: CardsInput = {
     excluded: objects.filter((x) => !x.included).map((x) => x.object),
-    defs, start, source, targets, sameSystem, setup: setupFlags, evidence: evidences, answers, docAnswers, decisions,
+    defs, start, source, targets, sameSystem, questionsNow, documents: documents.map((f) => ({ id: f.id, name: f.name, questions: f.summary.questions ?? null })), setup: setupFlags, evidence: evidences, answers, docAnswers, decisions,
     load: { loaded, running, refusals, companies: o.companiesLoaded ? [...o.companiesLoaded] : [], handOpen: 0, compared: o.compared ?? false, signed: p.stage === "signed_off" || p.stage === "live" },
   };
   let picture = buildPicture(input);
