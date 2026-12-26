@@ -402,6 +402,25 @@ export async function getItem(deps: ApiDeps, id: string, module: string | undefi
     columns = [...keys, ...filled.map((f) => f.name)].map((n) => ({ name: n, label: fields.find((f) => f.name === n)?.label ?? n }));
     const show = (row: Record<string, unknown>): Record<string, string> => Object.fromEntries(columns.map((c) => [c.name, row[c.name] === null || row[c.name] === undefined ? "" : String(row[c.name])]));
     const refusedRows = new Map((b.input.load?.refusals ?? []).filter((r) => `${r.module}:${r.step}` === item.id && r.company === company).flatMap((r) => r.records.map((x) => [x.key, x.message] as const)));
+    if (def.entity.shape === "one" && item.one && item.plan.rows[0]) {
+      // A one-record list (parameters) is shown field by field: what the plan brings beside what the target holds now.
+      const plan = item.plan.rows[0];
+      const now = ev?.there[company ?? ""]?.[0] ?? null;
+      const fill = new Set(item.one.fill);
+      const differs = new Set(item.one.differs);
+      columns = [{ name: "Value", label: "Value" }, { name: "Now", label: "In D365 now" }];
+      const seen = new Set<string>();
+      for (const f of fields) {
+        if (keys.includes(f.name) || f.name === "dataAreaId") continue;
+        const want = plan[f.name];
+        if (want === null || want === undefined || String(want).trim() === "") continue;
+        const state: RecordState = item.one.state === "new" || fill.has(f.name) ? "new" : differs.has(f.name) ? "differs" : "same";
+        counts[state] += 1;
+        const key = seen.has(f.label) ? `${f.label} (${f.name})` : f.label;
+        seen.add(key);
+        out.push({ key, state, values: { Value: String(want), Now: now && now[f.name] !== null && now[f.name] !== undefined ? String(now[f.name]) : "" }, message: null });
+      }
+    }
     for (const r of item.compared?.rows ?? []) {
       const state: RecordState = refusedRows.has(r.key) ? "refused" : r.state;
       counts[state] += 1;

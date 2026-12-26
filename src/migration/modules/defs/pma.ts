@@ -111,7 +111,8 @@ const steps: StepDef[] = [
     after: ["pma:cat", "pma:jn", "pma:cal", "pma:fmodel", "pma:akey"],
     refs: [
       { field: "DefaultCategoryHour", item: "pma:cat", match: "Category" }, { field: "DefaultCategoryItem", item: "pma:cat", match: "Category" }, { field: "DefaultCategoryFee", item: "pma:cat", match: "Category" },
-      { field: "DefaultJournalNamesHour", item: "pma:jn", match: "Name" }, { field: "DefaultJournalNameItem", item: "pma:jn", match: "Name" }, { field: "DefaultJournalNamesFee", item: "pma:jn", match: "Name" }, { field: "ExpenseJournalNameId", item: "pma:jn", match: "Name" },
+      { field: "DefaultJournalNamesHour", item: "pma:jn", match: "Name" }, { field: "DefaultJournalNamesFee", item: "pma:jn", match: "Name" },
+      // DefaultJournalNameItem is an inventory journal name and ExpenseJournalNameId an expense journal name: neither is a project journal name.
       { field: "DefaultWorkingCalendar", item: "pma:cal", match: "CalendarId" }, { field: "ForecastModel", item: "pma:fmodel", match: "ModelId" }, { field: "DefaultItemAllocationKey", item: "pma:akey", match: "AllocationKey" },
     ],
     signals: { names: ["project.?(management.?and.?accounting.?)?parameters?"], headings: [] },
