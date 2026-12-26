@@ -3,6 +3,7 @@ import type { JobRow, ProjectRow, RunRow, Store, SystemRow } from "../contract";
 import { questionsPrint } from "./ai";
 import { MODULES } from "./defs";
 import { buildPicture, effectsOf, type CardsInput, type Decision, type DocAnswerRow, type Picture, type RefusalRow, type Start, type TargetCompany } from "./cards";
+import { hasCompanyOf } from "./copy";
 import { defsFor } from "./copyDefs";
 import { prefillRows } from "./engine";
 import { exactMapping, fieldsOf, mapAndCheck } from "./entity";
@@ -97,7 +98,7 @@ async function evidenceOf(deps: BuildDeps, p: ProjectRow, def: ModuleDef, step: 
   if (step.kind !== "entity") return e;
   const model = row?.model ?? null;
   e.model = model;
-  e.hasDataAreaId = model?.length ? model.some((f) => f.name.toLowerCase() === "dataareaid") : null;
+  e.hasDataAreaId = hasCompanyOf(row);
   e.listFound = row?.extra.list ? row.extra.list.found : null;
   e.listMessage = row?.extra.list?.message ?? null;
   e.proof = row?.extra.proof ? row.extra.proof.writable : null;

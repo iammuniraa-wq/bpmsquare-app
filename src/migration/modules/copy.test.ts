@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanTargets, isShared, pushCompanies, sharedWarning, sortItems, startAs, targetProblem } from "./copy";
+import { cleanTargets, hasCompanyOf, isShared, scopeOf, pushCompanies, sharedWarning, sortItems, startAs, targetProblem } from "./copy";
 
 const T = (code: string, name = "Co", currency = "SAR") => ({ code, name, currency });
 
@@ -69,5 +69,20 @@ describe("the warning before a shared item is changed", () => {
     expect(sharedWarning("Addresses", false, ["A"])).toBeNull();
     expect(sharedWarning("Addresses", true, ["A"])).toBe("Addresses is shared. A change here changes it for every company.");
     expect(sharedWarning("Addresses", true, ["A", "B"])).toContain("including A, B");
+  });
+});
+
+describe("hasCompanyOf", () => {
+  const model = [{ name: "ProjectId", label: "Project id", type: "String", required: true, key: true }];
+  it("follows the metadata: a list with dataAreaId is per company, even though the stored fields drop it", () => {
+    expect(hasCompanyOf({ model, extra: { shared: false } })).toBe(true);
+    expect(scopeOf({}, model, hasCompanyOf({ model, extra: { shared: false } }))).toBe("co");
+  });
+  it("a list D365 shares stays shared", () => {
+    expect(hasCompanyOf({ model, extra: { shared: true } })).toBe(false);
+  });
+  it("not known is not shared", () => {
+    expect(hasCompanyOf({ model, extra: {} })).toBeNull();
+    expect(scopeOf({}, model, hasCompanyOf({ model, extra: {} }))).toBe("co");
   });
 });
