@@ -226,7 +226,7 @@ export default function ModuleScreen({ id, module, onBack }: { id: string; modul
       <div className={s.headMain} style={{ margin: "2px 0 8px" }}>
         <button type="button" className={s.back} aria-label="Back to the modules" onClick={onBack}>←</button>
         <h2 tabIndex={-1} style={{ margin: 0, fontSize: 20 }}>{view.label}</h2>
-        <span className={s.ref}>Document section {view.frd}</span>
+        {view.frd ? <span className={s.ref}>Document section {view.frd}</span> : null}
       </div>
       {view.target_note ? <div className={`${s.note} ${s.note_warn}`} role="status"><span>{view.target_note}</span></div> : null}
       {error ? <div className={`${s.note} ${s.note_bad}`} role="alert"><span>{error}</span><div className={s.r}><Button size="sm" onClick={() => setError(null)}>Close</Button></div></div> : null}

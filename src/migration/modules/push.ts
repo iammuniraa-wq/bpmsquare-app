@@ -28,7 +28,7 @@ export function pushItems(def: ModuleDef, ctx: Context, canPackage: CanPackage, 
   const out: PushItem[] = [];
   for (const s of def.steps) {
     if (s.kind === "questions" || s.kind === "manual") continue;
-    if (isOff(s, ctx)) continue;
+    if (isOff(def, s, ctx)) continue;
     const status = stepStatus(def, s, ctx);
     const row = ctx.steps.get(s.id);
     const approved = status.state === "done" || (s.kind === "object" && row?.status === "done");

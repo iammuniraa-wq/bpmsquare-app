@@ -13,8 +13,14 @@ export type Context = {
 
 export const answerOf = (ctx: Pick<Context, "answers">, key: string): string | null => ctx.answers.get(key)?.value ?? null;
 export const openQuestions = (def: ModuleDef, ctx: Pick<Context, "answers">): Question[] => def.questions.filter((q) => answerOf(ctx, q.key) === null);
+/** The answers of a question that switch its items off. */
+export const offWords = (def: Pick<ModuleDef, "questions">, key: string): readonly string[] => def.questions.find((q) => q.key === key)?.offWhen ?? ["No"];
+export const answeredOff = (def: Pick<ModuleDef, "questions">, key: string, ctx: Pick<Context, "answers">): boolean => {
+  const v = answerOf(ctx, key);
+  return v !== null && offWords(def, key).includes(v);
+};
 /** A step the answers switched off ("Interest on overdue invoices? No" -> no interest codes). */
-export const isOff = (step: StepDef, ctx: Pick<Context, "answers">): boolean => !!step.on && answerOf(ctx, step.on) === "No";
+export const isOff = (def: Pick<ModuleDef, "questions">, step: StepDef, ctx: Pick<Context, "answers">): boolean => !!step.on && answeredOff(def, step.on, ctx);
 
 /**
  * The questions a step waits for: those it names in `needs`, else only those that switch it (`on`) or fill its template (a prefill row that depends on
@@ -74,7 +80,7 @@ export function stepStatus(def: ModuleDef, step: StepDef, ctx: Context): StepSta
     const open = openQuestions(def, ctx).length;
     return open ? { state: "doing", label: `${open} to answer`, blocked: null } : { state: "done", label: "Answered", blocked: null };
   }
-  if (isOff(step, ctx)) return { state: "off", label: "Not needed", blocked: null };
+  if (isOff(def, step, ctx)) return { state: "off", label: "Not needed", blocked: null };
   if (step.kind === "manual") {
     const done = ticksDone(step, row);
     return done === step.items.length ? { state: "done", label: "Done in D365", blocked: null } : { state: "todo", label: done ? `${done} of ${step.items.length} done` : "Set up in D365", blocked: null };
@@ -102,7 +108,7 @@ export function prereqStatus(p: PrereqDef, ctx: Context, row: StepRow | undefine
 
 export type ModuleSummary = { needed: number; done: number; open_questions: number; from_doc: number; from_data: number; prereqs_open: number };
 export function summarise(def: ModuleDef, ctx: Context, prereqRows: ReadonlyMap<string, StepRow>): ModuleSummary {
-  const live = def.steps.filter((s) => !isOff(s, ctx));
+  const live = def.steps.filter((s) => !isOff(def, s, ctx));
   const answers = [...ctx.answers.values()].filter((a) => a.value !== null);
   return {
     needed: live.length,
@@ -120,14 +126,14 @@ export function loadGate(def: ModuleDef, ctx: Context, prereqRows: ReadonlyMap<s
   if (open) return { ok: false, why: `${count(open, "question")} to answer` };
   const pre = def.prereqs.filter((p) => !prereqStatus(p, ctx, prereqRows.get(`pre:${p.id}`)).done);
   if (pre.length) return { ok: false, why: `Before ${def.label}: ${pre.map((p) => p.label).join(", ")}` };
-  const todo = def.steps.filter((s) => s.kind === "object" && !isOff(s, ctx) && stepStatus(def, s, ctx).state !== "done");
+  const todo = def.steps.filter((s) => s.kind === "object" && !isOff(def, s, ctx) && stepStatus(def, s, ctx).state !== "done");
   if (todo.length) return { ok: false, why: `Approve first: ${todo.map((s) => s.label).join(", ")}` };
   return { ok: true, why: null };
 }
 
 /** The objects of the module that load through the existing run. */
 export const objectSteps = (def: ModuleDef, ctx: Pick<Context, "answers">): { step: StepDef & { kind: "object" }; object: ObjectId }[] =>
-  def.steps.flatMap((s) => (s.kind === "object" && !isOff(s, ctx) ? [{ step: s, object: s.object }] : []));
+  def.steps.flatMap((s) => (s.kind === "object" && !isOff(def, s, ctx) ? [{ step: s, object: s.object }] : []));
 
 /** The text of a prefilled template row: `${key}` becomes the answer to that question. */
 export function prefillRows(step: Extract<StepDef, { kind: "entity" }>, ctx: Pick<Context, "answers">): Record<string, string>[] {

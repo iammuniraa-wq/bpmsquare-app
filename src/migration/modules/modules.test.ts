@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { OBJECT_BY_ID } from "../model/objects";
 import { baseName, kindOfName, placeData } from "./classify";
 import { MODULES, MODULE_BY_ID, isModuleId } from "./defs";
+import { AR_MODULE } from "./defs/ar";
 import { answerOf, isOff, loadGate, needsOf, openQuestions, prefillRows, stepStatus, summarise, waitsFor, type Context } from "./engine";
 import { exactMapping, fieldsOf, mapAndCheck, mergeRules } from "./entity";
 import { dataEvidence, docAnswers, mayReplace, sourceChip } from "./evidence";
@@ -16,9 +17,9 @@ const ctx = (answers: [string, Answer][] = [], steps: [string, StepRow][] = [], 
 const ALL_YES = AR.questions.map((q) => user(q.key, q.options[0]));
 
 describe("module definitions", () => {
-  it("lists every module id once, and only AR is built", () => {
+  it("lists every module id once, with AR and Projects built", () => {
     expect(MODULES.map((m) => m.id).sort()).toEqual([...MODULE_IDS].sort());
-    expect(MODULES.filter((m) => m.available).map((m) => m.id)).toEqual(["gl", "ar"]);
+    expect(MODULES.filter((m) => m.available).map((m) => m.id)).toEqual(["gl", "ar", "pma"]);
     expect(isModuleId("ar")).toBe(true);
     expect(isModuleId("nope")).toBe(false);
   });
@@ -72,16 +73,16 @@ describe("answers switch steps", () => {
   const step = (id: string): StepDef => AR.steps.find((s) => s.id === id) as StepDef;
 
   it("interest = No makes the interest codes 'Not needed'; Yes brings them back", () => {
-    expect(isOff(step("int"), ctx([user("interest", "No")]))).toBe(true);
+    expect(isOff(AR_MODULE, step("int"), ctx([user("interest", "No")]))).toBe(true);
     expect(stepStatus(AR, step("int"), ctx([user("interest", "No")]))).toMatchObject({ state: "off", label: "Not needed" });
-    expect(isOff(step("int"), ctx([user("interest", "Yes")]))).toBe(false);
-    expect(isOff(step("int"), ctx())).toBe(false);
+    expect(isOff(AR_MODULE, step("int"), ctx([user("interest", "Yes")]))).toBe(false);
+    expect(isOff(AR_MODULE, step("int"), ctx())).toBe(false);
   });
 
   it("every step with an `on` follows its question", () => {
     for (const s of AR.steps.filter((x) => x.on)) {
-      expect(isOff(s, ctx([user(s.on as string, "No")])), s.id).toBe(true);
-      expect(isOff(s, ctx([user(s.on as string, "Yes")])), s.id).toBe(false);
+      expect(isOff(AR_MODULE, s, ctx([user(s.on as string, "No")])), s.id).toBe(true);
+      expect(isOff(AR_MODULE, s, ctx([user(s.on as string, "Yes")])), s.id).toBe(false);
     }
   });
 

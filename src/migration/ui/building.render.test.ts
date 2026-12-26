@@ -28,11 +28,11 @@ const qc = (over: Partial<Parameters<typeof QuestionCard>[0]> = {}) =>
 describe("the building", () => {
   it("draws every floor as a button with its state in words", () => {
     const out = html(el(Building, { floors: floorCards({ gl: { ready: 20, open: 2 }, fnd: { ready: 14, loaded: 14, state: "loaded" } }), pins: { gl: 2 }, onOpen: noop }));
-    expect(count(out, 'role="button"')).toBe(8);
+    expect(count(out, 'role="button"')).toBe(9);
     expect(out).toContain('aria-label="The company as a building, one floor per area"');
     expect(out).toContain('aria-label="General ledger: 20 of 46 ready, 2 for you"');
     expect(out).toContain('aria-label="Foundation: in D365"');
-    expect(count(out, 'tabindex="0"')).toBe(8);
+    expect(count(out, 'tabindex="0"')).toBe(9);
   });
 
   it("marks a floor that is not available, and a floor D365 refused, without colour alone", () => {
@@ -51,14 +51,14 @@ describe("the building", () => {
     const out = html(el(Building, { floors: skeletonFloors(), pins: { gl: 3 }, skeleton: true, onOpen: noop }));
     expect(out).not.toContain("<circle");
     expect(out).not.toContain("of 46");
-    expect(count(out, "<polygon")).toBe(24);
+    expect(count(out, "<polygon")).toBe(27);
   });
 
   it("draws the ready and the loaded layers only where there is something", () => {
     const none = html(el(Building, { floors: floorCards(), pins: {}, onOpen: noop }));
-    expect(count(none, "<polygon")).toBe(24);
+    expect(count(none, "<polygon")).toBe(27);
     const some = html(el(Building, { floors: floorCards({ fnd: { ready: 14, loaded: 14 } }), pins: {}, onOpen: noop }));
-    expect(count(some, "<polygon")).toBe(24 + 6);
+    expect(count(some, "<polygon")).toBe(27 + 6);
   });
 });
 

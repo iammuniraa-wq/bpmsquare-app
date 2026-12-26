@@ -7,8 +7,8 @@ describe("the building's geometry", () => {
   const by = (id: string) => placed.find((p) => p.floor.id === id)!;
 
   it("puts one box per floor, bottom up, each standing above the one below", () => {
-    expect(placed).toHaveLength(8);
-    const order = ["fnd", "gl", "tax", "ar", "budget"].map((id) => by(id).box);
+    expect(placed).toHaveLength(9);
+    const order = ["fnd", "gl", "tax", "ar", "pma"].map((id) => by(id).box);
     for (let i = 1; i < order.length; i++) expect(order[i].z).toBeGreaterThanOrEqual(order[i - 1].z + order[i - 1].h);
     expect(by("fnd").box.z).toBe(0);
   });
@@ -18,6 +18,13 @@ describe("the building's geometry", () => {
     expect(new Set(row.map((b) => b.z)).size).toBe(1);
     for (let i = 1; i < row.length; i++) expect(row[i].x).toBeGreaterThanOrEqual(row[i - 1].x + row[i - 1].w);
     expect(row[3].x + row[3].w).toBeCloseTo(10, 5);
+  });
+
+  it("places Projects and Budgeting side by side on the top level, inside the view", () => {
+    const pma = by("pma").box, budget = by("budget").box;
+    expect(pma.z).toBe(budget.z);
+    expect(budget.x).toBeGreaterThanOrEqual(pma.x + pma.w);
+    expect(budget.x + budget.w).toBeCloseTo(10, 5);
   });
 
   it("makes the foundation a slab wider than the rest", () => {

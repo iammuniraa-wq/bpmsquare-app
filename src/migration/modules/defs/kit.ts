@@ -9,29 +9,32 @@ export type EntitySpec = {
   id: string; label: string; floor?: FloorId; group: string; part?: string; on?: string; section?: string; after?: string[];
   /** The entity as Data management / the metadata service names it. Without it the item stays by hand until the list answers. */
   entity: string;
+  alt?: string[];
   /** The OData list. With `keys` it marks the item as read from a live system (facts file). */
   set?: string; keys?: string[]; scope?: Scope; shape?: "list" | "one"; required?: string[]; extra?: EntityField[];
-  shared?: boolean; verified?: boolean; write?: "never"; perCompany?: string[]; refs?: EntityDef["refs"]; follows?: EntityDef["follows"]; lines?: EntityDef["lines"]; public?: string;
+  shared?: boolean; /** true: read on READ_ON; a date: read on that day. */ verified?: boolean | string; write?: "never"; perCompany?: string[]; refs?: EntityDef["refs"]; follows?: EntityDef["follows"]; lines?: EntityDef["lines"]; public?: string;
   signals?: { names: string[]; headings: string[] };
-  prefill?: PrefillRow[]; journal?: true; splits?: true; cutover?: boolean; keyMax?: number;
+  /** Key fields that D365 lets stay empty, so they are not asked for. */
+  optionalKeys?: string[];
+  prefill?: PrefillRow[]; tip?: string; journal?: true; splits?: true; cutover?: boolean; keyMax?: number;
 };
 
 /** One entity step. Key and required fields are the ones the facts file names; the full list is read from D365 by the reading job. */
 export function entityStep(s: EntitySpec): StepDef {
   const keys = s.keys ?? [];
   const fields: EntityField[] = [
-    ...keys.map((k) => text(k, { key: true, required: true, ...(s.keyMax ? { max: s.keyMax } : {}) })),
+    ...keys.map((k) => text(k, { key: true, ...(s.optionalKeys?.includes(k) ? {} : { required: true }), ...(s.keyMax ? { max: s.keyMax } : {}) })),
     ...(s.required ?? []).filter((r) => !keys.includes(r)).map((r) => text(r, { required: true })),
     ...(s.extra ?? []),
   ];
   const entity: EntityDef = {
-    name: s.entity, public: s.public ?? s.entity, fields,
+    name: s.entity, public: s.public ?? s.entity, ...(s.alt ? { alt: s.alt } : {}), fields,
     ...(s.set ? { set: s.set } : {}), ...(s.keys ? { keys: s.keys } : {}), ...(s.scope ? { scope: s.scope } : {}), ...(s.shape ? { shape: s.shape } : {}),
-    ...(s.shared ? { shared: true } : {}), ...(s.verified ? { verified: READ_ON } : {}), ...(s.write ? { write: s.write } : {}), ...(s.perCompany ? { perCompany: s.perCompany } : {}),
+    ...(s.shared ? { shared: true } : {}), ...(s.verified ? { verified: s.verified === true ? READ_ON : s.verified } : {}), ...(s.write ? { write: s.write } : {}), ...(s.perCompany ? { perCompany: s.perCompany } : {}),
     ...(s.refs ? { refs: s.refs } : {}), ...(s.follows ? { follows: s.follows } : {}), ...(s.lines ? { lines: s.lines } : {}), ...(s.prefill ? { prefill: s.prefill } : {}), ...(s.journal ? { journal: true as const } : {}), ...(s.splits ? { splits: true as const } : {}),
   };
   return {
-    id: s.id, kind: "entity", label: s.label, group: s.group, part: s.part, on: s.on, section: s.section, floor: s.floor, after: s.after, signals: s.signals, ...(s.cutover ? { cutover: true } : {}), entity,
+    id: s.id, kind: "entity", label: s.label, group: s.group, part: s.part, on: s.on, section: s.section, floor: s.floor, after: s.after, signals: s.signals, ...(s.tip ? { tip: s.tip } : {}), ...(s.cutover ? { cutover: true } : {}), entity,
   } as StepDef;
 }
 

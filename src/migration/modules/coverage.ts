@@ -1,4 +1,4 @@
-import { answerOf, isOff, stepStatus, type Context } from "./engine";
+import { answeredOff, isOff, stepStatus, type Context } from "./engine";
 import type { CoverageItem, ModuleDef, StepDef } from "./types";
 import type { StepStatus } from "./types";
 
@@ -23,7 +23,7 @@ export function coverageRows(def: ModuleDef, ctx: Context): CoverageRow[] {
   return def.coverage.map((item): CoverageRow => {
     if (item.state === "load" || item.state === "ifYes") {
       const step = stepOf(def, item.step);
-      const off = item.state === "ifYes" && answerOf(ctx, item.question) === "No";
+      const off = item.state === "ifYes" && answeredOff(def, item.question, ctx);
       return {
         item, shown: off ? "off" : "load",
         step: step ? { id: step.id, label: step.label, kind: step.kind, status: stepStatus(def, step, ctx) } : null,

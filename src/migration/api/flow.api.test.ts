@@ -138,7 +138,7 @@ describe("the whole flow", { timeout: 60_000 }, () => {
     v = await buildingApi.get(id(), "NEW1");
     expect(v.project.start).toBe("fresh");
     const seen: string[] = [];
-    for (let i = 0; i < 80 && v.card?.blocks; i += 1) {
+    for (let i = 0; i < 150 && v.card?.blocks; i += 1) {
       seen.push(v.card.rule);
       const hand = v.card.options.find((o) => o.id === "hand") ?? v.card.options[0];
       v = await buildingApi.answer(id(), { card: v.card.id, option: hand.id });

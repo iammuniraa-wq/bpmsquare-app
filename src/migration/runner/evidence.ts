@@ -102,9 +102,29 @@ async function run(
         return finish(false, "The name of this entity is not valid.");
       }
       if (step.entity.public && adapter.entityFieldsByName) {
-        const r = await adapter.entityFieldsByName(await clientOf(t, role), step.entity.public);
+        const names = [...new Set([row?.extra.entity, step.entity.public, ...(step.entity.alt ?? [])].filter((n): n is string => !!n && ENTITY_NAME.test(n)))];
+        const at = state.alt ?? 0;
+        const name = names[at] ?? step.entity.public;
+        const more = at + 1 < names.length;
+        const tryNext = (): StepResult => ({ done: false, state: { ...state, phase: "fields", alt: at + 1 } });
+        const noneKnown = async (): Promise<StepResult> => {
+          const line = `D365 knows none of these names: ${names.join(", ")}.`;
+          await markList(store, pid, def.id, step.id, { found: false, message: line, at: now });
+          return finish(false, line);
+        };
+        let r: Awaited<ReturnType<NonNullable<typeof adapter.entityFieldsByName>>>;
+        try {
+          r = await adapter.entityFieldsByName(await clientOf(t, role), name);
+        } catch (e) {
+          if (unreadable(e) && more) return tryNext();
+          if (unreadable(e) && e.status === 404 && names.length > 1) return noneKnown();
+          throw e;
+        }
+        // A metadata answer with no field and no list means D365 does not know the name.
+        if (!r.fields.length && !r.set && !step.entity.set && names.length > 1) return more ? tryNext() : noneKnown();
         const set = r.set ?? step.entity.set ?? null;
-        await store.saveStep(pid, def.id, step.id, { model: r.fields, extra: { ...(row?.extra ?? {}), set, shared: r.company === null || r.company === undefined ? null : !r.company, list: set ? { found: true, message: null, at: now } : { found: false, message: "D365 does not name the list of this entity.", at: now } } });
+        const extra = { ...(row?.extra ?? {}), ...(step.entity.alt ? { entity: name } : {}), set, shared: r.company === null || r.company === undefined ? null : !r.company, list: set ? { found: true, message: null, at: now } : { found: false, message: "D365 does not name the list of this entity.", at: now } };
+        await store.saveStep(pid, def.id, step.id, { model: r.fields, extra });
         row = await store.step(pid, def.id, step.id);
         if (!set) return finish(false, "D365 does not name the list of this entity.");
       }

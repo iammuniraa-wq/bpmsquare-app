@@ -6,7 +6,7 @@ import type { ItemState } from "../modules/state";
 export const ITEM_STATES: ItemState[] = ["na", "off", "shared", "asks", "ready", "loading", "loaded", "refused", "hand", "checked", "unread"];
 
 // Made-up companies only: Source Co, North Co, South Co.
-const TOTAL: Record<string, number> = { fnd: 14, gl: 46, tax: 18, ar: 37, ap: 34, fa: 24, cash: 21, budget: 18 };
+const TOTAL: Record<string, number> = { fnd: 14, gl: 46, tax: 18, ar: 37, ap: 34, fa: 24, cash: 21, pma: 29, budget: 18 };
 
 export const floorCards = (over: Partial<Record<string, Partial<FloorCard>>> = {}): FloorCard[] =>
   FLOORS.map((f) => ({

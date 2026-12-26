@@ -5,7 +5,7 @@ import type { FloorId } from "./floors";
 // A module is DATA: one definition file the engine reads (defs/). Nothing in the engine, the API or the screens branches on a module's id.
 // Adding AP is a new file in defs/ and a line in defs/index.ts.
 
-export const MODULE_IDS = ["gl", "ar", "ap", "fa", "cash", "budget"] as const;
+export const MODULE_IDS = ["gl", "ar", "ap", "fa", "cash", "pma", "budget"] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
 /** Where an answer on a screen came from. "doc" always carries a section and a quote; "data" a file and a column; "user" is a person's choice. */
@@ -76,6 +76,8 @@ export type EntityDef = {
   target?: string;
   /** UNVERIFIED hint for a copy: the records are shared by every company in D365 (no dataAreaId). Reading the field list replaces the hint with what D365 says. */
   shared?: boolean;
+  /** Other names the entity may have. The reading job tries them in order when D365 does not know the one before. */
+  alt?: string[];
   /** The OData list (the part after /data/). Only when read from a live system. */
   set?: string;
   /** Key fields as D365 gives them, in order. Only when read from a live system. */
@@ -128,6 +130,8 @@ type Common = {
   floor?: FloorId;
   /** Items that must be in D365 first, as "module:step". The load order uses it; a cycle fails defs.test. */
   after?: string[];
+  /** The id of the explanation shown beside the step, when the general one of its kind does not say enough. */
+  tip?: string;
 };
 export type StepDef = Common & (
   | { kind: "questions" }
@@ -135,7 +139,8 @@ export type StepDef = Common & (
   | { kind: "object"; object: ObjectId; copyAs?: EntityDef }
   | { kind: "entity"; entity: EntityDef; propose?: "posting_profiles" }
   | { kind: "manual"; items: ManualItem[] }
-  | { kind: "reconcile" }
+  /** `recon` says which comparison the sign-off makes (absent = receivables); `of` is the item whose records are compared, as "module:step". */
+  | { kind: "reconcile"; recon?: "receivables" | "project"; of?: string; /** The item whose ledger accounts are expected, as "module:step". */ posting?: string }
 );
 export type StepKind = StepDef["kind"];
 
@@ -163,7 +168,7 @@ export const COVERAGE_STATES = ["load", "ifYes", "manual", "notUsed", "otherModu
 export type ModuleDef = {
   id: ModuleId;
   label: string;
-  /** Section number in the client's requirements document, as the FRD template numbers them. A hint only. */
+  /** Section number in the client's requirements document, as the FRD template numbers them. A hint only; empty when the module has its own document. */
   frd: string;
   /** Words that name this module in a requirements document. */
   find: string;

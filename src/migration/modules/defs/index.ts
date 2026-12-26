@@ -1,6 +1,7 @@
 import { MODULE_IDS, type ModuleDef, type ModuleId } from "../types";
 import { AR_MODULE } from "./ar";
 import { GL_MODULE } from "./gl";
+import { PMA_MODULE } from "./pma";
 
 // Every module of the cockpit. A module that is not built yet is listed with its place in a typical requirements document, so the screen can say
 // "not built yet" instead of hiding it. Adding a module: a file in this folder and one line here.
@@ -11,6 +12,7 @@ export const MODULES: readonly ModuleDef[] = [
   planned("fa", "Fixed assets", "4", "fixed assets, depreciation, asset groups"),
   planned("ap", "Accounts payable", "5", "accounts payable, vendors, vendor invoices, payments"),
   AR_MODULE,
+  PMA_MODULE,
   planned("cash", "Cash and bank", "7", "cash and bank, bank accounts, reconciliation, cheques"),
   planned("budget", "Budgeting", "8", "budgeting, budget control, budget register entries"),
 ];

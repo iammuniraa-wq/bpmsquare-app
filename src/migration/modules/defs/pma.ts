@@ -1,0 +1,282 @@
+import type { CoverageItem, EntityField, ModuleDef, PrefillRow, Question, StepDef } from "../types";
+import { cov, entityStep, manualStep, type EntitySpec } from "./kit";
+
+// Project management and accounting on Finance & Operations (docs/design/migration-pma.md). Entity names, lists, keys, scopes and required fields marked
+// `verified` were READ from a live system on 2026-12-26 (docs/design/migration-d365-facts.md). The other field names and every menu path are UNVERIFIED;
+// the field list read from D365 replaces the template fields, and an item whose list does not answer is set by hand.
+
+const PMA_READ = "2026-12-26";
+const t = (name: string, label: string, o: Partial<EntityField> = {}): EntityField => ({ name, label, type: "text", ...o });
+const n = (name: string, label: string, o: Partial<EntityField> = {}): EntityField => ({ name, label, type: "number", ...o });
+const d = (name: string, label: string, o: Partial<EntityField> = {}): EntityField => ({ name, label, type: "date", ...o });
+const desc = (name = "Description", label = "Description"): EntityField => t(name, label, { max: 60 });
+const CF = (field: string): { companyField: string } => ({ companyField: field });
+const words = (label: string): string => label.toLowerCase().replace(/[^a-z0-9]+/g, ".?");
+
+const SET = "Project set-up";
+const RECORDS = "Projects";
+const OPENING = "Opening position";
+
+/** An item on this floor: co unless said; a file is recognised by its name. */
+const item = (part: string | undefined, o: Omit<EntitySpec, "group" | "part" | "verified"> & { verified?: boolean }): StepDef => {
+  const { verified, ...rest } = o;
+  return entityStep({
+    group: SET, part, scope: "co", ...rest, ...(verified === false ? {} : { verified: PMA_READ }),
+    signals: rest.signals ?? { names: [words(rest.label)], headings: (rest.keys?.[0] ? [rest.keys[0].toLowerCase()] : []) },
+  });
+};
+
+const PRICE_AFTER = ["pma:cat", "pma:wrk"];
+/** A price list: its key is long and most of it may be empty (a price for everything). */
+const price = (o: Pick<EntitySpec, "id" | "label" | "entity" | "set" | "alt" | "on"> & { keys: string[]; project: string; extra: EntityField[]; required?: string[] }): StepDef => {
+  const { keys, project, extra, required, ...rest } = o;
+  const date = keys.find((k) => /Date$/.test(k));
+  return item("Prices", {
+    ...rest, keys, optionalKeys: keys.filter((k) => k !== date), required,
+    after: PRICE_AFTER, extra,
+    perCompany: keys.includes("ResourceCompanyId") ? ["ResourceCompanyId"] : undefined,
+    refs: [{ field: "CategoryId", item: "pma:cat", match: "Category" }],
+  });
+};
+
+const WBS_PHASES = ["Production", "Transportation", "Installation"];
+const WBS_LEVELS = ["Building", "Zone", "Floor", "Element type", "Erection sequence"];
+const PHASES = "Production, Transportation, Installation";
+const LEVELS = "Building, Zone, Floor, Type, Sequence";
+const TODAY = "As in D365 today";
+const wbsRow = (when: string, name: string, i: number, level: number): PrefillRow => ({ when: { key: "wbsshape", is: when }, values: { HierarchyId: "WBS", WBSId: String(i), Name: name, Level: String(level) } });
+const WBS_PREFILL: PrefillRow[] = [
+  ...WBS_PHASES.map((name, i) => wbsRow(PHASES, name, i + 1, 1)),
+  ...WBS_LEVELS.map((name, i) => wbsRow(LEVELS, name, i + 1, i + 1)),
+];
+
+const steps: StepDef[] = [
+  { id: "q", kind: "questions", label: "Project questions", group: SET },
+
+  item("Groups and categories", { id: "grp", label: "Project groups", entity: "ProjectGroup", alt: ["ProjGroup"], set: "ProjectGroups", keys: ["ProjectGroup"], keyMax: 20, after: ["gl:ma"], extra: [desc(), t("ProjectType", "Project type")] }),
+  item("Groups and categories", { id: "catg", label: "Category groups", entity: "ProjCategoryGroup", alt: ["ProjectCategoryGroup"], set: "ProjCategoryGroups", keys: ["CategoryGroupId"], keyMax: 20, extra: [desc(), t("TransactionType", "Transaction type")] }),
+  item("Groups and categories", { id: "scat", label: "Shared categories", entity: "SharedCategory", alt: ["SharedProjectCategory"], set: "SharedCategories", keys: ["CategoryId"], keyMax: 20, scope: "shared", extra: [desc("CategoryName", "Name")] }),
+  item("Groups and categories", {
+    id: "cat", label: "Project categories", entity: "ProjectCategoryEntity", alt: ["ProjectTransactionCategory", "ProjectCategory", "ProjCategory"], set: "ProjectCategoryEntities", keys: ["Category"], keyMax: 20, required: ["CategoryGroup"],
+    after: ["pma:catg", "pma:scat", "gl:taxig"], refs: [{ field: "CategoryGroup", item: "pma:catg", match: "CategoryGroupId" }, { field: "ItemSalesTaxGroup", item: "gl:taxig", match: "TaxItemGroup" }],
+    extra: [desc("CategoryName", "Name"), t("TransactionType", "Transaction type"), t("ActiveInJournals", "Active in journals"), t("ItemSalesTaxGroup", "Item sales tax group")],
+  }),
+  item("Groups and categories", { id: "lp", label: "Line properties (chargeable or not)", entity: "ProjectLineProperty", alt: ["ProjLineProperty"], set: "ProjectLineProperties", keys: ["LinePropertyId"], keyMax: 20, extra: [desc(), t("Chargeable", "Chargeable")], signals: { names: ["line.?propert(y|ies)"], headings: ["linepropertyid", "chargeable"] } }),
+  item("Groups and categories", {
+    id: "lps", label: "Line property per project or category", entity: "ProjectLinePropertySetupEntity", set: "ProjectLinePropertySetupEntities", keys: ["ProjectCode", "ProjectRelation", "CategoryCode", "CategoryRelation"], optionalKeys: ["ProjectRelation", "CategoryRelation"],
+    required: ["LinePropertyId"], after: ["pma:cat", "pma:lp"], refs: [{ field: "LinePropertyId", item: "pma:lp" }],
+  }),
+  item("Groups and categories", { id: "cal", label: "Working calendars", entity: "WorkCalendar", alt: ["WorkingTimeCalendar"], set: "WorkCalendars", keys: ["CalendarId"], keyMax: 20, extra: [desc()], signals: { names: ["work(ing)?.?(time)?.?calendars?"], headings: ["calendarid"] } }),
+  item("Groups and categories", { id: "stg", label: "Project stage names", entity: "ProjectStage", set: "ProjectStages", keys: ["Language", "Status"], required: ["Stage"] }),
+
+  item("Journals", {
+    id: "jn", label: "Project journal names", entity: "ProjectJournalName", alt: ["ProjJournalName"], set: "ProjectJournalNames", keys: ["Name"], keyMax: 20, required: ["NumberSequenceCode"],
+    after: ["gl:seq", "gl:jn"], perCompany: ["NumberSequenceCode"], refs: [{ field: "NumberSequenceCode", item: "gl:seq", match: "NumberSequenceCode" }], extra: [desc(), t("JournalType", "Journal type")],
+    signals: { names: ["project.?journal.?names?"], headings: ["journalnameid", "journaltype", "numbersequencecode"] },
+  }),
+  item("Posting", {
+    id: "post", label: "Ledger posting for projects", entity: "ProjectLedgerPostingDefinition", alt: ["ProjectLedgerPosting", "ProjPosting", "ProjectPostingSetup"], set: "ProjectLedgerPostingDefinitions",
+    keys: ["ProjectAccountType", "ProjectId", "ProjectGroup", "CategoryId", "CategoryGroup", "TaxGroupId", "ProjectContractId", "FundingSourceId", "BorrowingLegalEntity", "LendingLegalEntity"],
+    optionalKeys: ["ProjectId", "ProjectGroup", "CategoryId", "CategoryGroup", "TaxGroupId", "ProjectContractId", "FundingSourceId", "BorrowingLegalEntity", "LendingLegalEntity"],
+    after: ["pma:grp", "pma:cat", "gl:ma"], extra: [t("MainAccount", "Ledger account")],
+    signals: { names: ["(project)?.?ledger.?posting", "project.?posting"], headings: ["projectaccounttype", "projectgroup", "mainaccount"] },
+  }),
+
+  price({ id: "hcost", label: "Hour cost prices", entity: "ProjHourCostPriceV2", alt: ["ProjectHourCostPrice", "ProjHourCostPrice"], set: "ProjHourCostPricesV2", on: "hours", project: "ProjectId",
+    keys: ["ProjectId", "CategoryId", "TransDate", "ResourceId", "ResourceCompanyId", "ResourceCategoryId", "CustomerAccount", "PriceGroupId", "ProjectContractId"], extra: [n("CostPrice", "Cost price")] }),
+  price({ id: "hsales", label: "Hour sales prices", entity: "ProjHourSalesPriceV2", alt: ["ProjectHourSalesPrice", "ProjHourSalesPrice"], set: "ProjHourSalesPricesV2", on: "hours", project: "ProjectId",
+    keys: ["ProjectId", "PriceGroup", "ResourceCategoryId", "TransDate", "CurrencyId", "CustomerAccount", "ProjectContractId", "ResourceId", "ResourceCompanyId", "CategoryId"], extra: [n("SalesPrice", "Sales price")] }),
+  price({ id: "xcost", label: "Expense cost prices", entity: "ProjCostPriceExpense", set: "ProjCostPriceExpenses", project: "ProjId",
+    keys: ["ProjId", "ResourceId", "CategoryId", "TransactionDate", "CustomerAccount", "ProjectContractId"], extra: [n("CostPrice", "Cost price")] }),
+  price({ id: "xsales", label: "Expense sales prices", entity: "ProjCostSalesPrice", set: "ProjCostSalesPrices", project: "ProjectId",
+    keys: ["ProjectId", "PriceGroup", "CategoryId", "CustomerAccount", "ProjectContractId", "TransactionDate", "ResourceId"], required: ["CurrencyId"], extra: [n("SalesPrice", "Sales price")] }),
+
+  item("Revenue recognition", { id: "ctpl", label: "Cost templates (percentage of completion)", entity: "ProjectControl", alt: ["ProjectCostTemplate", "ProjCostTemplate"], set: "ProjectControls", on: "revrec", verified: false, extra: [t("ControlId", "Template", { key: true, required: true, max: 20 }), desc("Name", "Name")], signals: { names: ["cost.?templates?"], headings: ["controlid"] } }),
+  item("Revenue recognition", { id: "ctplg", label: "Cost template cost lines", entity: "ProjectControlCostGroup", set: "ProjectControlCostGroups", keys: ["CostTemplateId", "CostLineId"], on: "revrec", after: ["pma:ctpl"], extra: [desc()] }),
+  item("Revenue recognition", { id: "ctplc", label: "Cost template categories", entity: "ProjectCostTemplateLineCategory", set: "ProjectCostTemplateLineCategories", keys: ["ControlId", "CostGroupId", "ProjectCategoryId"], on: "revrec", after: ["pma:ctplg", "pma:cat"], refs: [{ field: "ProjectCategoryId", item: "pma:cat", match: "Category" }] }),
+  item("Revenue recognition", { id: "ptype", label: "Period types", entity: "ProjectPeriod", alt: ["ProjectPeriodType", "ProjPeriod"], set: "ProjectPeriods", keys: ["PeriodId"], keyMax: 20, on: "revrec", extra: [desc()], signals: { names: ["period.?types?"], headings: ["periodid"] } }),
+  item("Budget", { id: "fmodel", label: "Forecast models", entity: "ForecastModel", alt: ["ProjectForecastModel"], set: "ForecastModels", keys: ["ModelId"], keyMax: 20, on: "budget", extra: [desc("Name", "Name")] }),
+  item("Structure", {
+    id: "wbst", label: "Work breakdown templates", entity: "ProjWBSTemplateTask", alt: ["ProjectWorkBreakdownStructureTemplate", "WorkBreakdownStructureTemplate", "ProjWBSTemplate"], set: "ProjWBSTemplateTasks", keys: ["HierarchyId", "WBSId"], on: "wbs",
+    after: ["pma:cat"], extra: [desc("Name", "Name"), n("Level", "Level")], prefill: WBS_PREFILL,
+    signals: { names: ["wbs.?templates?", "work.?breakdown.?(structure)?.?templates?"], headings: ["hierarchyid", "wbsid"] },
+  }),
+  item("Structure", {
+    id: "valpc", label: "Categories allowed per project", entity: "ProjValProjCategorySetUpEntityV2", alt: ["ProjectCategoryValidation", "ProjValidationProjectCategory"], set: "ProjValProjCategorySetUpEntitiesV2", keys: ["GroupId", "ProjId", "CategoryId"], optionalKeys: ["GroupId", "ProjId"], on: "validation",
+    after: ["pma:cat"], refs: [{ field: "CategoryId", item: "pma:cat", match: "Category" }],
+  }),
+  item("Parameters", { id: "form", label: "Project invoice forms", entity: "ProjectFormSetup", set: "ProjectFormSetups", keys: [], shape: "one", signals: { names: ["project.?form.?set.?up"], headings: [] } }),
+  item("People", { id: "wrk", tip: "projectWorkers", label: "Workers", entity: "Worker", alt: ["Employee"], set: "Workers", keys: ["PersonnelNumber"], scope: "shared", write: "never", on: "hours", extra: [desc("Name", "Name")], signals: { names: ["^workers?$", "employee.?(list|master)"], headings: ["personnelnumber"] } }),
+  item("People", { id: "emp", tip: "projectWorkers", label: "Employment in the company", entity: "Employment", set: "Employments", keys: ["PersonnelNumber", "LegalEntityId", "EmploymentStartDate", "EmploymentEndDate"], optionalKeys: ["EmploymentEndDate"], required: ["WorkerType"], scope: CF("LegalEntityId"), write: "never", on: "hours", after: ["pma:wrk"], signals: { names: ["employments?"], headings: ["personnelnumber", "employmentstartdate"] } }),
+
+  manualStep("hand", "Set by hand in D365", SET, undefined, [
+    // UNVERIFIED: every menu path below.
+    { id: "seq", label: "Number sequences for projects", detail: "Project, contract, invoice proposal, journal and voucher numbers. The project number must allow a number given from outside.", d365: "Project management and accounting > Setup > Project management and accounting parameters > Number sequences" },
+    { id: "par", label: "Project management and accounting parameters", detail: "D365 lists no parameter record to read here, so they are compared by eye.", d365: "Project management and accounting > Setup > Project management and accounting parameters" },
+    { id: "stages", label: "Project stages per project type", detail: "\"In process\" must be open for fixed-price projects.", d365: "Project management and accounting > Setup > Projects > Project stage rules" },
+    { id: "grprev", label: "Revenue recognition on the project group", detail: "Accounting rule, matching principle and WIP posting per group (revenue profiles).", d365: "Project management and accounting > Setup > Posting > Project groups" },
+    { id: "est", label: "Estimates and the monthly recognition run", detail: "Create, post and reverse estimates each month.", d365: "Project management and accounting > Periodic > Estimates", on: "revrec" },
+    { id: "budctl", label: "Project budget control", detail: "What is checked against the budget, and who may go over.", d365: "Project management and accounting > Setup > Project management and accounting parameters > Budget control", on: "budget" },
+    { id: "ret", label: "Retention on project contracts", detail: "Percentage and release on the billing rules; the retention terms come with Accounts receivable.", d365: "Project management and accounting > Project contracts > Billing rules" },
+    { id: "dim", label: "Project financial dimension", detail: "Each project gets its own value of the project dimension.", d365: "Project management and accounting > Projects > All projects > Financial dimensions" },
+    { id: "interco", label: "Intercompany project invoicing", detail: "Transport and equipment charged between companies.", d365: "Project management and accounting > Setup > Prices > Transfer price" },
+    { id: "ts", label: "Timesheets", detail: "Timesheet periods, delegates and bulk upload.", d365: "Project management and accounting > Setup > Timesheets", on: "hours" },
+    { id: "valw", label: "Workers allowed per project or category", detail: "Who may book where.", d365: "Project management and accounting > Setup > Validation", on: "validation" },
+    { id: "wbsmust", label: "Work breakdown structure before a project starts", detail: "D365 has no switch that forces it; a workflow or a check must be agreed.", d365: "Project management and accounting > Projects > All projects > Plan > Work breakdown structure", on: "wbs" },
+  ]),
+  manualStep("wf", "Approval workflows", SET, undefined, [
+    { id: "budget", label: "Project budgets", detail: "Budget approval workflow", d365: "Project management and accounting > Setup > Project management and accounting workflows" },
+    { id: "tsw", label: "Timesheets", detail: "Timesheet approval workflow", d365: "Project management and accounting > Setup > Project management and accounting workflows" },
+    { id: "jrn", label: "Project journals", detail: "Journal approval workflow", d365: "Project management and accounting > Setup > Project management and accounting workflows" },
+    { id: "inv", label: "Invoice proposals", detail: "Invoice proposal workflow", d365: "Project management and accounting > Setup > Project management and accounting workflows" },
+    { id: "chg", label: "Change orders (budget revisions)", detail: "Budget revision workflow", d365: "Project management and accounting > Setup > Project management and accounting workflows" },
+  ], { on: "approval" }),
+
+];
+
+// The kinds of the journal are told in the template's "Fields" sheet through the column's name.
+for (const s of steps) if (s.id === "open" && s.kind === "entity") {
+  const labels: Record<string, string> = { ProjectID: "Project", Kind: "Kind: WIP cost, Accrued revenue or Invoiced on account", CategoryId: "Category", Amount: "Amount (company currency, debit positive)", LedgerAccount: "Ledger account in the old company" };
+  s.entity.fields = s.entity.fields.map((f) => (labels[f.name] ? { ...f, label: labels[f.name] } : f));
+}
+
+const P = "Project management and accounting > Setup";
+const REC = "Project management and accounting > Projects";
+const WF = "Project management and accounting > Setup > Project management and accounting workflows";
+const L = cov;
+const NOT_USED = (what: string): string => `${what} is not part of this migration; it can be set up in D365 when the client asks for it.`;
+const load = (id: string, label: string, path: string) => L(id, label, path, { state: "load", step: id });
+const ifYes = (id: string, label: string, path: string, question: string) => L(id, label, path, { state: "ifYes", step: id, question });
+const hand = (step: string) => (tick: string, label: string, path: string) => L(`${step}-${tick}`, label, path, { state: "manual", step, tick });
+
+const coverage: CoverageItem[] = [
+  load("grp", "Project groups", `${P} > Posting`),
+  load("catg", "Category groups", `${P} > Categories`),
+  load("scat", "Shared categories", `${P} > Categories`),
+  load("cat", "Project categories", `${P} > Categories`),
+  load("lp", "Line properties", `${P} > Line properties`),
+  load("lps", "Line property per project or category", `${P} > Line properties`),
+  load("cal", "Working calendars", "Organization administration > Setup > Calendars"),
+  load("stg", "Project stage names", `${P} > Projects`),
+  load("jn", "Project journal names", `${P} > Journals`),
+  load("post", "Ledger posting for projects", `${P} > Posting > Ledger posting setup`),
+  ifYes("hcost", "Hour cost prices", `${P} > Prices`, "hours"),
+  ifYes("hsales", "Hour sales prices", `${P} > Prices`, "hours"),
+  load("xcost", "Expense cost prices", `${P} > Prices`),
+  load("xsales", "Expense sales prices", `${P} > Prices`),
+  ifYes("ctpl", "Cost templates", `${P} > Estimates`, "revrec"),
+  ifYes("ctplg", "Cost template cost lines", `${P} > Estimates`, "revrec"),
+  ifYes("ctplc", "Cost template categories", `${P} > Estimates`, "revrec"),
+  ifYes("ptype", "Period types", `${P} > Estimates`, "revrec"),
+  ifYes("fmodel", "Forecast models", "Budgeting > Setup > Basic budgeting > Budget models", "budget"),
+  ifYes("wbst", "Work breakdown templates", `${P} > Projects`, "wbs"),
+  ifYes("valpc", "Categories allowed per project", `${P} > Validation`, "validation"),
+  load("form", "Project invoice forms", `${P} > Forms > Form setup`),
+  ifYes("wrk", "Workers", "Human resources > Workers", "hours"),
+  ifYes("emp", "Employment in the company", "Human resources > Workers", "hours"),
+
+  hand("hand")("seq", "Number sequences for projects", P),
+  hand("hand")("par", "Project parameters", P),
+  hand("hand")("stages", "Project stage rules", P),
+  hand("hand")("grprev", "Revenue recognition per project group", P),
+  hand("hand")("est", "Estimates", "Project management and accounting > Periodic > Estimates"),
+  hand("hand")("budctl", "Budget control", P),
+  hand("hand")("ret", "Retention on contracts", "Project management and accounting > Project contracts"),
+  hand("hand")("dim", "Project financial dimension", REC),
+  hand("hand")("interco", "Intercompany project invoicing", `${P} > Prices`),
+  hand("hand")("ts", "Timesheets", `${P} > Timesheets`),
+  hand("hand")("valw", "Workers allowed per project", `${P} > Validation`),
+  hand("hand")("wbsmust", "Work breakdown structure before start", REC),
+  hand("wf")("budget", "Budget approval workflow", WF),
+  hand("wf")("tsw", "Timesheet approval workflow", WF),
+  hand("wf")("jrn", "Journal approval workflow", WF),
+  hand("wf")("inv", "Invoice proposal workflow", WF),
+  hand("wf")("chg", "Change order workflow", WF),
+
+
+
+  L("retterms", "Customer retention terms", P, { state: "otherModule", module: "Accounts receivable" }),
+  L("oinv", "Open project invoices", "Opening position", { state: "otherModule", module: "Accounts receivable" }),
+  L("oret", "Retentions held", "Opening position", { state: "otherModule", module: "Accounts receivable" }),
+  L("expjn", "Expense journal names", `${P} > Journals`, { state: "otherModule", module: "General ledger" }),
+  L("ireq", "Item requirements", REC, { state: "notUsed", reason: "Item requirements are created from running work, not migrated." }),
+  L("prod", "Production orders on projects", REC, { state: "otherModule", module: "Production control" }),
+  L("sitewh", "Site warehouses", REC, { state: "otherModule", module: "Inventory management" }),
+  L("res", "Project resources", `${P} > Resources`, { state: "notUsed", reason: "D365 creates project resources from workers; they are not moved." }),
+  L("alloc", "Cost allocation rules", `${P} > Posting`, { state: "notUsed", reason: "Allocation of shared plant cost is designed after go-live; it is not part of this migration." }),
+  L("fcast", "Forecasts", REC, { state: "notUsed", reason: "Forecasts are entered again in the new company." }),
+  L("grants", "Grants", P, { state: "notUsed", reason: NOT_USED("Grant accounting") }),
+  L("subc", "Subcontracts", P, { state: "notUsed", reason: NOT_USED("Subcontract billing") }),
+  L("daily", "Timesheets, journals, invoice proposals, estimates and inquiries", "Project management and accounting > Journals, Periodic, Inquiries", { state: "dailyWork" }),
+];
+
+const YN = ["Yes", "No"];
+const questions: Question[] = [
+  {
+    key: "revrec", group: "Revenue and posting", label: "Revenue of fixed-price projects", title: "When is the revenue of a fixed-price project recognised?", ask: "always",
+    options: ["By percentage of completion", "When the contract is complete", "Not in D365"], offWhen: ["Not in D365"], standard: "By percentage of completion",
+    find: "revenue recognized using Percentage of Completion (POC), recognition independent of invoicing, completed contract",
+    infer: { item: "pma:ctpl", kind: "any", yes: "By percentage of completion", no: "When the contract is complete" },
+  },
+  {
+    key: "posting", group: "Revenue and posting", label: "Project ledger accounts", title: "One set of ledger accounts, or one per stage?", ask: "always",
+    options: ["One set for every project", "One per project group", "One per category"], standard: "One set for every project",
+    subs: { "One per project group": "Each stage can have its own WIP account" },
+    find: "unbilled revenue account, WIP accounts, separate accounts for Produced, Delivered and Certified, WIP stages Production, Yard, Delivery, Installation, project ledger posting",
+    infer: { item: "pma:post", kind: "distinct", field: "ProjectGroup", one: "One set for every project", many: "One per project group" },
+  },
+  {
+    key: "wbs", group: "Projects", label: "Work breakdown structure", title: "Must every project have a work breakdown structure?", options: ["No", "Yes"],
+    find: "mandatory WBS creation during project setup, WBS validation before project activation, all cost and revenue captured against WBS elements",
+    infer: { item: "pma:wbs", kind: "any", yes: "Yes", no: "No" },
+  },
+  {
+    key: "wbsshape", group: "Projects", label: "Levels of the work breakdown structure", title: "Which levels does the work breakdown structure have?", ask: "always", when: { key: "wbs", is: "Yes" },
+    options: [PHASES, LEVELS, TODAY], standard: PHASES, subs: { [PHASES]: "As the requirements document, section 3", [LEVELS]: "Type is element type; as the fit-gap list" },
+    find: "WBS covering Production, Transportation, Installation/Erection; standardize WBS by Building, Zone, Floor, Element Type, Erection Sequence",
+  },
+  {
+    key: "milestones", group: "Projects", label: "Open billing milestones", title: "Bring the open billing milestones of running projects?", options: ["No", "Yes, the open ones"],
+    find: "billing milestones managed through sales orders, fixed-price project contract, sales order lines for Supply, Delivery, Erection, Variations, Retention",
+    infer: { item: "pma:miles", kind: "any", yes: "Yes, the open ones", no: "No" },
+  },
+  {
+    key: "budget", group: "Costs", label: "Project budget control", title: "Control spending against a project budget?", options: ["No", "Block over budget", "Warn only"],
+    find: "project budgets created in D365, budget approval workflow, system will block purchase orders or change requests exceeding approved budget",
+  },
+  {
+    key: "hours", group: "Costs", label: "Hours booked to projects", title: "Do people book hours to projects?", options: ["No", "Yes"],
+    find: "workers submit project timesheets referencing WBS, bulk upload timesheets, labor cost at project and WBS level",
+    infer: { item: "pma:hcost", kind: "any", yes: "Yes", no: "No" },
+  },
+  {
+    key: "validation", group: "Costs", label: "Limits on categories and workers", title: "Limit which categories and workers a project may use?", options: ["No", "Yes"],
+    find: "cost category controls, validation of categories or workers allowed on a project",
+    infer: { item: "pma:valpc", kind: "any", yes: "Yes", no: "No" },
+  },
+  {
+    key: "approval", group: "Projects", label: "Approvals on projects", title: "Approval before budgets, timesheets, journals and change orders take effect?", options: ["No", "Yes"],
+    find: "budget approval workflow, timesheet approval workflow, journal approval workflow, change order approval, mandatory approval before execution",
+  },
+  {
+    key: "opening", group: "Opening position", label: "Opening position of running projects", title: "How do running projects start in the new company?", ask: "always",
+    options: ["Balances, one line per project", "With every open transaction", "At zero"], offWhen: ["At zero"], standard: "Balances, one line per project",
+    subs: { "Balances, one line per project": "Fewer lines; the ledger agrees project by project", "With every open transaction": "Every hour, expense, item and fee still to bill" },
+    find: "opening balances of running projects at cut-over, work in progress, unbilled revenue, which transactions are migrated",
+  },
+];
+
+export const PMA_MODULE: ModuleDef = {
+  id: "pma", label: "Project management and accounting", frd: "", find: "project management, project accounting, WBS, project contracts, project budget, revenue recognition, work in progress, timesheets", available: true, targets: ["fo"],
+  sequences: [],
+  coverage,
+  prereqs: [
+    { id: "coa", kind: "object", object: "main_accounts", label: "Chart of accounts", sub: "GL module" },
+    { id: "dim", kind: "object", object: "dimension_values", label: "Financial dimensions", sub: "GL module" },
+    { id: "cust", kind: "object", object: "customers", label: "Customers", sub: "AR module" },
+    { id: "tax", kind: "confirm", label: "Sales tax groups", sub: "GL module" },
+    { id: "jrn", kind: "confirm", label: "Journal names", sub: "Project and opening balance journals" },
+  ],
+  questions,
+  steps,
+};
