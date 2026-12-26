@@ -19,6 +19,18 @@ export function isShared(d365: { company: boolean | null } | null, hint: boolean
  * Where D365 keeps an item: the definition's own `scope` when it was read from a live system; else what the field list says (dataAreaId present = per company;
  * a LegalEntityId or Company key = per company through that field; neither = shared); else the older hint.
  */
+/**
+ * Whether D365 keeps this list per company, from the metadata read. The stored field list never holds dataAreaId (it is a
+ * system field and is dropped), so it cannot answer this: asking it said "shared" for every list, and a shared list is never
+ * copied into a new company.
+ */
+export function hasCompanyOf(row: { model?: readonly ModelField[] | null; extra?: { shared?: boolean | null } } | null | undefined): boolean | null {
+  const shared = row?.extra?.shared;
+  if (shared === true) return false;
+  if (shared === false) return true;
+  return row?.model?.some((f) => f.name.toLowerCase() === "dataareaid") ? true : null;
+}
+
 export function scopeOf(entity: Pick<EntityDef, "scope" | "verified" | "shared">, model: readonly ModelField[] | null, hasDataAreaId: boolean | null): Scope {
   if (entity.scope && entity.verified) return entity.scope;
   if (hasDataAreaId === true) return "co";

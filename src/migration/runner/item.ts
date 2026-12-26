@@ -1,7 +1,7 @@
 import type { JobRow, OnlineClient, RunRow, Scalar, TargetAdapter, WriteTarget } from "../contract";
 import { OnlineError } from "../contract";
 import { loadBuilding, type Built } from "../modules/buildInput";
-import { scopeOf } from "../modules/copy";
+import { hasCompanyOf, scopeOf } from "../modules/copy";
 import { compareOne, compareToTarget, writesOf, type Row } from "../modules/compare";
 import { defsFor } from "../modules/copyDefs";
 import { fieldsOf } from "../modules/entity";
@@ -52,7 +52,7 @@ export function planWrites(b: Built, module: string, stepId: string, company: st
   const fields = fieldsOf(step, row?.model ?? null);
   const keys = keysOfStep(step, fields);
   const set = need(row?.extra.set ?? step.entity.set ?? null, "The list of this item is not known");
-  const hasCo = row?.model?.length ? row.model.some((f) => f.name.toLowerCase() === "dataareaid") : null;
+  const hasCo = hasCompanyOf(row);
   const scope = scopeOf(step.entity, row?.model ?? null, hasCo);
   const target: WriteTarget = { set, keys, scope };
   const keep = keepOf(b.picture.effects, id, company);

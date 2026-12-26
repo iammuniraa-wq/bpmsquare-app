@@ -1,7 +1,7 @@
 import type { JobRow, NewJob, OnlineClient, ProjectRow, Store, SystemRole, SystemRow } from "../contract";
 import { OnlineError } from "../contract";
 import { startOf, systemOf, BUILD, CHECK } from "../modules/buildInput";
-import { scopeOf } from "../modules/copy";
+import { hasCompanyOf, scopeOf } from "../modules/copy";
 import { MODULES } from "../modules/defs";
 import { defsFor } from "../modules/copyDefs";
 import { fieldsOf } from "../modules/entity";
@@ -136,7 +136,7 @@ async function run(
   }
 
   const fields = fieldsOf(step, row?.model ?? null);
-  const hasCo = row?.model?.length ? row.model.some((f) => f.name.toLowerCase() === "dataareaid") : null;
+  const hasCo = hasCompanyOf(row);
   const scope = scopeOf(step.entity, row?.model ?? null, hasCo);
   const set = row?.extra.set ?? step.entity.set ?? null;
   if (!set) {
