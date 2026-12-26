@@ -88,7 +88,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     await log(req, "quality_checks", check.id, checkLabel(check), "update", [
       { field: `Inspection request ${no}`, from: null, to: mail.redirected ? `${mail.to.join(", ")} (redirected; addressed to ${input.to.join(", ")})` : input.to.join(", ") },
     ]);
-    return NextResponse.json({ ok: true, sentTo: mail.to.join(", "), redirected: mail.redirected, no });
+    return NextResponse.json({ ok: true, sentTo: mail.to.join(", "), redirected: mail.redirected, no, rfi });
   } catch (e) {
     return failureResponse(e);
   }

@@ -13,10 +13,22 @@ button.item:focus-visible { outline: 2px solid var(--accentink, var(--ink)); out
 .dot svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .join { flex: 1 1 18px; min-width: 14px; height: 2px; margin: 0 12px; background: var(--line); }
 .done .join { background: var(--greenink); }
+.note { display: block; font-size: 12px; font-weight: 500; color: var(--muted); }
+/* Long labels and names: each step is its own column with the words under the number; a list on a phone. */
+.wrap { align-items: flex-start; }
+.wrap .step { position: relative; flex: 1 1 0; justify-content: center; }
+.wrap .item { flex-direction: column; gap: 4px; padding: 8px 4px 0; text-align: center; white-space: normal; min-width: 0; max-width: 100%; }
+.wrap .words { overflow-wrap: anywhere; }
+.wrap .join { position: absolute; top: 21px; left: calc(50% + 20px); width: calc(100% - 40px); min-width: 0; margin: 0; }
 @media (max-width: 700px) {
   .join { margin: 0 8px; }
   .step:not(.current) .words { display: none; }
   /* The one step with words is as wide as its words, or the next number lands on top of them. */
   .step.current { flex: 0 0 auto; }
   .current .words { width: max-content; max-width: 150px; white-space: normal; }
+  .wrap { flex-direction: column; align-items: stretch; }
+  .wrap .step, .wrap .step.current { flex: 0 0 auto; justify-content: flex-start; }
+  .wrap .item { flex-direction: row; gap: 10px; padding: 0; text-align: left; }
+  .wrap .step .words { display: block; width: auto; max-width: none; }
+  .wrap .join { display: none; }
 }

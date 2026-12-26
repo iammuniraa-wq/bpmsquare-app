@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cfOnly, parseCheckCreate, parseNcrCreate, parseResults, parseRfi, parseSampleCreate, parseSubjects, sanitizeResult } from "./writes";
+import { cfOnly, parseCheckCreate, parseNcrCreate, parseResults, parseRfi, parseSampleCreate, parseSubjects, pieceCodes, sanitizeResult } from "./writes";
 import type { TemplateDef } from "./types";
 
 const id = "11111111-1111-4111-8111-111111111111";
@@ -17,6 +17,12 @@ describe("writes", () => {
     expect(parseSubjects([{ label: "a" }, { label: "A" }]).ok).toBe(false);
     expect(parseSubjects(Array.from({ length: 21 }, (_, i) => ({ label: `x${i}` }))).ok).toBe(false);
     expect(parseSubjects([{ element_item_id: id, piece_no: 2 }, { plan_entry_id: id }]).ok).toBe(true);
+  });
+  it("reads a typed piece code, whole first, then as code and piece number", () => {
+    expect(pieceCodes("ZT-IPL-9001")).toEqual([{ sku: "ZT-IPL-9001", pieceNo: null }]);
+    expect(pieceCodes(" ZT-IPL-9001 #3 ")).toEqual([{ sku: "ZT-IPL-9001 #3", pieceNo: null }, { sku: "ZT-IPL-9001", pieceNo: 3 }]);
+    expect(pieceCodes("ZT-IPL-9001 12")[1]).toEqual({ sku: "ZT-IPL-9001", pieceNo: 12 });
+    expect(pieceCodes("ZT-IPL-9001 #0")).toHaveLength(1);
   });
   it("needs a template and shaped ids", () => {
     expect(parseCheckCreate({}).ok).toBe(false);

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import TabTitle from "@/components/TabTitle";
 import Button from "@/components/ui/Button";
 import Field from "@/components/ui/Field";
 import InfoTip from "@/components/ui/InfoTip";
@@ -12,7 +13,7 @@ import { useSettingsDirty } from "@/components/settings/useSettingsDirty";
 import { ROUTES } from "@/lib/constants";
 import { defaultRequired, isRequired, parseTemplateDef, slugId } from "@/lib/quality/template";
 import { QUALITY_TIPS } from "@/lib/quality/tips";
-import { KIND_LABEL, STAGE_LABEL } from "@/lib/quality/words";
+import { groupLabel, groupValue, KIND_LABEL, PRODUCT_GROUPS, STAGE_LABEL } from "@/lib/quality/words";
 import { ITEM_KINDS, QUALITY_STAGES, type Bound, type ItemKind, type QualityStage, type TemplateDef, type TemplateItem, type TemplateSection } from "@/lib/quality/types";
 import type { QualityTemplate } from "@/lib/types";
 import { ArrowIcon, CrossIcon, Fold, send } from "./shared";
@@ -89,6 +90,7 @@ export default function TemplateEditor({ template, canEdit }: { template: Qualit
 
   return (
     <div className={css.stack}>
+      <TabTitle title={template?.name ?? "New template"} />
       <TopAlert message={problem} />
       {canEdit && <HeaderSave dirty={dirty} saving={saving} saved={saved} onSave={() => void save()} />}
       {canEdit && template && <div className={css.hint}>Checks already started keep the version they were made with. <InfoTip label="Version">{QUALITY_TIPS.templateVersion}</InfoTip></div>}
@@ -104,9 +106,9 @@ export default function TemplateEditor({ template, canEdit }: { template: Qualit
                 </select>
               </Field>
               <Field label="Product group">
-                <input className={`bpm-input ${css.input}`} list="quality-groups" value={head.product_group} maxLength={40} onChange={(e) => setHead({ ...head, product_group: e.target.value })} data-guide="quality.template.group" />
+                <input className={`bpm-input ${css.input}`} list="quality-groups" value={groupLabel(head.product_group)} maxLength={40} onChange={(e) => setHead({ ...head, product_group: groupValue(e.target.value) })} data-guide="quality.template.group" />
               </Field>
-              <datalist id="quality-groups"><option value="precast" /><option value="hollow_core" /></datalist>
+              <datalist id="quality-groups">{PRODUCT_GROUPS.map((g) => <option key={g} value={g} />)}</datalist>
               <label className={css.row} style={{ minHeight: 44, fontSize: 13 }}>
                 <input type="checkbox" checked={head.active} onChange={(e) => setHead({ ...head, active: e.target.checked })} style={{ width: 20, height: 20 }} data-guide="quality.template.active" /> Active
               </label>

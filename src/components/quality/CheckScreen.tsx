@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import PageHeader from "@/components/PageHeader";
+import TabTitle from "@/components/TabTitle";
 import NovaTimelineSlot from "@/components/NovaTimelineSlot";
 import ObjectSections from "@/components/fields/ObjectSections";
 import { FIELD_REGISTRY } from "@/lib/fieldRegistry";
@@ -40,13 +41,13 @@ export type CheckData = {
 };
 
 export default function CheckScreen({ id }: { id: string }) {
-  const { data, error, reload } = useLoad<CheckData>(`/api/quality/checks/${id}`);
+  const { data, error, reload, setData } = useLoad<CheckData>(`/api/quality/checks/${id}`);
   if (error && !data) return <><PageHeader title="Quality check" /><TopAlert message={error} /></>;
   if (!data) return <><PageHeader title="Quality check" /><div className={css.muted}>Loading…</div></>;
-  return <Check key={`${data.check.id}.${data.check.status}`} data={data} reload={reload} />;
+  return <Check key={`${data.check.id}.${data.check.status}`} data={data} reload={reload} setData={setData} />;
 }
 
-function Check({ data, reload }: { data: CheckData; reload: () => Promise<void> }) {
+function Check({ data, reload, setData }: { data: CheckData; reload: () => Promise<void>; setData: (v: CheckData) => void }) {
   const router = useRouter();
   const { check, subjects, files, evaluation, linked, canEdit } = data;
   const draft = check.status === "draft";
@@ -132,6 +133,7 @@ function Check({ data, reload }: { data: CheckData; reload: () => Promise<void> 
 
   return (
     <>
+      <TabTitle title={check.ref ?? "Quality check"} />
       <PageHeader title={check.ref ?? "Quality check"} subtitle={`${check.template_name} · ${STAGE_LABEL[check.stage]}`} badge={<StatusPill label={pill.label} tone={pill.tone} />} />
       <HeaderActions>
         <span role="status" aria-live="polite" className="bpm-save-status">{status === "saving" ? "Saving…" : status === "saved" ? "✓ Saved" : ""}</span>
@@ -169,9 +171,9 @@ function Check({ data, reload }: { data: CheckData; reload: () => Promise<void> 
               <span className={css.muted}>Submitted {when(check.submitted_at)}{check.submitted_by && data.names[check.submitted_by] ? ` by ${data.names[check.submitted_by]}` : ""}</span>
             </div>
             {(check.definition.signoffs?.length ?? 0) > 0 && (
-              <StepBar label="Sign-off" steps={check.definition.signoffs.map((r) => {
+              <StepBar wrap label="Sign-off" steps={check.definition.signoffs.map((r) => {
                 const s = check.signoffs.find((x) => x.role_id === r.id);
-                return { id: r.id, label: s ? `${r.label}: ${s.name}` : r.label, status: s ? "done" as const : next?.id === r.id ? "current" as const : "todo" as const };
+                return { id: r.id, label: r.label, note: s?.name, status: s ? "done" as const : next?.id === r.id ? "current" as const : "todo" as const };
               })} />
             )}
             {evaluation.failures.map((f, i) => (
@@ -234,7 +236,8 @@ function Check({ data, reload }: { data: CheckData; reload: () => Promise<void> 
         <SignSheet data={data} missing={missing} onClose={() => setSheet(null)} submitting={draft} itemLabel={itemLabel} pieceName={pieceName}
           onDone={async () => { setSheet(null); await reload(); }} onMissing={setMissing} />
       )}
-      {sheet === "rfi" && <RfiSendPanel check={check} pieces={subjects.map((s) => s.label)} onClose={() => setSheet(null)} onDone={async (m) => { setSheet(null); setSentNote(m); await reload(); }} />}
+      {sheet === "rfi" && <RfiSendPanel check={check} pieces={subjects.map((s) => s.label)} onClose={() => setSheet(null)} onFail={() => void reload()}
+        onDone={async (m, rfi) => { setSheet(null); setSentNote(m); setData({ ...data, check: { ...check, rfi, rfi_status: "requested" } }); await reload(); }} />}
       {sheet === "answer" && <RfiAnswerPanel checkId={check.id} codes={data.rfiCodes} onClose={() => setSheet(null)} onDone={async () => { setSheet(null); await reload(); }} />}
       {sheet === "ncr" && (
         <RaiseNcrPanel onClose={() => setSheet(null)} preset={{

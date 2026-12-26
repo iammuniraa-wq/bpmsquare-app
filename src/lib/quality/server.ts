@@ -7,12 +7,13 @@ import { canEditWorkcenter, canViewWorkcenter, resolvePermissions } from "@/lib/
 import { isMissingSchema } from "@/lib/tender/server";
 import { logChange, type ChangeEntry, type ChangeLogAction } from "@/lib/changeLog";
 import { loadActorNames } from "@/lib/actorNames";
+import { personLabel } from "@/lib/personName";
 import { readAllPages } from "@/lib/pagedRead";
 import { chunk } from "@/lib/erpInsights/pure";
 import { resolveQualitySettings } from "./settings";
 import { checkEvent, type PieceEvent } from "./pieceState";
 import { pieceKey } from "./today";
-import { isUuid, type SubjectInput } from "./writes";
+import { isUuid, pieceCodes, type SubjectInput } from "./writes";
 import type { OwnerType, QualitySettings, QualityStage } from "./types";
 
 // Shared plumbing of the /api/quality routes and pages (migration 0291). Every query is on the admin client and tenant-scoped
@@ -96,7 +97,21 @@ export async function planAvailable(admin: SupabaseClient, tenantId: string): Pr
 export async function actorOf(req: QualityCtx): Promise<{ actorId: string; actorEmail: string | null; name: string }> {
   const user = await getAuthUser();
   const names = await loadActorNames(req.admin, req.tenantId, [req.userId]);
-  return { actorId: user?.id ?? req.userId, actorEmail: user?.email ?? null, name: names.get(req.userId) ?? user?.email ?? "A member" };
+  return { actorId: user?.id ?? req.userId, actorEmail: user?.email ?? null, name: personLabel(names.get(req.userId), user, "A member") };
+}
+
+/** Signatures stored before a name was known hold the e-mail address: they are shown as the person's name. */
+export async function signerNames<T>(req: QualityCtx, rows: readonly T[], userId: (r: T) => string | null, stored: (r: T) => string | null): Promise<(string | null)[]> {
+  const unnamed = rows.filter((r) => stored(r)?.includes("@"));
+  if (!unnamed.length) return rows.map(stored);
+  const names = await loadActorNames(req.admin, req.tenantId, unnamed.map(userId));
+  return Promise.all(rows.map(async (r) => {
+    const value = stored(r), id = userId(r);
+    if (!value?.includes("@")) return value;
+    const known = id ? names.get(id) : undefined;
+    const login = known || !id ? null : (await req.admin.auth.admin.getUserById(id)).data.user;
+    return personLabel(known, login ?? { email: value }, value);
+  }));
 }
 
 export async function log(req: QualityCtx, objectType: string, objectId: string, label: string | null, action: ChangeLogAction, changes?: ChangeEntry[]): Promise<void> {
@@ -139,14 +154,29 @@ export async function loadSubjects(admin: SupabaseClient, tenantId: string, owne
 export type ResolvedSubject = { label: string; element_item_id: string | null; piece_no: number | null; plan_entry_id: string | null };
 export type Resolved = { subjects: ResolvedSubject[]; project_id: string | null; place_label: string | null; bay_label: string | null; fromPlan: boolean };
 
+/** This workspace's element items by code. Empty where there are none to match, so a typed label stays a label. */
+async function itemsByCode(admin: SupabaseClient, tenantId: string, codes: readonly string[]): Promise<Map<string, { id: string; qty: number | string | null }>> {
+  if (!codes.length) return new Map();
+  const { data, error } = await admin.from("element_items").select("id, sku, qty").eq("tenant_id", tenantId).in("sku", [...new Set(codes)]);
+  if (error) {
+    if (!isMissingSchema(error)) readFailed(error, "items");
+    return new Map();
+  }
+  return new Map(((data ?? []) as { id: string; sku: string; qty: number | null }[]).map((i) => [i.sku, i]));
+}
+
 /** Turns what the screen sent into subject rows, proving every id belongs to this workspace. */
 export async function resolveSubjects(admin: SupabaseClient, tenantId: string, inputs: readonly SubjectInput[]): Promise<{ ok: true; value: Resolved } | { ok: false; error: string }> {
   const out: Resolved = { subjects: [], project_id: null, place_label: null, bay_label: null, fromPlan: false };
   const needsPlan = inputs.some((s) => "plan_entry_id" in s);
   if (needsPlan && !(await planAvailable(admin, tenantId))) return { ok: false, error: "The production plan is not available in this workspace" };
+  const typed = await itemsByCode(admin, tenantId, inputs.flatMap((s) => ("label" in s ? pieceCodes(s.label).map((c) => c.sku) : [])));
   for (const s of inputs) {
     if ("label" in s) {
-      out.subjects.push({ label: s.label, element_item_id: null, piece_no: null, plan_entry_id: null });
+      // A piece code typed by hand counts for that piece like a picked one.
+      const hit = pieceCodes(s.label).find((c) => typed.has(c.sku));
+      const item = hit ? typed.get(hit.sku)! : null;
+      out.subjects.push({ label: s.label, element_item_id: item?.id ?? null, piece_no: item ? hit!.pieceNo ?? (Number(item.qty) === 1 ? 1 : null) : null, plan_entry_id: null });
       continue;
     }
     let itemId: string;

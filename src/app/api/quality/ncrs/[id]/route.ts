@@ -3,7 +3,7 @@ import { diffForLog } from "@/lib/changeLog";
 import { mayDecide, nextStep } from "@/lib/quality/ncr";
 import { loadNcr, ncrLabel, seesCost } from "@/lib/quality/ncrServer";
 import { parseNcrPatch } from "@/lib/quality/writes";
-import { answer, failureResponse, loadQualitySettings, log, notFoundResponse, openQualityRequest, refuse, writeFailed } from "@/lib/quality/server";
+import { answer, failureResponse, loadQualitySettings, log, notFoundResponse, openQualityRequest, refuse, signerNames, writeFailed } from "@/lib/quality/server";
 
 // GET   /api/quality/ncrs/[id]   the NCR with its pieces, photos and source. Cost only for admins and step deciders.
 // PATCH /api/quality/ncrs/[id]   while open: description, disposition, corrective action, cost, hold. The workspace's own fields at any time.
@@ -26,8 +26,10 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
     ]);
     const cost = seesCost(req, ncr);
     const step = ncr.status === "in_approval" ? nextStep(ncr.approvals) : null;
+    const signers = await signerNames(req, ncr.approvals ?? [], (a) => a.decided_by, (a) => a.decided_name);
+    const shown = { ...ncr, approvals: (ncr.approvals ?? []).map((a, i) => ({ ...a, decided_name: signers[i] })) };
     return NextResponse.json({
-      ncr: cost ? ncr : { ...ncr, cost_amount: null, cost_note: null },
+      ncr: cost ? shown : { ...shown, cost_amount: null, cost_note: null },
       subjects, files, source: { check: check.data ?? null, sample: sample.data ?? null },
       departments: settings.settings.departments, causes: settings.settings.causes, chain: settings.settings.ncrChain.map((c) => c.label),
       seesCost: cost, mayDecide: !!step && req.canEdit && mayDecide(step, req.userId, req.role), canEdit: req.canEdit,

@@ -9,6 +9,13 @@ export const STAGE_LABEL: Record<QualityStage, string> = {
   before_delivery: "Before delivery", at_site: "At site", other: "Other",
 };
 
+const GROUP_LABEL: Record<string, string> = { precast: "Precast", hollow_core: "Hollow core" };
+/** A template's product group as read; a group the workspace typed itself is its own label. */
+export const groupLabel = (value: string): string => GROUP_LABEL[value] ?? value;
+/** What is stored for what was typed or picked. */
+export const groupValue = (text: string): string => Object.keys(GROUP_LABEL).find((k) => GROUP_LABEL[k].toLowerCase() === text.toLowerCase()) ?? text;
+export const PRODUCT_GROUPS = Object.values(GROUP_LABEL);
+
 export const KIND_LABEL: Record<ItemKind, string> = {
   ok: "OK / Not OK", measure: "Measured", number: "Number", text: "Text", choice: "Choice", date: "Date", time: "Time", photo: "Photo",
 };

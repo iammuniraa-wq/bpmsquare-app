@@ -3,7 +3,7 @@ import { signedLink } from "./filesServer";
 import { loadCheck } from "./checksServer";
 import { loadNcr } from "./ncrServer";
 import { DISPOSITION_LABEL, NCR_LABEL, STAGE_LABEL } from "./words";
-import type { QualityCtx } from "./server";
+import { signerNames, type QualityCtx } from "./server";
 import type { PrintBlock } from "@/components/quality/QualityPrint";
 
 const date = (iso: string | null | undefined) =>
@@ -37,6 +37,7 @@ export async function ncrPrint(req: QualityCtx, ncrId: string): Promise<{ refNo:
   if (!found) return null;
   const { ncr, subjects, files } = found;
   const urls = (await Promise.all(files.filter((f) => f.mime_type?.startsWith("image/")).slice(0, 12).map((f) => signedLink(req.admin, req.tenantId, f.id)))).filter((u): u is string => !!u);
+  const signers = await signerNames(req, ncr.approvals ?? [], (a) => a.decided_by, (a) => a.decided_name);
   return {
     refNo: ncr.ref ?? "NCR",
     blocks: [
@@ -52,7 +53,7 @@ export async function ncrPrint(req: QualityCtx, ncrId: string): Promise<{ refNo:
         ["Corrective action", ncr.corrective_action, ncr.corrective_owner, date(ncr.corrective_target), date(ncr.corrective_done)],
       ] },
       { kind: "text", title: "Root cause", text: ncr.root_cause },
-      { kind: "table", title: "Approvals", head: ["Step", "Name", "Date", "Comment"], rows: (ncr.approvals ?? []).map((a) => [a.label, a.decided_name, date(a.decided_at), a.comment]) },
+      { kind: "table", title: "Approvals", head: ["Step", "Name", "Date", "Comment"], rows: (ncr.approvals ?? []).map((a, i) => [a.label, signers[i], date(a.decided_at), a.comment]) },
       { kind: "photos", title: "Photos", urls },
     ],
   };

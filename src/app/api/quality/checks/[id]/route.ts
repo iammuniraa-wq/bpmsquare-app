@@ -4,7 +4,7 @@ import { evaluateCheck } from "@/lib/quality/evaluate";
 import { checkLabel, loadCheck, namesFor, photoKeysOf } from "@/lib/quality/checksServer";
 import { removeFiles } from "@/lib/quality/filesServer";
 import { parseCheckPatch, sanitizeResult } from "@/lib/quality/writes";
-import { answer, CHECK_COLS, failureResponse, loadQualitySettings, log, notFoundResponse, openQualityRequest, readFailed, refuse, writeFailed } from "@/lib/quality/server";
+import { answer, CHECK_COLS, failureResponse, loadQualitySettings, log, notFoundResponse, openQualityRequest, readFailed, refuse, signerNames, writeFailed } from "@/lib/quality/server";
 
 // GET    /api/quality/checks/[id]   the check, its pieces and files, what it comes to now, and what is linked to it.
 // PATCH  /api/quality/checks/[id]   draft: { result?, comment?, check_date?, place_label?, bay_label?, source_ref?, project_label?,
@@ -31,8 +31,9 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
       namesFor(req, [check.created_by, check.submitted_by]),
     ]);
     const evaluation = evaluateCheck(check.definition, check.result ?? {}, subjects.map((s) => s.id), photoKeysOf(files), check.comment);
+    const signers = await signerNames(req, check.signoffs, (s) => (s.external ? null : s.user_id), (s) => s.name);
     return NextResponse.json({
-      check, subjects, files, evaluation,
+      check: { ...check, signoffs: check.signoffs.map((s, i) => ({ ...s, name: signers[i] ?? s.name })) }, subjects, files, evaluation,
       linked: { ncrs: ncrs.data ?? [], rechecks: rechecks.data ?? [], samples: samples.data ?? [], recheck_of: source.data ?? null },
       names: Object.fromEntries(names), rfiCodes: settings.settings.rfiCodes,
       canEdit: req.canEdit, userId: req.userId, isAdmin: req.role === "admin",

@@ -83,6 +83,15 @@ export function parseSubjects(raw: unknown): Parsed<SubjectInput[]> {
   return ok(out);
 }
 
+/** The item codes a typed piece label can mean: the whole label, else "CODE #n" or "CODE n" as piece n of CODE. */
+export function pieceCodes(label: string): { sku: string; pieceNo: number | null }[] {
+  const whole = label.trim();
+  const out: { sku: string; pieceNo: number | null }[] = [{ sku: whole, pieceNo: null }];
+  const m = /^(.*\S)\s+#?(\d{1,6})$/.exec(whole);
+  if (m && Number(m[2]) > 0) out.push({ sku: m[1], pieceNo: Number(m[2]) });
+  return out;
+}
+
 // ── Checks ───────────────────────────────────────────────────────────────
 
 export type CheckCreate = {

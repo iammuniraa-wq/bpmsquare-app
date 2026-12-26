@@ -6,12 +6,14 @@ import Field from "@/components/ui/Field";
 import SidePanel from "@/components/ui/SidePanel";
 import TopAlert from "@/components/ui/TopAlert";
 import { QUALITY_TIPS } from "@/lib/quality/tips";
-import type { RfiCode } from "@/lib/quality/types";
+import type { Rfi, RfiCode } from "@/lib/quality/types";
 import type { QualityCheck } from "@/lib/types";
 import { send } from "./shared";
 import css from "./Quality.module.css";
 
-export function RfiSendPanel({ check, pieces, onClose, onDone }: { check: QualityCheck; pieces: string[]; onClose: () => void; onDone: (message: string) => Promise<void> }) {
+export function RfiSendPanel({ check, pieces, onClose, onDone, onFail }: {
+  check: QualityCheck; pieces: string[]; onClose: () => void; onDone: (message: string, rfi: Rfi) => Promise<void>; onFail: () => void;
+}) {
   const [f, setF] = useState({
     to: check.rfi?.to.join(", ") ?? "", to_name: check.rfi?.to_name ?? "", no: check.rfi?.no ?? `RFI-${(check.ref ?? "").replace(/\D/g, "")}`,
     discipline: check.rfi?.discipline ?? "", work: check.rfi?.work ?? [check.template_name, pieces.join(", ")].filter(Boolean).join(": "),
@@ -22,10 +24,10 @@ export function RfiSendPanel({ check, pieces, onClose, onDone }: { check: Qualit
 
   async function go() {
     setBusy(true); setProblem("");
-    const r = await send<{ no: string; sentTo: string }>(`/api/quality/checks/${check.id}/rfi`, "POST", Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v || null])));
+    const r = await send<{ no: string; sentTo: string; rfi: Rfi }>(`/api/quality/checks/${check.id}/rfi`, "POST", Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v || null])));
     setBusy(false);
-    if (!r.ok) { setProblem(r.error); return; }
-    await onDone(`${r.data.no} sent to ${r.data.sentTo}`);
+    if (!r.ok) { setProblem(r.error); onFail(); return; }
+    await onDone(`${r.data.no} sent to ${r.data.sentTo}`, r.data.rfi);
   }
   const input = (label: string, key: keyof typeof f, type = "text", required = false, info?: string) => (
     <Field label={label} required={required} info={info}>

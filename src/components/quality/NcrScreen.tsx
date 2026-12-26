@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import PageHeader from "@/components/PageHeader";
+import TabTitle from "@/components/TabTitle";
 import NovaTimelineSlot from "@/components/NovaTimelineSlot";
 import ObjectSections from "@/components/fields/ObjectSections";
 import { FIELD_REGISTRY } from "@/lib/fieldRegistry";
@@ -42,7 +43,7 @@ function steps(n: QualityNcr, chain: string[]): StepDef[] {
     { id: "raised", label: "Raised", status: "done" },
     { id: "disposition", label: "Disposition", status: n.status === "open" ? "current" : "done" },
     ...approvals.map((a) => ({
-      id: `step${a.step}`, label: a.decided_name ? `${a.label}: ${a.decided_name}` : a.label,
+      id: `step${a.step}`, label: a.label, note: a.decided_name,
       status: a.decision === "approved" ? "done" as const : a.step === current ? "current" as const : "todo" as const,
     })),
     { id: "closed", label: "Closed", status: n.status === "closed" ? "done" : "todo" },
@@ -70,10 +71,11 @@ function Ncr({ data, reload }: { data: NcrData; reload: () => Promise<void> }) {
   async function act(path: "advance" | "decide", body: unknown) {
     setBusy(true); setProblem("");
     const r = await send(`${url}/${path}`, "POST", body);
-    setBusy(false);
-    if (!r.ok) { setProblem(r.error); return false; }
+    if (!r.ok) setProblem(r.error);
+    // Busy until the new state is on screen, so a second press cannot ask for a decision that is already made.
     await reload();
-    return true;
+    setBusy(false);
+    return r.ok;
   }
   async function addFiles(list: FileList) {
     const form = new FormData();
@@ -111,6 +113,7 @@ function Ncr({ data, reload }: { data: NcrData; reload: () => Promise<void> }) {
 
   return (
     <>
+      <TabTitle title={ncr.ref ?? "NCR"} />
       <PageHeader title={ncr.ref ?? "NCR"} subtitle={ncr.title} badge={<StatusPill label={NCR_LABEL[ncr.status]} tone={NCR_TONE[ncr.status]} />} />
       <HeaderActions>
         <span role="status" aria-live="polite" className="bpm-save-status">{status === "saving" ? "Saving…" : status === "saved" ? "✓ Saved" : ""}</span>
@@ -118,7 +121,7 @@ function Ncr({ data, reload }: { data: NcrData; reload: () => Promise<void> }) {
         {data.mayDecide && (
           <>
             <Button variant="primary" loading={busy} onClick={() => void act("decide", { decision: "approved" })} data-guide="quality.ncr.approve">Approve</Button>
-            <Button variant="danger" onClick={() => setRejecting(true)} data-guide="quality.ncr.reject">Reject</Button>
+            <Button variant="danger" disabled={busy} onClick={() => setRejecting(true)} data-guide="quality.ncr.reject">Reject</Button>
           </>
         )}
         <MoreMenu items={[
@@ -132,7 +135,8 @@ function Ncr({ data, reload }: { data: NcrData; reload: () => Promise<void> }) {
       </HeaderActions>
 
       <div className={`${css.stack} bpm-tap`}>
-        <TopAlert message={problem} />
+        <TopAlert message={ncr.status === "closed" ? "" : problem} />
+        {ncr.status === "closed" && <div className={css.okText} role="status">Closed{ncr.closed_at ? ` ${when(ncr.closed_at)}` : ""}</div>}
         {editable && blocked && <div className={css.muted}>{blocked}</div>}
         <div className={css.row}>
           {ncr.hold && (ncr.status === "open" || ncr.status === "in_approval") && <StatusPill label="Hold" tone="red" />}
@@ -140,7 +144,7 @@ function Ncr({ data, reload }: { data: NcrData; reload: () => Promise<void> }) {
           {source.sample && <Link className={css.link} href={`${ROUTES.quality}?tab=tests&sample=${source.sample.id}`}>From {source.sample.ref}</Link>}
           {ncr.project_label && <span className={css.muted}>{ncr.project_label}</span>}
         </div>
-        <StepBar label="NCR progress" steps={steps(ncr, data.chain)} />
+        <StepBar wrap label="NCR progress" steps={steps(ncr, data.chain)} />
         {subjects.length > 0 && <div className={css.strip}>{subjects.map((s) => <span key={s.id} className={css.piece}>{s.label}</span>)}</div>}
         {ncr.status === "cancelled" && <div className={css.warnBox}>Cancelled: {ncr.cancel_reason}</div>}
 
