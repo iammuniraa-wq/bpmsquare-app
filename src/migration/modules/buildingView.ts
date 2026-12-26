@@ -43,7 +43,9 @@ export type FloorView = {
     records: number; new: number; same: number; differs: number; left_alone: number; refused: number;
     note: string | null; object: ObjectId | null;
   }[];
-  hand: { id: string; module: ModuleId; step: string; item: string; label: string; path: string; link: string | null; done: boolean; by: string | null; at: string | null; reason?: string; assist?: import("./buildInput").HandAssist }[];
+  hand: { id: string; module: ModuleId; step: string; item: string; label: string; path: string; link: string | null; done: boolean; by: string | null; at: string | null; reason?: string; assist?: import("./buildInput").HandAssist;
+    /** The values somebody gave for it: a file or a link, kept as the record. */
+    file?: { id: string; name: string; rows: number; host: string | null; sample: string[] } }[];
   not_used: { id: string; label: string; why: string }[];
 };
 
@@ -56,6 +58,8 @@ export type ItemDetail = {
   rows: { key: string; state: RecordState; values: Record<string, string>; message: string | null }[];
   more: number;
   note: string | null; object: ObjectId | null;
+  /** Which rows the item uses, and what can be switched to. Entity items only. */
+  input?: { use: "system" | "file" | "link"; system: boolean; file: { name: string; rows: number; host: string | null } | null };
   /** The id of the item's own explanation; null = the general one. */
   tip: string | null;
 };

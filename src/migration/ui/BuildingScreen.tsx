@@ -147,6 +147,7 @@ export default function BuildingScreen({ id, onNeedsUpdate }: { id: string; /** 
         onBack={b.closeFloor} openHand={handFloor === b.floor.id} onCard={(cid) => void b.showCard(cid)}
         onItem={(module, step) => setItem({ module, step, title: b.floor?.data?.items.find((i) => i.module === module && i.step === step)?.label ?? "Item" })}
         onTick={(line, done, reason) => void b.tick(line.module, line.step, line.item, done, reason)}
+        onChanged={() => void b.openFloor(b.floor?.id as FloorId)}
       />
     ) : <FloorLoading error={b.floor.error} onBack={b.closeFloor} onRetry={() => void b.openFloor(b.floor?.id as FloorId)} />;
   } else if (face === "loading" && view.run) right = <LoadingCard run={view.run} onStop={stop} busy={busy} />;

@@ -20,6 +20,8 @@ export type ItemEvidence = {
   file: Row[];
   /** A person placed that file on this item in this project: it counts as a decision, no card is asked. */
   fileByUser: boolean;
+  /** A person pressed which input to use. */
+  inputSet?: boolean;
   /** The definition's prefill rows for the given answers. Used only after an `adopt` with source `standard`. */
   standard: Row[];
   /** What each target company holds now, keyed by company code. null = not read. */
@@ -137,7 +139,9 @@ function pickSource(i: PlanInput, keys: readonly string[]): { source: SourceKind
   const decided = pickedKind ? have.find((s) => s.kind === pickedKind) : undefined;
   if (decided && have.length > 1) return { source: decided.kind, rows: decided.rows, sources, disagree: null };
   const placed = have.find((s) => s.kind === "file");
-  if (i.evidence.fileByUser && placed) return { source: "file", rows: placed.rows, sources, disagree: null };
+  // A file that disagrees with what was read from the system is asked about once, unless a person already pressed File or Link.
+  const read = have.some((s) => s.kind === "d365");
+  if (i.evidence.fileByUser && placed && (i.evidence.inputSet || !read)) return { source: "file", rows: placed.rows, sources, disagree: null };
   const [first, ...rest] = have;
   const differing = rest.filter((s) => !sameRows(first.rows, s.rows, keys));
   if (differing.length) return { source: null, rows: [], sources, disagree: have.map((s) => s.kind) };

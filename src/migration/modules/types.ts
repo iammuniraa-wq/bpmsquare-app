@@ -229,6 +229,9 @@ export type StepExtra = {
   ticks?: Record<string, Tick>;
   /** What the last reading told about each assisted item of a manual step. */
   assist?: Record<string, import("./assist").AssistState>;
+  /** Which input the item uses. `input_set`: a person pressed it, so it wins over a disagreement. */
+  input?: "system" | "file" | "link";
+  input_set?: boolean;
   /** Overrides the entity name used to read the field list. */
   entity?: string;
   /** What reading the field list told: the OData collection (to read records back), and whether the entity is shared by every company (no dataAreaId). */

@@ -69,7 +69,7 @@ const stepLabel = (module: string | null, step: string | null): string | null =>
   return def && step ? def.steps.find((s) => s.id === step)?.label ?? null : null;
 };
 const fileView = (f: FileRow): FileView => ({
-  id: f.id, name: f.name, kind: f.kind, size: f.size, module: f.module, step: f.step, step_label: stepLabel(f.module, f.step), rows: f.row_count, columns: f.columns.length, summary: { ...f.summary, path: undefined }, created_at: f.created_at, stored: !!f.summary.path,
+  id: f.id, name: f.name, kind: f.kind, size: f.size, module: f.module, step: f.step, step_label: stepLabel(f.module, f.step), rows: f.row_count, columns: f.columns.length, summary: { ...f.summary, path: undefined, link: undefined }, created_at: f.created_at, stored: !!f.summary.path, linked: !!f.summary.link,
 });
 
 export async function listModules(deps: ApiDeps, id: string): Promise<ModulesView> {
@@ -178,12 +178,25 @@ async function readRequirements(deps: ApiDeps, p: ProjectRow, store: ModuleStore
   return { name, kind: "requirements", placed: null, rows: 0, answers: taken, refused: read.refused.length, note: null, choices: [] };
 }
 
+const SAMPLE_LINES = 5;
+
+/** A by-hand item's values: kept with the migration as the record of what was agreed, and shown beside its tick. Nothing is loaded from them. */
+async function handValues(deps: ApiDeps, p: ProjectRow, store: ModuleStore, name: string, bytes: Uint8Array, parsed: { columns: string[]; rows: SourceRow[] }, module: string, stepId: string, item: string): Promise<Intake> {
+  const step = isModuleId(module) ? MODULE_BY_ID[module].steps.find((s) => s.id === stepId) : undefined;
+  const line = step?.kind === "manual" ? step.items.find((i) => i.id === item) : undefined;
+  if (!step || !line) throw new ApiError(422, "That by-hand item does not exist");
+  const sample = parsed.rows.slice(0, SAMPLE_LINES).map((r) => parsed.columns.map((c) => String(r[c] ?? "")).filter(Boolean).join(" · ").slice(0, 160));
+  await store.saveFile(p.id, { name, kind: "data", size: bytes.length, module, step: step.id, row_count: parsed.rows.length, columns: parsed.columns, summary: { item: line.id, sample } }, deps.userId);
+  await deps.audit({ id: p.id, label: p.name, action: "update", note: `Modules: ${name} kept for ${line.label.slice(0, 80)}` });
+  return { name, kind: "data", placed: { module, step: step.id, label: line.label }, rows: parsed.rows.length, answers: 0, refused: 0, note: null, choices: [] };
+}
+
 /** An entity step takes the rows: they are stored, and columns named like a field of the entity are mapped at once. */
 export async function putEntityRows(store: ModuleStore, projectId: string, module: string, step: Extract<StepDef, { kind: "entity" }>, name: string, parsed: { columns: string[]; rows: SourceRow[] }): Promise<void> {
   const old = await store.step(projectId, module, step.id);
   await store.putRows(projectId, module, step.id, { file_name: name, columns: parsed.columns, rows: parsed.rows });
   const kept = (old?.mapping ?? []).filter((r) => r.rule !== "as_is" || (r.source && parsed.columns.includes(r.source)));
-  await store.saveStep(projectId, module, step.id, { mapping: mergeRules(exactMapping(fieldsOf(step, old?.model ?? null), parsed.columns), kept), proposal: null, extra: { ...(old?.extra ?? {}), posting: null } });
+  await store.saveStep(projectId, module, step.id, { mapping: mergeRules(exactMapping(fieldsOf(step, old?.model ?? null), parsed.columns), kept), proposal: null, extra: { ...(old?.extra ?? {}), posting: null, input: "file", input_set: false } });
 }
 
 async function readData(deps: ApiDeps, p: ProjectRow, store: ModuleStore, name: string, bytes: Uint8Array, place: string | null, existing: Map<string, Answer>): Promise<Intake> {
@@ -196,7 +209,8 @@ async function readData(deps: ApiDeps, p: ProjectRow, store: ModuleStore, name: 
   }
   let target: { module: string; step: string } | null = null;
   if (place) {
-    const [m, s] = place.split(":");
+    const [m, s, item] = place.split(":");
+    if (item) return handValues(deps, p, store, name, bytes, parsed, m, s, item);
     if (isModuleId(m) && MODULE_BY_ID[m].available && MODULE_BY_ID[m].steps.some((x) => x.id === s && (x.kind === "object" || x.kind === "entity"))) target = { module: m, step: s };
     else throw new ApiError(422, "That step does not take a file");
   } else {
@@ -325,13 +339,14 @@ export async function readStaged(deps: ApiDeps, id: string, request: Request): P
 }
 
 /** Reads a kept requirements document once more, against the questions as they are now. */
-export async function rereadFile(deps: ApiDeps, id: string, fileId: string): Promise<{ results: Intake[] }> {
+export async function rereadFile(deps: ApiDeps, id: string, fileId: string, request: Request): Promise<{ results: Intake[] }> {
   const p = await projectOf(deps.store, id);
   assertOpen(p);
   if (await runningRun(deps.store, p.id)) throw new ApiError(409, "A load is going. Stop it before reading again");
   const store = modulesOf(deps);
-  const file = (await store.files(p.id)).find((f) => f.id === idParam(fileId, "File") && f.kind === "requirements");
+  const file = (await store.files(p.id)).find((f) => f.id === idParam(fileId, "File") && (f.kind === "requirements" || !!f.summary.link));
   if (!file) throw new ApiError(404, "File not found");
+  if (file.summary.link) return collectAgain(deps, p, store, file, new URL(request.url).searchParams.get("confirm") === "1");
   const path = file.summary.path;
   if (!path) throw new ApiError(409, "This file was not kept. Drop it again.");
   let bytes: Uint8Array;
@@ -461,4 +476,83 @@ export async function load(deps: ApiDeps, id: string, moduleText: string | undef
   if (!gate.ok) throw new ApiError(422, gate.why ?? "Not ready to load");
   const { startRun } = await import("./actions");
   return startRun(deps, p.id);
+}
+
+// ---- links: a file the server collects ----------------------------------------------------------------------------------------------------
+
+type Linked = Awaited<ReturnType<NonNullable<ApiDeps["readLink"]>>>;
+
+async function collect(deps: ApiDeps, url: string): Promise<Linked> {
+  if (!deps.readLink) throw new ApiError(503, "Links cannot be read here");
+  try {
+    return await deps.readLink(url);
+  } catch (e) {
+    throw new ApiError(422, text(e));
+  }
+}
+
+/** The same parser and placing as a dropped file; then the rows it kept remember the address, sealed. */
+async function takeIn(deps: ApiDeps, p: ProjectRow, store: ModuleStore, got: Linked, url: string, name: string, place: string | null): Promise<Intake[]> {
+  const results = await intakeOne(deps, p, store, name, got.bytes, place, await existingAnswers(store, p.id), 0);
+  const names = new Set(results.map((r) => r.name));
+  for (const f of await store.files(p.id)) {
+    if (!names.has(f.name)) continue;
+    const { id: _id, created_at: _at, ...row } = f;
+    await store.saveFile(p.id, { ...row, summary: { ...f.summary, link: deps.seal(url), host: got.host, store: got.store } }, deps.userId);
+    if (!f.module || !f.step || f.summary.item) continue;
+    const step = await store.step(p.id, f.module, f.step);
+    if (step?.extra.input === "file") await store.saveStep(p.id, f.module, f.step, { extra: { ...step.extra, input: "link" } });
+  }
+  await deps.audit({ id: p.id, label: p.name, action: "update", note: `Read a link: ${got.host} / ${name.slice(0, 120)}` });
+  return results;
+}
+
+export async function linkFile(deps: ApiDeps, id: string, request: Request): Promise<{ results: Intake[] }> {
+  const p = await projectOf(deps.store, id);
+  const store = modulesOf(deps);
+  const b = await readJson(request);
+  const url = str(b.url, "Link", { max: 2000, required: true });
+  const place = b.place === undefined || b.place === null ? null : str(b.place, "Step", { max: 60 }) || null;
+  const got = await collect(deps, url);
+  return { results: await takeIn(deps, p, store, got, url, got.name, place) };
+}
+
+/** Read again. Rows are replaced only after the person has seen that their number or headings changed. */
+async function collectAgain(deps: ApiDeps, p: ProjectRow, store: ModuleStore, file: FileRow, confirmed: boolean): Promise<{ results: Intake[] }> {
+  const url = deps.unseal(file.summary.link as string);
+  const got = await collect(deps, url);
+  // An entry of a zip keeps its own name; anything else takes the name the file has now, unless the store renamed it.
+  const zipped = kindOfName(got.name) === "archive" && kindOfName(file.name) !== "archive";
+  const bytes = zipped ? unzip(got.bytes).find((e) => e.name === file.name || e.name.split(/[\\/]/).pop() === file.name)?.data : got.bytes;
+  if (!bytes) throw new ApiError(409, "The zip no longer holds this file");
+  if (file.kind === "data" && !confirmed && kindOfName(file.name) === "data") {
+    const parsed = await parseFile(bytes, file.name).catch((e) => {
+      throw new ApiError(422, text(e));
+    });
+    const added = parsed.columns.filter((c) => !file.columns.includes(c));
+    const gone = file.columns.filter((c) => !parsed.columns.includes(c));
+    if (parsed.rows.length !== file.row_count || added.length || gone.length) {
+      const parts = [`rows ${file.row_count} → ${parsed.rows.length}`, ...(added.length ? [`new: ${added.slice(0, 5).join(", ")}`] : []), ...(gone.length ? [`missing: ${gone.slice(0, 5).join(", ")}`] : [])];
+      return { results: [{ name: file.name, kind: "data", placed: null, rows: parsed.rows.length, answers: 0, refused: 0, note: `The file changed (${parts.join("; ")}). Press Replace to take it.`, choices: [], changed: true }] };
+    }
+  }
+  const place = file.module && file.step ? `${file.module}:${file.step}${file.summary.item ? `:${file.summary.item}` : ""}` : null;
+  return { results: await takeIn(deps, p, store, { ...got, bytes }, url, file.name, place) };
+}
+
+/** One tap switches which rows an item uses. The rows of the other input are kept. */
+export async function setInput(deps: ApiDeps, id: string, module: string, stepId: string, request: Request): Promise<{ ok: true }> {
+  const p = await projectOf(deps.store, id);
+  assertOpen(p);
+  if (await runningRun(deps.store, p.id)) throw new ApiError(409, "A load is going. Stop it before switching");
+  const store = modulesOf(deps);
+  const step = isModuleId(module) ? MODULE_BY_ID[module].steps.find((s) => s.id === stepId) : undefined;
+  if (step?.kind !== "entity") throw new ApiError(404, "Step not found");
+  const input = (await readJson(request)).input;
+  if (input !== "system" && input !== "file" && input !== "link") throw new ApiError(422, "Input is not valid");
+  const row = await store.step(p.id, module, stepId);
+  if (input !== "system" && !row?.row_count) throw new ApiError(422, "Give a file or a link first");
+  await store.saveStep(p.id, module, stepId, { extra: { ...(row?.extra ?? {}), input, input_set: true } });
+  await deps.audit({ id: p.id, label: p.name, action: "update", note: `Modules: ${step.label} now uses ${input === "system" ? "the system" : `the ${input}`}` });
+  return { ok: true };
 }

@@ -4,11 +4,11 @@ import type { ApiDeps, Gate } from "./deps";
 // The real Gate. Everything that needs BPMSquare goes through ../host/server, loaded on first use so the other files stay testable.
 
 async function parts() {
-  const [host, supa, sources, targets, online, tokens, mods, docs] = await Promise.all([
+  const [host, supa, sources, targets, online, tokens, mods, docs, link] = await Promise.all([
     import("../host/server"), import("../store/supabase"), import("../sources"), import("../targets"), import("../online/client"), import("../bridge/token"),
-    import("../store/modules"), import("../host/documents"),
+    import("../store/modules"), import("../host/documents"), import("../host/link"),
   ]);
-  return { host, supa, sources, targets, online, tokens, mods, docs };
+  return { host, supa, sources, targets, online, tokens, mods, docs, link };
 }
 
 type Parts = Awaited<ReturnType<typeof parts>>;
@@ -24,6 +24,7 @@ function build(p: Parts, db: ReturnType<Parts["host"]["serviceDb"]>, tenantId: s
     aiOn: session ? () => p.host.aiEnabled(session) : undefined,
     modules,
     readDocument: (name, bytes) => p.docs.readRequirements(name, bytes),
+    readLink: session ? (url) => p.link.readLink(url) : undefined,
     staging: session
       ? {
           bucket: p.host.STAGING_BUCKET,

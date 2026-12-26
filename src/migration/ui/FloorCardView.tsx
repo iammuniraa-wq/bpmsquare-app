@@ -6,6 +6,7 @@ import { InfoTip } from "../host/ui";
 import { ITEM_PILL, floorSummary, itemCounts, sourceChip } from "./buildingLogic";
 import { useRemembered } from "./useBuilding";
 import { TIPS } from "./tips";
+import InputControl from "./InputControl";
 import { num, pill, when } from "./words";
 import s from "./building.module.css";
 
@@ -33,7 +34,7 @@ function Group({ k, title, count, tip, initial, force, children }: { k: string; 
 const MIN_REASON_SHOWN = 8;
 
 /** One by-hand item: what the cockpit found beside the tick. A failed check is accepted with a reason, never ticked away. */
-function HandRow({ line: h, checked, busy, onTick }: { line: FloorView["hand"][number]; checked: boolean; busy: boolean; onTick: (line: FloorView["hand"][number], done: boolean, reason?: string) => void }) {
+function HandRow({ projectId, line: h, checked, busy, onTick, onChanged }: { projectId: string; line: FloorView["hand"][number]; checked: boolean; busy: boolean; onTick: (line: FloorView["hand"][number], done: boolean, reason?: string) => void; onChanged?: () => void }) {
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");
   const a = h.assist;
@@ -49,6 +50,9 @@ function HandRow({ line: h, checked, busy, onTick }: { line: FloorView["hand"][n
         {a && a.missing.length ? <small>{a.missing.slice(0, 5).join(", ")}{a.missing.length > 5 ? " …" : ""}</small> : null}
         {a?.later && !h.done ? <small>Later</small> : null}
         {h.reason ? <small>Accepted: {h.reason}</small> : h.by ? <small>Ticked by {h.by}{h.at ? `, ${when(h.at)}` : ""}</small> : null}
+        {h.file ? <small>{h.file.name} · {num(h.file.rows)} rows{h.file.host ? ` · ${h.file.host}` : ""}</small> : null}
+        {h.file?.sample.map((line, i) => <small key={i}>{line}</small>)}
+        <InputControl projectId={projectId} place={`${h.module}:${h.step}:${h.item}`} use={h.file ? (h.file.host ? "link" : "file") : null} system={false} hasFile={!!h.file} onDone={() => onChanged?.()} />
         {asking && failed ? (
           <span className={s.reasonRow}>
             <input className={s.reason} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} aria-label={`${h.label}: why it is accepted`} placeholder="Why is it accepted?" />
@@ -68,7 +72,7 @@ function HandRow({ line: h, checked, busy, onTick }: { line: FloorView["hand"][n
 }
 
 /** What the floor holds, in the card's place: the questions that are for you, the items with one word each, what is by hand, what is not used. */
-export default function FloorCardView({ projectId, view, sourceCode, busy, openHand, onBack, onCard, onItem, onTick }: {
+export default function FloorCardView({ projectId, view, sourceCode, busy, openHand, onBack, onCard, onItem, onTick, onChanged }: {
   projectId: string;
   view: FloorView;
   sourceCode: string | null;
@@ -78,6 +82,7 @@ export default function FloorCardView({ projectId, view, sourceCode, busy, openH
   onCard: (id: string) => void;
   onItem: (module: FloorView["items"][number]["module"], step: string) => void;
   onTick: (line: FloorView["hand"][number], done: boolean, reason?: string) => void;
+  onChanged?: () => void;
 }) {
   const f = view.floor;
   const [all, setAll] = useState(false);
@@ -87,7 +92,7 @@ export default function FloorCardView({ projectId, view, sourceCode, busy, openH
   const items = all ? view.items : view.items.slice(0, SHOW);
   const handGroup = (
     <Group k={key("hand")} title="By hand" count={view.hand.length} tip={TIPS.floorHand} initial={false} force={openHand}>
-      {view.hand.map((h) => <HandRow key={h.id} line={h} checked={view.items.find((i) => i.id === h.item)?.state === "checked"} busy={busy} onTick={onTick} />)}
+      {view.hand.map((h) => <HandRow key={h.id} projectId={projectId} onChanged={onChanged} line={h} checked={view.items.find((i) => i.id === h.item)?.state === "checked"} busy={busy} onTick={onTick} />)}
     </Group>
   );
   return (

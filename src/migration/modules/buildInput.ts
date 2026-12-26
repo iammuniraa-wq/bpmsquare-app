@@ -108,12 +108,13 @@ async function evidenceOf(deps: BuildDeps, p: ProjectRow, def: ModuleDef, step: 
     e.there[t.code] = snap ? snap.rows : null;
   }
   e.standard = prefillRows(step, { answers });
-  if (row?.file_name && row.row_count > 0) {
+  if (row?.file_name && row.row_count > 0 && row.extra.input !== "system") {
     const fields = fieldsOf(step, model);
     const rows = await deps.modules.rows(p.id, def.id, step.id);
     const rules = row.mapping.length ? row.mapping : exactMapping(fields, row.columns);
     e.file = mapAndCheck(fields, rules, rows).out.map((r) => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null)));
     e.fileByUser = true;
+    e.inputSet = row.extra.input_set === true;
   }
   return e;
 }

@@ -24,6 +24,8 @@ export type ApiDeps = {
   aiOn?(): Promise<boolean>;
   /** Reads a requirements document (PDF or Word) for the AI. Only the real host knows how. */
   readDocument?(name: string, bytes: Uint8Array): Promise<RequirementsInput>;
+  /** Collects the file behind a link an admin typed. Throws with a message for the person. */
+  readLink?(url: string): Promise<{ name: string; bytes: Uint8Array; store: string; host: string }>;
   /** Large files: the browser sends them to a private bucket and the server reads them back by path. Absent where there is no storage (tests). */
   staging?: {
     bucket: string;
