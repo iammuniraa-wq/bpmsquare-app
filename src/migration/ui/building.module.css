@@ -188,6 +188,9 @@
 .handRow { display: flex; align-items: center; gap: 10px; padding: 6px 10px; min-height: 48px; border-radius: 12px; }
 .tick { flex: none; min-height: 44px; min-width: 64px; border-radius: 12px; border: 1.5px solid var(--line); background: none; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
 .ticked { background: var(--greenbg); border-color: transparent; color: var(--greenink); }
+.handName { display: inline-flex; align-items: center; gap: 4px; }
+.reasonRow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.reason { flex: 1 1 180px; min-width: 0; min-height: 44px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--panel2); color: var(--ink); font: inherit; font-weight: 400; }
 .tick:disabled { opacity: 0.5; cursor: default; }
 
 /* ---- item panel ---- */

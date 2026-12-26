@@ -1,5 +1,5 @@
 import type { FloorId } from "../floors";
-import type { CoverageItem, ModuleDef, StepDef } from "../types";
+import type { Assist, CoverageItem, ModuleDef, StepDef } from "../types";
 import { cov, entityStep, line, manualStep, type EntitySpec } from "./kit";
 
 // General ledger on Finance & Operations: three floors (foundation, general ledger, tax). Section 10.1 of docs/design/migration-2050.md.
@@ -12,6 +12,9 @@ const e = (floor: FloorId, group: string, o: Omit<EntitySpec, "floor" | "group">
 const CF = (field: string): { companyField: string } => ({ companyField: field });
 // The by-hand lists of the facts file, read on a later day than the rest.
 const READ_GAPS = "2026-12-26";
+
+// UNVERIFIED: the field that names a workflow (only the list and its key were read).
+const WORKFLOW: Assist = { read: { set: "Workflows", scope: "shared", verified: false }, check: { kind: "match", on: ["Name"] }, why: "whyWorkflow" };
 
 // UNVERIFIED: the data type names of the number sequences a ledger needs, and the field names of the sequence list beyond what the facts file shows.
 const steps: StepDef[] = [
@@ -46,6 +49,8 @@ const steps: StepDef[] = [
   e("fnd", FND, { id: "lfp", label: "Ledger calendar (open periods)", entity: "LedgerFiscalPeriodV2", set: "LedgerFiscalPeriodsV2", keys: ["LedgerName", "Calendar", "YearName", "PeriodName", "LegalEntityId"], scope: CF("LegalEntityId"), perCompany: ["LedgerName"], updateOnly: true, verified: READ_GAPS, after: ["gl:led", "gl:fper"] }),
   e("fnd", FND, { id: "cra", label: "Currency revaluation accounts", entity: "CurrencyRevaluationAccountV2", set: "CurrencyRevaluationAccountsV2", keys: ["CurrencyCode", "LegalEntityId", "Posting"], scope: CF("LegalEntityId"), verified: true, on: "foreign", after: ["gl:led", "gl:ma"] }),
   // UNVERIFIED: the entity name and the keys of the number sequence list (the list itself is read).
+  // UNVERIFIED: the entity name and the keys of the number sequence list (the list itself is read). Compared only: which code a reference uses differs from
+  // company to company, and nothing yet says how an old code becomes a new one. The codes still missing are the by-hand item "seqcodes".
   e("fnd", FND, { id: "seq", label: "Number sequences", entity: "NumberSequencesV2Reference", set: "NumberSequencesV2References", scope: CF("ScopeValue"), write: "never", after: ["gl:le"], extra: [{ name: "NumberSequenceCode", label: "Number sequence code", type: "text" }] }),
   // ---- general ledger
   e("gl", GL, {
@@ -62,11 +67,13 @@ const steps: StepDef[] = [
   manualStep("glhand", "Set by hand in D365", GL, "gl", [
     // UNVERIFIED: every menu path below.
     { id: "sysacc", label: "Accounts for automatic transactions", detail: "Ledger accounts D365 posts to by itself", d365: "General ledger > Ledger setup > Accounts for automatic transactions" },
+    { id: "seqcodes", label: "Number sequence codes", detail: "D365's Generate wizard, once per company", d365: "Organization administration > Number sequences > Number sequences > Generate",
+      assist: { read: { set: "NumberSequencesReferences", scope: CF("ScopeValue"), fields: ["DataTypeName", "NumberSequenceCode"] }, check: { kind: "match", on: ["DataTypeName"], filled: "NumberSequenceCode" }, why: "whySeqCodes" } },
     { id: "dimact", label: "Activate the dimensions", detail: "D365 activates them in maintenance mode", d365: "General ledger > Chart of accounts > Dimensions > Financial dimensions" },
     { id: "asact", label: "Activate the account structures", detail: "A structure is used only after it is activated", d365: "General ledger > Chart of accounts > Structures > Configure account structures" },
     { id: "glpar", label: "General ledger parameters", detail: "Ledger posting and journal defaults", d365: "General ledger > Ledger setup > General ledger parameters" },
-    { id: "glwf", label: "Journal approval workflow", detail: "Who approves a journal before it posts", d365: "General ledger > Setup > General ledger workflows", on: "approval" },
-    { id: "yearend", label: "Year-end close set-up", detail: "Closing accounts and the year-end routine", d365: "General ledger > Periodic tasks > Year-end close" },
+    { id: "glwf", label: "Journal approval workflow", detail: "Who approves a journal before it posts", d365: "General ledger > Setup > General ledger workflows", on: "approval", assist: WORKFLOW },
+    { id: "yearend", label: "Year-end close set-up", detail: "Closing accounts and the year-end routine", d365: "General ledger > Periodic tasks > Year-end close", assist: { later: true, why: "whyYearEnd" } },
   ]),
   { id: "tb", kind: "object", object: "ledger_balances", label: "Opening balances", group: GL, floor: "gl", cutover: true, after: ["gl:jn", "gl:ma", "gl:dimv", "gl:as"] },
   { id: "hist", kind: "object", object: "ledger_history", label: "Ledger history", group: GL, floor: "gl", cutover: true, on: "history", after: ["gl:tb"] },
@@ -128,6 +135,7 @@ const coverage: CoverageItem[] = [
   L("lfp", "Ledger calendar (open periods)", LS, { state: "load", step: "lfp" }),
   L("cra", "Currency revaluation accounts", LS, { state: "ifYes", step: "cra", question: "foreign" }),
   L("seq", "Number sequences", NS, { state: "load", step: "seq" }),
+  L("seqcodes", "Number sequence codes", NS, { state: "assist", step: "glhand", tick: "seqcodes" }),
   L("jn", "Journal names", JS, { state: "load", step: "jn" }),
   L("jc", "Journal controls", JS, { state: "load", step: "jc" }),
   L("acp", "Accrual schemes", "General ledger > Setup", { state: "load", step: "acp" }),
@@ -135,7 +143,7 @@ const coverage: CoverageItem[] = [
   L("interco", "Intercompany accounting", LS, { state: "ifYes", step: "interco", question: "interco" }),
   L("glpar", "General ledger parameters", LS, { state: "manual", step: "glhand", tick: "glpar" }),
   L("ddesc", "Default descriptions", LS, { state: "load", step: "ddesc" }),
-  L("glwf", "Journal approval workflow", "General ledger > Setup", { state: "manual", step: "glhand", tick: "glwf" }),
+  L("glwf", "Journal approval workflow", "General ledger > Setup", { state: "assist", step: "glhand", tick: "glwf" }),
   L("tb", "Opening balances", "General ledger > Journal entries", { state: "load", step: "tb" }),
   L("hist", "Ledger history", "General ledger > Journal entries", { state: "ifYes", step: "hist", question: "history" }),
   L("glrec", "Trial balance: debit = credit = old system", "Sign-off", { state: "load", step: "glrec" }),
@@ -157,7 +165,7 @@ const coverage: CoverageItem[] = [
   L("budplan", "Budget planning", "Budgeting", { state: "notUsed", reason: "Budget planning is not part of this migration; it can be set up in D365 when the client asks for it." }),
   L("reasons", "Financial reason codes", "General ledger > Setup", { state: "otherModule", module: "Accounts receivable" }),
   L("daily", "Journals, periodic tasks and inquiries", "General ledger > Journal entries, Periodic tasks, Inquiries and reports", { state: "dailyWork" }),
-  L("yearend", "Year-end close set-up", "General ledger > Periodic tasks > Year-end close", { state: "manual", step: "glhand", tick: "yearend" }),
+  L("yearend", "Year-end close set-up", "General ledger > Periodic tasks > Year-end close", { state: "assist", step: "glhand", tick: "yearend" }),
 ];
 
 const YN = ["Yes", "No"];

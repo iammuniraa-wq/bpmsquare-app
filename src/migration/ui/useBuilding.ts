@@ -39,7 +39,7 @@ export type BuildingState = {
   pickCompany: (code: string) => void;
   openFloor: (id: FloorId) => Promise<void>;
   closeFloor: () => void;
-  tick: (module: ModuleId, step: string, item: string, done: boolean) => Promise<void>;
+  tick: (module: ModuleId, step: string, item: string, done: boolean, reason?: string) => Promise<void>;
   clearProblem: () => void;
   clearConfirm: () => void;
   setLine: (line: string) => void;
@@ -205,9 +205,9 @@ export function useBuilding(id: string): BuildingState {
     if (viewRef.current?.card?.id !== card) setLine("That question is not open now.");
   }, [refresh]);
 
-  const tick = useCallback(async (module: ModuleId, step: string, item: string, done: boolean) => {
+  const tick = useCallback(async (module: ModuleId, step: string, item: string, done: boolean, reason?: string) => {
     await act("hand", async () => {
-      const data = await buildingApi.hand(id, { module, step, item, done });
+      const data = await buildingApi.hand(id, { module, step, item, done, ...(reason ? { reason } : {}) });
       if (alive.current) setFloor((cur) => (cur ? { ...cur, data } : cur));
       await refresh();
     });

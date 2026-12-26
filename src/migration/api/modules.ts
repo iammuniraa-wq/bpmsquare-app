@@ -388,7 +388,7 @@ export function whatOf(def: ModuleDef, ctx: Context & { rows: Map<string, StepRo
   const rows = coverageRows(def, ctx);
   const items: NotDoneItem[] = rows.filter((r) => r.shown !== "load" && r.shown !== "off").map((r) => ({
     id: r.item.id, label: r.item.label, path: r.item.path, kind: r.shown === "manual" ? "manual" : r.shown === "notUsed" ? "notUsed" : r.shown === "otherModule" ? "otherModule" : "other",
-    note: r.note, ticked: r.ticked, step: r.item.state === "manual" ? r.item.step : null, tick: r.item.state === "manual" ? r.item.tick : null,
+    note: r.note, ticked: r.ticked, step: r.item.state === "manual" || r.item.state === "assist" ? r.item.step : null, tick: r.item.state === "manual" || r.item.state === "assist" ? r.item.tick : null,
   }));
   return {
     groups: loadGroups(rows).map((g) => ({

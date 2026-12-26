@@ -154,3 +154,32 @@ describe("an entity with other names", () => {
     expect((await w.modules.step(w.project.id, "ar", "mop"))?.extra.entity).toBe("Second");
   });
 });
+
+describe("an assisted by-hand item", () => {
+  const lines = async (w: BuildingWorld) => (await view(w)).hand;
+  const found = async (w: BuildingWorld, step: string, item: string) => (await w.modules.step(w.project.id, step.split(":")[0], step.split(":")[1]))?.extra.assist?.[item];
+
+  it("is read on the source and on every target, and ticked by the cockpit when the check proves it", async () => {
+    const w = await buildingWorld({ targets: ["NEW1", "NEW2"] });
+    w.d365.sets.set("NumberSequencesReferences", [
+      { ScopeValue: "SRC", DataTypeName: "CustAccount", NumberSequenceCode: "A" },
+      { ScopeValue: "NEW1", DataTypeName: "CustAccount", NumberSequenceCode: "B" },
+      { ScopeValue: "NEW2", DataTypeName: "CustAccount", NumberSequenceCode: "C" },
+    ]);
+    await planReading(w.store, w.modules, w.project, { at: w.clock.now.toISOString() });
+    await tick(w.deps, w.project.id, 600_000);
+    expect(await found(w, "gl:glhand", "seqcodes")).toMatchObject({ source: 1, target: 2, ok: true, missing: [] });
+    expect((await lines(w)).find((h) => h.item === "seqcodes")).toMatchObject({ done: true, by: null });
+    expect(w.d365.calls.every((c) => c.method === "GET")).toBe(true);
+  });
+
+  it("is left open and names what is missing, and loses its tick when the check fails later", async () => {
+    const w = await buildingWorld({ targets: ["NEW1", "NEW2"] });
+    const rows = [{ ScopeValue: "SRC", DataTypeName: "CustAccount", NumberSequenceCode: "A" }, { ScopeValue: "NEW1", DataTypeName: "CustAccount", NumberSequenceCode: "B" }, { ScopeValue: "NEW2", DataTypeName: "CustAccount", NumberSequenceCode: "" }];
+    w.d365.sets.set("NumberSequencesReferences", rows);
+    await planReading(w.store, w.modules, w.project, { at: w.clock.now.toISOString() });
+    await tick(w.deps, w.project.id, 600_000);
+    expect(await found(w, "gl:glhand", "seqcodes")).toMatchObject({ ok: false, missing: ["NEW2 · CustAccount"] });
+    expect((await lines(w)).find((h) => h.item === "seqcodes")?.done).toBe(false);
+  });
+});

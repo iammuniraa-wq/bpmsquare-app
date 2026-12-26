@@ -297,3 +297,17 @@ describe("the explanations of the building", () => {
     }
   });
 });
+
+describe("a by-hand item with a failed check", () => {
+  it("shows the figures, the missing keys and one Accept button, not a tick", () => {
+    const fv = floorView();
+    fv.hand = [{ ...fv.hand[0], assist: { source: 3, target: 1, missing: ["NEW1 · CustAccount"], ok: false, message: "1 missing", why: "whySeqCodes", later: false } }];
+    const out = html(el(FloorCardView, { projectId: "p", view: fv, sourceCode: "SRC", busy: false, openHand: true, onBack: noop, onCard: noop, onItem: noop, onTick: noop }));
+    expect(out).toContain("Old 3 · New 1");
+    expect(out).toContain("1 missing");
+    expect(out).toContain("NEW1 · CustAccount");
+    expect(out).toContain(">Accept<");
+    expect(out).not.toContain('role="checkbox"');
+    expect(out).not.toContain(TIPS.whySeqCodes);
+  });
+});

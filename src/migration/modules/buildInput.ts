@@ -20,7 +20,12 @@ export const READING_FRESH_MS = 24 * 60 * 60 * 1000;
 export const BUILD = "build";
 export const CHECK = "check";
 
-export type HandLine = { id: string; module: ModuleId; step: string; item: string; label: string; path: string; link: string | null; floor: FloorId; done: boolean; by: string | null; at: string | null };
+export type HandLine = { id: string; module: ModuleId; step: string; item: string; label: string; path: string; link: string | null; floor: FloorId; done: boolean; by: string | null; at: string | null; reason?: string; assist?: HandAssist };
+/** What an assisted item shows beside its tick. `ok` as in modules/assist.ts; false until the person accepts it with a reason. */
+export type HandAssist = { source: number | null; target: number | null; missing: string[]; ok: boolean | null; message: string | null; why: string | null; later: boolean };
+
+/** An open by-hand item holds up the sign-off unless it is marked for later. */
+export const holdsSignOff = (h: HandLine): boolean => !h.done && !h.assist?.later;
 
 /** The page of a menu item in the system, from its address; null when the definition has no menu item name or the address is not known. */
 export function menuLink(base: string | null | undefined, menuItem: string | undefined, company: string | null): string | null {
@@ -126,7 +131,11 @@ export function handLines(defs: readonly ModuleDef[], steps: Map<string, StepRow
         if (off(def.id, step)) continue;
         for (const m of step.items) {
           const t = ticks[m.id];
-          out.push({ id: `${id}:${m.id}`, module: def.id, step: step.id, item: m.id, label: m.label, path: m.d365, link: link(m.menuItem), floor, done: !!t, by: t?.by ?? null, at: t?.at ?? null });
+          const found = row?.extra.assist?.[m.id];
+          const assist: HandAssist | undefined = m.assist
+            ? { source: found?.source ?? null, target: found?.target ?? null, missing: found?.missing ?? [], ok: found?.ok ?? null, message: found?.message ?? null, why: m.assist.why ?? null, later: !!m.assist.later }
+            : undefined;
+          out.push({ id: `${id}:${m.id}`, module: def.id, step: step.id, item: m.id, label: m.label, path: m.d365, link: link(m.assist?.open ?? m.menuItem), floor, done: !!t, by: t?.by ?? null, at: t?.at ?? null, ...(t?.reason ? { reason: t.reason } : {}), ...(assist ? { assist } : {}) });
         }
       } else if (step.kind === "entity" && handItems.has(id)) {
         const t = ticks[step.id];
@@ -276,7 +285,7 @@ export async function loadBuilding(deps: BuildDeps, p: ProjectRow, o: { compared
     const mine = counted.filter((i) => i.company === t.code && i.kind !== "reconcile");
     return mine.length > 0 && mine.every((i) => i.state === "loaded" || i.state === "shared");
   }).map((t) => t.code);
-  const handOpen = hand.filter((h) => !h.done).length;
+  const handOpen = hand.filter(holdsSignOff).length;
   if (done.length || handOpen) {
     input.load = { ...input.load, companies: done, handOpen };
     picture = buildPicture(input);

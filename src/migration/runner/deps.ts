@@ -16,4 +16,6 @@ export type RunnerDeps = {
   modules?: ModuleStore;
   /** The workspace's AI, metered by whoever builds the deps. Without it nothing is explained and nothing else changes. */
   ai?: AskAi;
+  /** The change log. Absent when a job runs with no person behind it. */
+  audit?(p: { id: string; label: string; action: "create" | "update" | "delete"; note?: string }): Promise<void>;
 };

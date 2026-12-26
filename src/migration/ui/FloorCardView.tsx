@@ -30,6 +30,43 @@ function Group({ k, title, count, tip, initial, force, children }: { k: string; 
   );
 }
 
+const MIN_REASON_SHOWN = 8;
+
+/** One by-hand item: what the cockpit found beside the tick. A failed check is accepted with a reason, never ticked away. */
+function HandRow({ line: h, checked, busy, onTick }: { line: FloorView["hand"][number]; checked: boolean; busy: boolean; onTick: (line: FloorView["hand"][number], done: boolean, reason?: string) => void }) {
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState("");
+  const a = h.assist;
+  const why = a?.why && a.why in TIPS ? TIPS[a.why as keyof typeof TIPS] : null;
+  const failed = a?.ok === false && !h.done;
+  return (
+    <div className={s.handRow}>
+      <span className={s.itemName}>
+        <span className={s.handName}>{h.label}{why ? <InfoTip label={h.label}>{why}</InfoTip> : null}</span>
+        <small>{h.path}{h.link ? <> · <a href={h.link} target="_blank" rel="noopener noreferrer">Open</a></> : null}</small>
+        {a && a.source !== null ? <small>Old {num(a.source)}{a.target !== null ? ` · New ${num(a.target)}` : ""}</small> : null}
+        {a?.message ? <small className={failed ? s.refusal : undefined}>{a.message}</small> : null}
+        {a && a.missing.length ? <small>{a.missing.slice(0, 5).join(", ")}{a.missing.length > 5 ? " …" : ""}</small> : null}
+        {a?.later && !h.done ? <small>Later</small> : null}
+        {h.reason ? <small>Accepted: {h.reason}</small> : h.by ? <small>Ticked by {h.by}{h.at ? `, ${when(h.at)}` : ""}</small> : null}
+        {asking && failed ? (
+          <span className={s.reasonRow}>
+            <input className={s.reason} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} aria-label={`${h.label}: why it is accepted`} placeholder="Why is it accepted?" />
+            <button type="button" className={s.tick} disabled={busy || reason.trim().length < MIN_REASON_SHOWN} onClick={() => onTick(h, true, reason.trim())}>Accept</button>
+          </span>
+        ) : null}
+      </span>
+      {checked
+        ? pill(h.done ? "There" : "Not there yet", h.done ? "ok" : "warn")
+        : a && h.done && h.by === null
+          ? pill("Checked", "ok")
+          : failed
+            ? <button type="button" className={s.tick} aria-expanded={asking} disabled={busy} onClick={() => setAsking(!asking)}>Accept</button>
+            : <button type="button" className={`${s.tick} ${h.done ? s.ticked : ""}`} role="checkbox" aria-checked={h.done} aria-label={`${h.label}: done in D365`} disabled={busy} onClick={() => onTick(h, !h.done)}>{h.done ? "Done" : "Tick"}</button>}
+    </div>
+  );
+}
+
 /** What the floor holds, in the card's place: the questions that are for you, the items with one word each, what is by hand, what is not used. */
 export default function FloorCardView({ projectId, view, sourceCode, busy, openHand, onBack, onCard, onItem, onTick }: {
   projectId: string;
@@ -40,7 +77,7 @@ export default function FloorCardView({ projectId, view, sourceCode, busy, openH
   onBack: () => void;
   onCard: (id: string) => void;
   onItem: (module: FloorView["items"][number]["module"], step: string) => void;
-  onTick: (line: FloorView["hand"][number], done: boolean) => void;
+  onTick: (line: FloorView["hand"][number], done: boolean, reason?: string) => void;
 }) {
   const f = view.floor;
   const [all, setAll] = useState(false);
@@ -50,18 +87,7 @@ export default function FloorCardView({ projectId, view, sourceCode, busy, openH
   const items = all ? view.items : view.items.slice(0, SHOW);
   const handGroup = (
     <Group k={key("hand")} title="By hand" count={view.hand.length} tip={TIPS.floorHand} initial={false} force={openHand}>
-      {view.hand.map((h) => {
-        const checked = view.items.find((i) => i.id === h.item)?.state === "checked";
-        const path = h.link ? <a href={h.link} target="_blank" rel="noopener noreferrer">{h.path}</a> : <>{h.path}</>;
-        return (
-          <div key={h.id} className={s.handRow}>
-            <span className={s.itemName}>{h.label}<small>{path}</small>{h.by ? <small>Ticked by {h.by}{h.at ? `, ${when(h.at)}` : ""}</small> : null}</span>
-            {checked
-              ? pill(h.done ? "There" : "Not there yet", h.done ? "ok" : "warn")
-              : <button type="button" className={`${s.tick} ${h.done ? s.ticked : ""}`} role="checkbox" aria-checked={h.done} aria-label={`${h.label}: done in D365`} disabled={busy} onClick={() => onTick(h, !h.done)}>{h.done ? "Done" : "Tick"}</button>}
-          </div>
-        );
-      })}
+      {view.hand.map((h) => <HandRow key={h.id} line={h} checked={view.items.find((i) => i.id === h.item)?.state === "checked"} busy={busy} onTick={onTick} />)}
     </Group>
   );
   return (
@@ -90,7 +116,7 @@ export default function FloorCardView({ projectId, view, sourceCode, busy, openH
             const counts = itemCounts(i);
             return (
               <button key={i.id} type="button" className={s.itemRow} onClick={() => onItem(i.module, i.step)}>
-                <span className={s.itemName}>{i.label}{counts ? <small>{counts}</small> : null}{i.state === "unread" && i.note ? <small className={s.refusal}>{i.note}</small> : null}</span>
+                <span className={s.itemName}>{i.label}{counts ? <small>{counts}</small> : null}{(i.state === "unread" || i.state === "wait") && i.note ? <small className={s.refusal}>{i.note}</small> : null}</span>
                 {chip ? <span className={s.chip}>{chip}</span> : null}
                 {pill(chipOf.label, chipOf.tone)}
               </button>

@@ -102,6 +102,7 @@ export const ITEM_PILL: Record<ItemState, { label: string; tone: Tone }> = {
   hand: { label: "By hand", tone: "neutral" },
   checked: { label: "Checked", tone: "info" },
   unread: { label: "Not read", tone: "neutral" },
+  wait: { label: "Open it once", tone: "warn" },
 };
 
 /** "57 of 58 lists read · 1 not given: Payment terms". Null when every list was given. */

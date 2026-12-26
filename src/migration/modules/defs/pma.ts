@@ -1,4 +1,4 @@
-import type { CoverageItem, EntityField, ModuleDef, PrefillRow, Question, StepDef } from "../types";
+import type { Assist, CoverageItem, EntityField, ModuleDef, PrefillRow, Question, StepDef } from "../types";
 import { cov, entityStep, manualStep, type EntitySpec } from "./kit";
 
 // Project management and accounting on Finance & Operations (docs/design/migration-pma.md). Entity names, lists, keys, scopes and required fields marked
@@ -13,6 +13,8 @@ const desc = (name = "Description", label = "Description"): EntityField => t(nam
 const CF = (field: string): { companyField: string } => ({ companyField: field });
 const words = (label: string): string => label.toLowerCase().replace(/[^a-z0-9]+/g, ".?");
 
+// UNVERIFIED: the field that names a workflow (only the list and its key were read).
+const WORKFLOW: Assist = { read: { set: "Workflows", scope: "shared", verified: false }, check: { kind: "match", on: ["Name"] }, why: "whyWorkflow" };
 const SET = "Project set-up";
 const RECORDS = "Projects";
 const OPENING = "Opening position";
@@ -139,20 +141,21 @@ const steps: StepDef[] = [
 
   manualStep("hand", "Set by hand in D365", SET, undefined, [
     // UNVERIFIED: every menu path below.
-    { id: "seq", label: "Number sequences for projects", detail: "Project, contract, invoice proposal, journal and voucher numbers. The project number must allow a number given from outside.", d365: "Project management and accounting > Setup > Project management and accounting parameters > Number sequences" },
+    { id: "seqman", label: "Project numbers given from outside", detail: "The project number sequence must allow a number you give it.", d365: "Project management and accounting > Setup > Project management and accounting parameters > Number sequences" },
     { id: "est", label: "Estimates and the monthly recognition run", detail: "Create, post and reverse estimates each month.", d365: "Project management and accounting > Periodic > Estimates", on: "revrec" },
     { id: "budctl", label: "Project budget control", detail: "What is checked against the budget, and who may go over.", d365: "Project management and accounting > Setup > Project management and accounting parameters > Budget control", on: "budget" },
     { id: "dim", label: "Project financial dimension", detail: "Each project gets its own value of the project dimension.", d365: "Project management and accounting > Projects > All projects > Financial dimensions" },
     { id: "tprice", label: "Intercompany transfer prices", detail: "Prices one company charges another on projects.", d365: "Project management and accounting > Setup > Prices > Transfer price" },
     { id: "tsdel", label: "Timesheet delegates", detail: "Who may enter time for someone else.", d365: "Project management and accounting > Setup > Timesheets", on: "hours" },
-    { id: "wbsmust", label: "Work breakdown structure before a project starts", detail: "D365 has no switch that forces it; a workflow or a check must be agreed.", d365: "Project management and accounting > Projects > All projects > Plan > Work breakdown structure", on: "wbs" },
+    { id: "wbsmust", label: "Work breakdown structure before a project starts", detail: "D365 has no switch that forces it; a workflow or a check must be agreed.", d365: "Project management and accounting > Projects > All projects > Plan > Work breakdown structure", on: "wbs",
+      assist: { read: { set: "ProjectTasks", scope: "co", fields: ["ProjectId"] }, check: { kind: "refs", item: "pma:prj", field: "ProjectId" }, why: "whyWbs" } },
   ]),
   manualStep("wf", "Approval workflows", SET, undefined, [
-    { id: "budget", label: "Project budgets", detail: "Budget approval workflow", d365: "Project management and accounting > Setup > Project management and accounting workflows" },
-    { id: "tsw", label: "Timesheets", detail: "Timesheet approval workflow", d365: "Project management and accounting > Setup > Project management and accounting workflows" },
-    { id: "jrn", label: "Project journals", detail: "Journal approval workflow", d365: "Project management and accounting > Setup > Project management and accounting workflows" },
-    { id: "inv", label: "Invoice proposals", detail: "Invoice proposal workflow", d365: "Project management and accounting > Setup > Project management and accounting workflows" },
-    { id: "chg", label: "Change orders (budget revisions)", detail: "Budget revision workflow", d365: "Project management and accounting > Setup > Project management and accounting workflows" },
+    { id: "budget", label: "Project budgets", detail: "Budget approval workflow", d365: "Project management and accounting > Setup > Project management and accounting workflows", assist: WORKFLOW },
+    { id: "tsw", label: "Timesheets", detail: "Timesheet approval workflow", d365: "Project management and accounting > Setup > Project management and accounting workflows", assist: WORKFLOW },
+    { id: "jrn", label: "Project journals", detail: "Journal approval workflow", d365: "Project management and accounting > Setup > Project management and accounting workflows", assist: WORKFLOW },
+    { id: "inv", label: "Invoice proposals", detail: "Invoice proposal workflow", d365: "Project management and accounting > Setup > Project management and accounting workflows", assist: WORKFLOW },
+    { id: "chg", label: "Change orders (budget revisions)", detail: "Budget revision workflow", d365: "Project management and accounting > Setup > Project management and accounting workflows", assist: WORKFLOW },
   ], { on: "approval" }),
 
   // ---- project records
@@ -215,7 +218,9 @@ const steps: StepDef[] = [
     signals: { names: ["project.?(wip|opening|balances?)", "work.?in.?progress", "unbilled"], headings: ["projectid", "wip", "costamount", "ledgeraccount", "kind"] },
   }),
   manualStep("ohand", "Before the day", OPENING, undefined, [
-    { id: "unposted", label: "Unposted timesheets, journals and invoice proposals", detail: "Post or delete them in the old company before the day; half-finished documents are not moved.", d365: "Project management and accounting > Journals" },
+    { id: "unposted", label: "Unposted timesheets, journals and invoice proposals", detail: "Post or delete them in the old company before the day; half-finished documents are not moved.", d365: "Project management and accounting > Journals",
+      // UNVERIFIED: what this view holds (it was seen, not read), so it only informs.
+      assist: { read: { set: "ProjectUnpostedTransViews", scope: "co", verified: false }, check: { kind: "zero" }, why: "whyUnposted" } },
     { id: "estrev", label: "Estimates of the running period", detail: "Reverse them in the old company and run them again in the new one.", d365: "Project management and accounting > Periodic > Estimates" },
   ], { on: "opening" }),
   { id: "prec", kind: "reconcile", recon: "project", of: "pma:open", posting: "pma:post", tip: "projectRecon", label: "Project balances = ledger", group: "Sign-off", on: "opening", after: ["pma:open", "gl:tb"] },
@@ -235,6 +240,7 @@ const NOT_USED = (what: string): string => `${what} is not part of this migratio
 const load = (id: string, label: string, path: string) => L(id, label, path, { state: "load", step: id });
 const ifYes = (id: string, label: string, path: string, question: string) => L(id, label, path, { state: "ifYes", step: id, question });
 const hand = (step: string) => (tick: string, label: string, path: string) => L(`${step}-${tick}`, label, path, { state: "manual", step, tick });
+const checked = (step: string) => (tick: string, label: string, path: string) => L(`${step}-${tick}`, label, path, { state: "assist", step, tick });
 
 const coverage: CoverageItem[] = [
   load("grp", "Project groups", `${P} > Posting`),
@@ -264,7 +270,8 @@ const coverage: CoverageItem[] = [
   ifYes("wrk", "Workers", "Human resources > Workers", "hours"),
   ifYes("emp", "Employment in the company", "Human resources > Workers", "hours"),
 
-  hand("hand")("seq", "Number sequences for projects", P),
+  L("hand-seq", "Number sequences for projects", P, { state: "otherModule", module: "General ledger" }),
+  hand("hand")("seqman", "Project numbers given from outside", P),
   load("stages", "Project stage rules", P),
   load("grprev", "Revenue profiles", P),
   load("grprevr", "Revenue profile rules", P),
@@ -278,12 +285,12 @@ const coverage: CoverageItem[] = [
   hand("hand")("tsdel", "Timesheet delegates", `${P} > Timesheets`),
   ifYes("valw", "Workers allowed per project", `${P} > Validation`, "validation"),
   ifYes("valwc", "Workers allowed per category", `${P} > Validation`, "validation"),
-  hand("hand")("wbsmust", "Work breakdown structure before start", REC),
-  hand("wf")("budget", "Budget approval workflow", WF),
-  hand("wf")("tsw", "Timesheet approval workflow", WF),
-  hand("wf")("jrn", "Journal approval workflow", WF),
-  hand("wf")("inv", "Invoice proposal workflow", WF),
-  hand("wf")("chg", "Change order workflow", WF),
+  checked("hand")("wbsmust", "Work breakdown structure before start", REC),
+  checked("wf")("budget", "Budget approval workflow", WF),
+  checked("wf")("tsw", "Timesheet approval workflow", WF),
+  checked("wf")("jrn", "Journal approval workflow", WF),
+  checked("wf")("inv", "Invoice proposal workflow", WF),
+  checked("wf")("chg", "Change order workflow", WF),
 
   load("con", "Project contracts", "Project management and accounting > Project contracts"),
   load("fund", "Contract customers", "Project management and accounting > Project contracts"),
@@ -299,7 +306,7 @@ const coverage: CoverageItem[] = [
   ifYes("actest", "Activity estimates", REC, "wbs"),
 
   ifYes("open", "Opening balances of projects", "Project management and accounting > Journals > Beginning balances", "opening"),
-  hand("ohand")("unposted", "Unposted documents", "Project management and accounting > Journals"),
+  checked("ohand")("unposted", "Unposted documents", "Project management and accounting > Journals"),
   hand("ohand")("estrev", "Estimates of the running period", "Project management and accounting > Periodic > Estimates"),
   ifYes("prec", "Project balances = ledger", "Sign-off", "opening"),
 

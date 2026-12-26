@@ -29,7 +29,7 @@ export const READ_PER_STEP = 60;
 export const MAX_REFUSED_KEPT = 50;
 /** A load stops at an item after this many refused records, so a hundred bad records do not mean a hundred requests. */
 export const MAX_REFUSED_BEFORE_STOP = 25;
-const SILENT_STATES: readonly ItemState[] = ["off", "na", "shared", "hand", "checked"];
+const SILENT_STATES: readonly ItemState[] = ["off", "na", "shared", "hand", "checked", "wait"];
 const RETRY_WAIT_MS = 15_000;
 const EXISTS = /already exist|duplicate|exists already|record already/i;
 
