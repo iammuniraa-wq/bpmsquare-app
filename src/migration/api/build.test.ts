@@ -65,7 +65,8 @@ describe("the build order of a project", () => {
     expect(v.levels[0].lock).toBeNull();
     expect(v.levels[3].lock).toBe("Finish Foundation first");
     expect(v.levels[3].modules.find((m: any) => m.id === "ar")).toMatchObject({ available: true });
-    expect(v.levels[4].modules[0]).toMatchObject({ id: "budget", available: false, state: "planned" });
+    expect(v.levels[4].modules[0]).toMatchObject({ id: "pma", available: true });
+    expect(v.levels[4].modules[1]).toMatchObject({ id: "budget", available: false, state: "planned" });
   });
 
   it("without a connection the one prerequisite is the connection, and it blocks", async () => {
@@ -84,7 +85,7 @@ describe("the build order of a project", () => {
     expect(reads).toBe(1);
     expect(v.block).toBeNull();
     expect(v.prereqs.map((r: any) => r.state)).toEqual(["ok", "ok", "ok", "ok", "ok", "ok"]);
-    expect(v.levels.map((l: any) => l.status)).toEqual(["done", "done", "done", "open", "not_built"]);
+    expect(v.levels.map((l: any) => l.status)).toEqual(["done", "done", "done", "open", "open"]);
     expect(v.levels[3].lock).toBeNull();
     expect(v.levels[4].lock).toBe("Finish Sub-ledgers first");
     const again = (await call("GET", `projects/${id}/build`)).body;

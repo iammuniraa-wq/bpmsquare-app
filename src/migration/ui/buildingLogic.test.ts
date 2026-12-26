@@ -129,7 +129,7 @@ describe("options", () => {
 
   it("draws an outline of every floor before anything is known", () => {
     const f = skeletonFloors();
-    expect(f).toHaveLength(8);
+    expect(f).toHaveLength(9);
     expect(f.every((x) => x.total === 0 && x.available)).toBe(true);
   });
 });

@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { OnlineError } from "../contract";
 import { loadBuilding } from "../modules/buildInput";
 import { MODULES } from "../modules/defs";
+import type { StepDef } from "../modules/types";
 import { buildingWorld, type BuildingWorld } from "./buildingHarness";
 import { planReading } from "./evidence";
 import { tick } from "./tick";
@@ -96,5 +97,60 @@ describe("the reading jobs", () => {
     await tick(w.deps, w.project.id, 600_000);
     const b = await view(w);
     expect(b.reading.message).toBe(`${defs[0].steps[0].label}: D365 did not give this list: No right to read this list`);
+  });
+});
+
+describe("an entity with other names", () => {
+  const mop = MODULES.find((m) => m.id === "ar")!.steps.find((s) => s.id === "mop") as Extract<StepDef, { kind: "entity" }>;
+  const kept = mop.entity;
+  beforeAll(() => { mop.entity = { ...kept, public: "First", alt: ["Second", "Third"] }; });
+  afterAll(() => { mop.entity = kept; });
+  const META = /Metadata\/PublicEntities\('(\w+)'\)/;
+  const onlyMop = async (w: BuildingWorld) => {
+    const defs = MODULES.filter((d) => d.id === "ar").map((d) => ({ ...d, steps: d.steps.filter((s) => s.id === "mop") }));
+    await planReading(w.store, w.modules, w.project, { at: w.clock.now.toISOString(), defs });
+  };
+
+  async function run(answers: (name: string) => number | null): Promise<{ w: BuildingWorld; asked: string[] }> {
+    const w = await buildingWorld();
+    w.d365.sets.set("CustomerPaymentMethods", SRC_ROWS.map((r) => ({ ...r })));
+    const asked: string[] = [];
+    w.d365.before = (_m, path) => {
+      const name = META.exec(decodeURIComponent(path))?.[1];
+      if (!name) return;
+      asked.push(name);
+      const status = answers(name);
+      if (status) throw new OnlineError("Not found", status, status === 429, status === 429 ? 20 : undefined);
+    };
+    await onlyMop(w);
+    await tick(w.deps, w.project.id, 600_000);
+    return { w, asked };
+  }
+
+  it("tries the next name when D365 does not know one, and keeps the name that answered", async () => {
+    const { w, asked } = await run((n) => (n === "First" ? 404 : null));
+    expect(asked.slice(0, 2)).toEqual(["First", "Second"]);
+    const row = await w.modules.step(w.project.id, "ar", "mop");
+    expect(row?.extra.entity).toBe("Second");
+    expect(row?.extra.list?.found).toBe(true);
+  });
+
+  it("names every name when D365 knows none", async () => {
+    const { w, asked } = await run(() => 404);
+    expect(asked).toEqual(["First", "Second", "Third"]);
+    expect((await w.modules.step(w.project.id, "ar", "mop"))?.extra.list).toMatchObject({ found: false, message: "D365 knows none of these names: First, Second, Third." });
+  });
+
+  it("waits when D365 asks and resumes at the same name", async () => {
+    let slow = true;
+    const { w, asked } = await run((n) => {
+      if (n === "First") return 404;
+      if (n === "Second" && slow) { slow = false; return 429; }
+      return null;
+    });
+    w.clock.now = new Date(w.clock.now.getTime() + 25_000);
+    await tick(w.deps, w.project.id, 600_000);
+    expect(asked).toEqual(["First", "Second", "Second"]);
+    expect((await w.modules.step(w.project.id, "ar", "mop"))?.extra.entity).toBe("Second");
   });
 });

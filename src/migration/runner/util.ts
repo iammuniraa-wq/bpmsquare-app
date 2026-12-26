@@ -31,6 +31,8 @@ export type RState = JobState & {
   settled?: string[]; tries?: number; after?: string; full?: boolean; reset?: boolean; waiting_since?: string; handed?: number; tag?: string;
   /** evidence and item jobs: the item ("ar", "mop"), where the job is, and which company a single-company reading is for. */
   module?: string; step?: string; phase?: string; company?: string;
+  /** evidence jobs: which of the entity's names is tried now. */
+  alt?: number;
   /** item jobs: the keys still to send, in order, and how many are done. */
   todo?: { insert: string[]; update: string[] }; done?: number; sent?: number; already?: number; updated?: number; refused?: { key: string; status: number; message: string; kind?: string }[]; refused_count?: number;
   total?: number; found?: string[]; dropped?: string[];

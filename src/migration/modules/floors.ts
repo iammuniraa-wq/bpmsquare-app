@@ -2,7 +2,7 @@ import type { ModuleDef, ModuleId, StepDef } from "./types";
 
 // The building: one floor per area, bottom up. Pure data; the screen draws it and the load follows its order.
 
-export const FLOOR_IDS = ["fnd", "gl", "tax", "ar", "ap", "fa", "cash", "budget"] as const;
+export const FLOOR_IDS = ["fnd", "gl", "tax", "ar", "ap", "fa", "cash", "pma", "budget"] as const;
 export type FloorId = (typeof FLOOR_IDS)[number];
 export type FloorDef = {
   id: FloorId; label: string; short: string;
@@ -22,7 +22,8 @@ export const FLOORS: readonly FloorDef[] = [
   { id: "ap", label: "Accounts payable", short: "AP", level: 4, lane: 1, module: "ap" },
   { id: "fa", label: "Fixed assets", short: "Assets", level: 4, lane: 2, module: "fa" },
   { id: "cash", label: "Cash and bank", short: "Cash", level: 4, lane: 3, module: "cash" },
-  { id: "budget", label: "Budgeting", short: "Budgeting", level: 5, lane: 0, module: "budget" },
+  { id: "pma", label: "Project management and accounting", short: "Projects", level: 5, lane: 0, module: "pma" },
+  { id: "budget", label: "Budgeting", short: "Budgeting", level: 5, lane: 1, module: "budget" },
 ];
 export const FLOOR_BY_ID: Record<FloorId, FloorDef> = Object.fromEntries(FLOORS.map((f) => [f.id, f])) as Record<FloorId, FloorDef>;
 export const isFloorId = (v: unknown): v is FloorId => typeof v === "string" && (FLOOR_IDS as readonly string[]).includes(v);
