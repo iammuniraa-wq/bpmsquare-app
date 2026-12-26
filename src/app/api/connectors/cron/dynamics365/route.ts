@@ -54,7 +54,7 @@ async function runWorkspace(admin: SupabaseClient, tenantId: string, cfg: D365Co
     a.results.push({ tenant: tenantId, entity, error: res.error, counts: res.counts });
   }
   // Finance & Operations purchase orders, nightly, for a workspace that has Purchasing. Bounded by its own window and row cap.
-  if (a.daily && cfg.product === "fo" && cfg.schedule !== "off" && Date.now() <= a.deadline) {
+  if (nightlyHour && cfg.product === "fo" && cfg.schedule !== "off" && Date.now() <= a.deadline) {
     const { data: t } = await admin.from("tenants").select("features").eq("id", tenantId).maybeSingle();
     if ((t?.features as { purchasing?: boolean } | null)?.purchasing) {
       const po = await readPurchaseOrders(admin, tenantId, { deadline: a.deadline, hardDeadline: a.hardDeadline });
