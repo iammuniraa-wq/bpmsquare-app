@@ -50,7 +50,7 @@ export default function StepPanel({ id, module, step, access, onChanged, onOpenQ
   const head = (
     <div className={m.dh}>
       <h2>{d.label}</h2>
-      <InfoTip label={d.label}>{step.kind === "manual" ? TIPS.moduleManual : step.kind === "reconcile" ? TIPS.moduleRecon : TIPS.moduleFlow}</InfoTip>
+      <InfoTip label={d.label}>{TIPS[d.tip as keyof typeof TIPS] ?? (step.kind === "manual" ? TIPS.moduleManual : step.kind === "reconcile" ? TIPS.moduleRecon : TIPS.moduleFlow)}</InfoTip>
       <div className={m.r}>
         <span className={m.src} data-kind="none">{step.status.label}</span>
         {d.approved ? <Button size="sm" onClick={() => void run("reopen", () => modulesApi.reopen(id, module, step.id))}>Reopen</Button> : null}
@@ -84,6 +84,40 @@ export default function StepPanel({ id, module, step, access, onChanged, onOpenQ
               </label>
             ))}
           </div>
+        </div>
+      </>
+    );
+  }
+
+  if (d.project_recon) {
+    const r = d.project_recon;
+    return (
+      <>
+        {head}{err}{why}
+        <div className={m.body}>
+          <div className={m.big}>
+            <div><small>Project balances</small><b>{num(r.total.projects)}</b></div>
+            <div><small>Ledger</small><b>{num(r.total.gl)}</b></div>
+            <div className={r.gap === 0 ? m.ok : m.bad}><small>Difference</small><b>{num(r.gap)}</b></div>
+          </div>
+          <div className={s.tableWrap}>
+            <table className={s.table}>
+              <thead><tr><th>Ledger account</th><th className={s.n}>Projects</th><th className={s.n}>Ledger</th><th className={s.n}>Difference</th></tr></thead>
+              <tbody>
+                {r.rows.map((l) => (
+                  <tr key={l.account}><td>{l.account}</td><td className={s.n}>{num(l.projects)}</td><td className={s.n}>{num(l.gl)}</td><td className={s.n}>{num(l.difference)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {r.warnings.length ? <div className={`${s.note} ${s.note_warn}`}><span>{r.warnings.join(" ")}</span></div> : null}
+          {r.gap !== 0 && !r.accepted ? (
+            <div className={m.inline}>
+              <Input aria-label="Why the difference is accepted" placeholder="Why is this difference accepted?" value={reason} onChange={(e) => setReason(e.target.value)} />
+              <Button size="sm" disabled={reason.trim().length < 8 || !!busy} onClick={() => void run("accept", () => modulesApi.recon(id, module, step.id, { accept: { reason: reason.trim() } }))}>Accept the difference</Button>
+            </div>
+          ) : null}
+          {r.accepted ? <div className={`${s.note} ${s.note_info}`}><span>Accepted: {r.accepted.reason}</span><div className={s.r}><Button size="sm" onClick={() => void run("accept", () => modulesApi.recon(id, module, step.id, { accept: null }))}>Withdraw</Button></div></div> : null}
         </div>
       </>
     );

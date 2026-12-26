@@ -5,9 +5,10 @@ import { buildPrompt, SCHEMA, SYSTEM } from "../ai/prompt";
 import { rulesFrom, toProposal } from "../ai/proposal";
 import { toCsv } from "../targets/fo/files";
 import { entityDef, entityTemplate, exactMapping, fieldsOf, mapAndCheck, mergeRules } from "../modules/entity";
-import { prefillRows, stepStatus } from "../modules/engine";
+import { answeredOff, prefillRows, stepStatus } from "../modules/engine";
 import { candidates, POSTING_SCHEMA, POSTING_SYSTEM, postingPrompt, toProfiles, type Account, type Group } from "../modules/posting";
 import { reconcile, MIN_REASON } from "../modules/recon";
+import { reconcileProjects, type ProjectRecon } from "../modules/reconProject";
 import type { ModuleStore } from "../modules/store";
 import type { ModuleDef, StepDef, StepRow } from "../modules/types";
 import type { FieldLine, ManualLine, StepDetail } from "../modules/views";
@@ -58,8 +59,44 @@ async function postingChart(deps: ApiDeps, projectId: string): Promise<{ account
   };
 }
 
+type ReconStep = Extract<StepDef, { kind: "reconcile" }>;
+export type ProjectReconOf = ProjectRecon & {
+  /** Whether the comparison holds the sign-off back: its item is on, its file is checked and the ledger balances are loaded. */
+  applies: boolean;
+  accepted: { reason: string; at: string; difference: number } | null;
+};
+
+const LEDGER_FIELD = /main.?account|ledger.?account|offset.?account/i;
+
+export async function projectReconOf(deps: ApiDeps, p: ProjectRow, def: ModuleDef, step: ReconStep, store: ModuleStore): Promise<ProjectReconOf> {
+  const [, ofStep] = (step.of ?? "").split(":");
+  const of = def.steps.find((s) => s.id === ofStep);
+  const ofRow = of ? await store.step(p.id, def.id, of.id) : null;
+  const row = await store.step(p.id, def.id, step.id);
+  const checked = !!ofRow?.file_name && ofRow.checked?.problems === 0;
+  const lines = of?.kind === "entity" && checked
+    ? mapAndCheck(fieldsOf(of, ofRow.model), ofRow.mapping, await store.rows(p.id, def.id, of.id)).out.map((r) => ({ account: str1(r.LedgerAccount), kind: str1(r.Kind), amount: num(r.Amount) }))
+    : [];
+  const gl = await allRecords(deps, p.id, "ledger_balances", ["ready", "loaded"]);
+  const posting: string[] = [];
+  if (step.posting) {
+    const [module, id] = step.posting.split(":");
+    const evidence = (await store.evidences(p.id))[step.posting];
+    for (const r of [...(evidence?.source ?? []), ...(await store.rows(p.id, module, id))]) {
+      for (const [field, v] of Object.entries(r)) if (LEDGER_FIELD.test(field) && v) posting.push(String(v).split("-")[0]);
+    }
+  }
+  const accepted = row?.extra.accepted ?? null;
+  const r = reconcileProjects({
+    lines, linesKnown: checked, gl: gl.filter((x) => x.data).map((x) => ({ account: str1(x.data?.account), debit: num(x.data?.debit), credit: num(x.data?.credit) })),
+    glKnown: gl.length > 0, posting, accepted,
+  });
+  const on = !of?.on || !answeredOff(def, of.on, { answers: new Map((await store.answers(p.id, def.id)).map((a) => [a.key, a])) });
+  return { ...r, applies: on && checked && gl.length > 0, accepted: accepted ? { reason: accepted.reason, at: accepted.at, difference: accepted.difference } : null };
+}
+
 export async function reconOf(deps: ApiDeps, p: ProjectRow, def: ModuleDef, store: ModuleStore): Promise<NonNullable<StepDetail["recon"]>> {
-  const row = await store.step(p.id, def.id, "rec");
+  const row = await store.step(p.id, def.id, def.steps.find((s) => s.kind === "reconcile")?.id ?? "rec");
   const pp = def.steps.find((s) => s.kind === "entity" && s.propose === "posting_profiles");
   let control: string[] = p.options.control_accounts ?? [];
   if (pp && pp.kind === "entity") {
@@ -92,7 +129,7 @@ export async function getStep(deps: ApiDeps, id: string, moduleText: string | un
   const status = stepStatus(def, step, ctx);
   const detail: StepDetail = {
     id: step.id, label: step.label, kind: step.kind, entity: null, object: null, file: null, fields: [], prefill: 0, proposal: null, checked: row?.checked ?? null, preview: [], manual: null,
-    posting: null, recon: null, approved: row?.status === "done" ? { by: row.done_by, at: row.done_at } : null, can_approve: false, why_not: status.blocked, load: step.kind === "object" ? "run" : "download",
+    posting: null, recon: null, project_recon: null, tip: step.tip ?? null, approved: row?.status === "done" ? { by: row.done_by, at: row.done_at } : null, can_approve: false, why_not: status.blocked, load: step.kind === "object" ? "run" : "download",
   };
   if (step.kind === "object") {
     detail.object = { id: step.object, view: ctx.objects.get(step.object) ?? null };
@@ -128,7 +165,12 @@ export async function getStep(deps: ApiDeps, id: string, moduleText: string | un
     detail.manual = step.items.map((i): ManualLine => ({ id: i.id, label: i.label, detail: i.detail, d365: i.d365, link: null, by: row?.extra.ticks?.[i.id]?.by ?? null, at: row?.extra.ticks?.[i.id]?.at ?? null }));
     detail.why_not = null;
   }
-  if (step.kind === "reconcile") {
+  if (step.kind === "reconcile" && step.recon === "project") {
+    const r = await projectReconOf(deps, p, def, step, store);
+    detail.project_recon = r;
+    detail.can_approve = r.can_sign && row?.status !== "done";
+    detail.why_not = r.can_sign ? null : r.why_not;
+  } else if (step.kind === "reconcile") {
     const r = await reconOf(deps, p, def, store);
     detail.recon = r;
     detail.can_approve = r.can_sign && row?.status !== "done";
@@ -400,7 +442,7 @@ export async function putRecon(deps: ApiDeps, id: string, moduleText: string | u
     else {
       const reason = str((b.accept as { reason?: unknown }).reason, "Reason", { max: 300, required: true });
       if (reason.length < MIN_REASON) throw new ApiError(422, "Say why the difference is accepted");
-      const r = await reconOf(deps, p, def, store);
+      const r = step.recon === "project" ? await projectReconOf(deps, p, def, step, store) : await reconOf(deps, p, def, store);
       extra.accepted = { reason, by: deps.userId, at: now(deps), difference: r.gap };
     }
   }

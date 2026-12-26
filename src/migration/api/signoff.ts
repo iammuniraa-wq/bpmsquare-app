@@ -2,7 +2,7 @@ import type { ObjectId, ProjectRow, RecordRow } from "../contract";
 import { same, sum } from "../engine/decimal";
 import { defsFor } from "../modules/copyDefs";
 import type { ApiDeps } from "./deps";
-import { reconOf } from "./moduleSteps";
+import { projectReconOf, reconOf } from "./moduleSteps";
 
 // The comparisons that stand before the sign-off (section 10.3 of docs/design/migration-2050.md), made from what is loaded and what the old system said,
 // with no figure typed in by anyone. A typed figure only adds a per-currency line to the receivables comparison.
@@ -45,9 +45,16 @@ export async function signoffCompared(deps: ApiDeps, p: ProjectRow): Promise<boo
   const loaded = new Set(defs.flatMap((d) => d.steps.flatMap((s) => (s.kind === "object" ? [s.object] : []))));
   const included = new Set((await deps.store.objects(p.id)).filter((o) => o.included && loaded.has(o.object)).map((o) => o.object));
   if (included.has("ledger_balances") && !(await trialBalanceMatches(deps, p))) return false;
-  if (included.has("customer_invoices") && deps.modules) {
-    const r = await reconOf(deps, p, defs.find((d) => d.id === "ar") ?? defs[0], deps.modules);
-    if (!r.can_sign) return false;
+  const store = deps.modules;
+  for (const def of store ? defs.filter((d) => d.available) : []) {
+    const invoices = def.steps.some((s) => s.kind === "object" && s.object === "customer_invoices");
+    for (const step of def.steps) {
+      if (step.kind !== "reconcile") continue;
+      if (step.recon === "project") {
+        const r = await projectReconOf(deps, p, def, step, store!);
+        if (r.applies && !r.can_sign) return false;
+      } else if (invoices && included.has("customer_invoices") && !(await reconOf(deps, p, def, store!)).can_sign) return false;
+    }
   }
   return true;
 }

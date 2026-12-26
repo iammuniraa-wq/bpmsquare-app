@@ -417,7 +417,7 @@ export async function getItem(deps: ApiDeps, id: string, module: string | undefi
   const filtered = want ? out.filter((r) => r.state === want) : out;
   return {
     id: item.id, module: item.module, step: item.step, label: item.label, company, state: item.unread ? "unread" : item.state, how: item.how, source: item.source, counts, columns,
-    rows: filtered.slice(0, MAX_ROWS), more: Math.max(0, filtered.length - MAX_ROWS), note: item.note, object: def?.kind === "object" ? def.object : null,
+    rows: filtered.slice(0, MAX_ROWS), more: Math.max(0, filtered.length - MAX_ROWS), note: item.note, object: def?.kind === "object" ? def.object : null, tip: def?.tip ?? null,
   };
 }
 
