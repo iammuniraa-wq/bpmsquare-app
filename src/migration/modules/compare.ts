@@ -40,8 +40,8 @@ export type Writes = {
 };
 
 /** What a load sends. `keep` says, per key of a record that differs, whose values win; the default is what D365 has. Extra records are never in it. */
-export function writesOf(c: Compared, keep: (key: string) => "d365" | "plan" = () => "d365"): Writes {
-  const insert = c.rows.filter((r) => r.state === "new").map((r) => r.row);
+export function writesOf(c: Compared, keep: (key: string) => "d365" | "plan" = () => "d365", o: { updateOnly?: boolean } = {}): Writes {
+  const insert = o.updateOnly ? [] : c.rows.filter((r) => r.state === "new").map((r) => r.row);
   const update = c.rows.filter((r) => r.state === "differs" && keep(r.key) === "plan").map((r) => ({ key: r.key, row: Object.fromEntries(r.differs.map((f) => [f, r.row[f]])) as Row, fields: r.differs }));
   return { insert, update };
 }

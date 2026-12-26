@@ -14,6 +14,8 @@ const b = (name: string, label: string, o: Partial<EntityField> = {}): EntityFie
 const asEntity = (s: Omit<EntitySpec, "id" | "label" | "group">): EntityDef => (entityStep({ id: "x", label: "x", group: "x", ...s }) as Extract<StepDef, { kind: "entity" }>).entity;
 
 const YN = ["Yes", "No"];
+// The by-hand lists of the facts file.
+const READ_GAPS = "2026-12-26";
 const SET = "AR set-up";
 const MASTERS = "AR masters";
 const OPENING = "Opening balances";
@@ -82,13 +84,25 @@ const steps: StepDef[] = [
     lines: line("BillingCodeVersion", "BillingCodeVersions", ["BillingCode", "ValidFrom", "ValidTo"], "co"),
   }),
   codes("bfld", "Billing code custom fields", "Codes, forms and retention", "BillingCodeCustomField", { set: "BillingCodeCustomFields", keys: ["BillingCode", "CustomField", "ValidFrom", "ValidTo"], verified: true, on: "billing", after: ["ar:bcode"], description: null }),
-  // UNVERIFIED: the entity names of the four charge items (D365 showed only list names, or nothing). Each is by hand until its list answers.
-  codes("achg", "Auto charges", "Codes, forms and retention", "SalesCharge", { on: "charges", guessKey: "AutoChargeCode" }),
-  codes("cchg", "Customer charge groups", "Codes, forms and retention", "CustomerChargeGroup", { on: "charges", guessKey: "CustomerChargeGroup" }),
+  // UNVERIFIED: the entity names of the charge items (D365 showed only list names, or nothing). Each is by hand until its list answers.
+  codes("achg", "Auto charges", "Codes, forms and retention", "AutoCharge", { on: "charges", guessKey: "AutoChargeCode" }),
+  // UNVERIFIED: which of the two spellings is the entity and which the list; D365's answer names the list.
+  codes("chg", "Charge codes", "Codes, forms and retention", "SalesCharge", { alt: ["SalesCharges"], set: "SalesCharges", keys: ["ChargeCode"], verified: READ_GAPS, on: "charges", after: ["gl:ma"] }),
+  codes("cchg", "Customer charge groups", "Codes, forms and retention", "CustomerChargeGroup", { alt: ["CustomerChargeGroups"], set: "CustomerChargeGroup", keys: ["GroupId"], verified: READ_GAPS, on: "charges" }),
   codes("dchg", "Delivery charges groups", "Codes, forms and retention", "DeliveryChargeGroup", { on: "charges", guessKey: "DeliveryChargeGroup" }),
   codes("ichg", "Item charge groups", "Codes, forms and retention", "ItemChargeGroup", { on: "charges", guessKey: "ItemChargeGroup" }),
   codes("int", "Interest codes", "Codes, forms and retention", "CustomerPaymentInterestCode", { set: "CustomerPaymentInterestCodes", keys: ["InterestCode"], verified: true, on: "interest", after: ["gl:ma"] }),
   codes("ret", "Retention terms", "Codes, forms and retention", "CustomerRetentionTerm", { set: "CustomerRetentionTerms", keys: ["RetentionTerm"], verified: true, on: "retention", section: "6.8" }),
+  // UNVERIFIED: the entity name (the list and its keys are read).
+  codes("rets", "Retention release schedules", "Codes, forms and retention", "CustomerRetentionTermSchedule", { set: "CustomerRetentionTermSchedules", keys: ["RetentionTerm", "PercentComplete"], verified: READ_GAPS, on: "retention", after: ["ar:ret"], refs: [{ field: "RetentionTerm", item: "ar:ret" }], description: null }),
+  // UNVERIFIED in this block: the entity names of the calendar exceptions and rules.
+  codes("pcal", "Payment calendars", "Payments setup", "PaymentCalendar", { set: "PaymentCalendars", keys: ["Name"], scope: "shared", verified: READ_GAPS }),
+  codes("pcalx", "Payment calendar exceptions", "Payments setup", "PaymentCalendarException", { set: "PaymentCalendarExceptions", keys: ["PaymentCalendarName", "ExceptionDate"], scope: "shared", verified: READ_GAPS, after: ["ar:pcal"], refs: [{ field: "PaymentCalendarName", item: "ar:pcal", match: "Name" }], description: null }),
+  codes("pcalc", "Payment calendar configuration", "Payments setup", "PaymentCalendarRule", { set: "PaymentCalendarRules", keys: ["ModuleType", "Priority"], verified: READ_GAPS, after: ["ar:pcal"], description: null }),
+  // UNVERIFIED: that this list is the one behind the D365 page "Invoice origin codes" (its name differs).
+  codes("origin", "Invoice origin codes", "Codes, forms and retention", "PaymentOriginCode", { set: "PaymentOriginCodes", keys: ["Code"], verified: READ_GAPS }),
+  // UNVERIFIED: the entity name.
+  codes("block", "Blocking exclusion rules", "Credit management", "CreditManagementBlockExclusionRule", { set: "CreditManagementBlockExclusionRules", keys: ["RuleId", "RuleType", "TableGroupAll", "CustRelation", "RiskGroupId"], optionalKeys: ["CustRelation", "RiskGroupId"], verified: READ_GAPS, on: "credit", description: null }),
   codes("letters", "Collection letters", "Codes, forms and retention", "CollectionLetterCourse", { on: "letters", section: "6.3", guessKey: "CollectionLetterCode" }), // UNVERIFIED: only the list name CollectionLetterCoursesCds was seen
   entityStep({
     id: "aging", label: "Ageing periods", group: SET, part: "Parameters", section: "6.3",
@@ -155,15 +169,11 @@ const steps: StepDef[] = [
     { id: "fsetup", label: "Form setup", detail: "Which print form each document uses", d365: "Accounts receivable > Setup > Forms > Form setup" },
     { id: "fsort", label: "Form sorting", detail: "How documents are sorted on the printed forms", d365: "Accounts receivable > Setup > Forms > Form sorting" },
     { id: "fnotes", label: "Form notes", detail: "Texts printed on the forms", d365: "Accounts receivable > Setup > Forms > Form notes" },
-    { id: "pcal", label: "Payment calendar", detail: "Days on which a payment may fall due", d365: "Accounts receivable > Setup > Payments setup > Payment calendar" },
-    { id: "pcalc", label: "Payment calendar configuration", detail: "Which calendar a terms-of-payment code uses", d365: "Accounts receivable > Setup > Payments setup > Payment calendar configuration" },
     { id: "nag", label: "Netting agreements", detail: "Which customer and vendor balances are netted", d365: "Accounts receivable > Payments > Netting > Netting agreements", on: "netting" },
     { id: "nrul", label: "Netting rules", detail: "How a netting is worked out", d365: "Accounts receivable > Payments > Netting > Netting rules", on: "netting" },
-    { id: "origin", label: "Invoice origin codes", detail: "Where an invoice came from", d365: "Accounts receivable > Setup > Invoice origin codes" },
-    { id: "chg", label: "Charge codes", detail: "Charges added to customer invoices", d365: "Accounts receivable > Setup > Charges setup > Charges code", on: "charges" },
     { id: "pool", label: "Customer pools", detail: "Groups of customers a collections agent follows", d365: "Credit and collections > Setup > Customer pools", on: "collections" },
     { id: "cagent", label: "Collections agents", detail: "People who follow overdue customers", d365: "Credit and collections > Setup > Collections agents", on: "collections" },
-    { id: "block", label: "Blocking rules", detail: "What happens when a customer is over the limit", d365: "Credit and collections > Setup > Credit management setup > Blocking rules", on: "credit" },
+    { id: "block", label: "Other blocking rules", detail: "Blocking rules that are not exclusion rules", d365: "Credit and collections > Setup > Credit management setup > Blocking rules", on: "credit" },
   ] as ManualItem[]),
   { id: "rec", kind: "reconcile", label: "AR ageing = GL receivables", group: "Sign-off", after: ["ar:open", "gl:tb"] },
 ];
@@ -193,7 +203,7 @@ const coverage: CoverageItem[] = [
   L("edoc", "Electronic document property types", AR_SETUP, { state: "ifYes", step: "edoc", question: "zatca" }),
   L("tradej", "Trade agreement journals", AR_SETUP, { state: "otherModule", module: "Sales and marketing" }),
   L("sacls", "Sales agreement classifications", AR_SETUP, { state: "otherModule", module: "Sales and marketing" }),
-  L("origin", "Invoice origin codes", AR_SETUP, { state: "manual", step: "hand", tick: "origin" }),
+  L("origin", "Invoice origin codes", AR_SETUP, { state: "load", step: "origin" }),
   L("bcls", "Billing classifications", AR_SETUP, { state: "ifYes", step: "bcls", question: "billing" }),
   L("bcode", "Billing codes", AR_SETUP, { state: "ifYes", step: "bcode", question: "billing" }),
   L("bcver", "Billing code versions", AR_SETUP, { state: "sameAs", item: "bcode" }),
@@ -208,7 +218,7 @@ const coverage: CoverageItem[] = [
   L("ansetup", "Advanced notes setup", ADV, { state: "notUsed", reason: NOT_USED("Advanced notes") }),
 
   L("achg", "Auto charges", CHARGES, { state: "ifYes", step: "achg", question: "charges" }),
-  L("chg", "Charges code", CHARGES, { state: "manual", step: "hand", tick: "chg" }),
+  L("chg", "Charges code", CHARGES, { state: "ifYes", step: "chg", question: "charges" }),
   L("cchg", "Customer charge groups", CHARGES, { state: "ifYes", step: "cchg", question: "charges" }),
   L("dchg", "Delivery charges groups", CHARGES, { state: "ifYes", step: "dchg", question: "charges" }),
   L("ichg", "Item charge groups", CHARGES, { state: "ifYes", step: "ichg", question: "charges" }),
@@ -223,8 +233,9 @@ const coverage: CoverageItem[] = [
   L("psvc", "Payment services", PAY, { state: "notUsed", reason: NOT_USED("Payment services") }),
   L("pid", "Payment ID", PAY, { state: "notUsed", reason: NOT_USED("Payment ID") }),
   L("pfmt", "Payment format code sets", PAY, { state: "notUsed", reason: NOT_USED("Payment format code sets") }),
-  L("pcal", "Payment calendar", PAY, { state: "manual", step: "hand", tick: "pcal" }),
-  L("pcalc", "Payment calendar configuration", PAY, { state: "manual", step: "hand", tick: "pcalc" }),
+  L("pcal", "Payment calendar", PAY, { state: "load", step: "pcal" }),
+  L("pcalx", "Payment calendar exceptions", PAY, { state: "load", step: "pcalx" }),
+  L("pcalc", "Payment calendar configuration", PAY, { state: "load", step: "pcalc" }),
 
   L("nag", "Netting agreements", NET, { state: "manual", step: "hand", tick: "nag" }),
   L("nrul", "Netting rules", NET, { state: "manual", step: "hand", tick: "nrul" }),
@@ -241,7 +252,8 @@ const coverage: CoverageItem[] = [
   L("cagent", "Collections agents", CC, { state: "manual", step: "hand", tick: "cagent" }),
   L("aging", "Aging period definitions", CC, { state: "ifYes", step: "aging", question: "aging" }),
 
-  L("cred", "Blocking rules", CM, { state: "manual", step: "hand", tick: "block" }),
+  L("cred", "Blocking rules", CM, { state: "ifYes", step: "block", question: "credit" }),
+  L("credx", "Other blocking rules", CM, { state: "manual", step: "hand", tick: "block" }),
   L("rkterm", "Rank payment terms", CM, { state: "ifYes", step: "rkterm", question: "credit" }),
   L("cmr", "Credit management reasons", CM, { state: "ifYes", step: "cmr", question: "credit" }),
   L("cmg", "Credit management groups", CM, { state: "ifYes", step: "cmg", question: "credit" }),
@@ -256,6 +268,7 @@ const coverage: CoverageItem[] = [
   L("proc", "Process automations", "Credit and collections > Setup > Collections process setup", { state: "notUsed", reason: NOT_USED("Collections process automation") }),
 
   L("ret", "Retention terms", "Project management and accounting", { state: "ifYes", step: "ret", question: "retention" }),
+  L("rets", "Retention release schedules", "Project management and accounting", { state: "ifYes", step: "rets", question: "retention" }),
 
   L("cust", "Customers", "Accounts receivable > Customers", { state: "load", step: "cust" }),
   L("addr", "Addresses and contacts", "Accounts receivable > Customers", { state: "load", step: "addr" }),

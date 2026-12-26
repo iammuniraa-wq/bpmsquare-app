@@ -44,3 +44,33 @@ describe("module definitions", () => {
     for (const m of built) expect(coverageProblems(m), m.id).toEqual([]);
   });
 });
+
+// The lists of the by-hand gaps, as read from a live system on 2026-12-26 (docs/design/migration-d365-facts.md). The names are written here
+// because the design documents are not part of the repository.
+const GAP_SETS = [
+  "LedgerInterCompanyAccounts", "ProjectIntercompanyParameterEntities", "DefaultDescriptions", "TaxParameters", "SalesTaxRegistrationNumbers", "WithholdingTaxCodes", "WithholdingTaxCodeValues",
+  "PaymentCalendars", "PaymentCalendarRules", "PaymentCalendarExceptions", "PaymentOriginCodes", "CustomerChargeGroup", "SalesCharges", "CreditManagementBlockExclusionRules",
+  "AccountStructureConstraints", "FiscalCalendarsEntity", "FiscalCalendarYears", "FiscalPeriods", "LedgerFiscalPeriodsV2", "DimensionAttributes",
+  "ProjectStageRuleSettingEntities", "ProjRevenueProfiles", "ProjRevenueProfileRules", "CustomerRetentionTermSchedules", "ProjValEmplProjTableEntity_DataEntities", "ProjValEmplCategoryTableEntity_DataEntities",
+  "ProjectContractLines", "ProjSubBillScheduleTables", "ProjectResources", "WorkerProjectRoles", "ProjWBSActivityEstimates", "PeriodTimesheetWeeks",
+];
+const NEW_ITEMS = [
+  "gl:asc", "gl:fcal", "gl:fy", "gl:fper", "gl:lfp", "gl:interco", "gl:ddesc", "gl:taxpar", "gl:taxreg", "gl:wht", "gl:whtv",
+  "ar:chg", "ar:cchg", "ar:rets", "ar:pcal", "ar:pcalx", "ar:pcalc", "ar:origin", "ar:block",
+  "pma:stages", "pma:grprev", "pma:grprevr", "pma:interco", "pma:ts", "pma:valw", "pma:valwc", "pma:res", "pma:roles", "pma:brule", "pma:bsch", "pma:actest",
+];
+
+describe("the lists that replaced by-hand ticks", () => {
+  const byId = new Map(built.flatMap((m) => m.steps.map((s): [string, StepDef] => [`${m.id}:${s.id}`, s])));
+  it("are items whose list is in the facts file", () => {
+    for (const id of NEW_ITEMS) {
+      const s = byId.get(id);
+      expect(s && entity(s), id).toBe(true);
+      if (s && entity(s)) expect(GAP_SETS, `${id} ${s.entity.set}`).toContain(s.entity.set);
+    }
+  });
+  it("leaves no tick for what is now loaded", () => {
+    const ticks = built.flatMap((m) => m.steps.flatMap((s) => (s.kind === "manual" ? s.items.map((i) => `${m.id}:${i.id}`) : [])));
+    for (const gone of ["gl:interco", "gl:ddesc", "gl:taxpar", "gl:taxreg", "gl:wht", "ar:pcal", "ar:pcalc", "ar:origin", "ar:chg", "pma:stages", "pma:grprev", "pma:ret", "pma:interco", "pma:ts", "pma:valw", "pma:brule", "pma:sub", "pma:team", "pma:actest"]) expect(ticks, gone).not.toContain(gone);
+  });
+});

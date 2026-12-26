@@ -95,6 +95,8 @@ export type EntityDef = {
   refs?: { field: string; item: string; match?: string }[];
   /** The records belong to a record of another item (the bank account of a customer). When that item is divided or records of it are left out, these go only where their record goes. */
   follows?: { field: string; item: string };
+  /** D365 makes the records itself; the cockpit only changes them and never inserts one. */
+  updateOnly?: true;
   /** never: D365 holds the list but the cockpit does not write it (it needs an activation or a wizard). It is checked by reading. */
   write?: "never";
   /** The records of one company are divided between several new companies: the building asks how (the split card). */
