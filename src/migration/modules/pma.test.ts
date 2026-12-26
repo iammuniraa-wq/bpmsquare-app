@@ -154,3 +154,15 @@ describe("reading a requirements document", () => {
     expect(schema.properties.sections.items.properties.module.enum).toEqual([...MODULE_IDS, "none"]);
   });
 });
+
+describe("project parameters", () => {
+  it("are loaded as one record per company, after what they point to, and no longer a by-hand tick", () => {
+    const par = entity("par");
+    expect(par.kind).toBe("entity");
+    expect(par.entity.name).toBe("ProjectParameterEntity");
+    expect(par.entity.shape).toBe("one");
+    expect(par.after).toEqual(expect.arrayContaining(["pma:cat", "pma:jn", "pma:cal", "pma:fmodel", "pma:akey"]));
+    const hand = step("hand") as Extract<StepDef, { kind: "manual" }>;
+    expect(JSON.stringify(hand)).not.toContain("\"par\"");
+  });
+});
