@@ -166,3 +166,11 @@ describe("project parameters", () => {
     expect(JSON.stringify(hand)).not.toContain("\"par\"");
   });
 });
+
+describe("a one-record list on the floor", () => {
+  it("counts its record, so the floor line is never blank", () => {
+    const input = fixture({ "pma:par": [{ DefaultCategoryHour: "X" }] });
+    const par = buildPicture(input).items.find((i) => i.id === "pma:par" && i.company === "NEW1")!;
+    expect(par.counts.new + par.counts.same + par.counts.differs).toBe(1);
+  });
+});
