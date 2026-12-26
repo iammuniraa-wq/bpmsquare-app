@@ -57,6 +57,13 @@ export async function facts(client: OnlineClient, query: FactsQuery): Promise<Ta
 /** D365's own line of a refusal, on one line, without addresses, at most 160 characters. */
 export const shortWhy = (message: string): string => message.split(/\r?\n/)[0].replace(/https?:\/\/\S+/gi, "").replace(/\s+/g, " ").trim().slice(0, 160);
 
+export async function count(client: OnlineClient, p: { set: string; company: string | null; filter?: string }): Promise<number | null> {
+  if (!/^[A-Za-z][A-Za-z0-9_]{1,59}$/.test(p.set)) return null;
+  const body = await read.soft(() => client.get<{ "@odata.count"?: unknown }>(`${read.path(p.set, { company: p.company, filter: p.filter })}&$top=0&$count=true`), null);
+  const n = Number(body?.["@odata.count"]);
+  return body && Number.isFinite(n) ? n : null;
+}
+
 export async function records(client: OnlineClient, p: { set: string; company: string | null; select: string[]; filter?: string; why?: { message: string | null } }): Promise<Record<string, string>[] | null> {
   if (!/^[A-Za-z][A-Za-z0-9_]{1,59}$/.test(p.set) || p.select.some((s) => !/^[A-Za-z][A-Za-z0-9_]{0,59}$/.test(s))) return null;
   const rows = await read.soft(async () => {

@@ -28,6 +28,8 @@ export type AssistInput = {
   at: string;
   /** The source company's records. null = not read. */
   source: Row[] | null;
+  /** For a "zero" check: the source records counted instead of read. Wins over `source` when given. */
+  sourceCount?: number | null;
   targets: readonly CompanyRows[];
   /** For a "refs" check: the records of the other item per company, and the field that holds their key. */
   refs?: { field: string; companies: readonly CompanyRows[] };
@@ -46,8 +48,9 @@ export function evaluate(i: AssistInput): AssistState {
   const unread = (): AssistState => out(null, "D365 has not given this list");
   if (!check) return out(null, "Read");
   if (check.kind === "zero") {
-    if (i.source === null) return unread();
-    return settle(i.source.length ? out(false, `${i.source.length} still open in the old company`) : out(true, "Nothing left open in the old company"));
+    const n = i.sourceCount !== undefined ? i.sourceCount : i.source === null ? null : i.source.length;
+    if (n === null) return unread();
+    return settle(n ? out(false, `${n} still open in the old company`, [], n) : out(true, "Nothing left open in the old company", [], 0));
   }
   if (i.targets.some((t) => t.rows === null)) return unread();
   if (check.kind === "rows") {
