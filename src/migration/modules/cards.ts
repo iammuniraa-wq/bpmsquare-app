@@ -238,8 +238,35 @@ export function buildPicture(inp: CardsInput): Picture {
     return any ? values : null;
   };
 
+  const chainOf = (step: EntityStep): string[] => {
+    const out: string[] = [];
+    let next = step.entity.follows?.item;
+    while (next && !out.includes(next)) {
+      out.push(next);
+      const up = itemById.get(next)?.step;
+      next = up?.kind === "entity" ? up.entity.follows?.item : undefined;
+    }
+    return out;
+  };
+
+  // An item is planned after the items it takes its records or values from, wherever it stands in its module.
+  const planned: Item[] = [];
+  const seen = new Set<string>();
+  const place = (it: Item): void => {
+    if (seen.has(it.id)) return;
+    seen.add(it.id);
+    if (it.step.kind === "entity") {
+      for (const up of [it.step.entity.follows?.item, ...(it.step.entity.refs ?? []).map((r) => r.item)]) {
+        const found = up ? itemById.get(up) : undefined;
+        if (found) place(found);
+      }
+    }
+    planned.push(it);
+  };
+  items.forEach(place);
+
   const sourceCode = inp.source?.code ?? null;
-  for (const it of items) {
+  for (const it of planned) {
     for (const t of targets.length ? targets : [{ code: "", name: "" }]) {
       const e = ev(it.id);
       const fl = floorAvailable(FLOOR_BY_ID[it.floor], defs);
@@ -255,7 +282,7 @@ export function buildPicture(inp: CardsInput): Picture {
         const step = it.step as EntityStep;
         fields = fieldsOf(step, e.model);
         scope = scopeOf(step.entity, e.model, e.hasDataAreaId);
-        plan = off ? null : planOf({ item: it.id, step, fields, scope, company: t.code, sourceCompany: sourceCode, evidence: e, effects, known: known(t.code) });
+        plan = off ? null : planOf({ item: it.id, step, fields, scope, company: t.code, sourceCompany: sourceCode, evidence: e, effects, known: known(t.code), chain: chainOf(step) });
         how = howOf(step, { listFound: e.listFound, planned: plan?.rows.length ?? 0, writable: e.proof });
         const there = e.there[t.code];
         if (plan?.source && there && how !== "hand") {
@@ -289,6 +316,8 @@ export function buildPicture(inp: CardsInput): Picture {
       });
     }
   }
+  const at = new Map(items.map((i, n) => [i.id, n]));
+  views.sort((a, b) => at.get(a.id)! - at.get(b.id)!);
   const viewOf = (id: string, company: string): ItemView | undefined => views.find((v) => v.id === id && v.company === company);
   const first = targets[0]?.code ?? "";
 

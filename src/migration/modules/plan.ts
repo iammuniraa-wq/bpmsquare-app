@@ -68,6 +68,8 @@ export type PlanInput = {
   effects: readonly Effect[];
   /** Values that exist in another item ("module:step"), by the field that holds them: for the `refs` check. null = not known (not read, or an object). */
   known?: (item: string, field: string | null) => Set<string> | null;
+  /** The item this one follows and every item that one follows in turn ("module:step"): a decision on any of them reaches these records. */
+  chain?: readonly string[];
 };
 
 const text = (v: Scalar | undefined): string => (v === null || v === undefined ? "" : String(v).trim());
@@ -231,11 +233,13 @@ export function planOf(i: PlanInput): Plan {
 
   // Only after a decision about the item they belong to: without one, a record whose owner is missing is a fault to show, not one to leave out.
   const follows = i.step.entity.follows;
-  if (follows && i.effects.some((e) => (e.do === "assign" && e.item === follows.item && e.by !== "all") || (e.do === "skip" && e.item === follows.item && !e.later))) {
+  const chain = new Set(i.chain ?? (follows ? [follows.item] : []));
+  if (follows && i.effects.some((e) => (e.do === "assign" && chain.has(e.item) && e.by !== "all") || (e.do === "skip" && chain.has(e.item) && !e.later))) {
     const owners = i.known?.(follows.item, null);
     if (owners) {
       const here = new Set([...owners].map((v) => v.toLowerCase()));
-      rows = rows.filter((r) => here.has(lower(r[follows.field])));
+      // A record that names no owner belongs to none of them, so it goes to every company.
+      rows = rows.filter((r) => { const v = lower(r[follows.field]); return v === "" || here.has(v); });
     }
   }
 
