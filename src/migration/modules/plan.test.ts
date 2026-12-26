@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Effect } from "./cardTypes";
+import { compareToTarget, writesOf } from "./compare";
 import { cutAtWord, emptyEvidence, planOf, retarget, type EntityStep, type PlanInput } from "./plan";
 import type { EntityField } from "./types";
 
@@ -92,5 +93,15 @@ describe("helpers", () => {
     expect(retarget("SRC-1", "SRC", "NEW1")).toBe("NEW1-1");
     expect(retarget("SRCX", "SRC", "NEW1")).toBe("NEW1X");
     expect(retarget("XSRC", "SRC", "NEW1")).toBeNull();
+  });
+});
+
+describe("a list D365 makes itself", () => {
+  const c = compareToTarget([{ Code: "A", Name: "One" }, { Code: "B", Name: "Two" }], [{ Code: "A", Name: "Old" }], ["Code"], ["Name"]);
+  it("is update only: it never inserts", () => {
+    const w = writesOf(c, () => "plan", { updateOnly: true });
+    expect(w.insert).toEqual([]);
+    expect(w.update.map((u) => u.key)).toEqual(["A"]);
+    expect(writesOf(c, () => "plan").insert).toHaveLength(1);
   });
 });

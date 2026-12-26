@@ -44,12 +44,12 @@ describe("AR coverage of D365", () => {
 
   it("counts what is not done here, and a manual item is ticked from its checklist", () => {
     const plain = notDoneHere(coverageRows(AR, ctx()));
-    expect(plain.manual).toBe(14);
+    expect(plain.manual).toBe(10);
     expect(plain.otherModule).toBe(2);
     expect(plain.notUsed).toBeGreaterThan(10);
-    const hand: StepRow = { ...blankStep("hand"), extra: { ticks: { pcal: { by: null, at: "2026-12-20" } } } };
+    const hand: StepRow = { ...blankStep("hand"), extra: { ticks: { fnotes: { by: null, at: "2026-12-20" } } } };
     const rows = coverageRows(AR, ctx([], [["hand", hand]]));
-    expect(rows.find((r) => r.item.id === "pcal")?.ticked).toBe(true);
+    expect(rows.find((r) => r.item.id === "fnotes")?.ticked).toBe(true);
     expect(rows.find((r) => r.item.id === "fsort")?.ticked).toBe(false);
   });
 

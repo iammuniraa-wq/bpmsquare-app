@@ -63,7 +63,7 @@ export function planWrites(b: Built, module: string, stepId: string, company: st
     const fill = [...c.fill, ...(keep === "plan" ? c.differs : [])];
     return { ...common, shape: "one", kept: keep === "d365" ? c.differs : [], inserts: [], updates: item.plan.rows[0] && fill.length ? [{ row: item.plan.rows[0], fields: fill }] : [], extra: 0 };
   }
-  const w = writesOf(item.compared ?? { rows: [], extra: [], counts: { new: 0, same: 0, differs: 0, extra: 0 } }, () => keep);
+  const w = writesOf(item.compared ?? { rows: [], extra: [], counts: { new: 0, same: 0, differs: 0, extra: 0 } }, () => keep, { updateOnly: !!step.entity.updateOnly });
   const byKey = new Map((item.compared?.rows ?? []).map((r) => [r.key, r.row]));
   const kept = keep === "d365" ? (item.compared?.rows ?? []).filter((r) => r.state === "differs").map((r) => r.key) : [];
   return { ...common, shape: "list", kept, inserts: w.insert, updates: w.update.map((u) => ({ row: byKey.get(u.key) ?? u.row, fields: u.fields })), extra: item.compared?.extra.length ?? 0 };
