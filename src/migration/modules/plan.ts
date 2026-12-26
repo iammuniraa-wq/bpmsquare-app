@@ -1,3 +1,4 @@
+import { fieldIn } from "./leaveOut";
 import type { ModelField, Scalar } from "../contract";
 import type { Effect } from "./cardTypes";
 import { keyText, type Row } from "./compare";
@@ -53,6 +54,9 @@ export type Plan = {
   /** Two sources have different rows and nobody chose: the item waits for a `disagree` card. */
   disagree: SourceKind[] | null;
   problems: PlanProblem[];
+  /** Records left out as finished (or because their owner was), and finished ones kept for the money on them. */
+  leftOut?: number;
+  keptForBalance?: number;
 };
 
 export type PlanInput = {
@@ -72,6 +76,8 @@ export type PlanInput = {
   known?: (item: string, field: string | null) => Set<string> | null;
   /** The item this one follows and every item that one follows in turn ("module:step"): a decision on any of them reaches these records. */
   chain?: readonly string[];
+  /** Ids (lower case) that still carry money. */
+  money?: ReadonlySet<string>;
 };
 
 const text = (v: Scalar | undefined): string => (v === null || v === undefined ? "" : String(v).trim());
@@ -235,15 +241,33 @@ export function planOf(i: PlanInput): Plan {
     }
   }
 
+  let leftOut = 0;
+  let keptForBalance = 0;
+  const leave = forItem(i.effects, i.item).flatMap((e) => (e.do === "leaveOut" ? [e] : [])).pop();
+  const rule = i.step.entity.leaveOut;
+  if (leave && rule) {
+    const keep = new Set((leave.keep ?? []).map((k) => k.toLowerCase()));
+    rows = rows.filter((r) => {
+      const k = keyOf(r);
+      if (!fieldIn(raw.get(k) ?? r, rule.field, leave.values) || keep.has(k)) return true;
+      if (i.money?.has(k)) { keptForBalance += 1; return true; }
+      leftOut += 1;
+      return false;
+    });
+  }
+
   // Only after a decision about the item they belong to: without one, a record whose owner is missing is a fault to show, not one to leave out.
   const follows = i.step.entity.follows;
   const chain = new Set(i.chain ?? (follows ? [follows.item] : []));
-  if (follows && i.effects.some((e) => (e.do === "assign" && chain.has(e.item) && e.by !== "all") || (e.do === "skip" && chain.has(e.item) && !e.later))) {
+  const ownerLeftOut = !!follows && i.effects.some((e) => e.do === "leaveOut" && chain.has(e.item));
+  if (follows && (ownerLeftOut || i.effects.some((e) => (e.do === "assign" && chain.has(e.item) && e.by !== "all") || (e.do === "skip" && chain.has(e.item) && !e.later)))) {
     const owners = i.known?.(follows.item, null);
     if (owners) {
       const here = new Set([...owners].map((v) => v.toLowerCase()));
       // A record that names no owner belongs to none of them, so it goes to every company.
+      const before = rows.length;
       rows = rows.filter((r) => { const v = lower(r[follows.field]); return v === "" || here.has(v); });
+      if (ownerLeftOut) leftOut += before - rows.length;
     }
   }
 
@@ -277,7 +301,7 @@ export function planOf(i: PlanInput): Plan {
       if (v && !lowerKnown.has(v.toLowerCase())) problems.push({ key: keyText(r, keys), field: ref.field, label: ref.field, kind: "ref", message: `${ref.field} "${v}" is not in the plan`, value: v, item: ref.item });
     }
   }
-  return { rows, source: picked.source, sources: picked.sources, disagree: null, problems };
+  return { rows, source: picked.source, sources: picked.sources, disagree: null, problems, ...(leftOut ? { leftOut } : {}), ...(keptForBalance ? { keptForBalance } : {}) };
 }
 
 /** The fields compared against the target: every field the plan fills, except the per-company ones and the company itself. */

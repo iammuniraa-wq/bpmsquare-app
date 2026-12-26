@@ -139,7 +139,7 @@ export default function QuestionCard({ card, recommended, dots, undo, sourceCode
           const chip = sourceChip(o.source, sourceCode);
           const rec = i === 0 && recommended;
           const ringed = confirm?.option === o.id;
-          const subText = (i === 0 && tickable ? leftOutLine(out.size) : null) ?? o.sub;
+          const subText = (i === 0 && tickable ? (card.rule === "finished" ? (out.size ? `${out.size} brought anyway` : null) : leftOutLine(out.size)) : null) ?? o.sub;
           return (
             <button
               key={o.id} ref={i === 0 ? first : undefined} type="button"
@@ -157,7 +157,7 @@ export default function QuestionCard({ card, recommended, dots, undo, sourceCode
       )}
       {confirm ? <p className={s.understood} role="status">{confirm.text} Press Enter to use it.</p> : null}
       <div className={s.foot}>
-        {rows.length ? <button type="button" className={s.lnk} aria-expanded={look} onClick={() => setLook(!look)}>Look inside{tickable && out.size ? ` · ${leftOutLine(out.size)}` : ""}</button> : null}
+        {rows.length ? <button type="button" className={s.lnk} aria-expanded={look} onClick={() => setLook(!look)}>Look inside{tickable && out.size ? ` · ${card.rule === "finished" ? `${out.size} brought anyway` : leftOutLine(out.size)}` : ""}</button> : null}
         {fieldOption && !mapping ? <button type="button" className={s.lnk} disabled={busy} onClick={() => { const pr = splitProposal(fieldOption); if (pr) setMapping({ option: fieldOption.id, map: pr.map }); }}>Change the mapping</button> : null}
         {mapping ? <button type="button" className={s.lnk} onClick={() => setMapping(null)}>Back</button> : null}
         {mapping ? <InfoTip label="the mapping">{TIPS.splitMap}</InfoTip> : null}
@@ -179,11 +179,11 @@ export default function QuestionCard({ card, recommended, dots, undo, sourceCode
             );
             if (lid)
               return (
-                <div key={`${r.label}-${i}`} className={`${s.lookRow} ${s.lookTick} ${r.item && onOpenItem ? s.lookTickGo : ""}`}>
+                <div key={`${r.label}-${i}`} className={`${s.lookRow} ${s.lookTick} ${r.item && onOpenItem && card.rule !== "finished" ? s.lookTickGo : ""}`}>
                   <label className={s.chk}><input type="checkbox" checked={!out.has(lid)} onChange={() => toggle(lid)} /><span className={s.srOnly}>Use {r.label}</span></label>
                   <span className={s.lookName}>{r.label}{r.note ? <small>{r.note}</small> : null}</span>
                   <b className={s.lookNum}>{r.value}</b>
-                  {r.item && onOpenItem ? <button type="button" className={s.lookGo} aria-label={`Open ${r.label}`} onClick={() => onOpenItem(r.item as string)}>›</button> : null}
+                  {r.item && onOpenItem && card.rule !== "finished" ? <button type="button" className={s.lookGo} aria-label={`Open ${r.label}`} onClick={() => onOpenItem(r.item as string)}>›</button> : null}
                 </div>
               );
             return r.item && onOpenItem

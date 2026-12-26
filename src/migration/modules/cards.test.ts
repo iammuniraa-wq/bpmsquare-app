@@ -143,3 +143,36 @@ describe("a list D365 did not give", () => {
     expect(p.cards.flatMap((c) => c.options.flatMap((o) => o.effects)).filter((e) => "items" in e && e.items.includes("ar:mop"))).toEqual([]);
   });
 });
+
+describe("the finished-projects card", () => {
+  const withProjects = (projects: Row[], balances: Row[] = []): CardsInput => {
+    const f = fixture();
+    return { ...f, evidence: { ...f.evidence, "pma:prj": ev({ source: projects, there: { NEW1: [], NEW2: [] } }), "pma:open": ev({ file: balances }) } };
+  };
+  const projects = [{ ProjectID: "P1", ProjectName: "One", ProjectStage: "Finished" }, { ProjectID: "P2", ProjectName: "Two", ProjectStage: "Finished" }, { ProjectID: "P3", ProjectName: "Three", ProjectStage: "In process" }];
+  const card = (i: CardsInput) => cardsOf(i).find((c) => c.rule === "finished");
+
+  it("counts only finished projects without a balance", () => {
+    expect(card(withProjects(projects))).toMatchObject({ title: "2 finished projects. Leave them out?", records: 2 });
+    expect(card(withProjects(projects, [{ ProjectID: "P1" }]))).toMatchObject({ title: "1 finished project. Leave it out?", records: 1 });
+    expect(card(withProjects(projects.slice(2)))).toBeUndefined();
+  });
+  it("has three answers: leave out, bring all, and all but some", () => {
+    const c = card(withProjects(projects))!;
+    expect(c.options.map((o) => o.label)).toEqual(["Leave out", "Bring all"]);
+    expect(resolveEffects(c, "yes")).toEqual([{ do: "leaveOut", item: "pma:prj", values: ["Finished"] }]);
+    expect(resolveEffects(c, "bring")).toEqual([{ do: "later" }]);
+    const but = resolveEffects(c, "yes", { except: ["P2"] })!;
+    expect(but).toEqual([{ do: "leaveOut", item: "pma:prj", values: ["Finished"], keep: ["P2"] }]);
+    expect(effectsOf([{ card: c.id, option: "yes", detail: { effects: but, except: ["P2"] }, at: "2026-12-26T00:00:00Z" }])).toEqual(but);
+    const after = buildPicture({ ...withProjects(projects), decisions: [{ card: c.id, option: "yes", detail: { effects: but, except: ["P2"] }, at: "2026-12-26T00:00:00Z" }] });
+    expect(after.cards.some((x) => x.rule === "finished")).toBe(false);
+    expect(after.items.find((i) => i.id === "pma:prj" && i.company === "NEW1")).toMatchObject({ left_out: 1, records: 2 });
+  });
+  it("asks which stage means finished when no stage says so plainly", () => {
+    const c = card(withProjects([{ ProjectID: "P1", ProjectStage: "Closing out" }, { ProjectID: "P2", ProjectStage: "Running" }]))!;
+    expect(c.title).toBe("Which projects are finished?");
+    expect(c.options.map((o) => o.label)).toEqual(['Leave out "Closing out"', 'Leave out "Running"', "Bring all"]);
+    expect(c.recommended).toBe(false);
+  });
+});

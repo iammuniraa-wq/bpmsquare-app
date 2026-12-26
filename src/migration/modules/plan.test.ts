@@ -105,3 +105,31 @@ describe("a list D365 makes itself", () => {
     expect(writesOf(c, () => "plan").insert).toHaveLength(1);
   });
 });
+
+describe("leaving finished projects out", () => {
+  const projects = [{ Code: "P1", Name: "a", Stage: "Finished" }, { Code: "P2", Name: "b", Stage: "Finished" }, { Code: "P3", Name: "c", Stage: "In process" }];
+  const prj = step({ leaveOut: { field: "Stage", values: ["Finished"] } });
+  const effect: Effect = { do: "leaveOut", item: "m:x", values: ["finished"] };
+  const plan = (over: Partial<PlanInput> = {}) => planOf(base({ step: prj, effects: [effect], ...over }, { source: projects }));
+
+  it("leaves out nothing until a person has said so", () => {
+    expect(planOf(base({ step: prj }, { source: projects })).rows).toHaveLength(3);
+  });
+  it("drops the finished ones and counts them", () => {
+    const p = plan();
+    expect(p.rows.map((r) => r.Code)).toEqual(["P3"]);
+    expect(p.leftOut).toBe(2);
+  });
+  it("keeps one that still carries money, and one a person brings anyway", () => {
+    const money = plan({ money: new Set(["p1"]) });
+    expect(money.rows.map((r) => r.Code)).toEqual(["P1", "P3"]);
+    expect(money).toMatchObject({ leftOut: 1, keptForBalance: 1 });
+    expect(plan({ effects: [{ ...effect, keep: ["p2"] } as Effect] }).rows.map((r) => r.Code)).toEqual(["P2", "P3"]);
+  });
+  it("takes what follows a left-out project with it", () => {
+    const follower = step({ follows: { field: "Name", item: "m:x" } });
+    const p = planOf(base({ item: "m:task", step: follower, effects: [effect], known: () => new Set(["P3"]) }, { source: [{ Code: "T1", Name: "P1", Series: "" }, { Code: "T2", Name: "P3", Series: "" }] }));
+    expect(p.rows.map((r) => r.Code)).toEqual(["T2"]);
+    expect(p.leftOut).toBe(1);
+  });
+});

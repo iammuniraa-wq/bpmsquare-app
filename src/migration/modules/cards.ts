@@ -1,6 +1,7 @@
 import type { Scalar } from "../contract";
+import { LEAVE_ITEM, MONEY_ITEMS, projectsNamed } from "./leaveOut";
 import type { Card, CardRule, Decision, DecisionDetail, Effect, Option, Start } from "./cardTypes";
-import { confirmText, decideText, differsText, disagreeText, fixText, flowText, gapText, handText, label, rereadText, sameText, setupText, sharedText, splitText, sub } from "./cardText";
+import { confirmText, decideText, differsText, disagreeText, fixText, flowText, gapText, handText, label, rereadText, sameText, setupText, sharedText, splitText, finishedText, sub } from "./cardText";
 import { compareToTarget, type Compared } from "./compare";
 import { scopeOf } from "./copy";
 import { compareOne, keyText, type OneCompared, type Row } from "./compare";
@@ -69,6 +70,9 @@ export type ItemView = {
   note: string | null;
   /** D365 did not give the list: nothing is known about what it holds. */
   unread: boolean;
+  /** Left out because a person said finished records stay behind; kept although finished, because money is still on them. */
+  left_out?: number;
+  kept_balance?: number;
 };
 export type Picture = { items: ItemView[]; cards: Card[]; answered: string[]; effects: Effect[]; answers: Map<string, { value: string; from: string }> };
 
@@ -81,7 +85,8 @@ export function effectsOf(decisions: readonly Decision[]): Effect[] {
   const out: Effect[] = [];
   for (const d of decisions) {
     if (d.option === null || !d.detail?.effects) continue;
-    const gone = new Set(d.detail.except ?? []);
+    // On the finished-projects card the unticked rows are record keys, which live in the effect itself.
+    const gone = new Set(d.detail.effects.some((e) => e.do === "leaveOut") ? [] : (d.detail.except ?? []));
     for (const e of d.detail.effects) {
       if (e.do === "adopt" && gone.size) out.push({ ...e, items: e.items.filter((i) => !gone.has(i)) });
       else out.push(e);
@@ -97,6 +102,7 @@ export function resolveEffects(card: Card, optionId: string, detail: { value?: s
   if (!o) return null;
   if (detail.value !== undefined && card.edit && detail.value.length > card.edit.max) return null;
   const effects = o.effects.flatMap((e): Effect[] => {
+    if (e.do === "leaveOut" && detail.except?.length) return [{ ...e, keep: detail.except }];
     if (e.do === "set" && card.edit && detail.value !== undefined && typeof e.value === "string") return [{ ...e, value: detail.value }];
     if (e.do === "answer" && card.rule === "confirm" && detail.notThese?.includes(`${e.module}:${e.key}`)) return [];
     if (e.do === "assign" && e.by !== "all" && detail.map) return [{ ...e, by: { field: e.by.field, map: detail.map } }];
@@ -265,6 +271,8 @@ export function buildPicture(inp: CardsInput): Picture {
   };
   items.forEach(place);
 
+  // Read from the rows as they came, not from a plan: a balance file dropped later keeps its projects from then on.
+  const money = new Set(MONEY_ITEMS.flatMap((id) => (itemById.has(id) ? [ev(id).source, ev(id).doc, ev(id).file, ev(id).sample ?? null] : [])).flatMap((rows) => [...projectsNamed(rows ?? [])]));
   const sourceCode = inp.source?.code ?? null;
   for (const it of planned) {
     for (const t of targets.length ? targets : [{ code: "", name: "" }]) {
@@ -282,7 +290,7 @@ export function buildPicture(inp: CardsInput): Picture {
         const step = it.step as EntityStep;
         fields = fieldsOf(step, e.model);
         scope = scopeOf(step.entity, e.model, e.hasDataAreaId);
-        plan = off ? null : planOf({ item: it.id, step, fields, scope, company: t.code, sourceCompany: sourceCode, evidence: e, effects, known: known(t.code), chain: chainOf(step) });
+        plan = off ? null : planOf({ item: it.id, step, fields, scope, company: t.code, sourceCompany: sourceCode, evidence: e, effects, known: known(t.code), chain: chainOf(step), money });
         how = howOf(step, { listFound: e.listFound, planned: plan?.rows.length ?? 0, writable: e.proof });
         const there = e.there[t.code];
         if (plan?.source && there && how !== "hand") {
@@ -319,6 +327,7 @@ export function buildPicture(inp: CardsInput): Picture {
           ? { new: compared.counts.new, same: compared.counts.same, differs: compared.counts.differs, left_alone: compared.counts.extra }
           : { new: one && (one.state === "new" || one.state === "fill") ? 1 : 0, same: one?.state === "same" ? 1 : 0, differs: one?.state === "differs" ? 1 : 0, left_alone: 0 },
         plan, compared, one, note: off ?? notGiven ?? (noRecord ? `Open the page once in ${t.code}` : null), unread: notGiven !== null,
+        ...(plan?.leftOut ? { left_out: plan.leftOut } : {}), ...(plan?.keptForBalance ? { kept_balance: plan.keptForBalance } : {}),
       });
     }
   }
@@ -580,6 +589,32 @@ export function buildPicture(inp: CardsInput): Picture {
       const rec = cands.find(match);
       const options = rec ? [fieldOpts[cands.indexOf(rec)], all, ...fieldOpts.filter((x) => x !== fieldOpts[cands.indexOf(rec)])] : [all, ...fieldOpts];
       add([floorSort(it.floor), it.order, 3], { id: `split:${it.module}:${st.id}`, rule: "split", module: it.module, floor: it.floor, company: null, ...splitText.item(st.label), options: options.slice(0, 3), counts: countsOf([it.id]), records: counted(it) ?? 0, blocks: true, later: true, info: "split" }, [it.id]);
+    }
+  }
+
+  // finished projects: one question, asked while some could be left out.
+  const prj = itemById.get(LEAVE_ITEM);
+  if (start === "copy" && prj?.step.kind === "entity" && prj.step.entity.leaveOut && !offReason(prj) && floorAvailable(FLOOR_BY_ID[prj.floor], defs)) {
+    const { field, values } = prj.step.entity.leaveOut;
+    const rows = ev(prj.id).source ?? [];
+    const keys = keysOfStep(prj.step, fieldsOf(prj.step, ev(prj.id).model));
+    const open = (r: Row): boolean => !money.has(lc(keyText(r, keys)));
+    const stages = distinct(rows.filter(open), field);
+    const usual = stages.filter((x) => values.some((v) => lc(v) === lc(x)));
+    // No usual word anywhere: a person is asked which stage means finished, unless there is only one stage.
+    const asked = usual.length ? usual : stages.length > 1 ? stages.slice(0, 2) : [];
+    const gone = rows.filter((r) => open(r) && asked.some((x) => lc(x) === lc(text(r[field]))));
+    if (gone.length) {
+      const all: Option = opt("bring", "Bring all", [{ do: "later" }], ["bring", "all", "no", "keep"]);
+      const leave = (id: string, name: string, stagesOut: string[]): Option => opt(id, name, [{ do: "leaveOut", item: prj.id, values: stagesOut }], ["leave", "out", "yes"]);
+      const options = usual.length ? [leave("yes", "Leave out", usual), all] : [...asked.map((x, i) => leave(`s${i}`, `Leave out "${x}"`, [x])), all];
+      add([floorSort(prj.floor), prj.order, 3], {
+        id: `finished:${prj.module}:${prj.step.id}`, rule: "finished", module: prj.module, floor: prj.floor, company: null,
+        ...(usual.length ? finishedText.some(gone.length, usual.join(", ")) : finishedText.which()),
+        options: options.slice(0, 3),
+        ...(usual.length ? { look: gone.slice(0, 200).map((r) => ({ label: `${keyText(r, keys)} ${text(r.ProjectName)}`.trim(), value: text(r[field]), item: keyText(r, keys) })) } : {}),
+        counts: countsOf([prj.id]), records: gone.length, blocks: true, later: true, info: "finished", ...(usual.length ? {} : { recommended: false }),
+      }, [prj.id]);
     }
   }
 

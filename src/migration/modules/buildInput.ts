@@ -1,3 +1,4 @@
+import { LEAVE_ITEM, projectsNamed } from "./leaveOut";
 import type { JobRow, ProjectRow, RunRow, Store, SystemRow } from "../contract";
 import { questionsPrint } from "./ai";
 import { MODULES } from "./defs";
@@ -119,6 +120,18 @@ async function evidenceOf(deps: BuildDeps, p: ProjectRow, def: ModuleDef, step: 
   return e;
 }
 
+const PAGE_OF_INVOICES = 2000;
+
+async function invoiceProjects(store: BuildDeps["store"], projectId: string): Promise<EvidenceRow[]> {
+  const found = new Set<string>();
+  for (let after: string | null = null; ; ) {
+    const page: Awaited<ReturnType<typeof store.records>> = await store.records(projectId, { object: "customer_invoices", limit: PAGE_OF_INVOICES, after });
+    for (const id of projectsNamed(page.map((r) => r.raw as EvidenceRow))) found.add(id);
+    if (page.length < PAGE_OF_INVOICES) return [...found].map((ProjectId) => ({ ProjectId }));
+    after = page[page.length - 1].id;
+  }
+}
+
 /** The hand items: every manual list of a module, and every entity item that is set by hand. A tick is stored on the step's row. */
 export function handLines(defs: readonly ModuleDef[], steps: Map<string, StepRow>, handItems: ReadonlySet<string>, off: (module: ModuleId, step: StepDef) => boolean, link: (menuItem: string | undefined) => string | null = () => null): HandLine[] {
   const out: HandLine[] = [];
@@ -227,6 +240,10 @@ export async function loadBuilding(deps: BuildDeps, p: ProjectRow, o: { compared
       evidences[id] = await evidenceOf(deps, p, d, s, steps.get(id), evidence[id], system, targets, ctxAnswers, objectTotals, !assigned.has(id));
     }
   }
+
+  // Open invoices are records, not rows of a plan: the projects they name are collected only when some project could be left out.
+  const projects = evidences[LEAVE_ITEM]?.source;
+  if (projects?.some((r) => String(r.ProjectStage ?? "").trim() !== "") && evidences["ar:open"]) evidences["ar:open"].sample = await invoiceProjects(deps.store, p.id);
 
   // What is loaded, running and refused, from what the loads wrote down.
   const loaded: string[] = [];

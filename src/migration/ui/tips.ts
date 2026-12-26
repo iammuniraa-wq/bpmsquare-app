@@ -64,6 +64,7 @@ export const TIPS = {
   splitMap: "Each value of the field goes to the companies you press. Every value needs at least one.",
   inputs: "Where the values come from: the connected system, a file you drop, or a link the server collects. The other one is kept.",
   link: "Google Drive, Dropbox and Box links shared with anyone, or any public https address that ends in a file.",
+  finished: "A finished project with no balance can stay behind, with what belongs to it. Untick one to bring it anyway.",
   whyWorkflow: "A workflow is drawn in D365's own editor and moves only by its export and import. No program writes one.",
   whySeqCodes: "D365 has no list for the codes themselves. Run its Generate wizard once per company.",
   whyUnposted: "Posting or deleting somebody's half-finished document is not a program's decision.",

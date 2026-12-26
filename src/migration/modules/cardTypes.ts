@@ -6,12 +6,14 @@ import type { ModuleId, SourceKind } from "./types";
 export type Start = "copy" | "fresh" | "move";
 
 export type CardRule =
-  | "setup" | "same" | "confirm" | "disagree" | "decide" | "gap" | "split" | "fix" | "differs" | "shared" | "refusal" | "hand" | "signoff" | "next" | "done" | "reread";
+  | "setup" | "same" | "confirm" | "disagree" | "decide" | "gap" | "split" | "fix" | "differs" | "shared" | "refusal" | "hand" | "signoff" | "next" | "done" | "reread" | "finished";
 
 export type Effect =
   | { do: "answer"; module: ModuleId; key: string; value: string }
   | { do: "adopt"; items: string[]; source: SourceKind }
   | { do: "except"; items: string[] }
+  /** Records whose `values` say they are finished are left out, except those in `keep`. */
+  | { do: "leaveOut"; item: string; values: string[]; keep?: string[] }
   | { do: "off"; item: string }
   | { do: "hand"; item: string }
   | { do: "set"; item: string; keys: string[] | "all"; field: string; value: string | { cut: number } }

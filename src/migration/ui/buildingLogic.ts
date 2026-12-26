@@ -150,7 +150,7 @@ export function needsFiles(view: Pick<BuildingView, "project" | "card" | "readin
 
 /** Which rows of a card can be left out, and what leaving one out is called in the answer: a "same" card names items, a "confirm" card names `module:key`. */
 export function leaveOutKind(card: Pick<Card, "rule">): "except" | "notThese" | null {
-  return card.rule === "same" ? "except" : card.rule === "confirm" ? "notThese" : null;
+  return card.rule === "same" || card.rule === "finished" ? "except" : card.rule === "confirm" ? "notThese" : null;
 }
 
 /** The id a row is left out by: the item of a "same" row (floor rows have none), or the `module:key` a confirm row starts with. */
