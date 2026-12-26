@@ -1,4 +1,4 @@
-import type { CoverageItem, EntityDef, EntityField, ManualItem, ModuleDef, PrefillRow, Question, StepDef } from "../types";
+import type { Assist, CoverageItem, EntityDef, EntityField, ManualItem, ModuleDef, PrefillRow, Question, StepDef } from "../types";
 import { cov, entityStep, line, manualStep, type EntitySpec } from "./kit";
 
 // Accounts receivable on Finance & Operations (section 10.2 of docs/design/migration-2050.md, corrected from docs/design/migration-d365-facts.md).
@@ -16,6 +16,8 @@ const asEntity = (s: Omit<EntitySpec, "id" | "label" | "group">): EntityDef => (
 const YN = ["Yes", "No"];
 // The by-hand lists of the facts file.
 const READ_GAPS = "2026-12-26";
+// UNVERIFIED: the field that names a workflow (only the list and its key were read).
+const WORKFLOW: Assist = { read: { set: "Workflows", scope: "shared", verified: false }, check: { kind: "match", on: ["Name"] }, why: "whyWorkflow" };
 const SET = "AR set-up";
 const MASTERS = "AR masters";
 const OPENING = "Opening balances";
@@ -159,9 +161,9 @@ const steps: StepDef[] = [
     signals: { names: ["retentions?.?(held|balances?)", "retention.?open"], headings: ["retentionamount", "retentionheld"] },
   }),
   manualStep("wf", "Approval workflows", SET, undefined, [
-    { id: "customer", label: "Customer creation and updates", detail: "Customer workflow", d365: "Accounts receivable > Setup > Accounts receivable workflows" },
-    { id: "credit", label: "Credit limit changes", detail: "Credit limit workflow", d365: "Credit and collections > Setup > Credit management workflows" },
-    { id: "invoice", label: "Invoice approvals", detail: "Free text invoice workflow", d365: "Accounts receivable > Setup > Accounts receivable workflows" },
+    { id: "customer", label: "Customer creation and updates", detail: "Customer workflow", d365: "Accounts receivable > Setup > Accounts receivable workflows", assist: WORKFLOW },
+    { id: "credit", label: "Credit limit changes", detail: "Credit limit workflow", d365: "Credit and collections > Setup > Credit management workflows", assist: WORKFLOW },
+    { id: "invoice", label: "Invoice approvals", detail: "Free text invoice workflow", d365: "Accounts receivable > Setup > Accounts receivable workflows", assist: WORKFLOW },
     { id: "signature", label: "Digital signature on approved documents", detail: "Electronic signature", d365: "System administration > Setup > Electronic signature" },
   ], { on: "workflow" }),
   manualStep("hand", "Set by hand in D365", SET, undefined, [
@@ -194,7 +196,7 @@ const L = cov;
 // The read of a live D365 on 2026-12-20 gave this list. Every item of it is here once, with what we do about it (no gap, nothing silently left out).
 const coverage: CoverageItem[] = [
   L("par", "Accounts receivable parameters", AR_SETUP, { state: "load", step: "par" }),
-  L("arwf", "Accounts receivable workflows", AR_SETUP, { state: "manual", step: "wf", tick: "customer" }),
+  L("arwf", "Accounts receivable workflows", AR_SETUP, { state: "assist", step: "wf", tick: "customer" }),
   L("grp", "Customer groups", AR_SETUP, { state: "load", step: "grp" }),
   L("pp", "Customer posting profiles", AR_SETUP, { state: "load", step: "pp" }),
   L("ppl", "Customer posting profile lines", AR_SETUP, { state: "sameAs", item: "pp" }),
@@ -241,7 +243,7 @@ const coverage: CoverageItem[] = [
   L("nrul", "Netting rules", NET, { state: "manual", step: "hand", tick: "nrul" }),
 
   L("ccpar", "Credit and collections parameters", CC, { state: "load", step: "ccpar" }),
-  L("cmwf", "Credit management workflows", CC, { state: "manual", step: "wf", tick: "credit" }),
+  L("cmwf", "Credit management workflows", CC, { state: "assist", step: "wf", tick: "credit" }),
   L("ccreason", "Reason codes", CC, { state: "sameAs", item: "reason" }),
   L("ccgrp", "Customer groups", CC, { state: "sameAs", item: "grp" }),
   L("ccpp", "Customer posting profiles", CC, { state: "sameAs", item: "pp" }),

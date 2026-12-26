@@ -106,3 +106,16 @@ describe("the building routes, called by the screens' own client functions", () 
     expect(await d.store.project(id())).not.toBeNull();
   });
 });
+
+describe("a by-hand item whose check failed", () => {
+  it("cannot be ticked, and can be accepted with a reason", async () => {
+    w.d365.sets.set("NumberSequencesReferences", [{ ScopeValue: "SRC", DataTypeName: "CustAccount", NumberSequenceCode: "A" }, { ScopeValue: "NEW1", DataTypeName: "CustAccount", NumberSequenceCode: "" }]);
+    await buildingApi.read(id());
+    await worker();
+    const line = { module: "gl" as const, step: "glhand", item: "seqcodes", done: true };
+    await expect(buildingApi.hand(id(), line)).rejects.toMatchObject({ status: 422 });
+    await expect(buildingApi.hand(id(), { ...line, reason: "short" })).rejects.toMatchObject({ status: 422 });
+    const floor = await buildingApi.hand(id(), { ...line, reason: "These codes are given by hand after go-live" });
+    expect(floor.hand.find((h) => h.item === "seqcodes")).toMatchObject({ done: true, reason: "These codes are given by hand after go-live" });
+  });
+});

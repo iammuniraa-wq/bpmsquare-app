@@ -30,7 +30,7 @@ export function coverageRows(def: ModuleDef, ctx: Context): CoverageRow[] {
         ticked: null, note: off ? "Switched off by your answer" : null,
       };
     }
-    if (item.state === "manual") {
+    if (item.state === "manual" || item.state === "assist") {
       const step = stepOf(def, item.step);
       const ticked = step?.kind === "manual" ? !!ctx.steps.get(step.id)?.extra.ticks?.[item.tick] : false;
       return { item, shown: "manual", step: step ? { id: step.id, label: step.label, kind: step.kind, status: stepStatus(def, step, ctx) } : null, ticked, note: ticked ? "Done in D365" : "Set by hand in D365" };
@@ -79,11 +79,14 @@ export function coverageProblems(def: ModuleDef): string[] {
         } else if (s.on) out.push(`${c.id}: step ${s.id} is switched by ${s.on} but the item says load`);
       }
     }
-    if (c.state === "manual") {
+    if (c.state === "manual" || c.state === "assist") {
       const s = stepOf(def, c.step);
       if (!s || s.kind !== "manual") out.push(`${c.id}: ${c.step} is not a checklist`);
       else if (!s.items.some((i) => i.id === c.tick)) out.push(`${c.id}: no tick ${c.tick} on ${c.step}`);
-      else seen.add(s.id);
+      else {
+        if (!!s.items.find((i) => i.id === c.tick)?.assist !== (c.state === "assist")) out.push(`${c.id}: the list says ${c.state}, the item says otherwise`);
+        seen.add(s.id);
+      }
     }
     if (c.state === "sameAs" && !ids.has(c.item)) out.push(`${c.id}: same as ${c.item}, which is not in the list`);
     if (c.state === "notUsed" && !c.reason.trim()) out.push(`${c.id}: not used without a reason`);

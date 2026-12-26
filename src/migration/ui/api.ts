@@ -106,7 +106,7 @@ export const buildingApi = {
   },
   /** Holds the button: loads one company, floor by floor, into the test system (or the live one after sign-off). */
   load: (id: string, company: string, system: "test" | "live") => request<BuildingView>("POST", `${p(id)}/building/load`, { company, system }),
-  hand: (id: string, body: { module: ModuleId; step: string; item: string; done: boolean }) => request<FloorView>("POST", `${p(id)}/building/hand`, body),
+  hand: (id: string, body: { module: ModuleId; step: string; item: string; done: boolean; reason?: string }) => request<FloorView>("POST", `${p(id)}/building/hand`, body),
 };
 
 const m = (id: string, module: string): string => `${p(id)}/modules/${encodeURIComponent(module)}`;

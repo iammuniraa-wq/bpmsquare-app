@@ -111,7 +111,22 @@ export type EntityDef = {
 /** Which uploaded files belong to a step: a part of the file name, or headings that only this step's file has. Score: name 3, each heading 1 (at most 6), 3 needed. */
 export type Signals = { names: string[]; headings: string[] };
 
-export type ManualItem = { id: string; label: string; detail: string; /** Menu path in D365, shown as text; a link is built only when the system address is known. */ d365: string; /** The name of the menu item, when it is known. Only then does the hand list get a link (UNVERIFIED for every item until read from a system). */ menuItem?: string; /** Needed only when this question is not answered "No". */ on?: string };
+/** What the cockpit gives for a by-hand item: the values, the page and the check (section 5 of docs/design/migration-no-gaps.md). */
+export type Assist = {
+  /** The list that shows the values, read on the source company and on each new one. `verified: false`: a name not read from a live system, so the check only informs. */
+  read?: { set: string; scope?: Scope; fields?: string[]; verified?: false };
+  /** rows: every new company has at least one; zero: the SOURCE list is empty; match: every source row has a target row with the same `on` fields (of rows that fill `filled`);
+   *  refs: every record of another item ("module:step") has a row whose `field` names it. */
+  check?: { kind: "rows" | "zero" } | { kind: "match"; on: string[]; filled?: string } | { kind: "refs"; item: string; field: string };
+  /** The D365 menu item of the page, only when it was seen to open. */
+  open?: string;
+  /** Does not hold up sign-off. */
+  later?: true;
+  /** Why no program does it: the id of an explanation in ui/tips.ts. */
+  why?: string;
+};
+
+export type ManualItem = { assist?: Assist; id: string; label: string; detail: string; /** Menu path in D365, shown as text; a link is built only when the system address is known. */ d365: string; /** The name of the menu item, when it is known. Only then does the hand list get a link (UNVERIFIED for every item until read from a system). */ menuItem?: string; /** Needed only when this question is not answered "No". */ on?: string };
 
 type Common = {
   id: string;
@@ -158,6 +173,8 @@ export type CoverageState =
   | { state: "ifYes"; step: string; question: string }
   /** Set by hand in D365; a checklist tick of a manual step records it. */
   | { state: "manual"; step: string; tick: string }
+  /** Done by a person, with the cockpit's values and check beside it. */
+  | { state: "assist"; step: string; tick: string }
   | { state: "notUsed"; reason: string }
   | { state: "otherModule"; module: string }
   /** The same records as another item of this list. */
@@ -165,7 +182,7 @@ export type CoverageState =
   /** Daily work, not set-up. */
   | { state: "dailyWork" };
 export type CoverageItem = { id: string; label: string; /** D365 menu path, as text. */ path: string; /** The name of the menu item, when it is known. */ menuItem?: string } & CoverageState;
-export const COVERAGE_STATES = ["load", "ifYes", "manual", "notUsed", "otherModule", "sameAs", "dailyWork"] as const;
+export const COVERAGE_STATES = ["load", "ifYes", "manual", "assist", "notUsed", "otherModule", "sameAs", "dailyWork"] as const;
 
 export type ModuleDef = {
   id: ModuleId;
@@ -198,7 +215,8 @@ export type StepRow = {
   extra: StepExtra;
   done_by: string | null; done_at: string | null;
 };
-export type Tick = { by: string | null; at: string };
+/** `by` null: the cockpit checked it. `reason`: a person accepted a failed check. */
+export type Tick = { by: string | null; at: string; reason?: string };
 export type StepExtra = {
   /** A copy: what is done with this item and what changes per company. */
   copy?: CopyItem | null;
@@ -209,6 +227,8 @@ export type StepExtra = {
   /** The last prerequisite check of the project (module "build", step "check"). */
   check?: { at: string; rows: CheckRow[]; levels: Record<string, CheckRow[]> };
   ticks?: Record<string, Tick>;
+  /** What the last reading told about each assisted item of a manual step. */
+  assist?: Record<string, import("./assist").AssistState>;
   /** Overrides the entity name used to read the field list. */
   entity?: string;
   /** What reading the field list told: the OData collection (to read records back), and whether the entity is shared by every company (no dataAreaId). */

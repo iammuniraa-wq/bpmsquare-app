@@ -39,6 +39,9 @@ function build(p: Parts, db: ReturnType<Parts["host"]["serviceDb"]>, tenantId: s
     runner: {
       store,
       modules,
+      audit: async (n) => {
+        if (session) await p.host.audit(session, n);
+      },
       bridgePacks: p.sources.BRIDGE_PACKS,
       onlinePacks: p.sources.ONLINE_PACKS,
       targets: p.targets.TARGETS,

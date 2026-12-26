@@ -43,7 +43,7 @@ export type FloorView = {
     records: number; new: number; same: number; differs: number; left_alone: number; refused: number;
     note: string | null; object: ObjectId | null;
   }[];
-  hand: { id: string; module: ModuleId; step: string; item: string; label: string; path: string; link: string | null; done: boolean; by: string | null; at: string | null }[];
+  hand: { id: string; module: ModuleId; step: string; item: string; label: string; path: string; link: string | null; done: boolean; by: string | null; at: string | null; reason?: string; assist?: import("./buildInput").HandAssist }[];
   not_used: { id: string; label: string; why: string }[];
 };
 

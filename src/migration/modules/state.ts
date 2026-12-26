@@ -3,7 +3,7 @@ import type { How } from "./how";
 
 // The state of one item in one target company (section 5.4 of docs/design/migration-2050.md). One pure function; every input is a fact the caller read.
 
-export type ItemState = "na" | "off" | "shared" | "asks" | "ready" | "loading" | "loaded" | "refused" | "hand" | "checked" | "unread";
+export type ItemState = "na" | "off" | "shared" | "asks" | "ready" | "loading" | "loaded" | "refused" | "hand" | "checked" | "unread" | "wait";
 
 export type ItemInput = {
   /** The floor is not available (its module is not built). */
@@ -27,6 +27,8 @@ export type ItemInput = {
   refused: boolean;
   /** An open card covers it. */
   asks: boolean;
+  /** A one-record list was read and the company has no record yet: D365 makes it when the page is opened once. */
+  noRecord?: boolean;
   plan: {
     /** The plan has a source (5.5). */
     hasSource: boolean;
@@ -44,6 +46,7 @@ export function itemState(i: ItemInput): ItemState {
   if (i.how === "checked") return "checked";
   if (i.shared && i.start === "copy" && i.sameSystem) return i.read ? "shared" : "unread";
   if (i.hasList && !i.read) return "unread";
+  if (i.noRecord && !i.loading) return "wait";
   if (i.loaded) return "loaded";
   if (i.loading) return "loading";
   if (i.refused) return "refused";

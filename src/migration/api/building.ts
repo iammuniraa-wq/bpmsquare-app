@@ -15,6 +15,8 @@ import { understand } from "../modules/buildingAi";
 import { signoffCompared } from "./signoff";
 import { rereadFile } from "./modules";
 import { LoadError, startLoad as start } from "../runner/buildingLoad";
+import { holdsSignOff } from "../modules/buildInput";
+import { MIN_REASON } from "../modules/recon";
 
 import type { ApiDeps } from "./deps";
 import { assertEditable, assertOpen, projectOf, runningRun } from "./guard";
@@ -152,7 +154,7 @@ export async function viewOf(deps: ApiDeps, p: ProjectRow, o: { company?: string
     run: last ? { id: last.id, state: wait > 0 ? "waiting" : "running", floor: itemId ? (b.picture.items.find((i) => i.id === itemId)?.floor ?? null) : null, item: itemId, wait_s: wait > 0 ? wait : null } : null,
     may_load: may,
     why_not: whyNot(b, company, may),
-    hand_open: b.hand.filter((h) => !h.done).length,
+    hand_open: b.hand.filter(holdsSignOff).length,
     ai: !!deps.ai,
     needs_update: b.pending,
   };
@@ -375,7 +377,7 @@ export async function getFloor(deps: ApiDeps, id: string, floorId: string | unde
         object: def?.kind === "object" ? def.object : null,
       };
     }),
-    hand: b.hand.filter((h) => h.floor === floorId).map((h) => ({ id: h.id, module: h.module, step: h.step, item: h.item, label: h.label, path: h.path, link: h.link, done: h.done, by: h.by, at: h.at })),
+    hand: b.hand.filter((h) => h.floor === floorId).map((h) => ({ id: h.id, module: h.module, step: h.step, item: h.item, label: h.label, path: h.path, link: h.link, done: h.done, by: h.by, at: h.at, ...(h.reason ? { reason: h.reason } : {}), ...(h.assist ? { assist: h.assist } : {}) })),
     not_used: b.picture.items.filter((i) => i.floor === floorId && i.company === (company ?? i.company) && i.state === "off").map((i) => ({ id: i.id, label: i.label, why: i.note ?? "" })),
   };
 }
@@ -456,11 +458,15 @@ export async function hand(deps: ApiDeps, id: string, request: Request): Promise
   const modules = modulesOf(deps);
   const row = await modules.step(p.id, module, step);
   const ticks = { ...(row?.extra.ticks ?? {}) };
-  if (done) ticks[item] = { by: deps.userId, at: deps.now().toISOString() };
+  // A failed check is not ticked away: it can only be accepted, with the reason written down.
+  const failed = done && line.assist?.ok === false;
+  const reason = failed ? str(body.reason, "Reason", { max: 300 }) : "";
+  if (failed && reason.length < MIN_REASON) throw new ApiError(422, "The check failed. Fix it in D365, or say why it is accepted");
+  if (done) ticks[item] = { by: deps.userId, at: deps.now().toISOString(), ...(failed ? { reason } : {}) };
   else delete ticks[item];
   await modules.saveStep(p.id, module, step, { extra: { ...(row?.extra ?? {}), ticks } });
   await backToTesting(deps, p);
-  await deps.audit({ id: p.id, label: label(p), action: "update", note: `${done ? "Done by hand" : "Taken back"}: ${line.label.slice(0, 80)}` });
+  await deps.audit({ id: p.id, label: label(p), action: "update", note: `${failed ? "Accepted with a reason" : done ? "Done by hand" : "Taken back"}: ${line.label.slice(0, 80)}${failed ? ` (${reason.slice(0, 120)})` : ""}` });
   return getFloor(deps, id, line.floor, new URL("http://x/"));
 }
 

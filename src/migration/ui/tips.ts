@@ -62,6 +62,11 @@ export const TIPS = {
   leaveOut: "Untick what you do not want. Those answers or items are left out and asked about one by one.",
   reread: "A document is read once, when it is dropped. Questions added since then are only answered by reading it again.",
   splitMap: "Each value of the field goes to the companies you press. Every value needs at least one.",
+  whyWorkflow: "A workflow is drawn in D365's own editor and moves only by its export and import. No program writes one.",
+  whySeqCodes: "D365 has no list for the codes themselves. Run its Generate wizard once per company.",
+  whyUnposted: "Posting or deleting somebody's half-finished document is not a program's decision.",
+  whyWbs: "D365 has no switch that forces a work breakdown structure, so each project is checked.",
+  whyYearEnd: "Needed at the first year end, so it does not hold up sign-off.",
 } as const;
 
 export type TipId = keyof typeof TIPS;

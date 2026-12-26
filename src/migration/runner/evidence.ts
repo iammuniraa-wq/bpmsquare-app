@@ -5,8 +5,10 @@ import { scopeOf } from "../modules/copy";
 import { MODULES } from "../modules/defs";
 import { defsFor } from "../modules/copyDefs";
 import { fieldsOf } from "../modules/entity";
+import { assistItems, evaluate, type CompanyRows } from "../modules/assist";
 import { floorAvailable, floorOf, floorRank, FLOOR_BY_ID } from "../modules/floors";
 import type { ModuleStore } from "../modules/store";
+import type { AssistState } from "../modules/assist";
 import type { ModuleDef, StepDef, StepExtra } from "../modules/types";
 import { paced } from "../online/pace";
 import { readList } from "./lists";
@@ -53,6 +55,7 @@ export async function evidenceStep(t: Tick, job: JobRow): Promise<StepResult> {
   const state: RState = job.state ?? {};
   const def = defsFor(t.project).find((m) => m.id === state.module);
   const step = def?.steps.find((s) => s.id === state.step);
+  if (def && step?.kind === "manual" && state.item) return assistStep(t, store, def, step, state);
   if (!def || !step || step.kind !== "entity") throw new StepError("This list is not part of the module", "plan");
   const phase = (PHASES as readonly string[]).includes(state.phase ?? "") ? (state.phase as (typeof PHASES)[number]) : "fields";
   const now = t.deps.now().toISOString();
@@ -179,9 +182,72 @@ async function run(
   return i + 1 >= codes.length ? finish(true, null) : { done: false, state: { ...state, phase: "target", done: i + 1 } };
 }
 
+/** The list behind one by-hand item, read on both sides and checked. What could not be read is said on the item and never taken for done. */
+async function assistStep(t: Tick, store: ModuleStore, def: ModuleDef, step: Extract<StepDef, { kind: "manual" }>, state: RState): Promise<StepResult> {
+  const item = step.items.find((i) => i.id === state.item);
+  const assist = item?.assist;
+  if (!item || !assist?.read) throw new StepError("This item has no list", "plan");
+  const p = t.project;
+  const read = assist.read;
+  const adapter = t.deps.targets[p.target_type];
+  const now = t.deps.now().toISOString();
+  const role: SystemRole = systemOf(p) === "live" ? "target_live" : "target_test";
+  const start = startOf(p);
+  const sourceCode = p.options.copy_company ?? null;
+  const codes = p.options.copy_targets?.length ? p.options.copy_targets.map((c) => c.code) : (await t.store.companies(p.id)).filter((c) => c.mode !== "skip").map((c) => c.new_code);
+  const ref = assist.check?.kind === "refs" ? refItem(p, assist.check.item) : null;
+  const list = { set: read.set, scope: read.scope ?? ("co" as const), select: read.fields ?? [] };
+  try {
+    const rowsOf = async (r: SystemRole, q: typeof list, company: string): Promise<CompanyRows["rows"]> => readList(adapter, await clientOf(t, r), { ...q, company });
+    const source = sourceCode && (start === "copy" || (start === "move" && p.source_type === "fo")) ? await rowsOf("source", list, sourceCode) : null;
+    const targets: CompanyRows[] = [];
+    const refs: CompanyRows[] = [];
+    for (const code of codes) {
+      targets.push({ code, rows: assist.check?.kind === "zero" ? [] : await rowsOf(role, list, code) });
+      if (ref) refs.push({ code, rows: await rowsOf(role, ref.list, code) });
+    }
+    const systems = await t.store.systems(p.id);
+    const host = (r: SystemRole): string | undefined => systems.find((s) => s.role === r)?.config.url?.toLowerCase();
+    const oneList = list.scope === "shared" && !!host("source") && host("source") === host(role);
+    const result = evaluate({ assist, at: now, source, targets, oneList, ...(ref ? { refs: { field: ref.key, companies: refs } } : {}) });
+    await keep(t, store, def, step, item, result);
+  } catch (e) {
+    if (e instanceof OnlineError && e.status === 429) {
+      const wait = e.retryAfter ?? DEFAULT_WAIT_S;
+      await touchReading(store, p.id, (r) => ({ ...r, waiting_until: new Date(t.deps.now().getTime() + wait * 1000).toISOString() }), now);
+      return { done: false, state, waitMs: wait * 1000 };
+    }
+    if (!unreadable(e)) throw e;
+    await keep(t, store, def, step, item, { source: null, target: null, missing: [], at: now, ok: null, message: refusedLine(e.message.slice(0, 200)) });
+  }
+  await touchReading(store, p.id, (r) => ({ ...r, done: r.done + 1 }), now);
+  return { done: true };
+}
+
+/** The list of the item a "refs" check points at, and the field that holds its key. */
+function refItem(p: ProjectRow, id: string): { list: { set: string; scope: ReturnType<typeof scopeOf>; select: string[] }; key: string } | null {
+  const [module, step] = id.split(":");
+  const found = defsFor(p).find((m) => m.id === module)?.steps.find((s) => s.id === step);
+  if (found?.kind !== "entity" || !found.entity.set || !found.entity.keys?.length) return null;
+  const key = found.entity.keys[found.entity.keys.length - 1];
+  return { list: { set: found.entity.set, scope: scopeOf(found.entity, null, null), select: [key] }, key };
+}
+
+/** Stores what was found. The cockpit ticks what it proved and takes its tick (or a tick given without a reason) back when the check fails. */
+async function keep(t: Tick, store: ModuleStore, def: ModuleDef, step: Extract<StepDef, { kind: "manual" }>, item: { id: string; label: string }, result: AssistState): Promise<void> {
+  const row = await store.step(t.project.id, def.id, step.id);
+  const ticks = { ...(row?.extra.ticks ?? {}) };
+  const had = ticks[item.id];
+  if (result.ok === true && !had) {
+    ticks[item.id] = { by: null, at: result.at };
+    await t.deps.audit?.({ id: t.project.id, label: `${t.project.ref} ${t.project.name}`, action: "update", note: `Checked in D365: ${item.label.slice(0, 80)}` });
+  } else if (had && !had.reason && (result.ok === false || (result.ok === null && had.by === null))) delete ticks[item.id];
+  await store.saveStep(t.project.id, def.id, step.id, { extra: { ...(row?.extra ?? {}), ticks, assist: { ...(row?.extra.assist ?? {}), [item.id]: result } } });
+}
+
 /** The lists a reading covers, bottom floor first. */
-export function readingItems(defs: readonly ModuleDef[] = MODULES): { module: ModuleDef["id"]; step: string }[] {
-  const out: { module: ModuleDef["id"]; step: string; rank: number; order: number }[] = [];
+export function readingItems(defs: readonly ModuleDef[] = MODULES): { module: ModuleDef["id"]; step: string; item?: string }[] {
+  const out: { module: ModuleDef["id"]; step: string; item?: string; rank: number; order: number }[] = [];
   for (const d of defs.filter((x) => x.available)) {
     d.steps.forEach((s, order) => {
       // With neither a list nor a name D365 would know, there is nothing to ask for: the item is by hand.
@@ -190,8 +256,12 @@ export function readingItems(defs: readonly ModuleDef[] = MODULES): { module: Mo
       if (!floorAvailable(FLOOR_BY_ID[floor], defs)) return;
       out.push({ module: d.id, step: s.id, rank: floorRank(floor), order });
     });
+    for (const a of assistItems(d)) {
+      const floor = floorOf(a.step, d.id);
+      if (a.assist.read && floorAvailable(FLOOR_BY_ID[floor], defs)) out.push({ module: d.id, step: a.step.id, item: a.item, rank: floorRank(floor), order: d.steps.indexOf(a.step) });
+    }
   }
-  return out.sort((a, b) => a.rank - b.rank || a.order - b.order).map(({ module, step }) => ({ module, step }));
+  return out.sort((a, b) => a.rank - b.rank || a.order - b.order).map(({ module, step, item }) => ({ module, step, ...(item ? { item } : {}) }));
 }
 
 /** Plans the jobs of a reading: every list, bottom floor first. Whatever is still waiting of an earlier reading stops. `again` also reads the field lists once more. */
@@ -199,7 +269,7 @@ export async function planReading(store: Store, modules: ModuleStore, project: P
   const open = (await store.jobs(project.id, { status: ["queued", "leased"] })).filter((j) => j.kind === "evidence");
   for (const j of open) await store.finishJob(j.id, { status: "stopped" });
   const items = readingItems(o.defs ?? defsFor(project));
-  const jobs: NewJob[] = items.map((i) => ({ project_id: project.id, kind: "evidence", worker: "server", state: { module: i.module, step: i.step, phase: "fields", ...(o.again ? { reset: true } : {}) } as RState }));
+  const jobs: NewJob[] = items.map((i) => ({ project_id: project.id, kind: "evidence", worker: "server", state: { module: i.module, step: i.step, ...(i.item ? { item: i.item } : {}), phase: "fields", ...(o.again ? { reset: true } : {}) } as RState }));
   await touchReading(modules, project.id, () => ({ at: o.at, lists: jobs.length, done: 0, waiting_until: null, failed: 0, message: null }), o.at);
   if (jobs.length) await store.addJobs(jobs);
   return jobs.length;

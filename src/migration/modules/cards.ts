@@ -295,6 +295,8 @@ export function buildPicture(inp: CardsInput): Picture {
       if (handByDecision.has(it.id)) how = "hand";
 
       const shared = scope === "shared" || (it.step.kind === "object" && start === "copy" && !!inp.sameSystem && (it.step.object === "main_accounts" || it.step.object === "dimension_values"));
+      // An empty read of a one-record list is not "to insert": D365 takes an update only, once it has made the record.
+      const noRecord = it.step.kind === "entity" && it.step.entity.shape === "one" && !off && how !== "hand" && how !== "checked" && !!plan?.source && e.there[t.code]?.length === 0;
       const keep = keepOf(effects, it.id, t.code);
       const differsOpen = compared ? compared.rows.filter((r) => r.state === "differs").length : one && one.differs.length ? 1 : 0;
       const decidedDiffers = differsOpen > 0 && effects.some((e) => e.do === "keep" && e.item === it.id && e.company === t.code);
@@ -304,6 +306,7 @@ export function buildPicture(inp: CardsInput): Picture {
         hasList: it.step.kind === "entity" && (!!it.step.entity.set || e.listFound === true),
         read: it.step.kind === "entity" ? e.listFound !== null || e.source !== null : true,
         loaded: loadedSet.has(key), loading: runningSet.has(key), refused: refusedSet.has(key), asks: false,
+        noRecord: !!noRecord,
         plan: { hasSource, problems: plan?.problems.length ?? 0, differsOpen: decidedDiffers ? 0 : differsOpen },
       });
       void keep;
@@ -315,7 +318,7 @@ export function buildPicture(inp: CardsInput): Picture {
         counts: compared
           ? { new: compared.counts.new, same: compared.counts.same, differs: compared.counts.differs, left_alone: compared.counts.extra }
           : { new: one && (one.state === "new" || one.state === "fill") ? 1 : 0, same: one?.state === "same" ? 1 : 0, differs: one?.state === "differs" ? 1 : 0, left_alone: 0 },
-        plan, compared, one, note: off ?? notGiven, unread: notGiven !== null,
+        plan, compared, one, note: off ?? notGiven ?? (noRecord ? `Open the page once in ${t.code}` : null), unread: notGiven !== null,
       });
     }
   }
