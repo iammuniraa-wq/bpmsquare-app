@@ -155,14 +155,14 @@ export type ResolvedSubject = { label: string; element_item_id: string | null; p
 export type Resolved = { subjects: ResolvedSubject[]; project_id: string | null; place_label: string | null; bay_label: string | null; fromPlan: boolean };
 
 /** This workspace's element items by code. Empty where there are none to match, so a typed label stays a label. */
-async function itemsByCode(admin: SupabaseClient, tenantId: string, codes: readonly string[]): Promise<Map<string, { id: string; qty: number | string | null }>> {
+async function itemsByCode(admin: SupabaseClient, tenantId: string, codes: readonly string[]): Promise<Map<string, { id: string; pieces: number | string | null }>> {
   if (!codes.length) return new Map();
-  const { data, error } = await admin.from("element_items").select("id, sku, qty").eq("tenant_id", tenantId).in("sku", [...new Set(codes)]);
+  const { data, error } = await admin.from("element_items").select("id, sku, pieces").eq("tenant_id", tenantId).in("sku", [...new Set(codes)]);
   if (error) {
     if (!isMissingSchema(error)) readFailed(error, "items");
     return new Map();
   }
-  return new Map(((data ?? []) as { id: string; sku: string; qty: number | null }[]).map((i) => [i.sku, i]));
+  return new Map(((data ?? []) as { id: string; sku: string; pieces: number | null }[]).map((i) => [i.sku, i]));
 }
 
 /** Turns what the screen sent into subject rows, proving every id belongs to this workspace. */
@@ -176,7 +176,7 @@ export async function resolveSubjects(admin: SupabaseClient, tenantId: string, i
       // A piece code typed by hand counts for that piece like a picked one.
       const hit = pieceCodes(s.label).find((c) => typed.has(c.sku));
       const item = hit ? typed.get(hit.sku)! : null;
-      out.subjects.push({ label: s.label, element_item_id: item?.id ?? null, piece_no: item ? hit!.pieceNo ?? (Number(item.qty) === 1 ? 1 : null) : null, plan_entry_id: null });
+      out.subjects.push({ label: s.label, element_item_id: item?.id ?? null, piece_no: item ? hit!.pieceNo ?? (Number(item.pieces) === 1 ? 1 : null) : null, plan_entry_id: null });
       continue;
     }
     let itemId: string;
