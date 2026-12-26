@@ -105,6 +105,17 @@ const steps: StepDef[] = [
     id: "valpc", label: "Categories allowed per project", entity: "ProjValProjCategorySetUpEntityV2", alt: ["ProjectCategoryValidation", "ProjValidationProjectCategory"], set: "ProjValProjCategorySetUpEntitiesV2", keys: ["GroupId", "ProjId", "CategoryId"], optionalKeys: ["GroupId", "ProjId"], on: "validation",
     after: ["pma:cat", "pma:prj"], follows: { field: "ProjId", item: "pma:prj" }, refs: [{ field: "CategoryId", item: "pma:cat", match: "Category" }],
   }),
+  item("Parameters", { id: "akey", label: "Item allocation keys", entity: "ProjectAllocationKey", set: "ProjectAllocationKeys", keys: ["AllocationKey"], extra: [desc("Name", "Name")], signals: { names: ["allocation.?keys?"], headings: ["allocationkey"] } }),
+  item("Parameters", {
+    id: "par", label: "Project management and accounting parameters", entity: "ProjectParameterEntity", alt: ["ProjectParameterV2"], set: "ProjectParameterEntities", keys: [], shape: "one",
+    after: ["pma:cat", "pma:jn", "pma:cal", "pma:fmodel", "pma:akey"],
+    refs: [
+      { field: "DefaultCategoryHour", item: "pma:cat", match: "Category" }, { field: "DefaultCategoryItem", item: "pma:cat", match: "Category" }, { field: "DefaultCategoryFee", item: "pma:cat", match: "Category" },
+      { field: "DefaultJournalNamesHour", item: "pma:jn", match: "Name" }, { field: "DefaultJournalNameItem", item: "pma:jn", match: "Name" }, { field: "DefaultJournalNamesFee", item: "pma:jn", match: "Name" }, { field: "ExpenseJournalNameId", item: "pma:jn", match: "Name" },
+      { field: "DefaultWorkingCalendar", item: "pma:cal", match: "CalendarId" }, { field: "ForecastModel", item: "pma:fmodel", match: "ModelId" }, { field: "DefaultItemAllocationKey", item: "pma:akey", match: "AllocationKey" },
+    ],
+    signals: { names: ["project.?(management.?and.?accounting.?)?parameters?"], headings: [] },
+  }),
   item("Parameters", { id: "form", label: "Project invoice forms", entity: "ProjectFormSetup", set: "ProjectFormSetups", keys: [], shape: "one", signals: { names: ["project.?form.?set.?up"], headings: [] } }),
   item("People", { id: "wrk", tip: "projectWorkers", label: "Workers", entity: "Worker", alt: ["Employee"], set: "Workers", keys: ["PersonnelNumber"], scope: "shared", write: "never", on: "hours", extra: [desc("Name", "Name")], signals: { names: ["^workers?$", "employee.?(list|master)"], headings: ["personnelnumber"] } }),
   item("People", { id: "emp", tip: "projectWorkers", label: "Employment in the company", entity: "Employment", set: "Employments", keys: ["PersonnelNumber", "LegalEntityId", "EmploymentStartDate", "EmploymentEndDate"], optionalKeys: ["EmploymentEndDate"], required: ["WorkerType"], scope: CF("LegalEntityId"), write: "never", on: "hours", after: ["pma:wrk"], signals: { names: ["employments?"], headings: ["personnelnumber", "employmentstartdate"] } }),
@@ -112,7 +123,6 @@ const steps: StepDef[] = [
   manualStep("hand", "Set by hand in D365", SET, undefined, [
     // UNVERIFIED: every menu path below.
     { id: "seq", label: "Number sequences for projects", detail: "Project, contract, invoice proposal, journal and voucher numbers. The project number must allow a number given from outside.", d365: "Project management and accounting > Setup > Project management and accounting parameters > Number sequences" },
-    { id: "par", label: "Project management and accounting parameters", detail: "D365 lists no parameter record to read here, so they are compared by eye.", d365: "Project management and accounting > Setup > Project management and accounting parameters" },
     { id: "stages", label: "Project stages per project type", detail: "\"In process\" must be open for fixed-price projects.", d365: "Project management and accounting > Setup > Projects > Project stage rules" },
     { id: "grprev", label: "Revenue recognition on the project group", detail: "Accounting rule, matching principle and WIP posting per group (revenue profiles).", d365: "Project management and accounting > Setup > Posting > Project groups" },
     { id: "est", label: "Estimates and the monthly recognition run", detail: "Create, post and reverse estimates each month.", d365: "Project management and accounting > Periodic > Estimates", on: "revrec" },
@@ -231,12 +241,13 @@ const coverage: CoverageItem[] = [
   ifYes("fmodel", "Forecast models", "Budgeting > Setup > Basic budgeting > Budget models", "budget"),
   ifYes("wbst", "Work breakdown templates", `${P} > Projects`, "wbs"),
   ifYes("valpc", "Categories allowed per project", `${P} > Validation`, "validation"),
+  load("akey", "Item allocation keys", `${P} > Setup > Item allocation keys`),
+  load("par", "Project parameters", `${P} > Setup > Project management and accounting parameters`),
   load("form", "Project invoice forms", `${P} > Forms > Form setup`),
   ifYes("wrk", "Workers", "Human resources > Workers", "hours"),
   ifYes("emp", "Employment in the company", "Human resources > Workers", "hours"),
 
   hand("hand")("seq", "Number sequences for projects", P),
-  hand("hand")("par", "Project parameters", P),
   hand("hand")("stages", "Project stage rules", P),
   hand("hand")("grprev", "Revenue recognition per project group", P),
   hand("hand")("est", "Estimates", "Project management and accounting > Periodic > Estimates"),
