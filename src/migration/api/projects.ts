@@ -5,7 +5,7 @@ import { cleanTargets, targetProblem } from "../modules/copy";
 import { defaultFields } from "../engine/check";
 import type { ApiDeps } from "./deps";
 import { ApiError, bool, isoDate, list, obj, oneOf, readJson, str } from "./http";
-import { assertAnswered, assertOpen, changed, projectOf, runningRun } from "./guard";
+import { assertAnswered, assertOpen, changed, projectOf, runningRun, removeStoredFiles } from "./guard";
 import { planRead } from "../runner/plan";
 import { projectView } from "./view";
 
@@ -194,6 +194,7 @@ export async function patchProject(deps: ApiDeps, id: string, request: Request):
 export async function deleteProject(deps: ApiDeps, id: string): Promise<void> {
   const p = await projectOf(deps.store, id);
   await deps.store.stopJobs(p.id);
+  await removeStoredFiles(deps, p.id);
   await deps.store.deleteProject(p.id);
   await deps.audit({ id: p.id, label: `${p.ref} ${p.name}`, action: "delete" });
 }

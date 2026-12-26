@@ -104,6 +104,13 @@ export const ITEM_PILL: Record<ItemState, { label: string; tone: Tone }> = {
   unread: { label: "Not read", tone: "neutral" },
 };
 
+/** "57 of 58 lists read · 1 not given: Payment terms". Null when every list was given. */
+export function notGivenLine(r: BuildingView["reading"]): string | null {
+  if (!r.failed) return null;
+  const names = r.not_given?.length ? `: ${r.not_given.join(", ")}` : "";
+  return `${num(Math.max(0, r.done - r.failed))} of ${num(r.lists)} lists read · ${num(r.failed)} not given${names}`;
+}
+
 /** "14 same · 11 left alone": only the counts that say something, the three most telling. */
 export function itemCounts(i: { records: number; new: number; same: number; differs: number; left_alone: number; refused: number }): string {
   const parts: string[] = [];

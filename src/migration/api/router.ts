@@ -140,6 +140,7 @@ async function modulesRoute(c: Ctx): Promise<Response> {
     if (!b && m === "POST") return pass(await modules.dropFiles(deps, id, request));
     if (b === "prepare" && !d && m === "POST") return pass(await modules.prepareStaged(deps, id, request));
     if (b === "staged" && !d && m === "POST") return pass(await modules.readStaged(deps, id, request));
+    if (b && d === "read" && m === "POST") return pass(await modules.rereadFile(deps, id, b));
     if (b && !d && m === "DELETE") return pass(await modules.deleteFile(deps, id, b));
     return no();
   }

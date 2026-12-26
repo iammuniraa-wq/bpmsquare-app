@@ -57,6 +57,7 @@ export const TIPS = {
   lookInside: "The rows behind this question. A row with an arrow opens its item.",
   filesDrop: "The client's document and the exports of the old system. Each file finds its place, and the document's answers are only used after you confirm them.",
   leaveOut: "Untick what you do not want. Those answers or items are left out and asked about one by one.",
+  reread: "A document is read once, when it is dropped. Questions added since then are only answered by reading it again.",
   splitMap: "Each value of the field goes to the companies you press. Every value needs at least one.",
 } as const;
 

@@ -38,6 +38,7 @@ const deps = (): ApiDeps => {
 };
 let d: ApiDeps;
 const staged = new Map<string, Uint8Array>();
+let puts = 0;
 const staging: NonNullable<ApiDeps["staging"]> = {
   bucket: "migration-files",
   prepare: async (projectId, names) => names.map((n, i) => ({ path: `tenant-a/${projectId}/${i}-${n}`, token: `tok${i}` })),
@@ -47,6 +48,11 @@ const staging: NonNullable<ApiDeps["staging"]> = {
     return bytes;
   },
   remove: async (_projectId, path) => { staged.delete(path); },
+  put: async (projectId, name, bytes) => {
+    const path = `tenant-a/${projectId}/kept-${++puts}-${name}`;
+    staged.set(path, bytes);
+    return path;
+  },
 };
 const gate = (): Gate => ({ admin: async () => d, bridge: async () => null, cron: async () => null, forTenant: async () => d });
 
@@ -291,5 +297,48 @@ describe("large files go through storage", () => {
     expect(bad.status).toBe(404);
     expect((await call("POST", `projects/${id}/modules/files/prepare`, { files: [{ name: "a.pdf", size: 0 }] })).status).toBe(422);
     expect((await call("POST", `projects/${id}/modules/files/prepare`, { files: [{ name: "a.pdf", size: 30_000_000 }] })).status).toBe(413);
+  });
+});
+
+describe("a requirements document read against older questions", () => {
+  const files = async () => (await call("GET", `projects/${id}/modules`)).body.files;
+
+  it("keeps the bytes, never sends the path out, reads them again on request and removes them with the file", async () => {
+    staged.clear();
+    ai.mockResolvedValue({ sections: [], answers: [] });
+    await call("POST", `projects/${id}/modules/files`, file("frd.docx", "the bytes"));
+    let [f] = await files();
+    expect(f.stored).toBe(true);
+    expect(f.summary.path).toBeUndefined();
+    expect(staged.size).toBe(1);
+    ai.mockResolvedValue({ sections: [], answers: [{ module: "ar", key: "retention", value: "Yes", section: "6.8", page: 1, quote: "Retention of 10 percent is withheld" }] });
+    const r = await call("POST", `projects/${id}/modules/files/${f.id}/read`);
+    expect(r.status).toBe(200);
+    expect(r.body.results[0]).toMatchObject({ kind: "requirements", answers: 1 });
+    expect(staged.size).toBe(1);
+    expect((await call("GET", `projects/${id}/modules/ar`)).body.questions.find((q: any) => q.key === "retention")).toMatchObject({ value: "Yes", source: { kind: "doc" } });
+    [f] = await files();
+    expect((await call("DELETE", `projects/${id}/modules/files/${f.id}`)).status).toBe(200);
+    expect(staged.size).toBe(0);
+  });
+
+  it("keeps a staged document where it is and removes a staged data file", async () => {
+    staged.clear();
+    ai.mockResolvedValue({ sections: [], answers: [] });
+    for (const [name, content] of [["big.pdf", "%PDF"], ["Customer groups.csv", csv([["Customer group", "Name"], ["LOC", "Local"]])]] as const) {
+      const path = `tenant-a/${id}/0-${name}`;
+      staged.set(path, new TextEncoder().encode(content));
+      expect((await call("POST", `projects/${id}/modules/files/staged`, { path, name })).status).toBe(200);
+    }
+    expect([...staged.keys()]).toEqual([`tenant-a/${id}/0-big.pdf`]);
+  });
+
+  it("does not read a file of another workspace", async () => {
+    ai.mockResolvedValue({ sections: [], answers: [] });
+    await call("POST", `projects/${id}/modules/files`, file("frd.docx", "x"));
+    const [f] = await files();
+    d = { ...deps(), store: memoryStore("tenant-b", { world, now: () => clock }) } as ApiDeps;
+    d.modules = memoryModuleStore(d.store);
+    expect((await call("POST", `projects/${id}/modules/files/${f.id}/read`)).status).toBe(404);
   });
 });

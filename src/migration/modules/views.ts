@@ -8,7 +8,7 @@ import type { ModuleId, StepKind, StepStatus } from "./types";
 
 // What the screens read. The module's own definition is not sent whole: the engine has already turned it into what the user sees.
 
-export type FileView = { id: string; name: string; kind: "requirements" | "data" | "other"; size: number; module: string | null; step: string | null; step_label: string | null; rows: number; columns: number; summary: FileSummary; created_at: string };
+export type FileView = { id: string; name: string; kind: "requirements" | "data" | "other"; size: number; module: string | null; step: string | null; step_label: string | null; rows: number; columns: number; summary: FileSummary; created_at: string; /** A requirements document whose bytes are kept, so it can be read again. */ stored?: boolean };
 export type ModuleCard = {
   id: ModuleId; label: string; frd: string; available: boolean;
   /** The new system cannot take this module (a module with no Business Central form). */

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildPicture, cardsOf, effectsOf, resolveEffects, type CardsInput } from "./cards";
 import { MODULES } from "./defs";
 import { emptyEvidence, type ItemEvidence } from "./plan";
+import { questionsPrint } from "./ai";
 import type { Row } from "./compare";
 
 const defs = MODULES.filter((m) => m.available);
@@ -99,5 +100,46 @@ describe("cardsOf", () => {
   it("builds a picture with an item per target company", () => {
     const p = buildPicture(fixture());
     expect(p.items.filter((i) => i.id === "gl:cur").map((i) => i.company).sort()).toEqual(["NEW1", "NEW2"]);
+  });
+});
+
+describe("a requirements document read against older questions", () => {
+  const doc = (questions: string | null = null) => ({ id: "f1", name: "frd.pdf", questions });
+  const now = questionsPrint(MODULES);
+  const withDocs = (documents: CardsInput["documents"], decisions: CardsInput["decisions"] = []): CardsInput => ({ ...fixture(), documents, questionsNow: now, decisions });
+  const rereads = (i: CardsInput) => cardsOf(i).filter((c) => c.rule === "reread");
+
+  it("asks first to read it again", () => {
+    const card = cardsOf(withDocs([doc("00000000")]))[0];
+    expect(card).toMatchObject({ rule: "reread", title: "The requirements document was read before these questions", blocks: false });
+    expect(card.options.map((o) => o.label)).toEqual(["Read it again", "Not now"]);
+    expect(card.options[0].effects).toEqual([{ do: "reread", file: "f1" }]);
+  });
+
+  it("says nothing when it was read against these questions, was put away, or cannot be read here", () => {
+    expect(rereads(withDocs([doc(now)]))).toEqual([]);
+    expect(rereads(withDocs(undefined))).toEqual([]);
+    const card = rereads(withDocs([doc()]))[0];
+    expect(rereads(withDocs([doc()], [{ card: card.id, option: "later", detail: null, at: "2026-12-26T00:00:00Z" }]))).toEqual([]);
+  });
+
+  it("changes its mark when a question or an option does", () => {
+    const [first, ...rest] = defs;
+    const changed = [{ ...first, questions: first.questions.map((q, i) => (i === 0 ? { ...q, options: [...q.options, "Another"] } : q)) }, ...rest];
+    expect(questionsPrint(defs)).toBe(questionsPrint([...defs].reverse()));
+    expect(questionsPrint(changed)).not.toBe(questionsPrint(defs));
+  });
+});
+
+describe("a list D365 did not give", () => {
+  const line = "D365 did not give this list: No right to read this list";
+
+  it("is shown as not read, never as one the source has nothing in, and offers nothing that writes", () => {
+    const f = fixture();
+    f.evidence = { ...f.evidence, "ar:mop": ev({ source: null, sourceCount: 0, listFound: false, listMessage: line }) };
+    const p = buildPicture(f);
+    const item = p.items.find((i) => i.id === "ar:mop" && i.company === "NEW1")!;
+    expect(item).toMatchObject({ unread: true, note: line, state: "hand", records: 0 });
+    expect(p.cards.flatMap((c) => c.options.flatMap((o) => o.effects)).filter((e) => "items" in e && e.items.includes("ar:mop"))).toEqual([]);
   });
 });

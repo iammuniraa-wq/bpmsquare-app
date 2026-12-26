@@ -13,6 +13,7 @@ import type { StoredDecision } from "../modules/store";
 import { planReading } from "../runner/evidence";
 import { understand } from "../modules/buildingAi";
 import { signoffCompared } from "./signoff";
+import { rereadFile } from "./modules";
 import { LoadError, startLoad as start } from "../runner/buildingLoad";
 
 import type { ApiDeps } from "./deps";
@@ -30,12 +31,13 @@ const modulesOf = (deps: ApiDeps) => {
   return deps.modules;
 };
 async function build(deps: ApiDeps, p: ProjectRow, o: { compared?: boolean; without?: string } = {}): Promise<Built> {
-  const first = await loadBuilding({ store: deps.store, modules: modulesOf(deps), now: deps.now }, p, o);
+  const canRead = deps.ai && deps.readDocument && deps.staging && p.stage !== "live" && p.stage !== "cleared" ? async () => (deps.aiOn ? deps.aiOn() : true) : undefined;
+  const first = await loadBuilding({ store: deps.store, modules: modulesOf(deps), now: deps.now }, p, { ...o, canRead });
   // The comparisons are made only when the sign-off card could show: every company is loaded and nobody signed yet.
   const load = first.input.load;
   if (o.compared !== undefined || !load || load.signed || !first.targets.length || first.targets.some((t) => !(load.companies ?? []).includes(t.code))) return first;
   if (!(await signoffCompared(deps, p))) return first;
-  return loadBuilding({ store: deps.store, modules: modulesOf(deps), now: deps.now }, p, { ...o, compared: true });
+  return loadBuilding({ store: deps.store, modules: modulesOf(deps), now: deps.now }, p, { ...o, canRead, compared: true });
 }
 async function startLoad(deps: ApiDeps, p: ProjectRow, o: { company: string; system: "test" | "live"; retry?: boolean }): Promise<void> {
   try {
@@ -201,6 +203,16 @@ async function apply(deps: ApiDeps, p: ProjectRow, b: Built, card: Card, option:
   const modules = modulesOf(deps);
   const effects = resolveEffects(card, option, detail);
   if (!effects) throw new ApiError(422, "That answer is not allowed");
+  const again = effects.find((e) => e.do === "reread");
+  if (again?.do === "reread") {
+    await rereadFile(deps, p.id, again.file);
+    return;
+  }
+  // "Not now" goes behind the other questions; with none to go behind, it is put away until the questions change again.
+  if (card.rule === "reread" && b.picture.cards.length > 1) {
+    await modules.putLater(p.id, card.module, keyOf(card), deps.userId);
+    return;
+  }
   const o = card.options.find((x) => x.id === option);
   const touchesRecords = effects.some((e) => e.do !== "open" && e.do !== "read" && e.do !== "sign" && e.do !== "company" && e.do !== "retry" && e.do !== "later");
   const later = effects.some((e) => e.do === "later");
@@ -358,7 +370,7 @@ export async function getFloor(deps: ApiDeps, id: string, floorId: string | unde
     items: items.filter((i) => i.state !== "off" && i.state !== "na").map((i) => {
       const def = b.defs.find((d) => d.id === i.module)?.steps.find((s) => s.id === i.step);
       return {
-        id: i.id, module: i.module, step: i.step, label: i.label, state: i.state, how: i.how, source: i.source, records: i.records,
+        id: i.id, module: i.module, step: i.step, label: i.label, state: i.unread ? "unread" as const : i.state, how: i.how, source: i.source, records: i.records,
         new: i.counts.new, same: i.counts.same, differs: i.counts.differs, left_alone: i.counts.left_alone, refused: refused(i.id), note: i.note,
         object: def?.kind === "object" ? def.object : null,
       };
@@ -404,7 +416,7 @@ export async function getItem(deps: ApiDeps, id: string, module: string | undefi
   }
   const filtered = want ? out.filter((r) => r.state === want) : out;
   return {
-    id: item.id, module: item.module, step: item.step, label: item.label, company, state: item.state, how: item.how, source: item.source, counts, columns,
+    id: item.id, module: item.module, step: item.step, label: item.label, company, state: item.unread ? "unread" : item.state, how: item.how, source: item.source, counts, columns,
     rows: filtered.slice(0, MAX_ROWS), more: Math.max(0, filtered.length - MAX_ROWS), note: item.note, object: def?.kind === "object" ? def.object : null,
   };
 }

@@ -30,6 +30,14 @@ export function readPrompt(defs: readonly ModuleDef[], fileName: string, text: s
   ].join("\n");
 }
 
+/** A short mark of the questions a document is read against: it changes when a question or one of its options does. */
+export function questionsPrint(defs: readonly ModuleDef[]): string {
+  const text = defs.filter((m) => m.available).flatMap((m) => m.questions.filter((q) => !q.per).map((q) => `${m.id}.${q.key}=${q.options.join("/")}`)).sort().join(";");
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, "0");
+}
+
 export const READ_SCHEMA: Record<string, unknown> = {
   type: "object", additionalProperties: false, required: ["sections", "answers"],
   properties: {

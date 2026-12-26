@@ -1,3 +1,4 @@
+import type { ApiDeps } from "./deps";
 import type { ObjectDef, ObjectId, ProjectRow, RunRow, Store } from "../contract";
 import { OBJECT_IDS } from "../contract";
 import { OBJECTS, OBJECT_BY_ID, usesList } from "../model/objects";
@@ -65,4 +66,10 @@ export function dependents(object: ObjectId): ObjectId[] {
 export function objectParam(v: string | undefined): ObjectDef {
   if (!v || !(OBJECT_IDS as readonly string[]).includes(v)) throw new ApiError(404, "Object not found");
   return OBJECT_BY_ID[v as ObjectId];
+}
+
+/** The stored requirements documents of a project go with its data. */
+export async function removeStoredFiles(deps: ApiDeps, projectId: string): Promise<void> {
+  if (!deps.modules || !deps.staging) return;
+  for (const f of await deps.modules.files(projectId)) if (f.summary.path) await deps.staging.remove(projectId, f.summary.path).catch(() => undefined);
 }

@@ -34,7 +34,7 @@ export function ItemBody({ detail, state, sourceCode, projectId, onState }: {
         {chip ? <span className={s.chip}>Comes from {chip}</span> : null}
         <InfoTip label="records">{TIPS.itemRecords}</InfoTip>
       </div>
-      {detail.note ? <p className={s.why}>{detail.note}</p> : null}
+      {detail.note ? <p className={detail.state === "unread" ? s.warnLine : s.why}>{detail.note}</p> : null}
       <div className={s.filters} role="group" aria-label="Show records">
         <button type="button" className={s.filter} aria-pressed={state === null} onClick={() => onState(null)}>All</button>
         {FILTERS.filter((f) => detail.counts[f.id] > 0 || state === f.id).map((f) => (
@@ -42,7 +42,7 @@ export function ItemBody({ detail, state, sourceCode, projectId, onState }: {
         ))}
       </div>
       {detail.object ? <Link className={s.lnk} href={paths.object(projectId, detail.object)}>Open records</Link> : null}
-      {detail.rows.length === 0 ? <p className={s.empty}>{detail.object ? "The records are on their own screen." : state ? "No records in this group." : "This item has no records."}</p> : (
+      {detail.rows.length === 0 ? <p className={s.empty}>{detail.object ? "The records are on their own screen." : detail.state === "unread" ? "Not read from D365." : state ? "No records in this group." : "This item has no records."}</p> : (
         <div className={s.recWrap}>
           <table className={s.recTable}>
             <thead><tr><th scope="col">Key</th>{cols.map((c, i) => <th key={c.name} scope="col" className={i >= 2 ? s.wide : ""}>{c.label}</th>)}<th scope="col">State</th></tr></thead>

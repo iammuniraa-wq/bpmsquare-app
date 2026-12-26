@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { OnlineError } from "../contract";
 import { loadBuilding } from "../modules/buildInput";
+import { MODULES } from "../modules/defs";
 import { buildingWorld, type BuildingWorld } from "./buildingHarness";
 import { planReading } from "./evidence";
 import { tick } from "./tick";
@@ -78,6 +79,22 @@ describe("the reading jobs", () => {
     expect((await w.modules.evidences(w.project.id))["ar:mop"]?.source ?? null).toBeNull();
     const b = await view(w);
     expect(b.reading.state).toBe("done");
-    expect(b.reading.message).not.toBeNull();
+    const label = b.defs.find((d) => d.id === "ar")!.steps.find((s) => s.id === "mop")!.label;
+    expect(b.reading.not_given).toContain(label);
+    expect(b.reading.failed).toBe(b.reading.not_given?.length);
+    const item = b.picture.items.find((i) => i.id === "ar:mop")!;
+    expect(item).toMatchObject({ unread: true, note: "D365 did not give this list: No right to read this list" });
+  });
+
+  it("name the list in the reading line when D365 refuses it", async () => {
+    const w = await buildingWorld();
+    w.d365.before = () => {
+      throw new OnlineError("No right to read this list", 403);
+    };
+    const defs = MODULES.filter((d) => d.id === "ar").map((d) => ({ ...d, steps: d.steps.filter((s) => s.id === "mop") }));
+    await planReading(w.store, w.modules, w.project, { at: w.clock.now.toISOString(), defs });
+    await tick(w.deps, w.project.id, 600_000);
+    const b = await view(w);
+    expect(b.reading.message).toBe(`${defs[0].steps[0].label}: D365 did not give this list: No right to read this list`);
   });
 });

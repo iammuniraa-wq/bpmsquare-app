@@ -19,6 +19,7 @@ import { DEFAULT_WAIT_S, StepError } from "./util";
 
 type EntityStep = Extract<StepDef, { kind: "entity" }>;
 const PHASES = ["fields", "source", "target"] as const;
+const ENTITY_NAME = /^[A-Za-z][A-Za-z0-9_]{1,59}$/;
 
 const modulesOf = (t: Tick): ModuleStore => {
   if (!t.deps.modules) throw new StepError("The module store is not available here", "plan");
@@ -42,6 +43,9 @@ export async function touchReading(store: ModuleStore, projectId: string, patch:
 /** D365's own line when it gave one, else the generic one. */
 const refusedLine = (why: string | null): string => (why ? `D365 did not give this list: ${why}` : "D365 did not give this list.");
 
+/** The reading line names the list it is about. */
+const namedLine = (label: string, line: string): string => `${label}: ${line}`;
+
 const unreadable = (e: unknown): e is OnlineError => e instanceof OnlineError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
 
 export async function evidenceStep(t: Tick, job: JobRow): Promise<StepResult> {
@@ -54,7 +58,7 @@ export async function evidenceStep(t: Tick, job: JobRow): Promise<StepResult> {
   const now = t.deps.now().toISOString();
   const single = !!state.company;
   const finish = async (found: boolean, message: string | null): Promise<StepResult> => {
-    if (!single) await touchReading(store, t.project.id, (r) => ({ ...r, done: r.done + 1, failed: r.failed + (found ? 0 : 1), message: found ? r.message : message }), now);
+    if (!single) await touchReading(store, t.project.id, (r) => ({ ...r, done: r.done + 1, failed: r.failed + (found ? 0 : 1), message: found || !message ? r.message : namedLine(step.label, message) }), now);
     return { done: true };
   };
   const next = (to: (typeof PHASES)[number]): StepResult => ({ done: false, state: { ...state, phase: to } });
@@ -67,8 +71,9 @@ export async function evidenceStep(t: Tick, job: JobRow): Promise<StepResult> {
       return { done: false, state, waitMs: wait * 1000 };
     }
     if (unreadable(e)) {
-      await markList(store, t.project.id, def.id, step.id, { found: false, message: e.message.slice(0, 200), at: now });
-      return finish(false, e.message.slice(0, 200));
+      const line = refusedLine(e.message.slice(0, 200));
+      await markList(store, t.project.id, def.id, step.id, { found: false, message: line, at: now });
+      return finish(false, line);
     }
     throw e;
   }
@@ -92,7 +97,7 @@ async function run(
   if (phase === "fields") {
     const again = !!state.reset;
     if (!row?.model || again) {
-      if (step.entity.public && !/^[A-Za-z][A-Za-z0-9_]{1,59}$/.test(step.entity.public)) {
+      if (step.entity.public && !ENTITY_NAME.test(step.entity.public)) {
         await markList(store, pid, def.id, step.id, { found: false, message: "The name of this entity is not valid.", at: now });
         return finish(false, "The name of this entity is not valid.");
       }
@@ -111,7 +116,11 @@ async function run(
   const hasCo = row?.model?.length ? row.model.some((f) => f.name.toLowerCase() === "dataareaid") : null;
   const scope = scopeOf(step.entity, row?.model ?? null, hasCo);
   const set = row?.extra.set ?? step.entity.set ?? null;
-  if (!set) return finish(false, "The list of this item is not known.");
+  if (!set) {
+    const line = "The list of this item is not known.";
+    await markList(store, pid, def.id, step.id, { found: false, message: line, at: now });
+    return finish(false, line);
+  }
   const select = fields.map((f) => f.name);
   const start = startOf(p);
   const sourceCode = p.options.copy_company ?? null;
@@ -155,7 +164,8 @@ export function readingItems(defs: readonly ModuleDef[] = MODULES): { module: Mo
   const out: { module: ModuleDef["id"]; step: string; rank: number; order: number }[] = [];
   for (const d of defs.filter((x) => x.available)) {
     d.steps.forEach((s, order) => {
-      if (s.kind !== "entity") return;
+      // With neither a list nor a name D365 would know, there is nothing to ask for: the item is by hand.
+      if (s.kind !== "entity" || (!s.entity.set && !ENTITY_NAME.test(s.entity.public ?? ""))) return;
       const floor = floorOf(s, d.id);
       if (!floorAvailable(FLOOR_BY_ID[floor], defs)) return;
       out.push({ module: d.id, step: s.id, rank: floorRank(floor), order });

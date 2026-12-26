@@ -26,6 +26,8 @@ export type ItemEvidence = {
   there: Record<string, Row[] | null>;
   /** The reading job tried the list: true answered, false no list, null not tried. */
   listFound: boolean | null;
+  /** D365's line when the list was not given. */
+  listMessage?: string | null;
   /** The proof of a first write. */
   proof: boolean | null;
   /** The field list read from D365. */

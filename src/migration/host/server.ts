@@ -68,6 +68,11 @@ export async function audit(s: Session, p: { id: string; label: string; action: 
   });
 }
 
+export async function aiEnabled(s: Session): Promise<boolean> {
+  const { data } = await s.db.from("tenants").select("features").eq("id", s.tenantId).maybeSingle();
+  return (data?.features as Record<string, unknown> | null)?.ai_assistant === true;
+}
+
 /** The workspace's AI, metered against its monthly allowance. Off when the workspace does not have the AI module. */
 export async function askAi(s: Session, call: { system: string; prompt: string; schema: Record<string, unknown>; documents?: { pdfBase64: string }[] }): Promise<unknown> {
   const { data } = await s.db.from("tenants").select("features, config").eq("id", s.tenantId).maybeSingle();
@@ -113,6 +118,13 @@ export async function stagingFetch(s: { db: SupabaseClient; tenantId: string }, 
   const { data, error } = await s.db.storage.from(STAGING_BUCKET).download(path);
   if (error || !data) throw new HostError("The file did not arrive. Send it again.", 404);
   return new Uint8Array(await data.arrayBuffer());
+}
+
+export async function stagingPut(s: { db: SupabaseClient; tenantId: string }, projectId: string, name: string, bytes: Uint8Array): Promise<string> {
+  const path = stagingFolder(s.tenantId, projectId) + storageName(0, name);
+  const { error } = await s.db.storage.from(STAGING_BUCKET).upload(path, bytes, { contentType: "application/octet-stream" });
+  if (error) throw new HostError("The file could not be kept", 503);
+  return path;
 }
 
 export async function stagingRemove(s: { db: SupabaseClient; tenantId: string }, projectId: string, path: string): Promise<void> {
