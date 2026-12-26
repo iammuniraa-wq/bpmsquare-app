@@ -3,7 +3,7 @@ import { follow, encodeTicket, journalNumbers, send } from "./dmf";
 import { setting, SPECS, type Ctx } from "./entities";
 import * as read from "./read";
 import { entityFields, entityFieldsByName, PUBLIC_ENTITY } from "./model";
-import { facts, pushEntity, records } from "./facts";
+import { count, facts, pushEntity, records } from "./facts";
 import { insert, readKeys, update } from "./write";
 
 // Finance & Operations as the new system. Records go in through Data management packages (dmf.ts); OData is used only for small reads,
@@ -49,6 +49,7 @@ export const foTarget: TargetAdapter = {
   entityFields,
   entityFieldsByName,
   facts,
+  count,
   records,
   writer: { insert, update, keys: readKeys },
   pushEntity,

@@ -11,7 +11,7 @@ import type { ModuleStore } from "../modules/store";
 import type { AssistState } from "../modules/assist";
 import type { ModuleDef, StepDef, StepExtra } from "../modules/types";
 import { paced } from "../online/pace";
-import { readList } from "./lists";
+import { countList, readList } from "./lists";
 import type { RState, StepResult, Tick } from "./util";
 import { DEFAULT_WAIT_S, StepError } from "./util";
 
@@ -199,7 +199,11 @@ async function assistStep(t: Tick, store: ModuleStore, def: ModuleDef, step: Ext
   const list = { set: read.set, scope: read.scope ?? ("co" as const), select: read.fields ?? [] };
   try {
     const rowsOf = async (r: SystemRole, q: typeof list, company: string): Promise<CompanyRows["rows"]> => readList(adapter, await clientOf(t, r), { ...q, company });
-    const source = sourceCode && (start === "copy" || (start === "move" && p.source_type === "fo")) ? await rowsOf("source", list, sourceCode) : null;
+    const fromSource = !!sourceCode && (start === "copy" || (start === "move" && p.source_type === "fo"));
+    // A "zero" check needs only how many: a view such as the unposted transactions answers a count at once but its rows outlast a server call.
+    const zero = assist.check?.kind === "zero";
+    const sourceCount = zero && fromSource && adapter.count ? await countList(adapter, await clientOf(t, "source"), { ...list, company: sourceCode! }) : undefined;
+    const source = fromSource && sourceCount === undefined ? await rowsOf("source", list, sourceCode!) : null;
     const targets: CompanyRows[] = [];
     const refs: CompanyRows[] = [];
     for (const code of codes) {
@@ -209,7 +213,7 @@ async function assistStep(t: Tick, store: ModuleStore, def: ModuleDef, step: Ext
     const systems = await t.store.systems(p.id);
     const host = (r: SystemRole): string | undefined => systems.find((s) => s.role === r)?.config.url?.toLowerCase();
     const oneList = list.scope === "shared" && !!host("source") && host("source") === host(role);
-    const result = evaluate({ assist, at: now, source, targets, oneList, ...(ref ? { refs: { field: ref.key, companies: refs } } : {}) });
+    const result = evaluate({ assist, at: now, source, ...(sourceCount !== undefined ? { sourceCount } : {}), targets, oneList, ...(ref ? { refs: { field: ref.key, companies: refs } } : {}) });
     await keep(t, store, def, step, item, result);
   } catch (e) {
     if (e instanceof OnlineError && e.status === 429) {

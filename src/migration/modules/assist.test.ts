@@ -46,3 +46,12 @@ describe("the explanations of the assisted items", () => {
     for (const m of MODULES) for (const a of assistItems(m)) if (a.assist.why) expect(TIPS, `${m.id}:${a.item}`).toHaveProperty(a.assist.why);
   });
 });
+
+describe("zero check by count", () => {
+  it("a counted source wins over unread rows", () => {
+    const assist = { check: { kind: "zero" as const } };
+    expect(evaluate({ assist, at: "t", source: null, sourceCount: 5753, targets: [] })).toMatchObject({ ok: false, source: 5753 });
+    expect(evaluate({ assist, at: "t", source: null, sourceCount: 0, targets: [] })).toMatchObject({ ok: true, source: 0 });
+    expect(evaluate({ assist, at: "t", source: null, sourceCount: null, targets: [] }).ok).toBeNull();
+  });
+});
