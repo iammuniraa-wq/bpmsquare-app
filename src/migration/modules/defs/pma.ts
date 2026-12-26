@@ -26,14 +26,14 @@ const item = (part: string | undefined, o: Omit<EntitySpec, "group" | "part" | "
   });
 };
 
-const PRICE_AFTER = ["pma:cat", "pma:wrk"];
+const PRICE_AFTER = ["pma:cat", "pma:wrk", "pma:prj"];
 /** A price list: its key is long and most of it may be empty (a price for everything). */
 const price = (o: Pick<EntitySpec, "id" | "label" | "entity" | "set" | "alt" | "on"> & { keys: string[]; project: string; extra: EntityField[]; required?: string[] }): StepDef => {
   const { keys, project, extra, required, ...rest } = o;
   const date = keys.find((k) => /Date$/.test(k));
   return item("Prices", {
     ...rest, keys, optionalKeys: keys.filter((k) => k !== date), required,
-    after: PRICE_AFTER, extra,
+    after: PRICE_AFTER, follows: { field: project, item: "pma:prj" }, extra,
     perCompany: keys.includes("ResourceCompanyId") ? ["ResourceCompanyId"] : undefined,
     refs: [{ field: "CategoryId", item: "pma:cat", match: "Category" }],
   });
@@ -64,7 +64,7 @@ const steps: StepDef[] = [
   item("Groups and categories", { id: "lp", label: "Line properties (chargeable or not)", entity: "ProjectLineProperty", alt: ["ProjLineProperty"], set: "ProjectLineProperties", keys: ["LinePropertyId"], keyMax: 20, extra: [desc(), t("Chargeable", "Chargeable")], signals: { names: ["line.?propert(y|ies)"], headings: ["linepropertyid", "chargeable"] } }),
   item("Groups and categories", {
     id: "lps", label: "Line property per project or category", entity: "ProjectLinePropertySetupEntity", set: "ProjectLinePropertySetupEntities", keys: ["ProjectCode", "ProjectRelation", "CategoryCode", "CategoryRelation"], optionalKeys: ["ProjectRelation", "CategoryRelation"],
-    required: ["LinePropertyId"], after: ["pma:cat", "pma:lp"], refs: [{ field: "LinePropertyId", item: "pma:lp" }],
+    required: ["LinePropertyId"], after: ["pma:cat", "pma:lp", "pma:prj"], refs: [{ field: "LinePropertyId", item: "pma:lp" }],
   }),
   item("Groups and categories", { id: "cal", label: "Working calendars", entity: "WorkCalendar", alt: ["WorkingTimeCalendar"], set: "WorkCalendars", keys: ["CalendarId"], keyMax: 20, extra: [desc()], signals: { names: ["work(ing)?.?(time)?.?calendars?"], headings: ["calendarid"] } }),
   item("Groups and categories", { id: "stg", label: "Project stage names", entity: "ProjectStage", set: "ProjectStages", keys: ["Language", "Status"], required: ["Stage"] }),
@@ -78,7 +78,7 @@ const steps: StepDef[] = [
     id: "post", label: "Ledger posting for projects", entity: "ProjectLedgerPostingDefinition", alt: ["ProjectLedgerPosting", "ProjPosting", "ProjectPostingSetup"], set: "ProjectLedgerPostingDefinitions",
     keys: ["ProjectAccountType", "ProjectId", "ProjectGroup", "CategoryId", "CategoryGroup", "TaxGroupId", "ProjectContractId", "FundingSourceId", "BorrowingLegalEntity", "LendingLegalEntity"],
     optionalKeys: ["ProjectId", "ProjectGroup", "CategoryId", "CategoryGroup", "TaxGroupId", "ProjectContractId", "FundingSourceId", "BorrowingLegalEntity", "LendingLegalEntity"],
-    after: ["pma:grp", "pma:cat", "gl:ma"], extra: [t("MainAccount", "Ledger account")],
+    after: ["pma:grp", "pma:cat", "gl:ma", "pma:prj"], follows: { field: "ProjectId", item: "pma:prj" }, extra: [t("MainAccount", "Ledger account")],
     signals: { names: ["(project)?.?ledger.?posting", "project.?posting"], headings: ["projectaccounttype", "projectgroup", "mainaccount"] },
   }),
 
@@ -103,7 +103,7 @@ const steps: StepDef[] = [
   }),
   item("Structure", {
     id: "valpc", label: "Categories allowed per project", entity: "ProjValProjCategorySetUpEntityV2", alt: ["ProjectCategoryValidation", "ProjValidationProjectCategory"], set: "ProjValProjCategorySetUpEntitiesV2", keys: ["GroupId", "ProjId", "CategoryId"], optionalKeys: ["GroupId", "ProjId"], on: "validation",
-    after: ["pma:cat"], refs: [{ field: "CategoryId", item: "pma:cat", match: "Category" }],
+    after: ["pma:cat", "pma:prj"], follows: { field: "ProjId", item: "pma:prj" }, refs: [{ field: "CategoryId", item: "pma:cat", match: "Category" }],
   }),
   item("Parameters", { id: "form", label: "Project invoice forms", entity: "ProjectFormSetup", set: "ProjectFormSetups", keys: [], shape: "one", signals: { names: ["project.?form.?set.?up"], headings: [] } }),
   item("People", { id: "wrk", tip: "projectWorkers", label: "Workers", entity: "Worker", alt: ["Employee"], set: "Workers", keys: ["PersonnelNumber"], scope: "shared", write: "never", on: "hours", extra: [desc("Name", "Name")], signals: { names: ["^workers?$", "employee.?(list|master)"], headings: ["personnelnumber"] } }),
@@ -131,6 +131,48 @@ const steps: StepDef[] = [
     { id: "inv", label: "Invoice proposals", detail: "Invoice proposal workflow", d365: "Project management and accounting > Setup > Project management and accounting workflows" },
     { id: "chg", label: "Change orders (budget revisions)", detail: "Budget revision workflow", d365: "Project management and accounting > Setup > Project management and accounting workflows" },
   ], { on: "approval" }),
+
+  // ---- project records
+  item(undefined, {
+    id: "con", label: "Project contracts", entity: "ProjectContract", alt: ["ProjectContractHeader"], set: "ProjectContracts", keys: ["ProjectContractID"], keyMax: 20, required: ["SalesCurrency"], splits: true, after: ["ar:cust"],
+    extra: [desc("Name", "Name")], signals: { names: ["project.?contracts?"], headings: ["projectcontractid", "salescurrency"] },
+  }),
+  item(undefined, {
+    id: "fund", label: "Contract customers (funding sources)", entity: "ProjectFundingSource", set: "ProjectFundingSources", keys: ["ProjectContractID", "FundingSourceId"], after: ["pma:con"], follows: { field: "ProjectContractID", item: "pma:con" },
+    refs: [{ field: "CustomerOrOrganization", item: "ar:cust", match: "CustomerAccount" }], extra: [t("FundingType", "Funding type"), t("CustomerOrOrganization", "Customer")],
+    signals: { names: ["funding.?sources?", "contract.?customers?"], headings: ["fundingsourceid", "fundingtype"] },
+  }),
+  item(undefined, {
+    id: "prj", label: "Projects", entity: "Project", alt: ["ProjectV2"], set: "Projects", keys: ["ProjectID"], keyMax: 20, required: ["ProjectName", "ProjectGroup", "ProjectType", "StartDate1"],
+    after: ["pma:fund", "pma:grp", "pma:cal", "ar:cust", "gl:taxg"], follows: { field: "ProjectContractID", item: "pma:con" },
+    refs: [{ field: "ProjectGroup", item: "pma:grp", match: "ProjectGroup" }, { field: "CustomerAccount", item: "ar:cust", match: "CustomerAccount" }, { field: "SalesTaxGroup", item: "gl:taxg", match: "TaxGroupCode" }],
+    extra: [t("ProjectContractID", "Project contract"), t("CustomerAccount", "Customer account"), t("ProjectStage", "Project stage"), d("ProjectedStartDate", "Projected start date"), t("Calendar", "Working calendar"), t("SalesTaxGroup", "Sales tax group"), t("ParentProjectID", "Parent project")],
+    signals: { names: ["^projects?$", "project.?(list|master)"], headings: ["projectid", "projectname", "projectgroup", "projectstage"] },
+  }),
+  item(undefined, {
+    id: "wbs", label: "Work breakdown structure", entity: "ProjectTask", alt: ["ProjectWorkBreakdownStructureActivity", "ProjectActivity", "ProjActivity"], set: "ProjectTasks", keys: ["ProjectId", "TaskId"], required: ["TaskElementId"], on: "wbs",
+    after: ["pma:prj", "pma:cat"], follows: { field: "ProjectId", item: "pma:prj" }, refs: [{ field: "ProjectId", item: "pma:prj" }], extra: [desc("Name", "Name")],
+    signals: { names: ["wbs", "work.?breakdown"], headings: ["taskid", "taskelementid"] },
+  }),
+  item(undefined, {
+    id: "frule", label: "Funding rules", entity: "ProjectFundingRule", set: "ProjectFundingRules",
+    keys: ["ProjectContractId", "Priority", "ProjectId", "ActivityNumber", "TransactionType", "CategoryId", "CategoryGroupId", "ItemId", "EndDate", "StartDate", "ResourceId", "FundingSourceId"],
+    optionalKeys: ["ProjectId", "ActivityNumber", "TransactionType", "CategoryId", "CategoryGroupId", "ItemId", "EndDate", "StartDate", "ResourceId"],
+    after: ["pma:fund", "pma:prj", "pma:wbs"], follows: { field: "ProjectContractId", item: "pma:con" }, refs: [{ field: "FundingSourceId", item: "pma:fund", match: "FundingSourceId" }],
+    signals: { names: ["funding.?rules?"], headings: ["priority", "fundingsourceid"] },
+  }),
+  item(undefined, {
+    id: "miles", label: "Billing milestones", entity: "ProjectContractLineMilestone", alt: ["ProjectOnAccountTransaction", "ProjOnAccountTransaction"], set: "ProjectContractLineMilestones", keys: ["ContractLineMilestoneIdentifier"], required: ["ProjectNumber", "CurrencyCode", "ProjectContractId"], on: "milestones",
+    after: ["pma:prj"], follows: { field: "ProjectContractId", item: "pma:con" }, extra: [n("Amount", "Amount")],
+    signals: { names: ["milestones?", "on.?account"], headings: ["contractlinemilestoneidentifier", "milestone"] },
+  }),
+  manualStep("phand", "Set by hand in D365", RECORDS, undefined, [
+    { id: "brule", label: "Billing rules", detail: "Milestone, progress or unit-of-delivery rules of each contract.", d365: "Project management and accounting > Project contracts > Billing rules" },
+    { id: "sub", label: "Sub-projects", detail: "Check that every sub-project sits under its parent.", d365: "Project management and accounting > Projects > All projects" },
+    { id: "team", label: "Project teams", detail: "Who works on which project.", d365: "Project management and accounting > Projects > All projects > Project team and scheduling", on: "hours" },
+    { id: "bud", label: "Project budgets", detail: "This D365 has no budget list to load: enter the original budgets of running projects, then submit and approve them.", d365: "Project management and accounting > Projects > All projects > Plan > Project budget", on: "budget" },
+    { id: "actest", label: "Activity estimates", detail: "Check the estimates on the work breakdown structure; they are planning data.", d365: "Project management and accounting > Projects > All projects > Plan > Work breakdown structure", on: "wbs" },
+  ]),
 
 ];
 
@@ -193,6 +235,17 @@ const coverage: CoverageItem[] = [
   hand("wf")("inv", "Invoice proposal workflow", WF),
   hand("wf")("chg", "Change order workflow", WF),
 
+  load("con", "Project contracts", "Project management and accounting > Project contracts"),
+  load("fund", "Contract customers", "Project management and accounting > Project contracts"),
+  load("prj", "Projects", REC),
+  ifYes("wbs", "Work breakdown structure", REC, "wbs"),
+  load("frule", "Funding rules", "Project management and accounting > Project contracts"),
+  ifYes("miles", "Billing milestones", "Project management and accounting > Project contracts", "milestones"),
+  hand("phand")("brule", "Billing rules", "Project management and accounting > Project contracts"),
+  hand("phand")("sub", "Sub-projects", REC),
+  hand("phand")("team", "Project teams", REC),
+  hand("phand")("bud", "Project budgets", REC),
+  hand("phand")("actest", "Activity estimates", REC),
 
 
   L("retterms", "Customer retention terms", P, { state: "otherModule", module: "Accounts receivable" }),
