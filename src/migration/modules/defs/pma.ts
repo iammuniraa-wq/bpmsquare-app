@@ -53,24 +53,24 @@ const WBS_PREFILL: PrefillRow[] = [
 const steps: StepDef[] = [
   { id: "q", kind: "questions", label: "Project questions", group: SET },
 
-  item("Groups and categories", { id: "grp", label: "Project groups", entity: "ProjectGroup", alt: ["ProjGroup"], set: "ProjectGroups", keys: ["ProjectGroup"], keyMax: 20, after: ["gl:ma"], extra: [desc(), t("ProjectType", "Project type")] }),
-  item("Groups and categories", { id: "catg", label: "Category groups", entity: "ProjCategoryGroup", alt: ["ProjectCategoryGroup"], set: "ProjCategoryGroups", keys: ["CategoryGroupId"], keyMax: 20, extra: [desc(), t("TransactionType", "Transaction type")] }),
-  item("Groups and categories", { id: "scat", label: "Shared categories", entity: "SharedCategory", alt: ["SharedProjectCategory"], set: "SharedCategories", keys: ["CategoryId"], keyMax: 20, scope: "shared", extra: [desc("CategoryName", "Name")] }),
+  item("Groups and categories", { id: "grp", label: "Project groups", entity: "ProjectGroup", alt: ["ProjGroup"], set: "ProjectGroups", keys: ["ProjectGroup"], after: ["gl:ma"], extra: [desc(), t("ProjectType", "Project type")] }),
+  item("Groups and categories", { id: "catg", label: "Category groups", entity: "ProjCategoryGroup", alt: ["ProjectCategoryGroup"], set: "ProjCategoryGroups", keys: ["CategoryGroupId"], extra: [desc(), t("TransactionType", "Transaction type")] }),
+  item("Groups and categories", { id: "scat", label: "Shared categories", entity: "SharedCategory", alt: ["SharedProjectCategory"], set: "SharedCategories", keys: ["CategoryId"], scope: "shared", extra: [desc("CategoryName", "Name")] }),
   item("Groups and categories", {
-    id: "cat", label: "Project categories", entity: "ProjectCategoryEntity", alt: ["ProjectTransactionCategory", "ProjectCategory", "ProjCategory"], set: "ProjectCategoryEntities", keys: ["Category"], keyMax: 20, required: ["CategoryGroup"],
+    id: "cat", label: "Project categories", entity: "ProjectCategoryEntity", alt: ["ProjectTransactionCategory", "ProjectCategory", "ProjCategory"], set: "ProjectCategoryEntities", keys: ["Category"], required: ["CategoryGroup"],
     after: ["pma:catg", "pma:scat", "gl:taxig"], refs: [{ field: "CategoryGroup", item: "pma:catg", match: "CategoryGroupId" }, { field: "ItemSalesTaxGroup", item: "gl:taxig", match: "TaxItemGroup" }],
     extra: [desc("CategoryName", "Name"), t("TransactionType", "Transaction type"), t("ActiveInJournals", "Active in journals"), t("ItemSalesTaxGroup", "Item sales tax group")],
   }),
-  item("Groups and categories", { id: "lp", label: "Line properties (chargeable or not)", entity: "ProjectLineProperty", alt: ["ProjLineProperty"], set: "ProjectLineProperties", keys: ["LinePropertyId"], keyMax: 20, extra: [desc(), t("Chargeable", "Chargeable")], signals: { names: ["line.?propert(y|ies)"], headings: ["linepropertyid", "chargeable"] } }),
+  item("Groups and categories", { id: "lp", label: "Line properties (chargeable or not)", entity: "ProjectLineProperty", alt: ["ProjLineProperty"], set: "ProjectLineProperties", keys: ["LinePropertyId"], extra: [desc(), t("Chargeable", "Chargeable")], signals: { names: ["line.?propert(y|ies)"], headings: ["linepropertyid", "chargeable"] } }),
   item("Groups and categories", {
     id: "lps", label: "Line property per project or category", entity: "ProjectLinePropertySetupEntity", set: "ProjectLinePropertySetupEntities", keys: ["ProjectCode", "ProjectRelation", "CategoryCode", "CategoryRelation"], optionalKeys: ["ProjectRelation", "CategoryRelation"],
     required: ["LinePropertyId"], after: ["pma:cat", "pma:lp", "pma:prj"], refs: [{ field: "LinePropertyId", item: "pma:lp" }],
   }),
-  item("Groups and categories", { id: "cal", label: "Working calendars", entity: "WorkCalendar", alt: ["WorkingTimeCalendar"], set: "WorkCalendars", keys: ["CalendarId"], keyMax: 20, extra: [desc()], signals: { names: ["work(ing)?.?(time)?.?calendars?"], headings: ["calendarid"] } }),
+  item("Groups and categories", { id: "cal", label: "Working calendars", entity: "WorkCalendar", alt: ["WorkingTimeCalendar"], set: "WorkCalendars", keys: ["CalendarId"], extra: [desc()], signals: { names: ["work(ing)?.?(time)?.?calendars?"], headings: ["calendarid"] } }),
   item("Groups and categories", { id: "stg", label: "Project stage names", entity: "ProjectStage", set: "ProjectStages", keys: ["Language", "Status"], required: ["Stage"] }),
 
   item("Journals", {
-    id: "jn", label: "Project journal names", entity: "ProjectJournalName", alt: ["ProjJournalName"], set: "ProjectJournalNames", keys: ["Name"], keyMax: 20, required: ["NumberSequenceCode"],
+    id: "jn", label: "Project journal names", entity: "ProjectJournalName", alt: ["ProjJournalName"], set: "ProjectJournalNames", keys: ["Name"], required: ["NumberSequenceCode"],
     after: ["gl:seq", "gl:jn"], perCompany: ["NumberSequenceCode"], refs: [{ field: "NumberSequenceCode", item: "gl:seq", match: "NumberSequenceCode" }], extra: [desc(), t("JournalType", "Journal type")],
     signals: { names: ["project.?journal.?names?"], headings: ["journalnameid", "journaltype", "numbersequencecode"] },
   }),
@@ -94,8 +94,8 @@ const steps: StepDef[] = [
   item("Revenue recognition", { id: "ctpl", label: "Cost templates (percentage of completion)", entity: "ProjectControl", alt: ["ProjectCostTemplate", "ProjCostTemplate"], set: "ProjectControls", on: "revrec", verified: false, extra: [t("ControlId", "Template", { key: true, required: true, max: 20 }), desc("Name", "Name")], signals: { names: ["cost.?templates?"], headings: ["controlid"] } }),
   item("Revenue recognition", { id: "ctplg", label: "Cost template cost lines", entity: "ProjectControlCostGroup", set: "ProjectControlCostGroups", keys: ["CostTemplateId", "CostLineId"], on: "revrec", after: ["pma:ctpl"], extra: [desc()] }),
   item("Revenue recognition", { id: "ctplc", label: "Cost template categories", entity: "ProjectCostTemplateLineCategory", set: "ProjectCostTemplateLineCategories", keys: ["ControlId", "CostGroupId", "ProjectCategoryId"], on: "revrec", after: ["pma:ctplg", "pma:cat"], refs: [{ field: "ProjectCategoryId", item: "pma:cat", match: "Category" }] }),
-  item("Revenue recognition", { id: "ptype", label: "Period types", entity: "ProjectPeriod", alt: ["ProjectPeriodType", "ProjPeriod"], set: "ProjectPeriods", keys: ["PeriodId"], keyMax: 20, on: "revrec", extra: [desc()], signals: { names: ["period.?types?"], headings: ["periodid"] } }),
-  item("Budget", { id: "fmodel", label: "Forecast models", entity: "ForecastModel", alt: ["ProjectForecastModel"], set: "ForecastModels", keys: ["ModelId"], keyMax: 20, on: "budget", extra: [desc("Name", "Name")] }),
+  item("Revenue recognition", { id: "ptype", label: "Period types", entity: "ProjectPeriod", alt: ["ProjectPeriodType", "ProjPeriod"], set: "ProjectPeriods", keys: ["PeriodId"], on: "revrec", extra: [desc()], signals: { names: ["period.?types?"], headings: ["periodid"] } }),
+  item("Budget", { id: "fmodel", label: "Forecast models", entity: "ForecastModel", alt: ["ProjectForecastModel"], set: "ForecastModels", keys: ["ModelId"], on: "budget", extra: [desc("Name", "Name")] }),
   item("Structure", {
     id: "wbst", label: "Work breakdown templates", entity: "ProjWBSTemplateTask", alt: ["ProjectWorkBreakdownStructureTemplate", "WorkBreakdownStructureTemplate", "ProjWBSTemplate"], set: "ProjWBSTemplateTasks", keys: ["HierarchyId", "WBSId"], on: "wbs",
     after: ["pma:cat"], extra: [desc("Name", "Name"), n("Level", "Level")], prefill: WBS_PREFILL,
@@ -134,7 +134,7 @@ const steps: StepDef[] = [
 
   // ---- project records
   item(undefined, {
-    id: "con", label: "Project contracts", entity: "ProjectContract", alt: ["ProjectContractHeader"], set: "ProjectContracts", keys: ["ProjectContractID"], keyMax: 20, required: ["SalesCurrency"], splits: true, after: ["ar:cust"],
+    id: "con", label: "Project contracts", entity: "ProjectContract", alt: ["ProjectContractHeader"], set: "ProjectContracts", keys: ["ProjectContractID"], required: ["SalesCurrency"], splits: true, after: ["ar:cust"],
     extra: [desc("Name", "Name")], signals: { names: ["project.?contracts?"], headings: ["projectcontractid", "salescurrency"] },
   }),
   item(undefined, {
@@ -143,7 +143,7 @@ const steps: StepDef[] = [
     signals: { names: ["funding.?sources?", "contract.?customers?"], headings: ["fundingsourceid", "fundingtype"] },
   }),
   item(undefined, {
-    id: "prj", label: "Projects", entity: "Project", alt: ["ProjectV2"], set: "Projects", keys: ["ProjectID"], keyMax: 20, required: ["ProjectName", "ProjectGroup", "ProjectType", "StartDate1"],
+    id: "prj", label: "Projects", entity: "Project", alt: ["ProjectV2"], set: "Projects", keys: ["ProjectID"], required: ["ProjectName", "ProjectGroup", "ProjectType", "StartDate1"],
     after: ["pma:fund", "pma:grp", "pma:cal", "ar:cust", "gl:taxg"], follows: { field: "ProjectContractID", item: "pma:con" },
     refs: [{ field: "ProjectGroup", item: "pma:grp", match: "ProjectGroup" }, { field: "CustomerAccount", item: "ar:cust", match: "CustomerAccount" }, { field: "SalesTaxGroup", item: "gl:taxg", match: "TaxGroupCode" }],
     extra: [t("ProjectContractID", "Project contract"), t("CustomerAccount", "Customer account"), t("ProjectStage", "Project stage"), d("ProjectedStartDate", "Projected start date"), t("Calendar", "Working calendar"), t("SalesTaxGroup", "Sales tax group"), t("ParentProjectID", "Parent project")],
