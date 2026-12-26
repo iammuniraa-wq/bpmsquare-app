@@ -311,7 +311,10 @@ export function buildPicture(inp: CardsInput): Picture {
       views.push({
         id: it.id, module: it.module, step: it.step.id, label: it.step.label, floor: it.floor, company: t.code, kind: it.step.kind, state, how, source: plan?.source ?? null, scope,
         records: plan?.rows.length ?? 0,
-        counts: { new: compared?.counts.new ?? 0, same: compared?.counts.same ?? 0, differs: compared?.counts.differs ?? 0, left_alone: compared?.counts.extra ?? 0 },
+        // A one-record list (parameters) has no record comparison: its single record counts as new, same or differs.
+        counts: compared
+          ? { new: compared.counts.new, same: compared.counts.same, differs: compared.counts.differs, left_alone: compared.counts.extra }
+          : { new: one && (one.state === "new" || one.state === "fill") ? 1 : 0, same: one?.state === "same" ? 1 : 0, differs: one?.state === "differs" ? 1 : 0, left_alone: 0 },
         plan, compared, one, note: off ?? notGiven, unread: notGiven !== null,
       });
     }
