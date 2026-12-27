@@ -55,6 +55,8 @@ export async function GET(request: NextRequest) {
     page,
     page_size: pageSize,
     label: input.label,
+    // "My timesheet": the caller's own record, opened through the person route (timesheetAllowed).
+    self_id: scope.selfEmployeeId,
     min_minutes: input.minMinutes,
     filters: {
       sites: [...siteMap.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),

@@ -112,6 +112,18 @@ describe("timesheet routes", () => {
     expect((await person(req("/api/wfm/summary/timesheet/person?month=2026-11&employee_id=other"))).status).toBe(404);
   });
 
+  it("a supervisor opens their own timesheet, still not a colleague outside scope", async () => {
+    state.scope = { ...state.scope, unrestricted: false, employeeIds: ["e01"], selfEmployeeId: "e09" };
+    expect((await person(req("/api/wfm/summary/timesheet/person?month=2026-11&employee_id=e09"))).status).toBe(200);
+    expect((await download(req("/api/wfm/summary/timesheet?month=2026-11&employee_id=e09"))).status).toBe(200);
+    expect((await person(req("/api/wfm/summary/timesheet/person?month=2026-11&employee_id=e02"))).status).toBe(404);
+    const listed = await (await list(req("/api/wfm/summary/timesheet/list?month=2026-11"))).json();
+    expect(listed.self_id).toBe("e09");
+    expect(listed.total).toBe(1);
+    const names = await sheetNames(await download(req("/api/wfm/summary/timesheet?month=2026-11")));
+    expect(names).toEqual(["Summary", "P01 X"]);
+  });
+
   it("a person in scope gets their sheet and the neighbours in list order", async () => {
     const json = await (await person(req("/api/wfm/summary/timesheet/person?month=2026-11&employee_id=e01"))).json();
     expect(json.full_name).toBe("P01 X");

@@ -4,7 +4,7 @@ import { requireWfmSupervisor } from "@/lib/wfm/server";
 import { resolveWfmScope } from "@/lib/wfm/scope";
 import { daysInMonth, getMonthlySummary } from "@/lib/wfm/monthlySummary";
 import { timesheetPersonView } from "@/lib/wfm/timesheetModel";
-import { filterTimesheetPeople, listSummaryEmployees, MONTH_RE, scopeIds, timesheetInScope, timesheetInputFor } from "@/lib/wfm/timesheetServer";
+import { filterTimesheetPeople, listSummaryEmployees, MONTH_RE, scopeIds, timesheetAllowed, timesheetInputFor } from "@/lib/wfm/timesheetServer";
 
 export const maxDuration = 60;
 
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
   if (!month || !MONTH_RE.test(month)) return NextResponse.json({ error: "month (YYYY-MM) is required" }, { status: 400 });
 
   const scope = await resolveWfmScope(ctx);
-  if (!employeeId || !timesheetInScope(scope, employeeId)) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!employeeId || !timesheetAllowed(scope, employeeId)) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const admin = createAdminSupabase();
   const [summaries, people] = await Promise.all([

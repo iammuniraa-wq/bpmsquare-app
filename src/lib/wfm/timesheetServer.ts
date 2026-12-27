@@ -92,6 +92,14 @@ export function filterTimesheetPeople(people: TimesheetPerson[], filters: Timesh
 /** The employee ids a timesheet route may read for this caller: undefined = unrestricted. */
 export const scopeIds = (scope: WfmScope): string[] | undefined => (scope.unrestricted ? undefined : (scope.employeeIds ?? []));
 
-/** May this caller see this employee's timesheet? Tenant is enforced again by every read (tenant_id filter). */
+/** Is this employee in the caller's team? Tenant is enforced again by every read (tenant_id filter). */
 export const timesheetInScope = (scope: WfmScope, employeeId: string): boolean =>
   scope.unrestricted || (scope.employeeIds ?? []).includes(employeeId);
+
+/**
+ * May this caller open this one timesheet? Their team, plus their own record ("My timesheet", owner decision
+ * 2026-12-27, for transparency). Own means scope.selfEmployeeId, the caller's linked employee, never an id from the
+ * request; "Download all" and the list stay the team only.
+ */
+export const timesheetAllowed = (scope: WfmScope, employeeId: string): boolean =>
+  timesheetInScope(scope, employeeId) || (!!scope.selfEmployeeId && scope.selfEmployeeId === employeeId);
