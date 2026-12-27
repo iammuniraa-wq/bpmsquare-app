@@ -190,8 +190,18 @@ export default function LiveBoardClient({ initialBoard = null, initialLanding = 
     } else {
       load();
     }
-    const t = setInterval(load, POLL_MS);
-    return () => clearInterval(t);
+    // A tab left open in the background used to poll all day (2,880 calls per
+    // tab); hidden tabs now stay quiet and refresh once when looked at again.
+    let t: ReturnType<typeof setInterval> | null = null;
+    const start = () => { if (!t) t = setInterval(load, POLL_MS); };
+    const stop = () => { if (t) { clearInterval(t); t = null; } };
+    const onVisibility = () => {
+      if (document.hidden) stop();
+      else { load(); start(); }
+    };
+    if (!document.hidden) start();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => { stop(); document.removeEventListener("visibilitychange", onVisibility); };
   }, [load]);
 
   // Board-wide aggregates -- memoised on `board` alone so a search keystroke
