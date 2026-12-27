@@ -37,6 +37,7 @@ import { celebrate } from "@/lib/celebrate";
 import Pager from "@/components/Pager";
 import { paginate, clampPage } from "@/lib/paginate";
 import { plannedLoads, refreshLoads, type MeLoaded, type MeLoadSet } from "@/lib/wfm/meLoadPlan";
+import ShowOlder from "@/components/wfm/ShowOlder";
 
 // The consent copy ships separately (bilingual EN + regional). Placeholder
 // per requirements: CONSENT_TEXT_DE_EN_PLACEHOLDER.
@@ -514,6 +515,10 @@ export default function MeClient({
   // Each tab fetches what it shows, once (meLoadPlan). The ref records what is on screen so a change elsewhere
   // (a punch, a request sent) refreshes only that, and a month change reloads the timesheet alone.
   const loaded = useRef<MeLoaded>({ tsMonth: null, corrections: false, requestLists: false, holidays: false });
+  // Corrections and requests hold the last 12 months (server-side); "Show older" loads the rest. A ref, so the
+  // loaders stay stable for the tab effect.
+  const [meOlder, setMeOlderState] = useState(false);
+  const meOlderRef = useRef(false);
   const [requestListsShown, setRequestListsShown] = useState(false);
   const [requestCounts, setRequestCounts] = useState<{ leave: number; advance: number; clarifications: number } | null>(null);
 
@@ -539,7 +544,7 @@ export default function MeClient({
   const loadCorrections = useCallback(async () => {
     loaded.current.corrections = true;
     try {
-      const res = await fetch("/api/wfm/corrections");
+      const res = await fetch(`/api/wfm/corrections${meOlderRef.current ? "?older=1" : ""}`);
       if (res.ok) setCorrections(await res.json());
     } catch {
       loaded.current.corrections = false;
@@ -551,9 +556,9 @@ export default function MeClient({
     loaded.current.requestLists = true;
     try {
       const [leaveRes, advRes, clarRes] = await Promise.all([
-        fetch("/api/wfm/leave-requests"),
-        fetch("/api/wfm/advance-requests"),
-        fetch("/api/wfm/clarifications"),
+        fetch(`/api/wfm/leave-requests${meOlderRef.current ? "?older=1" : ""}`),
+        fetch(`/api/wfm/advance-requests${meOlderRef.current ? "?older=1" : ""}`),
+        fetch(`/api/wfm/clarifications${meOlderRef.current ? "?older=1" : ""}`),
       ]);
       if (leaveRes.ok) setLeaveRequests(await leaveRes.json());
       if (advRes.ok) setAdvanceRequests(await advRes.json());
@@ -564,6 +569,12 @@ export default function MeClient({
       setOffline(true);
     }
   }, []);
+
+  const setMeOlder = useCallback((v: boolean) => {
+    meOlderRef.current = v;
+    setMeOlderState(v);
+    if (v) { void loadCorrections(); void loadRequestLists(); }
+  }, [loadCorrections, loadRequestLists]);
 
   const loadHolidays = useCallback(async () => {
     loaded.current.holidays = true;
@@ -2324,6 +2335,7 @@ export default function MeClient({
                 <Pill label={r.status} tone={STATUS_TONE[r.status]} />
               </div>
             ))}
+            <ShowOlder shown={meOlder} onShow={() => setMeOlder(true)} />
           </section>
         </>
       )}
@@ -2501,6 +2513,7 @@ export default function MeClient({
                 </span>
               </div>
             ))}
+            <ShowOlder shown={meOlder} onShow={() => setMeOlder(true)} />
           </section>
 
           {/* OT / WFH advance requests. */}
@@ -2582,6 +2595,7 @@ export default function MeClient({
                 <Pill label={r.status} tone={STATUS_TONE[r.status]} />
               </div>
             ))}
+            <ShowOlder shown={meOlder} onShow={() => setMeOlder(true)} />
           </section>
 
           {/* Clarifications: per-event threads (a punch, a correction, an OT
@@ -2731,6 +2745,7 @@ export default function MeClient({
                 </div>
               );
             })}
+            <ShowOlder shown={meOlder} onShow={() => setMeOlder(true)} />
           </section>
         </>
       )}

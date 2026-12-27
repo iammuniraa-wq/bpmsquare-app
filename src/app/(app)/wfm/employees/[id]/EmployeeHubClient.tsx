@@ -15,6 +15,7 @@ import ObjectSections from "@/components/fields/ObjectSections";
 import { ROUTES } from "@/lib/constants";
 import { groupSpans, type Span } from "@/lib/wfm/rosterSpans";
 import { isEmployeeActiveOn, localToday, statusLabel } from "@/lib/wfm/obsolete";
+import ShowOlder from "@/components/wfm/ShowOlder";
 import type {
   WfmShift, WfmSite, CorrectionIssue, WfmCorrectionRequest, WfmLeaveRequest, WfmRecheckRequest,
 } from "@/lib/wfm/types";
@@ -148,6 +149,10 @@ export default function EmployeeHubClient({ employeeId, initialProfile = null, i
   const [leaveRecords, setLeaveRecords] = useState<LeaveRecordRow[]>(initialLists?.leaveRecords ?? []);
   const [recheck, setRecheck] = useState<WfmRecheckRequest[]>(initialLists?.recheck ?? []);
   const serverSeeded = useRef(initialLists != null);
+  // History lists hold the last 12 months (server-side); "Show older" loads the rest.
+  const [older, setOlder] = useState(false);
+  const [olderBusy, setOlderBusy] = useState(false);
+  const hist = older ? "&older=1" : "";
   // The month whose core profile is already loaded. Seeded from the server
   // profile so the mount doesn't re-fetch the month it already has, and
   // updated by loadCore -- this is what stops the month-change effect from
@@ -218,10 +223,10 @@ export default function EmployeeHubClient({ employeeId, initialProfile = null, i
       fetch("/api/wfm/sites"),
       fetch("/api/wfm/employees"),
       fetch(`/api/wfm/roster?from=${today}&to=${rangeEndKey}&employee_id=${employeeId}`),
-      fetch(`/api/wfm/corrections?employee_id=${employeeId}`),
-      fetch(`/api/wfm/leave-requests?employee_id=${employeeId}`),
-      fetch(`/api/wfm/leave-records?employee_id=${employeeId}`),
-      fetch(`/api/wfm/recheck-requests?employee_id=${employeeId}`),
+      fetch(`/api/wfm/corrections?employee_id=${employeeId}${hist}`),
+      fetch(`/api/wfm/leave-requests?employee_id=${employeeId}${hist}`),
+      fetch(`/api/wfm/leave-records?employee_id=${employeeId}${hist}`),
+      fetch(`/api/wfm/recheck-requests?employee_id=${employeeId}${hist}`),
     ]);
     await loadCore(month);
     if (shiftRes.ok) setShifts(await shiftRes.json());
@@ -270,6 +275,21 @@ export default function EmployeeHubClient({ employeeId, initialProfile = null, i
     }
   }
 
+  async function showOlder() {
+    setOlderBusy(true);
+    try {
+      const get = async (path: string) => { const r = await fetch(`/api/wfm/${path}?employee_id=${employeeId}&older=1`); return r.ok ? r.json() : null; };
+      const [corr, lreq, lrec, rck] = await Promise.all([get("corrections"), get("leave-requests"), get("leave-records"), get("recheck-requests")]);
+      if (corr) setCorrections(corr);
+      if (lreq) setLeaveRequests(lreq);
+      if (lrec) setLeaveRecords(lrec);
+      if (rck) setRecheck(rck);
+      setOlder(true);
+    } finally {
+      setOlderBusy(false);
+    }
+  }
+
   async function resolveCorrection(id: string, action: "approve" | "reject", supervisor_remark?: string) {
     setBusy(true);
     setActionError("");
@@ -280,7 +300,7 @@ export default function EmployeeHubClient({ employeeId, initialProfile = null, i
       const json = await res.json();
       if (!res.ok) { setActionError(json.error ?? "Request failed"); return; }
       setRejectingCorr(null); setRemarkCorr("");
-      setCorrections(await (await fetch(`/api/wfm/corrections?employee_id=${employeeId}`)).json());
+      setCorrections(await (await fetch(`/api/wfm/corrections?employee_id=${employeeId}${hist}`)).json());
     } catch {
       setActionError("Network error");
     } finally {
@@ -298,8 +318,8 @@ export default function EmployeeHubClient({ employeeId, initialProfile = null, i
       const json = await res.json();
       if (!res.ok) { setActionError(json.error ?? "Request failed"); return; }
       setRejectingLeave(null); setRemarkLeave("");
-      setLeaveRequests(await (await fetch(`/api/wfm/leave-requests?employee_id=${employeeId}`)).json());
-      setLeaveRecords(await (await fetch(`/api/wfm/leave-records?employee_id=${employeeId}`)).json());
+      setLeaveRequests(await (await fetch(`/api/wfm/leave-requests?employee_id=${employeeId}${hist}`)).json());
+      setLeaveRecords(await (await fetch(`/api/wfm/leave-records?employee_id=${employeeId}${hist}`)).json());
     } catch {
       setActionError("Network error");
     } finally {
@@ -316,7 +336,7 @@ export default function EmployeeHubClient({ employeeId, initialProfile = null, i
       });
       const json = await res.json();
       if (!res.ok) { setActionError(json.error ?? "Request failed"); return; }
-      setRecheck(await (await fetch(`/api/wfm/recheck-requests?employee_id=${employeeId}`)).json());
+      setRecheck(await (await fetch(`/api/wfm/recheck-requests?employee_id=${employeeId}${hist}`)).json());
     } catch {
       setActionError("Network error");
     } finally {
@@ -698,6 +718,7 @@ export default function EmployeeHubClient({ employeeId, initialProfile = null, i
               {corrections.length === 0 && <tr><td style={{ ...td, color: c.hint }} colSpan={6}>No correction requests.</td></tr>}
             </tbody>
           </table>
+          <div style={{ padding: "0 12px 10px" }}><ShowOlder shown={older} onShow={showOlder} busy={olderBusy} /></div>
         </section>
       )}
 
@@ -756,6 +777,7 @@ export default function EmployeeHubClient({ employeeId, initialProfile = null, i
                 {leaveRecords.length === 0 && <tr><td style={{ ...td, color: c.hint }} colSpan={4}>No leave records.</td></tr>}
               </tbody>
             </table>
+            <div style={{ padding: "0 12px 10px" }}><ShowOlder shown={older} onShow={showOlder} busy={olderBusy} /></div>
           </section>
         </>
       )}
@@ -845,6 +867,7 @@ export default function EmployeeHubClient({ employeeId, initialProfile = null, i
               {recheck.length === 0 && <tr><td style={{ ...td, color: c.hint }} colSpan={6}>No recheck requests.</td></tr>}
             </tbody>
           </table>
+          <div style={{ padding: "0 12px 10px" }}><ShowOlder shown={older} onShow={showOlder} busy={olderBusy} /></div>
         </section>
       )}
     </>

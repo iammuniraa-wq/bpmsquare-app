@@ -3,6 +3,7 @@ import { requireFeature } from "@/lib/tenant";
 import { requireWfm, requireWfmSupervisorPage, getWfmConfig } from "@/lib/wfm/server";
 import { resolveWfmScope, filterEmployeesToScope } from "@/lib/wfm/scope";
 import { wfmEmployeesPayload, wfmLeaveTypesPayload, wfmLeaveRecordsPayload, wfmLeaveRequestsPayload } from "@/lib/wfm/bootstrap";
+import { historyCutoff } from "@/lib/wfm/pagedList";
 import PageHeader from "@/components/PageHeader";
 import TabTitle from "@/components/TabTitle";
 import LeaveClient from "./LeaveClient";
@@ -26,7 +27,7 @@ export default async function WfmLeavePage() {
     const scope = await resolveWfmScope(ctx);
     const [types, records, employees, requests] = await Promise.all([
       wfmLeaveTypesPayload(supabase, tenantId),
-      wfmLeaveRecordsPayload(supabase, tenantId, null, scope),
+      wfmLeaveRecordsPayload(supabase, tenantId, null, scope, historyCutoff()),
       wfmEmployeesPayload(supabase, tenantId).then((rows) => filterEmployeesToScope(rows, scope)),
       wfmLeaveRequestsPayload(supabase, tenantId, { status: "pending", scope }),
     ]);

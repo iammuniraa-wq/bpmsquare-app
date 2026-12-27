@@ -7,6 +7,7 @@ import Pill from "@/components/Pill";
 import type { OtSessionStatus } from "@/lib/wfm/types";
 import Pager from "@/components/Pager";
 import { paginate, clampPage, DEFAULT_PAGE_SIZE } from "@/lib/paginate";
+import ShowOlder from "@/components/wfm/ShowOlder";
 
 type EmployeeRef = { first_name: string; last_name: string; employee_code: string | null } | null;
 
@@ -48,6 +49,7 @@ const fmtDate = (d: string) =>
 export default function OtQueueClient() {
   const [rows, setRows] = useState<OtRow[]>([]);
   const [filter, setFilter] = useState<"pending" | "all">("pending");
+  const [older, setOlder] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [rejecting, setRejecting] = useState<string | null>(null);
@@ -55,10 +57,10 @@ export default function OtQueueClient() {
   const [page, setPage] = useState(1);
 
   const load = useCallback(async () => {
-    const res = await fetch(filter === "pending" ? "/api/wfm/ot-sessions?status=pending" : "/api/wfm/ot-sessions");
+    const res = await fetch(filter === "pending" ? "/api/wfm/ot-sessions?status=pending" : `/api/wfm/ot-sessions${older ? "?older=1" : ""}`);
     if (res.ok) setRows(await res.json());
     else setError((await res.json()).error ?? "Failed to load");
-  }, [filter]);
+  }, [filter, older]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -209,6 +211,7 @@ export default function OtQueueClient() {
         </div>
         <div style={{ padding: "0 12px 10px" }}>
           <Pager page={cPage} total={rows.length} pageSize={DEFAULT_PAGE_SIZE} onPage={setPage} />
+          {filter === "all" && <ShowOlder shown={older} onShow={() => setOlder(true)} />}
         </div>
       </div>
     </>

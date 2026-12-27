@@ -9,6 +9,7 @@ import { ROUTES } from "@/lib/constants";
 import type { RecheckStatus, RecheckType, WfmRecheckRequest } from "@/lib/wfm/types";
 import Pager from "@/components/Pager";
 import { paginate, clampPage, DEFAULT_PAGE_SIZE } from "@/lib/paginate";
+import ShowOlder from "@/components/wfm/ShowOlder";
 
 type Row = WfmRecheckRequest & {
   employees: { first_name: string; last_name: string; employee_code: string | null } | null;
@@ -38,16 +39,17 @@ const fmtDate = (s: string) => new Date(s + "T00:00:00").toLocaleDateString("en-
 export default function RecheckQueueClient() {
   const [rows, setRows] = useState<Row[]>([]);
   const [filter, setFilter] = useState<"pending" | "responded" | "all">("pending");
+  const [older, setOlder] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const qs = filter === "all" ? "" : `?status=${filter}`;
+    const qs = filter === "all" ? (older ? "?older=1" : "") : `?status=${filter}`;
     const res = await fetch(`/api/wfm/recheck-requests${qs}`);
     const json = await res.json();
     if (res.ok) setRows(json);
     else setError(json.error ?? "Failed to load");
-  }, [filter]);
+  }, [filter, older]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -132,6 +134,7 @@ export default function RecheckQueueClient() {
         </table>
         <div style={{ padding: "0 12px 10px" }}>
           <Pager page={cPage} total={rows.length} pageSize={DEFAULT_PAGE_SIZE} onPage={setPage} />
+          {filter === "all" && <ShowOlder shown={older} onShow={() => setOlder(true)} />}
         </div>
       </section>
     </>

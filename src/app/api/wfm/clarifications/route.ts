@@ -6,7 +6,7 @@ import { getSupervisorEmails, getEmployeeLoginEmail, sendWfmNotification } from 
 import { ROUTES } from "@/lib/constants";
 import { markObsoleteEmbeds } from "@/lib/wfm/obsolete";
 import { PUNCH_KIND_LABEL, type ClarificationAnchorType, type PresenceKind } from "@/lib/wfm/types";
-
+import { boundList, countOption, listBody, readListParams } from "@/lib/wfm/pagedList";
 
 // Capped per route, not via vercel.json. That config carried
 // "src/app/api/wfm/**": { maxDuration: 60 } from 2026-10-03 and it never
@@ -33,11 +33,12 @@ export async function GET(request: NextRequest) {
   }
   const { supabase, tenantId, employee, isSupervisor } = ctx;
   const status = request.nextUrl.searchParams.get("status");
+  const lp = readListParams(request.nextUrl.searchParams, { pending: status === "open" });
   const employeeIdParam = request.nextUrl.searchParams.get("employee_id");
 
   let query = supabase
     .from("wfm_clarification_threads")
-    .select(isSupervisor ? "*, employees(first_name, last_name, employee_code, status)" : "*")
+    .select(isSupervisor ? "*, employees(first_name, last_name, employee_code, status)" : "*", countOption(lp))
     .eq("tenant_id", tenantId)
     .order("updated_at", { ascending: false });
 
@@ -51,9 +52,11 @@ export async function GET(request: NextRequest) {
   }
   if (status && (STATUSES as readonly string[]).includes(status)) query = query.eq("status", status);
 
-  const { data, error } = await query;
+  query = boundList(query, lp, "updated_at", ["open"]);
+
+  const { data, error, count } = await query;
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json(markObsoleteEmbeds(data ?? []));
+  return NextResponse.json(listBody(markObsoleteEmbeds(data ?? []), count, lp));
 }
 
 // POST /api/wfm/clarifications — start a new thread with its first message.
