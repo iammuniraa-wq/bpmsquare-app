@@ -16,6 +16,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { readAllPages } from "@/lib/pagedRead";
 import { readPhotoVersions } from "./profilePhoto";
+import { reportExcludedIds } from "./reportExclusion";
 export type WfmContext = {
   supabase: SupabaseClient;
   tenantId: string;
@@ -433,7 +434,7 @@ export async function getWfmLiveBoardSnapshot(
   const now = new Date();
   const todayKey = dateKeyInTz(now, config.timezone);
 
-  const [{ data: employees }, { data: shifts }, { data: rosterToday }, { data: sites }, { data: events }, { data: holidays }, { data: leaves }] =
+  const [{ data: employees }, { data: shifts }, { data: rosterToday }, { data: sites }, { data: events }, { data: holidays }, { data: leaves }, excluded] =
     await Promise.all([
       readAllPages((lo, hi) => {
         let q = admin
@@ -470,6 +471,8 @@ export async function getWfmLiveBoardSnapshot(
         .eq("tenant_id", tenantId)
         .lte("date_from", todayKey)
         .gte("date_to", todayKey).order("id", { ascending: true }).range(lo, hi)),
+      // "Leave out of attendance reports": never on the board, so never in its counts or the dashboard tiles built on it.
+      reportExcludedIds(admin, tenantId),
     ]);
 
   const shiftById = new Map((shifts ?? []).map((s) => [s.id, s]));
@@ -496,7 +499,7 @@ export async function getWfmLiveBoardSnapshot(
     new Map((employees ?? []).map((e) => [e.id as string, (e.shift_id as string | null) ?? null]))
   );
 
-  const rows: WfmLiveBoardRow[] = (employees ?? []).map((emp) => {
+  const rows: WfmLiveBoardRow[] = (employees ?? []).filter((emp) => !excluded.has(emp.id as string)).map((emp) => {
     const effective = resolveShift(emp.id as string, todayKey);
     const expected = effective.shift;
     // Event bucketing still uses the standing shift -- see the note in

@@ -197,6 +197,26 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     selfServiceBefore = (beforeRow as { self_service_override?: boolean | null } | null)?.self_service_override ?? null;
   }
 
+  // "Leave out of attendance reports" (0294): for the product's own support staff. Admin only -- unlike the fields
+  // above, this hides a person from every attendance figure, so a supervisor cannot set it on their own people.
+  const touchesExclude = "exclude_from_reports" in body;
+  let excludeBefore = false;
+  if (touchesExclude) {
+    if (ctx.role !== "admin") return NextResponse.json({ error: "Only a workspace admin can change this." }, { status: 403 });
+    if (typeof body.exclude_from_reports !== "boolean") {
+      return NextResponse.json({ error: "exclude_from_reports must be true or false" }, { status: 400 });
+    }
+    const { data: exRow, error: exErr } = await admin
+      .from("employees").select("exclude_from_reports").eq("id", id).eq("tenant_id", tenantId).maybeSingle();
+    if (exErr) {
+      if ((exErr as { code?: string }).code === "42703") {
+        return NextResponse.json({ error: "This setting needs a database update first (migration 0294)." }, { status: 503 });
+      }
+      return NextResponse.json({ error: exErr.message }, { status: 500 });
+    }
+    excludeBefore = (exRow as { exclude_from_reports?: boolean } | null)?.exclude_from_reports === true;
+  }
+
   // Employment types are tenant-configured (Settings -> Workforce), so the
   // accepted values come from config rather than a hardcoded enum.
   const validEmploymentTypes = wfmConfig.employment_types.map((t) => t.code);
@@ -239,6 +259,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       patch.remote_mode = null;
     }
   }
+  if (touchesExclude) patch.exclude_from_reports = body.exclude_from_reports;
   // Custom-field values (cf_* keys only — the shape CustomFields/
   // ObjectSections write; anything else in the object is dropped).
   if (typeof body.custom_data === "object" && body.custom_data !== null && !Array.isArray(body.custom_data)) {
@@ -407,6 +428,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   }
   if ("valid_to" in patch && (patch.valid_to ?? null) !== (employee.valid_to ?? null)) {
     logChanges.push({ field: "valid_to", from: employee.valid_to ?? null, to: patch.valid_to ?? null });
+  }
+  if ("exclude_from_reports" in patch && excludeBefore !== patch.exclude_from_reports) {
+    logChanges.push({ field: "exclude_from_reports", from: excludeBefore, to: patch.exclude_from_reports });
   }
   if ("remote_mode" in patch && remoteModeBefore !== (patch.remote_mode as string | null)) {
     logChanges.push({ field: "remote_mode", from: remoteModeBefore, to: patch.remote_mode as string | null });
