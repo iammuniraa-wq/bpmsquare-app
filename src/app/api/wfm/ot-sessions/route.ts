@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requireWfm } from "@/lib/wfm/server";
 import { markObsoleteEmbeds } from "@/lib/wfm/obsolete";
 import { resolveWfmScope } from "@/lib/wfm/scope";
-
+import { boundList, countOption, listBody, readListParams } from "@/lib/wfm/pagedList";
 
 // Capped per route, not via vercel.json. That config carried
 // "src/app/api/wfm/**": { maxDuration: 60 } from 2026-10-03 and it never
@@ -26,6 +26,7 @@ export async function GET(request: NextRequest) {
   }
   const { supabase, tenantId, employee, isSupervisor } = ctx;
   const status = request.nextUrl.searchParams.get("status");
+  const lp = readListParams(request.nextUrl.searchParams, { pending: status === "pending" });
   const employeeIdParam = request.nextUrl.searchParams.get("employee_id");
 
   let query = supabase
@@ -33,7 +34,8 @@ export async function GET(request: NextRequest) {
     .select(
       isSupervisor
         ? "*, employees(first_name, last_name, employee_code, status)"
-        : "*"
+        : "*",
+      countOption(lp)
     )
     .eq("tenant_id", tenantId)
     .order("ot_date", { ascending: false })
@@ -51,7 +53,9 @@ export async function GET(request: NextRequest) {
   }
   if (status) query = query.eq("status", status);
 
-  const { data, error } = await query;
+  query = boundList(query, lp, "ot_date", ["pending"]);
+
+  const { data, error, count } = await query;
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json(markObsoleteEmbeds(data ?? []));
+  return NextResponse.json(listBody(markObsoleteEmbeds(data ?? []), count, lp));
 }

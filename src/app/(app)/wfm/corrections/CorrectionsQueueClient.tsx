@@ -9,6 +9,7 @@ import { ROUTES } from "@/lib/constants";
 import type { CorrectionIssue, CorrectionStatus, WfmCorrectionRequest } from "@/lib/wfm/types";
 import Pager from "@/components/Pager";
 import { paginate, clampPage, DEFAULT_PAGE_SIZE } from "@/lib/paginate";
+import ShowOlder from "@/components/wfm/ShowOlder";
 
 type Row = WfmCorrectionRequest & {
   employees: { first_name: string; last_name: string; employee_code: string | null } | null;
@@ -51,6 +52,7 @@ const inp: React.CSSProperties = {
 export default function CorrectionsQueueClient() {
   const [rows, setRows] = useState<Row[]>([]);
   const [filter, setFilter] = useState<"pending" | "all">("pending");
+  const [older, setOlder] = useState(false);
   const [query, setQuery] = useState("");
   const [issueFilter, setIssueFilter] = useState("");
   const [error, setError] = useState("");
@@ -59,11 +61,11 @@ export default function CorrectionsQueueClient() {
   const [remark, setRemark] = useState("");
 
   const load = useCallback(async () => {
-    const res = await fetch(filter === "pending" ? "/api/wfm/corrections?status=pending" : "/api/wfm/corrections");
+    const res = await fetch(filter === "pending" ? "/api/wfm/corrections?status=pending" : `/api/wfm/corrections${older ? "?older=1" : ""}`);
     const json = await res.json();
     if (res.ok) setRows(json);
     else setError(json.error ?? "Failed to load");
-  }, [filter]);
+  }, [filter, older]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -185,6 +187,7 @@ export default function CorrectionsQueueClient() {
         </table>
         <div style={{ padding: "0 12px 10px" }}>
           <Pager page={cPage} total={visible.length} pageSize={DEFAULT_PAGE_SIZE} onPage={setPage} />
+          {filter === "all" && <ShowOlder shown={older} onShow={() => setOlder(true)} />}
         </div>
       </section>
     </>
