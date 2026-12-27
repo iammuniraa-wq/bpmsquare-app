@@ -5,6 +5,7 @@ import { resolveWfmScope } from "@/lib/wfm/scope";
 import { daysInMonth, getMonthlySummary } from "@/lib/wfm/monthlySummary";
 import { timesheetPersonView } from "@/lib/wfm/timesheetModel";
 import { filterTimesheetPeople, listSummaryEmployees, MONTH_RE, scopeIds, timesheetAllowed, timesheetInputFor } from "@/lib/wfm/timesheetServer";
+import { readPhotoVersions } from "@/lib/wfm/profilePhoto";
 
 export const maxDuration = 60;
 
@@ -29,9 +30,10 @@ export async function GET(request: NextRequest) {
   if (!employeeId || !timesheetAllowed(scope, employeeId)) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const admin = createAdminSupabase();
-  const [summaries, people] = await Promise.all([
+  const [summaries, people, photos] = await Promise.all([
     getMonthlySummary(tenantId, month, [employeeId]),
     listSummaryEmployees(admin, tenantId, daysInMonth(month), scopeIds(scope)),
+    readPhotoVersions(admin, tenantId, [employeeId]).catch(() => null),
   ]);
   const person = summaries.find((s) => s.employee_id === employeeId);
   if (!person) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -43,6 +45,7 @@ export async function GET(request: NextRequest) {
     ...timesheetPersonView(person, input),
     label: input.label,
     min_minutes: input.minMinutes,
+    photo_v: photos?.versions.get(employeeId) ?? null,
     prev_id: at > 0 ? order[at - 1].employee_id : null,
     next_id: at >= 0 && at < order.length - 1 ? order[at + 1].employee_id : null,
   });
