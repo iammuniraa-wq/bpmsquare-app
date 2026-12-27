@@ -10,6 +10,7 @@ import PunchAudit from "@/components/wfm/PunchAudit";
 import { ROUTES } from "@/lib/constants";
 import Pager from "@/components/Pager";
 import { paginate, clampPage, DEFAULT_PAGE_SIZE } from "@/lib/paginate";
+import EmployeeAvatar from "@/components/wfm/EmployeeAvatar";
 
 const POLL_MS = 30_000;
 
@@ -54,6 +55,7 @@ type Row = {
   face_mismatch?: boolean;
   low_accuracy?: boolean;
   punches: number;
+  photo_v?: number | null;
 };
 
 export type Board = {
@@ -389,8 +391,9 @@ export default function LiveBoardClient({ initialBoard = null, initialLanding = 
                     <Link
                       href={ROUTES.wfmEmployee(r.employee_id)}
                       onClick={(e) => e.stopPropagation()}
-                      style={{ fontWeight: 600, color: "var(--tenant-accent, #378ADD)", textDecoration: "none" }}
+                      style={{ fontWeight: 600, color: "var(--tenant-accent, #378ADD)", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 8 }}
                     >
+                      <EmployeeAvatar employeeId={r.employee_id} name={r.full_name} photoV={r.photo_v} size={26} />
                       {r.full_name}
                     </Link>
                     {r.employee_code && (

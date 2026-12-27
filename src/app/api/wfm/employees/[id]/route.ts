@@ -7,6 +7,7 @@ import { normalizeRemoteMode, modeIncludesWfh, modeIncludesSite } from "@/lib/wf
 import { buildEmployeeHubProfile } from "@/lib/wfm/employeeHub";
 import { tenantOrigin } from "@/lib/constants";
 import { revokeFaceEnrollment } from "@/lib/wfm/faceEnrollment";
+import { removeProfilePhoto } from "@/lib/wfm/profilePhoto";
 import { reconcileObsoletePatch } from "@/lib/wfm/obsolete";
 import { employmentTypeError } from "@/lib/wfm/reportRules";
 
@@ -430,6 +431,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (patch.status === "inactive") {
     await revokeFaceEnrollment(admin, tenantId, id).catch((e) =>
       console.error("employee deactivate: face revoke failed:", (e as Error).message)
+    );
+    // The profile photo goes too (a separate thing from the face template; see lib/wfm/profilePhoto.ts).
+    await removeProfilePhoto(admin, tenantId, id).catch((e) =>
+      console.error("employee deactivate: profile photo delete failed:", (e as Error).message)
     );
   }
 

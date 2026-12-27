@@ -222,6 +222,10 @@ function DarkToggle({ dark, onToggle }: { dark: boolean; onToggle: () => void })
 function IdentityMenu({ appearance = false }: { appearance?: boolean }) {
   const router = useRouter();
   const [email, setEmail] = useState<string | null>(null);
+  // The person's own WFM profile photo in the circle, initials when there is none (owner decision 2026-12-27).
+  // Only the circle's content changes; a 404 (no photo, no WFM, table missing) keeps the initials.
+  const wfmOn = useTenantFeature("wfm");
+  const [photoFailed, setPhotoFailed] = useState(false);
   // Phone only: the dark-mode switch lives here instead of floating over the page. The Shell owns the state; this asks it to flip.
   const [isDark, setIsDark] = useState(false);
   useEffect(() => {
@@ -269,9 +273,13 @@ function IdentityMenu({ appearance = false }: { appearance?: boolean }) {
           width: 20, height: 20, borderRadius: "50%", flexShrink: 0,
           background: "var(--sb-hover-strong)", color: "var(--sb-strong)",
           display: "flex", alignItems: "center", justifyContent: "center",
-          fontSize: 9, fontWeight: 700,
+          fontSize: 9, fontWeight: 700, overflow: "hidden",
         }}>
-          {initials}
+          {wfmOn && !photoFailed ? (
+            // eslint-disable-next-line @next/next/no-img-element -- a private, auth-checked route; next/image would proxy it
+            <img src="/api/wfm/me/photo" alt="" width={20} height={20} onError={() => setPhotoFailed(true)}
+              style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          ) : initials}
         </span>
         <span className="bpm-id-label" style={{
           fontSize: 12, fontWeight: 600, color: "var(--sb-search-icon)",

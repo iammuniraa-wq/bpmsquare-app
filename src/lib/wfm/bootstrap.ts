@@ -4,6 +4,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { scopeEmployeeIds, type WfmScope } from "./scope";
 import { markObsoleteEmbeds } from "./obsolete";
 import { recentOrOpenFilter } from "./pagedList";
+import { readPhotoVersions } from "./profilePhoto";
+import { createAdminSupabase } from "@/lib/supabase-server";
 
 import { readAllPages } from "@/lib/pagedRead";
 // Shared payload builders for the WFM screens' bootstrap data -- each one
@@ -72,6 +74,8 @@ export async function wfmEmployeesPayload(supabase: SupabaseClient, tenantId: st
     throw new Error(combined.error.message);
   }
   const linked = new Set((memberships ?? []).map((m) => m.employee_id));
+  // Photo versions: one read of the photo table (service role only, so the admin client). Missing table: none.
+  const photos = await readPhotoVersions(createAdminSupabase(), tenantId).catch(() => null);
   // Surface only the login User ID from custom_data (the rest of custom_data
   // isn't needed by this screen and needn't be shipped to the client).
   return employees.map(({ custom_data, self_service_override, remote_mode, ...e }) => ({
@@ -80,6 +84,7 @@ export async function wfmEmployeesPayload(supabase: SupabaseClient, tenantId: st
     remote_mode: (remote_mode ?? null) as "wfh" | "site" | "both" | null,
     has_login: linked.has(e.id),
     login_username: ((custom_data ?? {}) as { login_username?: string }).login_username ?? null,
+    photo_v: photos?.versions.get(e.id) ?? null,
   }));
 }
 

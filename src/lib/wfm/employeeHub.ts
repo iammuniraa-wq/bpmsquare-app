@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminSupabase } from "@/lib/supabase-server";
 import { getWfmConfig } from "@/lib/wfm/server";
 import { getMonthlySummary, getLeaveBalance } from "@/lib/wfm/monthlySummary";
+import { readPhotoVersions } from "@/lib/wfm/profilePhoto";
 
 const MONTH_RE = /^\d{4}-\d{2}$/;
 
@@ -42,7 +43,7 @@ export async function buildEmployeeHubProfile(
     ? month
     : new Intl.DateTimeFormat("en-CA", { timeZone: config.timezone, year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);
 
-  const [{ data: reports }, { data: supervisor }, { data: membership }, [summary], leaveBalance, { data: customRow }] = await Promise.all([
+  const [{ data: reports }, { data: supervisor }, { data: membership }, [summary], leaveBalance, { data: customRow }, photos] = await Promise.all([
     supabase.from("employees").select("id, first_name, last_name").eq("tenant_id", tenantId).eq("supervisor_id", employeeId),
     employee.supervisor_id
       ? supabase.from("employees").select("id, first_name, last_name").eq("tenant_id", tenantId).eq("id", employee.supervisor_id).maybeSingle()
@@ -55,6 +56,7 @@ export async function buildEmployeeHubProfile(
     // a missing column must degrade to "no custom fields", never break the
     // whole hub profile.
     supabase.from("employees").select("custom_data").eq("tenant_id", tenantId).eq("id", employeeId).maybeSingle(),
+    readPhotoVersions(admin, tenantId, [employeeId]).catch(() => ({ enabled: false, versions: new Map<string, number>() })),
   ]);
 
   return {
@@ -66,5 +68,7 @@ export async function buildEmployeeHubProfile(
     month: yearMonth,
     month_summary: summary ?? null,
     leave_balance: leaveBalance,
+    photo_v: photos.versions.get(employeeId) ?? null,
+    photo_enabled: photos.enabled,
   };
 }

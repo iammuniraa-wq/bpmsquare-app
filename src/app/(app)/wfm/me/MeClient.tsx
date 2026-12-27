@@ -38,6 +38,7 @@ import Pager from "@/components/Pager";
 import { paginate, clampPage } from "@/lib/paginate";
 import { plannedLoads, refreshLoads, type MeLoaded, type MeLoadSet } from "@/lib/wfm/meLoadPlan";
 import ShowOlder from "@/components/wfm/ShowOlder";
+import ProfilePhotoControl from "@/components/wfm/ProfilePhotoControl";
 
 // The consent copy ships separately (bilingual EN + regional). Placeholder
 // per requirements: CONSENT_TEXT_DE_EN_PLACEHOLDER.
@@ -55,7 +56,10 @@ type MeState = {
     id: string; full_name: string; employee_code: string | null;
     wfm_role: "employee" | "supervisor"; consent_recorded_at: string | null;
     phone?: string | null; employment_type?: string | null;
+    photo_v?: number | null;
   } | null;
+  /** False while the photo table is missing (0294 pending): the photo control is off. */
+  photo_enabled?: boolean;
   is_supervisor: boolean;
   state: PunchState;
   today: { id: string; kind: PresenceKind; ts: string }[];
@@ -293,12 +297,6 @@ const td: React.CSSProperties = { padding: "8px 12px", borderBottom: `1px solid 
 const grid = (min: number): React.CSSProperties => ({
   display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${min}px, 1fr))`, gap: 14,
 });
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
-}
 
 /** One expandable profile tile in the portal Home hub. */
 function ProfileTile({ title, subtitle, open, onToggle, children }: {
@@ -1622,13 +1620,13 @@ export default function MeClient({
         <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 640 }}>
           {/* Identity header — name, avatar, and the employee-ID badge. */}
           <section style={{ ...cardStyle, display: "flex", gap: 14, alignItems: "center" }}>
-            <div style={{
-              width: 54, height: 54, borderRadius: "50%", flexShrink: 0,
-              background: "var(--tenant-accent, #378ADD)", color: "#fff",
-              display: "flex", alignItems: "center", justifyContent: "center", fontSize: 19, fontWeight: 700,
-            }}>
-              {initials(me.employee.full_name)}
-            </div>
+            <ProfilePhotoControl
+              employeeId={me.employee.id}
+              name={me.employee.full_name}
+              photoV={me.employee.photo_v ?? null}
+              enabled={!!me.photo_enabled}
+              onChange={(v) => setMe((m) => (m && m.employee ? { ...m, employee: { ...m.employee, photo_v: v } } : m))}
+            />
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 17, fontWeight: 700, color: c.ink }}>{me.employee.full_name}</div>
               <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 5, flexWrap: "wrap" }}>

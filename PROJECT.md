@@ -338,6 +338,11 @@ the only thing that happens by itself. Every migration is pasted into the
 Supabase SQL editor by hand, staging first (when the feature lands on
 `develop`), production at promotion time. Don't mistake the automatic code
 deploy for an automatic schema change.
+- **0294_wfm_employee_photos.sql — PENDING on both DBs and on every instance database** (written 2026-12-27, WFM optional
+  profile photo, design `docs/design/bim-wfm-paging-photo-timesheets.md` §3). Table `wfm_employee_photos`, RLS on with deliberately
+  NO policy (service role only); files in the private `wfm` bucket under `{tenant_id}/profile-photo/{employee_id}/`, no
+  storage policy. Never the face-match reference. The app degrades cleanly while it is pending (initials everywhere, the
+  photo button is off). No demo seed. Numbered 0294 because `instance/pcbs` already holds 0293.
 - Dev DB **and** main/production DB: migrations through **0091** applied
   (owner confirmed 2026-08-19).
 - 0092_wfm_face_punch.sql — applied to both DBs (owner ran it 2026-08-20):

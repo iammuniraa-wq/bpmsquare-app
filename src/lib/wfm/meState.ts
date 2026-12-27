@@ -15,6 +15,7 @@ import { isWfhApprovedForDate } from "@/lib/wfm/advanceRequests";
 import { isSecondSaturday } from "@/lib/wfm/saturdayRule";
 import { phonePolicy, hasStandingWfh } from "@/lib/wfm/selfService";
 import { tenantHasFeature } from "@/lib/tenant";
+import { readPhotoVersions } from "@/lib/wfm/profilePhoto";
 
 /**
  * The /wfm/me punch screen's bootstrap payload: who am I, current punch
@@ -35,6 +36,8 @@ export async function buildWfmMeState(ctx: WfmContext) {
   }
 
   const admin = createAdminSupabase();
+  // Started first, awaited last: one primary-key read beside the rest. A missing table (0294 pending) means photos off.
+  const photoRead = readPhotoVersions(admin, tenantId, [employee.id]).catch(() => ({ enabled: false, versions: new Map<string, number>() }));
   const config = await getWfmConfig(admin, tenantId);
   const now = new Date();
 
@@ -187,8 +190,10 @@ export async function buildWfmMeState(ctx: WfmContext) {
     }
   }
 
+  const photo = await photoRead;
   return {
     today_project: todayProject,
+    photo_enabled: photo.enabled,
     employee: {
       id: employee.id,
       full_name: [employee.first_name, employee.last_name].filter(Boolean).join(" "),
@@ -198,6 +203,7 @@ export async function buildWfmMeState(ctx: WfmContext) {
       // Shown read-only on the portal's profile hub (Personal / Employment).
       phone: employee.phone,
       employment_type: employee.employment_type,
+      photo_v: photo.versions.get(employee.id) ?? null,
     },
     is_supervisor: isSupervisor,
     state,
