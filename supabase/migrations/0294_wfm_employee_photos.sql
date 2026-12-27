@@ -18,3 +18,9 @@ create index if not exists wfm_employee_photos_tenant_idx on wfm_employee_photos
 
 alter table wfm_employee_photos enable row level security;
 revoke all on wfm_employee_photos from anon, authenticated;
+
+-- Leave out of attendance reports (owner decision 2026-12-27): for the product's own support staff, who sit in a
+-- client's workspace as employees. True = left out of every attendance report and count (Time Summary, timesheets,
+-- live board, dashboard tiles, analytics), for all dates. Login, access, punches and their own My Details are
+-- untouched. employees is admin-write since 0062, so a member cannot set it on themselves.
+alter table employees add column if not exists exclude_from_reports boolean not null default false;

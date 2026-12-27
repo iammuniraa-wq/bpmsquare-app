@@ -343,6 +343,8 @@ deploy for an automatic schema change.
   NO policy (service role only); files in the private `wfm` bucket under `{tenant_id}/profile-photo/{employee_id}/`, no
   storage policy. Never the face-match reference. The app degrades cleanly while it is pending (initials everywhere, the
   photo button is off). No demo seed. Numbered 0294 because `instance/pcbs` already holds 0293.
+  The same file adds `employees.exclude_from_reports boolean not null default false` ("Leave out of attendance reports", for our
+  support staff; admin-set on the employee hub). While pending, every report reads it as false (nobody left out).
 - **0281_data_migration.sql — PENDING on both DBs** (written 2026-12-16, Migration product, `src/migration`, design
   `docs/design/migration-app.md`). Tables `dm_*` (projects, systems, bridges, companies, objects, values, records, runs, totals, jobs), all RLS on
   with deliberately NO policy: the service role only, behind admin + the platform-admin flag `features.data_migration` (default off).

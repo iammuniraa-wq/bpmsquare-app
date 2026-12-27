@@ -41,7 +41,8 @@ export async function GET(request: NextRequest) {
   }
 
   const [summaries, leaveDetail] = await Promise.all([
-    getMonthlySummary(tenantId, month, [employee.id]),
+    // Their own view: shown even when they are left out of attendance reports.
+    getMonthlySummary(tenantId, month, [employee.id], { includeExcluded: true }),
     getLeaveBalanceDetail(tenantId, employee.id, month),
   ]);
 

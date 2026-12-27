@@ -68,7 +68,7 @@ export async function POST(request: NextRequest, { params }: Params) {
   try {
     const out = await storeProfilePhoto(createAdminSupabase(), ctx.tenantId, id, new Uint8Array(await file.arrayBuffer()), ctx.userId);
     await logChange(ctx.supabase, {
-      tenantId: ctx.tenantId, objectType: "employee", objectId: id, objectLabel: name, action: "update", actorId: ctx.userId,
+      tenantId: ctx.tenantId, objectType: "employees", objectId: id, objectLabel: name, action: "update", actorId: ctx.userId,
       changes: [{ field: "profile_photo", from: null, to: "changed" }],
     });
     return NextResponse.json(out);
@@ -88,7 +88,7 @@ export async function DELETE(_request: NextRequest, { params }: Params) {
   const removed = await removeProfilePhoto(createAdminSupabase(), ctx.tenantId, id);
   if (removed) {
     await logChange(ctx.supabase, {
-      tenantId: ctx.tenantId, objectType: "employee", objectId: id, objectLabel: name, action: "update", actorId: ctx.userId,
+      tenantId: ctx.tenantId, objectType: "employees", objectId: id, objectLabel: name, action: "update", actorId: ctx.userId,
       changes: [{ field: "profile_photo", from: "set", to: null }],
     });
   }
