@@ -25,47 +25,59 @@ function orThrow<T>({ data, error }: { data: T | null; error: { message: string 
   return (data ?? []) as T;
 }
 
+const EMPLOYEE_LIST_COLS =
+  "id, employee_code, first_name, last_name, phone, status, valid_from, valid_to, employment_type, wfm_role, shift_id, site_id, supervisor_id, consent_recorded_at, custom_data, wfm_shifts(name), wfm_sites!site_id(name)";
+
 export async function wfmEmployeesPayload(supabase: SupabaseClient, tenantId: string) {
-  const [empRes, { data: memberships }, overrideRes, modeRes] = await Promise.all([
+  const membershipsRead = readAllPages((lo, hi) => supabase
+    .from("tenant_users")
+    .select("employee_id, user_id")
+    .eq("tenant_id", tenantId)
+    .not("employee_id", "is", null).order("id", { ascending: true }).range(lo, hi));
+  // One employees read with the KAN-29 columns (0126 self_service_override, 0127 remote_mode). It used to be three
+  // full reads of the table on every Employees / Leave / hub open. If either migration is pending the read fails
+  // with 42703 and the old split path runs, which blanks only the missing column.
+  const [combined, { data: memberships }] = await Promise.all([
     readAllPages((lo, hi) => supabase
       .from("employees")
-      .select(
-        "id, employee_code, first_name, last_name, phone, status, valid_from, valid_to, employment_type, wfm_role, shift_id, site_id, supervisor_id, consent_recorded_at, custom_data, wfm_shifts(name), wfm_sites!site_id(name)"
-      )
+      .select(`${EMPLOYEE_LIST_COLS}, self_service_override, remote_mode`)
       .eq("tenant_id", tenantId)
       .order("employee_code").order("id", { ascending: true }).range(lo, hi)),
-    readAllPages((lo, hi) => supabase
-      .from("tenant_users")
-      .select("employee_id, user_id")
-      .eq("tenant_id", tenantId)
-      .not("employee_id", "is", null).order("id", { ascending: true }).range(lo, hi)),
-    // KAN-29, read on its own: while migration 0126 is pending this errors
-    // (42703) and is ignored, so the screen -- and every other consumer of
-    // this payload -- keeps working with every row reading as "inherit".
-    readAllPages((lo, hi) => supabase.from("employees").select("id, self_service_override").eq("tenant_id", tenantId).order("id", { ascending: true }).range(lo, hi)),
-    // KAN-29 part 2 (migration 0127), its OWN read for the same reason -- and
-    // separate from the override read above, so a pending 0127 cannot also
-    // blank the override column and make everyone read as "inherit".
-    readAllPages((lo, hi) => supabase.from("employees").select("id, remote_mode").eq("tenant_id", tenantId).order("id", { ascending: true }).range(lo, hi)),
+    membershipsRead,
   ]);
-  const employees = orThrow(empRes);
-  const overrideById = new Map<string, boolean | null>(
-    overrideRes.error
-      ? []
-      : ((overrideRes.data ?? []) as { id: string; self_service_override: boolean | null }[]).map((r) => [r.id, r.self_service_override])
-  );
-  const modeById = new Map<string, string | null>(
-    modeRes.error
-      ? []
-      : ((modeRes.data ?? []) as { id: string; remote_mode: string | null }[]).map((r) => [r.id, r.remote_mode])
-  );
+  // Untyped rows, exactly as the single read always returned (readAllPages' default).
+  let employees: NonNullable<typeof combined.data>;
+  if (!combined.error) {
+    employees = combined.data ?? [];
+  } else if (combined.error.code === "42703") {
+    const [empRes, overrideRes, modeRes] = await Promise.all([
+      readAllPages((lo, hi) => supabase
+        .from("employees")
+        .select(EMPLOYEE_LIST_COLS)
+        .eq("tenant_id", tenantId)
+        .order("employee_code").order("id", { ascending: true }).range(lo, hi)),
+      readAllPages((lo, hi) => supabase.from("employees").select("id, self_service_override").eq("tenant_id", tenantId).order("id", { ascending: true }).range(lo, hi)),
+      readAllPages((lo, hi) => supabase.from("employees").select("id, remote_mode").eq("tenant_id", tenantId).order("id", { ascending: true }).range(lo, hi)),
+    ]);
+    const overrideById = new Map<string, boolean | null>(
+      overrideRes.error ? [] : ((overrideRes.data ?? []) as { id: string; self_service_override: boolean | null }[]).map((r) => [r.id, r.self_service_override])
+    );
+    const modeById = new Map<string, string | null>(
+      modeRes.error ? [] : ((modeRes.data ?? []) as { id: string; remote_mode: string | null }[]).map((r) => [r.id, r.remote_mode])
+    );
+    employees = orThrow(empRes).map((e) => ({
+      ...e, self_service_override: overrideById.get(e.id) ?? null, remote_mode: modeById.get(e.id) ?? null,
+    }));
+  } else {
+    throw new Error(combined.error.message);
+  }
   const linked = new Set((memberships ?? []).map((m) => m.employee_id));
   // Surface only the login User ID from custom_data (the rest of custom_data
   // isn't needed by this screen and needn't be shipped to the client).
-  return employees.map(({ custom_data, ...e }) => ({
+  return employees.map(({ custom_data, self_service_override, remote_mode, ...e }) => ({
     ...e,
-    self_service_override: overrideById.get(e.id) ?? null,
-    remote_mode: (modeById.get(e.id) ?? null) as "wfh" | "site" | "both" | null,
+    self_service_override: self_service_override ?? null,
+    remote_mode: (remote_mode ?? null) as "wfh" | "site" | "both" | null,
     has_login: linked.has(e.id),
     login_username: ((custom_data ?? {}) as { login_username?: string }).login_username ?? null,
   }));

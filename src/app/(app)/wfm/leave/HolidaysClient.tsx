@@ -57,6 +57,8 @@ const fmtDate = (s: string) => new Date(s + "T00:00:00").toLocaleDateString("en-
 export default function HolidaysClient({ employmentTypes = [] }: { employmentTypes?: TypeOpt[] }) {
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [query, setQuery] = useState("");
+  // One year at a time (the route's ?year=); the calendar otherwise grows by a year's rows every year.
+  const [year, setYear] = useState(() => new Date().getFullYear());
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ date: "", name: "" });
@@ -68,10 +70,10 @@ export default function HolidaysClient({ employmentTypes = [] }: { employmentTyp
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/wfm/holidays");
+    const res = await fetch(`/api/wfm/holidays?year=${year}`);
     if (res.ok) setHolidays(await res.json());
     else setError((await res.json()).error ?? "Failed to load");
-  }, []);
+  }, [year]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -88,10 +90,12 @@ export default function HolidaysClient({ employmentTypes = [] }: { employmentTyp
       });
       const json = await res.json();
       if (!res.ok) { setError(json.error ?? "Request failed"); return; }
+      const addedYear = Number(form.date.slice(0, 4));
       setForm({ date: "", name: "" });
       setAudience("all");
       setPickedTypes([]);
-      await load();
+      if (addedYear !== year) setYear(addedYear); // the effect loads that year
+      else await load();
     } catch {
       setError("Network error");
     } finally {
@@ -181,7 +185,12 @@ export default function HolidaysClient({ employmentTypes = [] }: { employmentTyp
               calendar. Apply one to everybody, or to a single employment type.
             </div>
           </div>
-          <input style={{ ...inp, width: 200 }} placeholder="Search holiday…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <select style={{ ...inp, width: "auto" }} aria-label="Year" value={year} onChange={(e) => setYear(Number(e.target.value))}>
+              {[-2, -1, 0, 1, 2].map((d) => { const y = new Date().getFullYear() + d; return <option key={y} value={y}>{y}</option>; })}
+            </select>
+            <input style={{ ...inp, width: 200 }} placeholder="Search holiday…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </div>
         </div>
         <table className="data-table" style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead><tr><th style={th}>Date</th><th style={th}>Name</th><th style={th}>Applies to</th><th style={th}></th></tr></thead>
@@ -194,7 +203,7 @@ export default function HolidaysClient({ employmentTypes = [] }: { employmentTyp
                 <td style={td}><button style={btn} disabled={busy} onClick={() => removeHoliday(h.id)}>Remove</button></td>
               </tr>
             ))}
-            {visible.length === 0 && <tr><td style={{ ...td, color: c.hint }} colSpan={4}>No holidays configured.</td></tr>}
+            {visible.length === 0 && <tr><td style={{ ...td, color: c.hint }} colSpan={4}>No holidays in {year}.</td></tr>}
           </tbody>
         </table>
         <div style={{ padding: 14, borderTop: `1px solid ${c.line}`, background: "var(--panel-2, rgba(127,127,127,0.04))" }}>
