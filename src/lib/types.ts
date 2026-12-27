@@ -435,6 +435,8 @@ export type Employee = {
   self_service_override: boolean | null;
   /** KAN-29 part 2. Which remote punches the phone offers; only meaningful with self_service_override = true. */
   remote_mode?: "wfh" | "site" | "both" | null;
+  /** 0294. Left out of every attendance report and count (the product's own support staff). Absent column = false. */
+  exclude_from_reports?: boolean;
   technician_id: string | null;
   enrolled_photo_path: string | null;
   consent_recorded_at: string | null;
