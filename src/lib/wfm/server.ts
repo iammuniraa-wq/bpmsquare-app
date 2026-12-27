@@ -15,6 +15,7 @@ import { rulesFor } from "./typeRules";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { readAllPages } from "@/lib/pagedRead";
+import { readPhotoVersions } from "./profilePhoto";
 export type WfmContext = {
   supabase: SupabaseClient;
   tenantId: string;
@@ -402,6 +403,8 @@ export type WfmLiveBoardRow = {
   face_mismatch: boolean;
   low_accuracy: boolean;
   punches: number;
+  /** Profile photo version, or null (no photo / photos off). */
+  photo_v?: number | null;
 };
 
 export type WfmLiveBoardSnapshot = {
@@ -569,6 +572,10 @@ export async function getWfmLiveBoardSnapshot(
       punches: empEvents.length,
     };
   });
+
+  // Photo versions for the rows only: one read of the (small) photo table. Missing table: no photos.
+  const photos = await readPhotoVersions(admin, tenantId, employeeIds ?? undefined).catch(() => null);
+  if (photos) for (const r of rows) r.photo_v = photos.versions.get(r.employee_id) ?? null;
 
   return {
     date: todayKey,

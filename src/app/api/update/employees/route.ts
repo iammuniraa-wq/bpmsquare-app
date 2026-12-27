@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requireTenantUser, getAuthUser, createAdminSupabase } from "@/lib/supabase-server";
 import { assertObjectFeature } from "@/lib/objectFeatures";
 import { revokeFaceEnrollment } from "@/lib/wfm/faceEnrollment";
+import { removeProfilePhoto } from "@/lib/wfm/profilePhoto";
 import { tenantHasFeature } from "@/lib/tenant";
 import { readImportBody } from "@/lib/import/server";
 import { summariseUpdate, updateRows, type PreparedUpdate } from "@/lib/import/updateServer";
@@ -83,9 +84,14 @@ export async function POST(request: NextRequest) {
     const admin = createAdminSupabase();
     await Promise.all(
       deactivatedIds.map((id) =>
-        revokeFaceEnrollment(admin, tenantId, id).catch((e) =>
-          console.error("DW employee deactivate: face revoke failed:", (e as Error).message)
-        )
+        Promise.all([
+          revokeFaceEnrollment(admin, tenantId, id).catch((e) =>
+            console.error("DW employee deactivate: face revoke failed:", (e as Error).message)
+          ),
+          removeProfilePhoto(admin, tenantId, id).catch((e) =>
+            console.error("DW employee deactivate: profile photo delete failed:", (e as Error).message)
+          ),
+        ])
       )
     );
   }

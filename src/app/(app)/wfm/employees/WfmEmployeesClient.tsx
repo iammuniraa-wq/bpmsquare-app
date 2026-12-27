@@ -14,6 +14,7 @@ import FaceEnrollModal from "@/components/wfm/FaceEnrollModal";
 import { suggestUsername } from "@/lib/wfm/employeeLogin";
 import { useIsMobile } from "@/lib/useIsMobile";
 import { isEmployeeActiveOn, localToday, restoreNote, statusLabel } from "@/lib/wfm/obsolete";
+import EmployeeAvatar from "@/components/wfm/EmployeeAvatar";
 
 type Row = {
   id: string;
@@ -36,6 +37,7 @@ type Row = {
   consent_recorded_at: string | null;
   has_login: boolean;
   login_username: string | null;
+  photo_v?: number | null;
   wfm_shifts: { name: string } | null;
   wfm_sites: { name: string } | null;
 };
@@ -516,7 +518,8 @@ export default function WfmEmployeesClient({ initial = null, employmentTypes = [
                 <tr key={r.id}>
                   <td style={{ ...td, fontFamily: "monospace" }}>{r.employee_code ?? "—"}</td>
                   <td style={{ ...td, fontWeight: 600 }}>
-                    <Link href={ROUTES.wfmEmployee(r.id)} style={{ color: "var(--tenant-accent, #378ADD)", textDecoration: "none" }}>
+                    <Link href={ROUTES.wfmEmployee(r.id)} style={{ color: "var(--tenant-accent, #378ADD)", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 8 }}>
+                      <EmployeeAvatar employeeId={r.id} name={[r.first_name, r.last_name].filter(Boolean).join(" ")} photoV={r.photo_v} size={26} />
                       {[r.first_name, r.last_name].filter(Boolean).join(" ")}
                     </Link>
                     {r.self_service_override != null && (

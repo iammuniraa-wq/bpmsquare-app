@@ -5,6 +5,7 @@ import { resolveWfmScope } from "@/lib/wfm/scope";
 import { daysInMonth, getMonthlySummary } from "@/lib/wfm/monthlySummary";
 import { timesheetListRow, typeLabelOf } from "@/lib/wfm/timesheetModel";
 import { filterTimesheetPeople, listSummaryEmployees, MONTH_RE, scopeIds, timesheetInputFor } from "@/lib/wfm/timesheetServer";
+import { readPhotoVersions } from "@/lib/wfm/profilePhoto";
 
 export const maxDuration = 60;
 
@@ -39,13 +40,16 @@ export async function GET(request: NextRequest) {
   const pagePeople = filtered.slice((page - 1) * pageSize, page * pageSize);
   const pageIds = pagePeople.map((p) => p.employee_id);
 
-  const summaries = pageIds.length ? await getMonthlySummary(tenantId, month, pageIds) : [];
+  const [summaries, photos] = await Promise.all([
+    pageIds.length ? getMonthlySummary(tenantId, month, pageIds) : Promise.resolve([]),
+    readPhotoVersions(admin, tenantId, pageIds).catch(() => null),
+  ]);
   const input = await timesheetInputFor(admin, tenantId, month, summaries);
   const byId = new Map(summaries.map((s) => [s.employee_id, s]));
   const rows = pagePeople
     .map((p) => byId.get(p.employee_id))
     .filter((s): s is NonNullable<typeof s> => !!s)
-    .map((s) => timesheetListRow(s, input));
+    .map((s) => ({ ...timesheetListRow(s, input), photo_v: photos?.versions.get(s.employee_id) ?? null }));
 
   const siteMap = new Map(people.filter((p) => p.site_id).map((p) => [p.site_id as string, p.site_name ?? ""]));
   const typeCodes = [...new Set(people.map((p) => p.employment_type))];

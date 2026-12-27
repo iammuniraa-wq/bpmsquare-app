@@ -16,6 +16,7 @@ import { ROUTES } from "@/lib/constants";
 import { groupSpans, type Span } from "@/lib/wfm/rosterSpans";
 import { isEmployeeActiveOn, localToday, statusLabel } from "@/lib/wfm/obsolete";
 import ShowOlder from "@/components/wfm/ShowOlder";
+import ProfilePhotoControl from "@/components/wfm/ProfilePhotoControl";
 import type {
   WfmShift, WfmSite, CorrectionIssue, WfmCorrectionRequest, WfmLeaveRequest, WfmRecheckRequest,
 } from "@/lib/wfm/types";
@@ -44,6 +45,7 @@ type Profile = {
   status: "active" | "inactive"; valid_from?: string | null; valid_to?: string | null; employment_type: string; wfm_role: "employee" | "supervisor";
   supervisor_id: string | null; consent_recorded_at: string | null;
   custom_data?: Record<string, unknown> | null;
+  photo_v?: number | null; photo_enabled?: boolean;
   wfm_shifts: { id: string; name: string; start_time: string; end_time: string; is_night_shift: boolean } | { id: string; name: string; start_time: string; end_time: string; is_night_shift: boolean }[] | null;
   wfm_sites: { id: string; name: string } | { id: string; name: string }[] | null;
   supervisor: Person | null;
@@ -369,6 +371,15 @@ export default function EmployeeHubClient({ employeeId, initialProfile = null, i
       {/* ── Identity header ──────────────────────────────────────────── */}
       <section className="bpm-page-band" style={{ ...cardStyle, marginBottom: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 14, alignItems: "center", minWidth: 0 }}>
+          <ProfilePhotoControl
+            employeeId={profile.id}
+            name={fullName}
+            photoV={profile.photo_v ?? null}
+            enabled={!!profile.photo_enabled}
+            size={56}
+            onChange={(v) => setProfile((p) => (p ? { ...p, photo_v: v } : p))}
+          />
           <div style={{ minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <h1 style={{ fontSize: 19, fontWeight: 800, color: c.ink, margin: 0 }}>{fullName}</h1>
@@ -384,6 +395,7 @@ export default function EmployeeHubClient({ employeeId, initialProfile = null, i
               {employmentTypes.find((t) => t.code === profile.employment_type)?.label ?? profile.employment_type}
               {profile.phone && <span> · {profile.phone}</span>}
             </div>
+          </div>
           </div>
           <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
             {!editing && (

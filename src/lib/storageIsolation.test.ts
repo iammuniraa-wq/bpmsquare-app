@@ -57,6 +57,7 @@ const convert = await import("@/lib/inbox/convert");
 const drawing = await import("@/lib/estimator/drawing/server");
 const room = await import("@/lib/tender/roomServer");
 const face = await import("@/lib/wfm/faceEnrollment");
+const photo = await import("@/lib/wfm/profilePhoto");
 
 const seed = (tables: Record<string, Row[]>) => { db = fakeDb(tables, { copyReads: true }); };
 const req = (url = "http://x", init?: RequestInit) => new Request(url, init) as never;
@@ -197,6 +198,21 @@ describe("Deal Room and face enrolment", () => {
     const own = `${A}/face-enroll/e1/ok.jpg`;
     seed({ wfm_face_enrollments: [{ id: ID, tenant_id: A, employee_id: "e1", status: "active", provider_face_ids: [], photo_paths: [own, ...hostile("face-enroll/e1"), `${A}/e1/2026-08/selfie.jpg`] }] });
     await face.revokeFaceEnrollment(admin() as never, A, "e1");
+    expect(touched).toEqual([{ op: "remove", bucket: "wfm", paths: [own] }]);
+  });
+
+  it.each(hostile("profile-photo/e1"))("a profile photo row naming %s is never read, replaced or removed", async (path) => {
+    seed({ wfm_employee_photos: [{ employee_id: "e1", tenant_id: A, storage_path: path, thumb_path: path }] });
+    expect(await photo.readProfilePhoto(admin() as never, A, "e1", "full")).toBeNull();
+    expect(await photo.readProfilePhoto(admin() as never, A, "e1", "thumb")).toBeNull();
+    await photo.removeProfilePhoto(admin() as never, A, "e1");
+    expect(touched).toEqual([]);
+  });
+
+  it("removing a profile photo leaves the face-enrolment folder alone", async () => {
+    const own = `${A}/profile-photo/e1/p.webp`;
+    seed({ wfm_employee_photos: [{ employee_id: "e1", tenant_id: A, storage_path: own, thumb_path: `${A}/face-enroll/e1/f.jpg` }] });
+    await photo.removeProfilePhoto(admin() as never, A, "e1");
     expect(touched).toEqual([{ op: "remove", bucket: "wfm", paths: [own] }]);
   });
 });
