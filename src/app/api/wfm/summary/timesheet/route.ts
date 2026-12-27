@@ -5,13 +5,13 @@ import { requireWfmSupervisor } from "@/lib/wfm/server";
 import { resolveWfmScope } from "@/lib/wfm/scope";
 import { getMonthlySummary } from "@/lib/wfm/monthlySummary";
 import { buildTimesheetWorkbook } from "@/lib/wfm/timesheetWorkbook";
-import { MONTH_RE, scopeIds, timesheetInScope, timesheetInputFor } from "@/lib/wfm/timesheetServer";
+import { MONTH_RE, scopeIds, timesheetAllowed, timesheetInputFor } from "@/lib/wfm/timesheetServer";
 
 export const maxDuration = 60;
 
 // GET /api/wfm/summary/timesheet?month=YYYY-MM[&employee_id=] -- one sheet per person for the month, scoped exactly
 // like the summary screen. With employee_id, a workbook holding that person's Summary row and sheet only (404 outside
-// the caller's scope). Deliberately not on /api/v1: it is a print layout of data the API already serves.
+// the caller's scope; their own record is allowed too). Deliberately not on /api/v1: it is a print layout of data the API already serves.
 export async function GET(request: NextRequest) {
   let ctx;
   try {
@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
   const employeeId = request.nextUrl.searchParams.get("employee_id");
 
   const scope = await resolveWfmScope(ctx);
-  if (employeeId !== null && !timesheetInScope(scope, employeeId)) {
+  if (employeeId !== null && !timesheetAllowed(scope, employeeId)) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
   const admin = createAdminSupabase();
