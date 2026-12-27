@@ -1,0 +1,2857 @@
+[
+ {
+  "name": "Summary",
+  "widths": [
+   12,
+   28,
+   14,
+   20,
+   11,
+   8,
+   8,
+   9,
+   13,
+   11,
+   11,
+   11
+  ],
+  "merges": [
+   "A1:L1",
+   "A2:L2"
+  ],
+  "views": [
+   {
+    "state": "frozen",
+    "ySplit": 3
+   }
+  ],
+  "cells": {
+   "A1": [
+    "Acme  |  Monthly timesheet  |  November 2026",
+    null,
+    true,
+    null
+   ],
+   "B1": [
+    "Acme  |  Monthly timesheet  |  November 2026",
+    null,
+    true,
+    null
+   ],
+   "C1": [
+    "Acme  |  Monthly timesheet  |  November 2026",
+    null,
+    true,
+    null
+   ],
+   "D1": [
+    "Acme  |  Monthly timesheet  |  November 2026",
+    null,
+    true,
+    null
+   ],
+   "E1": [
+    "Acme  |  Monthly timesheet  |  November 2026",
+    null,
+    true,
+    null
+   ],
+   "F1": [
+    "Acme  |  Monthly timesheet  |  November 2026",
+    null,
+    true,
+    null
+   ],
+   "G1": [
+    "Acme  |  Monthly timesheet  |  November 2026",
+    null,
+    true,
+    null
+   ],
+   "H1": [
+    "Acme  |  Monthly timesheet  |  November 2026",
+    null,
+    true,
+    null
+   ],
+   "I1": [
+    "Acme  |  Monthly timesheet  |  November 2026",
+    null,
+    true,
+    null
+   ],
+   "J1": [
+    "Acme  |  Monthly timesheet  |  November 2026",
+    null,
+    true,
+    null
+   ],
+   "K1": [
+    "Acme  |  Monthly timesheet  |  November 2026",
+    null,
+    true,
+    null
+   ],
+   "L1": [
+    "Acme  |  Monthly timesheet  |  November 2026",
+    null,
+    true,
+    null
+   ],
+   "A2": [
+    "Extra / Short is worked time against standard hours; Net is Extra minus Short. Differences under 15 minutes are not counted. Absent days and days with a missing check-out are listed, not counted as short.",
+    null,
+    false,
+    null
+   ],
+   "B2": [
+    "Extra / Short is worked time against standard hours; Net is Extra minus Short. Differences under 15 minutes are not counted. Absent days and days with a missing check-out are listed, not counted as short.",
+    null,
+    false,
+    null
+   ],
+   "C2": [
+    "Extra / Short is worked time against standard hours; Net is Extra minus Short. Differences under 15 minutes are not counted. Absent days and days with a missing check-out are listed, not counted as short.",
+    null,
+    false,
+    null
+   ],
+   "D2": [
+    "Extra / Short is worked time against standard hours; Net is Extra minus Short. Differences under 15 minutes are not counted. Absent days and days with a missing check-out are listed, not counted as short.",
+    null,
+    false,
+    null
+   ],
+   "E2": [
+    "Extra / Short is worked time against standard hours; Net is Extra minus Short. Differences under 15 minutes are not counted. Absent days and days with a missing check-out are listed, not counted as short.",
+    null,
+    false,
+    null
+   ],
+   "F2": [
+    "Extra / Short is worked time against standard hours; Net is Extra minus Short. Differences under 15 minutes are not counted. Absent days and days with a missing check-out are listed, not counted as short.",
+    null,
+    false,
+    null
+   ],
+   "G2": [
+    "Extra / Short is worked time against standard hours; Net is Extra minus Short. Differences under 15 minutes are not counted. Absent days and days with a missing check-out are listed, not counted as short.",
+    null,
+    false,
+    null
+   ],
+   "H2": [
+    "Extra / Short is worked time against standard hours; Net is Extra minus Short. Differences under 15 minutes are not counted. Absent days and days with a missing check-out are listed, not counted as short.",
+    null,
+    false,
+    null
+   ],
+   "I2": [
+    "Extra / Short is worked time against standard hours; Net is Extra minus Short. Differences under 15 minutes are not counted. Absent days and days with a missing check-out are listed, not counted as short.",
+    null,
+    false,
+    null
+   ],
+   "J2": [
+    "Extra / Short is worked time against standard hours; Net is Extra minus Short. Differences under 15 minutes are not counted. Absent days and days with a missing check-out are listed, not counted as short.",
+    null,
+    false,
+    null
+   ],
+   "K2": [
+    "Extra / Short is worked time against standard hours; Net is Extra minus Short. Differences under 15 minutes are not counted. Absent days and days with a missing check-out are listed, not counted as short.",
+    null,
+    false,
+    null
+   ],
+   "L2": [
+    "Extra / Short is worked time against standard hours; Net is Extra minus Short. Differences under 15 minutes are not counted. Absent days and days with a missing check-out are listed, not counted as short.",
+    null,
+    false,
+    null
+   ],
+   "A3": [
+    "Code",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "B3": [
+    "Name",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "C3": [
+    "Type",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "D3": [
+    "Site",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "E3": [
+    "Days Worked",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "F3": [
+    "Leave",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "G3": [
+    "Absent",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "H3": [
+    "To Check",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "I3": [
+    "Worked Hours",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "J3": [
+    "Extra",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "K3": [
+    "Short",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "L3": [
+    "Net",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "A4": [
+    "EMP-1",
+    null,
+    false,
+    null
+   ],
+   "B4": [
+    "Asha Rao",
+    null,
+    false,
+    null
+   ],
+   "C4": [
+    "Employee",
+    null,
+    false,
+    null
+   ],
+   "D4": [
+    "Office",
+    null,
+    false,
+    null
+   ],
+   "E4": [
+    4,
+    null,
+    false,
+    null
+   ],
+   "F4": [
+    1,
+    null,
+    false,
+    null
+   ],
+   "G4": [
+    0,
+    null,
+    false,
+    null
+   ],
+   "H4": [
+    0,
+    null,
+    false,
+    null
+   ],
+   "I4": [
+    "18:14",
+    null,
+    false,
+    null
+   ],
+   "J4": [
+    "+2h 30m",
+    null,
+    false,
+    null
+   ],
+   "K4": [
+    "-4h 30m",
+    null,
+    false,
+    null
+   ],
+   "L4": [
+    "-2h 00m",
+    null,
+    false,
+    null
+   ],
+   "A5": [
+    "",
+    null,
+    false,
+    null
+   ],
+   "B5": [
+    "Asha Rao",
+    null,
+    false,
+    null
+   ],
+   "C5": [
+    "Employee",
+    null,
+    false,
+    null
+   ],
+   "D5": [
+    "",
+    null,
+    false,
+    null
+   ],
+   "E5": [
+    1,
+    null,
+    false,
+    null
+   ],
+   "F5": [
+    0,
+    null,
+    false,
+    null
+   ],
+   "G5": [
+    0,
+    null,
+    false,
+    null
+   ],
+   "H5": [
+    0,
+    null,
+    false,
+    null
+   ],
+   "I5": [
+    "6:30",
+    null,
+    false,
+    null
+   ],
+   "J5": [
+    "0m",
+    null,
+    false,
+    null
+   ],
+   "K5": [
+    "-1h 30m",
+    null,
+    false,
+    null
+   ],
+   "L5": [
+    "-1h 30m",
+    null,
+    false,
+    null
+   ],
+   "A6": [
+    "EMP-2",
+    null,
+    false,
+    null
+   ],
+   "B6": [
+    "Zara Khan",
+    null,
+    false,
+    null
+   ],
+   "C6": [
+    "Contractor",
+    null,
+    false,
+    null
+   ],
+   "D6": [
+    "Yard",
+    null,
+    false,
+    null
+   ],
+   "E6": [
+    2,
+    null,
+    false,
+    null
+   ],
+   "F6": [
+    0,
+    null,
+    false,
+    null
+   ],
+   "G6": [
+    1,
+    null,
+    false,
+    null
+   ],
+   "H6": [
+    1,
+    null,
+    false,
+    null
+   ],
+   "I6": [
+    "13:10",
+    null,
+    false,
+    null
+   ],
+   "J6": [
+    "+1h 10m",
+    null,
+    false,
+    null
+   ],
+   "K6": [
+    "-4h 00m",
+    null,
+    false,
+    null
+   ],
+   "L6": [
+    "-2h 50m",
+    null,
+    false,
+    null
+   ]
+  }
+ },
+ {
+  "name": "Asha Rao",
+  "widths": [
+   11,
+   11,
+   22,
+   8,
+   9,
+   7,
+   8,
+   9,
+   7,
+   8,
+   9,
+   7,
+   11,
+   13
+  ],
+  "merges": [
+   "B1:C1",
+   "B2:C2",
+   "D1:N1",
+   "D2:N2",
+   "K11:M11",
+   "K12:M12",
+   "K13:M13",
+   "K14:M14"
+  ],
+  "views": [
+   {
+    "state": "frozen",
+    "ySplit": 3
+   }
+  ],
+  "cells": {
+   "A1": [
+    "Name",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "B1": [
+    "Asha Rao",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "C1": [
+    "Asha Rao",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "D1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "E1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "F1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "G1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "H1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "I1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "J1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "K1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "L1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "M1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "N1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "A2": [
+    "Code",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "B2": [
+    "EMP-1  |  Employee  |  Office",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "C2": [
+    "EMP-1  |  Employee  |  Office",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "D2": [
+    "7 days  |  4 worked  |  1 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "E2": [
+    "7 days  |  4 worked  |  1 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "F2": [
+    "7 days  |  4 worked  |  1 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "G2": [
+    "7 days  |  4 worked  |  1 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "H2": [
+    "7 days  |  4 worked  |  1 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "I2": [
+    "7 days  |  4 worked  |  1 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "J2": [
+    "7 days  |  4 worked  |  1 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "K2": [
+    "7 days  |  4 worked  |  1 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "L2": [
+    "7 days  |  4 worked  |  1 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "M2": [
+    "7 days  |  4 worked  |  1 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "N2": [
+    "7 days  |  4 worked  |  1 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "A3": [
+    "Date",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "B3": [
+    "Day",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "C3": [
+    "Project",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "D3": [
+    "Check In",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "E3": [
+    "Check Out",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "F3": [
+    "Time",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "G3": [
+    "Check In",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "H3": [
+    "Check Out",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "I3": [
+    "Time",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "J3": [
+    "Check In",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "K3": [
+    "Check Out",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "L3": [
+    "Time",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "M3": [
+    "Total Working Hours",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "N3": [
+    "Extra / Short",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "A4": [
+    "01 Nov 26",
+    "FF00B050",
+    false,
+    null
+   ],
+   "B4": [
+    "Sunday",
+    "FF00B050",
+    false,
+    null
+   ],
+   "C4": [
+    "DIWALI",
+    "FF00B050",
+    false,
+    null
+   ],
+   "D4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "E4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "F4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "G4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "H4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "I4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "J4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "K4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "L4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "M4": [
+    "0:00",
+    "FF00B050",
+    false,
+    null
+   ],
+   "N4": [
+    "",
+    null,
+    false,
+    "FFC00000"
+   ],
+   "A5": [
+    "02 Nov 26",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "B5": [
+    "Monday",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "C5": [
+    "HALF DAY SICK · Tata",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "D5": [
+    "09:00",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "E5": [
+    "13:30",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "F5": [
+    "4:30",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "G5": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "H5": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "I5": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "J5": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "K5": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "L5": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "M5": [
+    "4:30",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "N5": [
+    "(+30m)",
+    null,
+    false,
+    "FF00803C"
+   ],
+   "A6": [
+    "03 Nov 26",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "B6": [
+    "Tuesday",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "C6": [
+    "ANNUAL",
+    "FFFF0000",
+    false,
+    null
+   ],
+   "D6": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "E6": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "F6": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "G6": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "H6": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "I6": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "J6": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "K6": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "L6": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "M6": [
+    "0:00",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "N6": [
+    "",
+    null,
+    false,
+    "FFC00000"
+   ],
+   "A7": [
+    "04 Nov 26",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "B7": [
+    "Wednesday",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "C7": [
+    "BHAI DOOJ",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "D7": [
+    "09:30",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "E7": [
+    "11:30",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "F7": [
+    "2:00",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "G7": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "H7": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "I7": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "J7": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "K7": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "L7": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "M7": [
+    "2:00",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "N7": [
+    "(+2h 00m)",
+    null,
+    false,
+    "FF00803C"
+   ],
+   "A8": [
+    "05 Nov 26",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "B8": [
+    "Thursday",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "C8": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "D8": [
+    "09:00",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "E8": [
+    "17:14",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "F8": [
+    "8:14",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "G8": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "H8": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "I8": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "J8": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "K8": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "L8": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "M8": [
+    "8:14",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "N8": [
+    "",
+    null,
+    false,
+    "FFC00000"
+   ],
+   "A9": [
+    "06 Nov 26",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "B9": [
+    "Friday",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "C9": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "D9": [
+    "09:00",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "E9": [
+    "12:30",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "F9": [
+    "3:30",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "G9": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "H9": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "I9": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "J9": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "K9": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "L9": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "M9": [
+    "3:30",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "N9": [
+    "(-4h 30m)",
+    null,
+    false,
+    "FFC00000"
+   ],
+   "A10": [
+    "30 Nov 26",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "B10": [
+    "Monday",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "C10": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "D10": [
+    "09:00",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "E10": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "F10": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "G10": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "H10": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "I10": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "J10": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "K10": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "L10": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "M10": [
+    "0:00",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "N10": [
+    "",
+    null,
+    false,
+    "FFC00000"
+   ],
+   "K11": [
+    "Total Worked Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "L11": [
+    "Total Worked Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "M11": [
+    "Total Worked Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "N11": [
+    "18:14",
+    null,
+    true,
+    null
+   ],
+   "K12": [
+    "Total Extra Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "L12": [
+    "Total Extra Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "M12": [
+    "Total Extra Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "N12": [
+    "(+2h 30m)",
+    null,
+    true,
+    "FF00803C"
+   ],
+   "K13": [
+    "Total Short Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "L13": [
+    "Total Short Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "M13": [
+    "Total Short Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "N13": [
+    "(-4h 30m)",
+    null,
+    true,
+    "FFC00000"
+   ],
+   "K14": [
+    "Net",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "L14": [
+    "Net",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "M14": [
+    "Net",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "N14": [
+    "(-2h 00m)",
+    null,
+    true,
+    "FFC00000"
+   ]
+  }
+ },
+ {
+  "name": "Asha Rao (2)",
+  "widths": [
+   11,
+   11,
+   22,
+   8,
+   9,
+   7,
+   8,
+   9,
+   7,
+   8,
+   9,
+   7,
+   11,
+   13
+  ],
+  "merges": [
+   "B1:C1",
+   "B2:C2",
+   "D1:N1",
+   "D2:N2",
+   "K5:M5",
+   "K6:M6",
+   "K7:M7",
+   "K8:M8"
+  ],
+  "views": [
+   {
+    "state": "frozen",
+    "ySplit": 3
+   }
+  ],
+  "cells": {
+   "A1": [
+    "Name",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "B1": [
+    "Asha Rao",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "C1": [
+    "Asha Rao",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "D1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "E1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "F1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "G1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "H1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "I1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "J1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "K1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "L1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "M1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "N1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "A2": [
+    "Code",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "B2": [
+    "Employee",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "C2": [
+    "Employee",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "D2": [
+    "1 days  |  1 worked  |  0 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "E2": [
+    "1 days  |  1 worked  |  0 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "F2": [
+    "1 days  |  1 worked  |  0 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "G2": [
+    "1 days  |  1 worked  |  0 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "H2": [
+    "1 days  |  1 worked  |  0 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "I2": [
+    "1 days  |  1 worked  |  0 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "J2": [
+    "1 days  |  1 worked  |  0 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "K2": [
+    "1 days  |  1 worked  |  0 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "L2": [
+    "1 days  |  1 worked  |  0 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "M2": [
+    "1 days  |  1 worked  |  0 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "N2": [
+    "1 days  |  1 worked  |  0 leave  |  0 absent  |  0 to check",
+    null,
+    false,
+    null
+   ],
+   "A3": [
+    "Date",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "B3": [
+    "Day",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "C3": [
+    "Project",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "D3": [
+    "Check In",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "E3": [
+    "Check Out",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "F3": [
+    "Time",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "G3": [
+    "Check In",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "H3": [
+    "Check Out",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "I3": [
+    "Time",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "J3": [
+    "Check In",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "K3": [
+    "Check Out",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "L3": [
+    "Time",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "M3": [
+    "Total Working Hours",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "N3": [
+    "Extra / Short",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "A4": [
+    "02 Nov 26",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "B4": [
+    "Monday",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "C4": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "D4": [
+    "09:00",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "E4": [
+    "15:30",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "F4": [
+    "6:30",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "G4": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "H4": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "I4": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "J4": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "K4": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "L4": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "M4": [
+    "6:30",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "N4": [
+    "(-1h 30m)",
+    null,
+    false,
+    "FFC00000"
+   ],
+   "K5": [
+    "Total Worked Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "L5": [
+    "Total Worked Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "M5": [
+    "Total Worked Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "N5": [
+    "6:30",
+    null,
+    true,
+    null
+   ],
+   "K6": [
+    "Total Extra Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "L6": [
+    "Total Extra Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "M6": [
+    "Total Extra Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "N6": [
+    "(0m)",
+    null,
+    true,
+    "FF00803C"
+   ],
+   "K7": [
+    "Total Short Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "L7": [
+    "Total Short Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "M7": [
+    "Total Short Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "N7": [
+    "(-1h 30m)",
+    null,
+    true,
+    "FFC00000"
+   ],
+   "K8": [
+    "Net",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "L8": [
+    "Net",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "M8": [
+    "Net",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "N8": [
+    "(-1h 30m)",
+    null,
+    true,
+    "FFC00000"
+   ]
+  }
+ },
+ {
+  "name": "Zara Khan",
+  "widths": [
+   11,
+   11,
+   22,
+   8,
+   9,
+   7,
+   8,
+   9,
+   7,
+   8,
+   9,
+   7,
+   8,
+   9,
+   7,
+   11,
+   13
+  ],
+  "merges": [
+   "B1:C1",
+   "B2:C2",
+   "D1:Q1",
+   "D2:Q2",
+   "N10:P10",
+   "N11:P11",
+   "N12:P12",
+   "N9:P9"
+  ],
+  "views": [
+   {
+    "state": "frozen",
+    "ySplit": 3
+   }
+  ],
+  "cells": {
+   "A1": [
+    "Name",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "B1": [
+    "Zara Khan",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "C1": [
+    "Zara Khan",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "D1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "E1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "F1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "G1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "H1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "I1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "J1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "K1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "L1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "M1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "N1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "O1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "P1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "Q1": [
+    "November 2026",
+    null,
+    true,
+    null
+   ],
+   "A2": [
+    "Code",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "B2": [
+    "EMP-2  |  Contractor  |  Yard",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "C2": [
+    "EMP-2  |  Contractor  |  Yard",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "D2": [
+    "5 days  |  2 worked  |  0 leave  |  1 absent  |  1 to check",
+    null,
+    false,
+    null
+   ],
+   "E2": [
+    "5 days  |  2 worked  |  0 leave  |  1 absent  |  1 to check",
+    null,
+    false,
+    null
+   ],
+   "F2": [
+    "5 days  |  2 worked  |  0 leave  |  1 absent  |  1 to check",
+    null,
+    false,
+    null
+   ],
+   "G2": [
+    "5 days  |  2 worked  |  0 leave  |  1 absent  |  1 to check",
+    null,
+    false,
+    null
+   ],
+   "H2": [
+    "5 days  |  2 worked  |  0 leave  |  1 absent  |  1 to check",
+    null,
+    false,
+    null
+   ],
+   "I2": [
+    "5 days  |  2 worked  |  0 leave  |  1 absent  |  1 to check",
+    null,
+    false,
+    null
+   ],
+   "J2": [
+    "5 days  |  2 worked  |  0 leave  |  1 absent  |  1 to check",
+    null,
+    false,
+    null
+   ],
+   "K2": [
+    "5 days  |  2 worked  |  0 leave  |  1 absent  |  1 to check",
+    null,
+    false,
+    null
+   ],
+   "L2": [
+    "5 days  |  2 worked  |  0 leave  |  1 absent  |  1 to check",
+    null,
+    false,
+    null
+   ],
+   "M2": [
+    "5 days  |  2 worked  |  0 leave  |  1 absent  |  1 to check",
+    null,
+    false,
+    null
+   ],
+   "N2": [
+    "5 days  |  2 worked  |  0 leave  |  1 absent  |  1 to check",
+    null,
+    false,
+    null
+   ],
+   "O2": [
+    "5 days  |  2 worked  |  0 leave  |  1 absent  |  1 to check",
+    null,
+    false,
+    null
+   ],
+   "P2": [
+    "5 days  |  2 worked  |  0 leave  |  1 absent  |  1 to check",
+    null,
+    false,
+    null
+   ],
+   "Q2": [
+    "5 days  |  2 worked  |  0 leave  |  1 absent  |  1 to check",
+    null,
+    false,
+    null
+   ],
+   "A3": [
+    "Date",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "B3": [
+    "Day",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "C3": [
+    "Project",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "D3": [
+    "Check In",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "E3": [
+    "Check Out",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "F3": [
+    "Time",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "G3": [
+    "Check In",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "H3": [
+    "Check Out",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "I3": [
+    "Time",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "J3": [
+    "Check In",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "K3": [
+    "Check Out",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "L3": [
+    "Time",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "M3": [
+    "Check In",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "N3": [
+    "Check Out",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "O3": [
+    "Time",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "P3": [
+    "Total Working Hours",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "Q3": [
+    "Extra / Short",
+    "FF8EA9DB",
+    true,
+    null
+   ],
+   "A4": [
+    "01 Nov 26",
+    "FF00B050",
+    false,
+    null
+   ],
+   "B4": [
+    "Sunday",
+    "FF00B050",
+    false,
+    null
+   ],
+   "C4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "D4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "E4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "F4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "G4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "H4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "I4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "J4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "K4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "L4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "M4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "N4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "O4": [
+    "",
+    "FF00B050",
+    false,
+    null
+   ],
+   "P4": [
+    "0:00",
+    "FF00B050",
+    false,
+    null
+   ],
+   "Q4": [
+    "",
+    null,
+    false,
+    "FFC00000"
+   ],
+   "A5": [
+    "02 Nov 26",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "B5": [
+    "Monday",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "C5": [
+    "Godrej",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "D5": [
+    "08:35",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "E5": [
+    "13:45",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "F5": [
+    "5:10",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "G5": [
+    "14:15",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "H5": [
+    "17:15",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "I5": [
+    "3:00",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "J5": [
+    "17:30",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "K5": [
+    "18:30",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "L5": [
+    "1:00",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "M5": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "N5": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "O5": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "P5": [
+    "9:10",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "Q5": [
+    "(+1h 10m)",
+    null,
+    false,
+    "FF00803C"
+   ],
+   "A6": [
+    "03 Nov 26",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "B6": [
+    "Tuesday",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "C6": [
+    "Godrej + Tata",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "D6": [
+    "08:30",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "E6": [
+    "09:30",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "F6": [
+    "1:00",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "G6": [
+    "10:30",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "H6": [
+    "11:30",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "I6": [
+    "1:00",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "J6": [
+    "12:30",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "K6": [
+    "13:30",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "L6": [
+    "1:00",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "M6": [
+    "14:30",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "N6": [
+    "15:30",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "O6": [
+    "1:00",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "P6": [
+    "4:00",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "Q6": [
+    "(-4h 00m)",
+    null,
+    false,
+    "FFC00000"
+   ],
+   "A7": [
+    "04 Nov 26",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "B7": [
+    "Wednesday",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "C7": [
+    "ABSENT",
+    "FFFF0000",
+    false,
+    null
+   ],
+   "D7": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "E7": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "F7": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "G7": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "H7": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "I7": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "J7": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "K7": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "L7": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "M7": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "N7": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "O7": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "P7": [
+    "0:00",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "Q7": [
+    "",
+    null,
+    false,
+    "FFC00000"
+   ],
+   "A8": [
+    "05 Nov 26",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "B8": [
+    "Thursday",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "C8": [
+    "CHECK-OUT MISSING",
+    "FFFFD966",
+    false,
+    null
+   ],
+   "D8": [
+    "09:00",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "E8": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "F8": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "G8": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "H8": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "I8": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "J8": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "K8": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "L8": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "M8": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "N8": [
+    "",
+    "FFBDD7EE",
+    false,
+    null
+   ],
+   "O8": [
+    "",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "P8": [
+    "0:00",
+    "FFF8CBAD",
+    false,
+    null
+   ],
+   "Q8": [
+    "",
+    null,
+    false,
+    "FFC00000"
+   ],
+   "N9": [
+    "Total Worked Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "O9": [
+    "Total Worked Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "P9": [
+    "Total Worked Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "Q9": [
+    "13:10",
+    null,
+    true,
+    null
+   ],
+   "N10": [
+    "Total Extra Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "O10": [
+    "Total Extra Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "P10": [
+    "Total Extra Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "Q10": [
+    "(+1h 10m)",
+    null,
+    true,
+    "FF00803C"
+   ],
+   "N11": [
+    "Total Short Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "O11": [
+    "Total Short Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "P11": [
+    "Total Short Hours",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "Q11": [
+    "(-4h 00m)",
+    null,
+    true,
+    "FFC00000"
+   ],
+   "N12": [
+    "Net",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "O12": [
+    "Net",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "P12": [
+    "Net",
+    "FFBDD7EE",
+    true,
+    null
+   ],
+   "Q12": [
+    "(-2h 50m)",
+    null,
+    true,
+    "FFC00000"
+   ]
+  }
+ }
+]
