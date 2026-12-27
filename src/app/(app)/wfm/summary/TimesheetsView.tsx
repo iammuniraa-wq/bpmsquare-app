@@ -8,7 +8,7 @@ import Pager from "@/components/Pager";
 import InfoTip from "@/components/ui/InfoTip";
 import EmployeeAvatar from "@/components/wfm/EmployeeAvatar";
 import { useIsMobile } from "@/lib/useIsMobile";
-import { extraShortTip } from "@/lib/wfm/timesheetTips";
+import { extraShortTip, TIMESHEET_TIPS } from "@/lib/wfm/timesheetTips";
 import type { TimesheetListRow } from "@/lib/wfm/timesheetModel";
 import TimesheetSheet from "./TimesheetSheet";
 
@@ -22,6 +22,7 @@ type ListPayload = {
   page_size: number;
   label: string;
   min_minutes: number;
+  self_id: string | null;
   filters: { sites: { id: string; name: string }[]; types: { code: string; label: string }[] };
 };
 
@@ -29,6 +30,8 @@ const th: React.CSSProperties = { textAlign: "left", color: c.hint, fontWeight: 
 const td: React.CSSProperties = { padding: "9px 10px", borderBottom: `1px solid ${c.line}`, fontSize: 12, verticalAlign: "middle", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" };
 const inp: React.CSSProperties = { padding: "8px 11px", fontSize: 13, minHeight: 40, border: `1px solid ${c.line}`, borderRadius: 8, background: c.panel, color: c.ink, outline: "none" };
 const btnPrimary: React.CSSProperties = { padding: "9px 16px", fontSize: 12.5, fontWeight: 600, minHeight: 40, borderRadius: 8, border: "none", background: "var(--tenant-accent, #378ADD)", color: "#fff", cursor: "pointer", textDecoration: "none", display: "inline-flex", alignItems: "center" };
+
+const btnSecondary: React.CSSProperties = { ...btnPrimary, border: `1px solid ${c.line}`, background: c.panel, color: c.ink };
 
 const netInk = (n: number) => (n > 0 ? statusInk.good : n < 0 ? statusInk.bad : c.muted);
 
@@ -101,6 +104,12 @@ export default function TimesheetsView({ month, onMonth }: { month: string; onMo
           <option value="">All types</option>
           {(data?.filters.types ?? []).map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}
         </select>
+        {data?.self_id && (
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+            <button type="button" style={btnSecondary} onClick={() => open(data.self_id)}>My timesheet</button>
+            <InfoTip label="My timesheet">{TIMESHEET_TIPS.myTimesheet}</InfoTip>
+          </span>
+        )}
         <a style={btnPrimary} href={`/api/wfm/summary/timesheet?month=${month}`}>Download all</a>
         {loading && <span style={{ fontSize: 12, color: c.hint }}>Loading…</span>}
       </div>
@@ -189,6 +198,7 @@ export default function TimesheetsView({ month, onMonth }: { month: string; onMo
           filterQs={filterQs}
           onClose={() => open(null)}
           onOpen={(id) => open(id)}
+          isSelf={openId === data?.self_id && !rows.some((r) => r.employee_id === openId)}
         />
       )}
     </>
