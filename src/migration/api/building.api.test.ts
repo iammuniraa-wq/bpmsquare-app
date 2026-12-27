@@ -35,6 +35,18 @@ const worker = async (): Promise<void> => {
 };
 
 describe("the building routes, called by the screens' own client functions", () => {
+  it("a list that failed in an earlier reading and was read again does not keep the reading failed", async () => {
+    await buildingApi.read(id());
+    await worker();
+    const first = (await w.store.jobs(id())).filter((j) => j.kind === "evidence")[0];
+    await w.store.finishJob(first.id, { status: "failed", message: "The system did not answer within 60 seconds." });
+    expect((await buildingApi.get(id())).reading.state).toBe("failed");
+    await buildingApi.read(id());
+    await worker();
+    const v = await buildingApi.get(id());
+    expect(v.reading.state).toBe("done");
+  });
+
   it("answer every call with the shapes the screen reads", async () => {
     let v = await buildingApi.get(id());
     expect(v.floors).toHaveLength(9);

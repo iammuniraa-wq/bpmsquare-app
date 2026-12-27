@@ -185,7 +185,16 @@ function readingOf(check: StepRow | undefined, jobs: readonly JobRow[], now: Dat
   const wait = waitS(r.waiting_until, now);
   const base = { done: r.done, lists: r.lists, at: r.at, message: r.message, failed: r.failed ?? 0, not_given: notGiven };
   if (open.length) return { ...base, state: wait ? "waiting" : "reading", wait_s: wait };
-  const stuck = jobs.filter((j) => j.kind === "evidence" && j.status === "failed");
+  // Only the latest job of each list counts: a list that failed in an earlier reading and was read again since is not stuck.
+  const latest = new Map<string, JobRow>();
+  for (const j of jobs) {
+    if (j.kind !== "evidence") continue;
+    const st = j.state as { module?: string; step?: string; item?: string };
+    const key = `${st.module ?? ""}:${st.step ?? ""}:${st.item ?? ""}`;
+    const had = latest.get(key);
+    if (!had || j.seq > had.seq) latest.set(key, j);
+  }
+  const stuck = [...latest.values()].filter((j) => j.status === "failed");
   if (stuck.length || (r.lists > 0 && r.failed >= r.lists)) return { ...base, state: "failed", wait_s: null, message: stuck[0]?.message ?? r.message };
   return { ...base, state: now.getTime() - Date.parse(r.at) > READING_FRESH_MS ? "old" : "done", wait_s: null };
 }
