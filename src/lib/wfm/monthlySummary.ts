@@ -126,6 +126,8 @@ export type EmployeeMonthSummary = {
 // queries a rolling 36h window, nowhere near the cap) was unaffected. Fixed
 // by paginating instead of trusting one .select() to return everything.
 const PRESENCE_EVENTS_PAGE_SIZE = 1000;
+/** Up to this many ids, roster/OT/leave are read for those employees only (see buildSummaries). */
+export const SCOPED_READ_MAX_IDS = 50;
 const PRESENCE_EVENTS_MAX = 200_000;
 
 async function fetchAllPresenceEvents(
@@ -334,6 +336,13 @@ async function buildSummaries(
     return q.order("id", { ascending: true }).range(lo, hi);
   });
 
+  // A small scoped run (one employee's own timesheet, a page of the
+  // timesheets view) used to read roster, OT and leave for the whole tenant.
+  // Every rule below is per employee, so narrowing these reads changes no
+  // figure. Past 50 ids the URL grows long and the saving shrinks, so a big
+  // scope keeps the tenant-wide read.
+  const narrow = employeeIds && employeeIds.length <= SCOPED_READ_MAX_IDS ? employeeIds : null;
+
   tr.stage("batchQueries");
   const [{ data: employees }, { data: sites }, { data: shifts }, { data: holidays }, { data: leaves }, { data: otRows }, { data: rosterRows }] = await Promise.all([
     employeeQuery,
@@ -346,28 +355,40 @@ async function buildSummaries(
     // (e.g. the 1st-15th) still needs every leave day in that full month
     // loaded, or the paid-days-per-month allowance below undercounts and
     // wrongly calls a day "still paid" that the full month would not.
-    readAllPages((lo, hi) => admin.from("wfm_leave_records")
-      .select("employee_id, leave_type_id, date_from, date_to, half_day, wfm_leave_types(name, category)")
-      .eq("tenant_id", tenantId)
-      .lte("date_from", monthBounds(dates[dates.length - 1])[1])
-      .gte("date_to", monthBounds(dates[0])[0]).order("id", { ascending: true }).range(lo, hi)),
+    readAllPages((lo, hi) => {
+      let q = admin.from("wfm_leave_records")
+        .select("employee_id, leave_type_id, date_from, date_to, half_day, wfm_leave_types(name, category)")
+        .eq("tenant_id", tenantId)
+        .lte("date_from", monthBounds(dates[dates.length - 1])[1])
+        .gte("date_to", monthBounds(dates[0])[0]);
+      if (narrow) q = q.in("employee_id", narrow);
+      return q.order("id", { ascending: true }).range(lo, hi);
+    }),
     // OT is read from its own session rows (not re-derived from events):
     // each row already carries the day it started on, so an all-night
     // stretch stays one payable block instead of splitting at midnight.
-    readAllPages((lo, hi) => admin.from("wfm_ot_sessions")
-      .select("employee_id, ot_date, minutes, status, started_at, ended_at")
-      .eq("tenant_id", tenantId)
-      .gte("ot_date", dates[0])
-      .lte("ot_date", dates[dates.length - 1]).order("id", { ascending: true }).range(lo, hi)),
+    readAllPages((lo, hi) => {
+      let q = admin.from("wfm_ot_sessions")
+        .select("employee_id, ot_date, minutes, status, started_at, ended_at")
+        .eq("tenant_id", tenantId)
+        .gte("ot_date", dates[0])
+        .lte("ot_date", dates[dates.length - 1]);
+      if (narrow) q = q.in("employee_id", narrow);
+      return q.order("id", { ascending: true }).range(lo, hi);
+    }),
     // Roster overrides the standing shift for the dates it covers. Read here
     // for the first time by any rules path -- without it, someone rostered
     // onto nights is measured against their day shift and marked late every
     // single night.
-    readAllPages((lo, hi) => admin.from("wfm_roster_assignments")
-      .select("employee_id, date, shift_id, is_day_off")
-      .eq("tenant_id", tenantId)
-      .gte("date", dates[0])
-      .lte("date", dates[dates.length - 1]).order("id", { ascending: true }).range(lo, hi)),
+    readAllPages((lo, hi) => {
+      let q = admin.from("wfm_roster_assignments")
+        .select("employee_id, date, shift_id, is_day_off")
+        .eq("tenant_id", tenantId)
+        .gte("date", dates[0])
+        .lte("date", dates[dates.length - 1]);
+      if (narrow) q = q.in("employee_id", narrow);
+      return q.order("id", { ascending: true }).range(lo, hi);
+    }),
   ]);
 
   const rangeFrom = dates[0];
