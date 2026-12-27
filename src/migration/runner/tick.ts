@@ -6,7 +6,7 @@ import { evidenceStep } from "./evidence";
 import { itemStep } from "./item";
 import { companiesStep, controlStep, readStep } from "./read";
 import type { RState, StepResult, Tick } from "./util";
-import { LEASE_S, MAX_TRIES, RESERVE_MS, RETRY_BASE_MS, StepError, errorText, isoAfter, newTick, retryable } from "./util";
+import { CUT_LINE, LEASE_S, MAX_CUTS, MAX_TRIES, RESERVE_MS, RETRY_BASE_MS, StepError, errorText, isoAfter, newTick, retryable } from "./util";
 
 // The work queue. A tick claims the first job of the project that is due, does ONE small step of it, saves where the job stands, and claims again
 // until the time is nearly up. Nothing is remembered outside the store, so a tick may be cut off anywhere: the job stays leased, the lease runs out,
@@ -29,7 +29,7 @@ const STEPS: Record<JobKind, Step> = {
 };
 
 const withoutTries = (state: RState): RState => {
-  const { tries: _tries, ...rest } = state;
+  const { tries: _tries, cut: _cut, ...rest } = state;
   return rest;
 };
 
@@ -62,6 +62,11 @@ async function step(t: Tick, job: JobRow): Promise<void> {
   try {
     const { run, go } = await runOf(t, job);
     if (!go) return;
+    // A reading list gives up on its own (stored as not read, the reading goes on); any other job fails here.
+    if ((state.cut ?? 0) >= MAX_CUTS && job.kind !== "evidence") {
+      await failJob(t, job, CUT_LINE);
+      return;
+    }
     const result = await STEPS[job.kind](t, job, run);
     if (result.done) await t.store.finishJob(job.id, { status: "done", state: withoutTries(result.state ?? state), message: null });
     else await t.store.finishJob(job.id, { status: "queued", state: withoutTries(result.state), not_before: isoAfter(t.deps, result.waitMs ?? 0), message: null });
@@ -71,7 +76,8 @@ async function step(t: Tick, job: JobRow): Promise<void> {
     if (retryable(e) && tries < MAX_TRIES) {
       // The state is the one the job was claimed with, or what the step itself saved on the way; only the count of tries is added.
       const fresh = (await t.store.jobs(t.project.id, { run_id: job.run_id })).find((j) => j.id === job.id);
-      const again: RState = { ...((fresh?.state ?? state) as RState), tries };
+      const { cut: _cut, ...kept } = (fresh?.state ?? state) as RState;
+      const again: RState = { ...kept, tries };
       await t.store.finishJob(job.id, { status: "queued", state: again, not_before: isoAfter(t.deps, RETRY_BASE_MS * 2 ** (tries - 1)), message });
     } else {
       await failJob(t, job, message);
