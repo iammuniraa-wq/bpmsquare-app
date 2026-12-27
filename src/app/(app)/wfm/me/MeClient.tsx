@@ -34,6 +34,9 @@ import {
 import { enqueuePunch, flushQueue, listQueuedPunches, listRejectedPunches, discardRejectedPunch, type QueuedPunch } from "@/lib/wfm/offlineQueue";
 import { useIsNextgen3Layer } from "@/lib/tenant-context";
 import { celebrate } from "@/lib/celebrate";
+import Pager from "@/components/Pager";
+import { paginate, clampPage } from "@/lib/paginate";
+import { plannedLoads, refreshLoads, type MeLoaded, type MeLoadSet } from "@/lib/wfm/meLoadPlan";
 
 // The consent copy ships separately (bilingual EN + regional). Placeholder
 // per requirements: CONSENT_TEXT_DE_EN_PLACEHOLDER.
@@ -133,6 +136,7 @@ type Tab = "profile" | "home" | "time" | "timeline" | "requests" | "calendar";
 type TimeView = "daily" | "monthly";
 
 const LEAVE_INSIGHTS_LS_KEY = "bms_wfm_leave_insights";
+const DAY_PAGE_SIZE = 10;
 
 // Attendance leads (client decision 2026-08-22): punching in and out is what
 // the page is for -- the profile hub is a tab, not the landing.
@@ -507,16 +511,16 @@ export default function MeClient({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  const loadSecondary = useCallback(async () => {
+  // Each tab fetches what it shows, once (meLoadPlan). The ref records what is on screen so a change elsewhere
+  // (a punch, a request sent) refreshes only that, and a month change reloads the timesheet alone.
+  const loaded = useRef<MeLoaded>({ tsMonth: null, corrections: false, requestLists: false, holidays: false });
+  const [requestListsShown, setRequestListsShown] = useState(false);
+  const [requestCounts, setRequestCounts] = useState<{ leave: number; advance: number; clarifications: number } | null>(null);
+
+  const loadTimesheet = useCallback(async (m: string) => {
+    loaded.current.tsMonth = m;
     try {
-      const [tsRes, holRes, corrRes, leaveRes, advRes, clarRes] = await Promise.all([
-        fetch(`/api/wfm/me/timesheet?month=${month}`),
-        fetch("/api/wfm/holidays"),
-        fetch("/api/wfm/corrections"),
-        fetch("/api/wfm/leave-requests"),
-        fetch("/api/wfm/advance-requests"),
-        fetch("/api/wfm/clarifications"),
-      ]);
+      const tsRes = await fetch(`/api/wfm/me/timesheet?month=${m}`);
       if (tsRes.ok) {
         const ts = await tsRes.json();
         setMonthTotals(ts.summary?.totals ?? null);
@@ -525,17 +529,67 @@ export default function MeClient({
         setTypeNotes({ active: ts.type_rules_active === true, typeLabel: ts.employment_type_label ?? "", notOffered: ts.leave_not_offered ?? [], weekOff: Array.isArray(ts.week_off) ? ts.week_off : null });
         setDeductBreaks(ts.deduct_breaks !== false);
       }
-      if (holRes.ok) setHolidays(await holRes.json());
-      if (corrRes.ok) setCorrections(await corrRes.json());
+    } catch {
+      // Optional data: offline, just flag it; never blank the page over it.
+      loaded.current.tsMonth = null;
+      setOffline(true);
+    }
+  }, []);
+
+  const loadCorrections = useCallback(async () => {
+    loaded.current.corrections = true;
+    try {
+      const res = await fetch("/api/wfm/corrections");
+      if (res.ok) setCorrections(await res.json());
+    } catch {
+      loaded.current.corrections = false;
+      setOffline(true);
+    }
+  }, []);
+
+  const loadRequestLists = useCallback(async () => {
+    loaded.current.requestLists = true;
+    try {
+      const [leaveRes, advRes, clarRes] = await Promise.all([
+        fetch("/api/wfm/leave-requests"),
+        fetch("/api/wfm/advance-requests"),
+        fetch("/api/wfm/clarifications"),
+      ]);
       if (leaveRes.ok) setLeaveRequests(await leaveRes.json());
       if (advRes.ok) setAdvanceRequests(await advRes.json());
       if (clarRes.ok) setClarificationThreads(await clarRes.json());
+      setRequestListsShown(true);
     } catch {
-      // Secondary data (timesheet, holidays, ...) is optional -- offline, just
-      // flag it; never blank the page over it, /state already succeeded.
+      loaded.current.requestLists = false;
       setOffline(true);
     }
-  }, [month]);
+  }, []);
+
+  const loadHolidays = useCallback(async () => {
+    loaded.current.holidays = true;
+    try {
+      const res = await fetch("/api/wfm/holidays");
+      if (res.ok) setHolidays(await res.json());
+    } catch {
+      loaded.current.holidays = false;
+      setOffline(true);
+    }
+  }, []);
+
+  // The Requests tab badge, without loading the lists behind it.
+  const loadRequestCounts = useCallback(async () => {
+    try {
+      const res = await fetch("/api/wfm/me/request-counts");
+      if (res.ok) setRequestCounts(await res.json());
+    } catch { /* the badge is optional */ }
+  }, []);
+
+  const runLoads = useCallback((sets: MeLoadSet[], m: string) => Promise.all(sets.map((set) =>
+    set === "timesheet" ? loadTimesheet(m)
+      : set === "corrections" ? loadCorrections()
+        : set === "requestLists" ? loadRequestLists()
+          : loadHolidays()
+  )), [loadTimesheet, loadCorrections, loadRequestLists, loadHolidays]);
 
   const load = useCallback(async () => {
     try {
@@ -546,10 +600,6 @@ export default function MeClient({
       setLoadError("");
       setOffline(false);
       cacheMeState(json);
-      if (!json.employee?.consent_recorded_at) return;
-      // Punch screen never loads the other tabs' data -- that is the whole
-      // point of the split.
-      if (isDetails) await loadSecondary();
     } catch {
       // No network: fall back to the last state cached while online so the
       // punch UI still renders and punches queue. Only hard-fail if this
@@ -558,25 +608,34 @@ export default function MeClient({
       if (cached) { setMe(cached); setOffline(true); setLoadError(""); }
       else setLoadError("You're offline — connect once to load your workforce page, then it works offline.");
     }
-  }, [loadSecondary]);
+  }, []);
+
+  // /me/state plus whatever the details tabs already show -- what a change on this page must refresh. The punch
+  // screen never loads the other tabs' data; that is the whole point of the split.
+  const monthRef = useRef(month);
+  useEffect(() => { monthRef.current = month; }, [month]);
+  const reload = useCallback(async () => {
+    await load();
+    if (!isDetails) return;
+    await runLoads(refreshLoads(loaded.current), monthRef.current);
+    if (!loaded.current.requestLists) await loadRequestCounts();
+  }, [load, isDetails, runLoads, loadRequestCounts]);
 
   const trySync = useCallback(async () => {
     try {
       const { synced, remaining } = await flushQueue();
       setQueuedCount(remaining);
       setRejectedPunches(await listRejectedPunches());
-      if (synced > 0) await load();
+      if (synced > 0) await reload();
     } catch { /* still offline */ }
-  }, [load]);
+  }, [reload]);
 
   useEffect(() => {
     if (serverSeeded.current) {
       // First mount with server-rendered state: the /state payload is
-      // already on screen, only the secondary tabs' data needs fetching.
-      // Later re-runs (month change regenerates load()) refetch fully.
+      // already on screen; the open tab fetches its own data below.
       serverSeeded.current = false;
       if (initialState) cacheMeState(initialState);
-      if (isDetails && initialState?.employee?.consent_recorded_at) loadSecondary();
     } else {
       load();
     }
@@ -586,7 +645,16 @@ export default function MeClient({
     const onOnline = () => trySync();
     window.addEventListener("online", onOnline);
     return () => window.removeEventListener("online", onOnline);
-  }, [load, loadSecondary, trySync, initialState]);
+  }, [load, trySync, initialState]);
+
+  const consented = !!me?.employee?.consent_recorded_at;
+  useEffect(() => {
+    if (!isDetails || !consented) return;
+    void runLoads(plannedLoads(tab, month, loaded.current), month);
+  }, [isDetails, consented, tab, month, runLoads]);
+  useEffect(() => {
+    if (isDetails && consented) void loadRequestCounts();
+  }, [isDetails, consented, loadRequestCounts]);
 
   function stopCamera() {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -648,13 +716,13 @@ export default function MeClient({
         form.append("file", selfie, "selfie.jpg");
         fetch("/api/wfm/punch/selfie", { method: "POST", body: form }).catch(() => {});
       }
-      await load();
+      await reload();
     } catch {
       try {
         await enqueuePunch({ id, kind, ts, geo, selfie, queuedAt: new Date().toISOString() });
         setQueuedCount((await listQueuedPunches()).filter((e) => !e.rejected).length);
         setNotice({ tone: "warn", text: `${KIND_LABEL[kind]} saved offline — will sync automatically when you're back online.` });
-        await load();
+        await reload();
       } catch {
         setNotice({ tone: "err", text: "Network error and offline storage failed — punch not recorded. Try again." });
       }
@@ -675,7 +743,7 @@ export default function MeClient({
     setBusy(true);
     try {
       const res = await fetch("/api/wfm/consent", { method: "POST" });
-      if (res.ok) await load();
+      if (res.ok) await reload();
       else setNotice({ tone: "err", text: (await res.json()).error ?? "Could not record consent" });
     } finally {
       setBusy(false);
@@ -703,7 +771,7 @@ export default function MeClient({
       setCorrectionDraft({ target_date: todayKey(), issue: "missing_check_out", proposed_ts: "", reason_text: "" });
       setCorrectionFromRecheckId(null);
       setNotice({ tone: "ok", text: "Correction request submitted — your supervisor will review it." });
-      await load();
+      await reload();
     } catch {
       setNotice({ tone: "err", text: "Network error" });
     } finally {
@@ -724,7 +792,7 @@ export default function MeClient({
       setRespondingTo(null);
       setRecheckResponse("");
       setNotice({ tone: "ok", text: "Reply sent to your supervisor." });
-      await load();
+      await reload();
     } catch {
       setNotice({ tone: "err", text: "Network error" });
     } finally {
@@ -792,6 +860,9 @@ export default function MeClient({
     () => elapsedDays.filter((d) => !dayFilter || dayLabel(d) === dayFilter).slice().reverse(),
     [elapsedDays, dayFilter]
   );
+  const [dayPage, setDayPage] = useState(1);
+  useEffect(() => { setDayPage(1); }, [month, dayFilter]);
+  const dayPageNow = clampPage(dayPage, visibleDays.length, DAY_PAGE_SIZE);
 
   const leaveMix = useMemo(
     () => leaveBalance.map((lb, i) => ({
@@ -861,7 +932,7 @@ export default function MeClient({
       setShowLeaveForm(false);
       setLeaveDraft({ leave_type_id: "", date_from: todayKey(), date_to: todayKey(), half_day: false, reason_text: "" });
       setNotice({ tone: "ok", text: "Leave request submitted — your supervisor will review it." });
-      await load();
+      await reload();
     } catch {
       setNotice({ tone: "err", text: "Network error" });
     } finally {
@@ -883,7 +954,7 @@ export default function MeClient({
       setShowAdvanceForm(false);
       setAdvanceDraft({ kind: "wfh", date_from: todayKey(), date_to: todayKey(), reason_text: "" });
       setNotice({ tone: "ok", text: `${advanceDraft.kind === "wfh" ? "Work from home" : "Overtime"} request submitted — your supervisor will review it.` });
-      await load();
+      await reload();
     } catch {
       setNotice({ tone: "err", text: "Network error" });
     } finally {
@@ -926,7 +997,7 @@ export default function MeClient({
       setShowClarificationForm(false);
       setClarificationDraft({ anchor_type: "general", target_id: "", subject: "", body: "" });
       setNotice({ tone: "ok", text: "Sent — you'll hear back here." });
-      await load();
+      await reload();
     } catch {
       setNotice({ tone: "err", text: "Network error" });
     } finally {
@@ -1416,7 +1487,10 @@ export default function MeClient({
             tabs={TABS.filter((t) => t.key !== "home").map((t) => ({
               id: t.key,
               label: t.label,
-              count: t.key === "requests" ? pendingLeave + pendingAdvance + openClarifications : undefined,
+              count: t.key === "requests"
+                ? (requestListsShown ? pendingLeave + pendingAdvance + openClarifications
+                  : requestCounts ? requestCounts.leave + requestCounts.advance + requestCounts.clarifications : undefined)
+                : undefined,
             }))}
           />
         </div>
@@ -1834,7 +1908,7 @@ export default function MeClient({
           employeeId={me.employee.id}
           employeeName={me.employee.full_name}
           onClose={() => setFaceEnrollOpen(false)}
-          onDone={() => void load()}
+          onDone={() => void reload()}
         />
       )}
 
@@ -1967,7 +2041,7 @@ export default function MeClient({
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleDays.map((d) => {
+                  {paginate(visibleDays, dayPageNow, DAY_PAGE_SIZE).map((d) => {
                     const statusCell = (
                       <td style={{ ...td, verticalAlign: "top" }}>
                         {d.holiday ? <Pill label={d.holiday} tone="blue" />
@@ -2069,6 +2143,9 @@ export default function MeClient({
                   </tfoot>
                 )}
               </table>
+              <div style={{ padding: "0 12px 10px" }}>
+                <Pager page={dayPageNow} total={visibleDays.length} pageSize={DAY_PAGE_SIZE} onPage={setDayPage} />
+              </div>
             </section>
           )}
 
