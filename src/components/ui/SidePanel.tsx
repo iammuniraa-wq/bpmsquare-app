@@ -11,7 +11,7 @@ import s from "./SidePanel.module.css";
  * do not fit the width they wrap to a second header line; on a phone the sheet keeps them at the top. A generalised
  * copy of the Integration middleware panel; that page keeps its own until the owner validates, then they merge.
  */
-export default function SidePanel({ title, subtitle, onClose, children, footer, actions, label }: {
+export default function SidePanel({ title, subtitle, onClose, children, footer, actions, label, wide = false }: {
   title: string;
   subtitle?: React.ReactNode;
   onClose: () => void;
@@ -20,6 +20,8 @@ export default function SidePanel({ title, subtitle, onClose, children, footer, 
   footer?: React.ReactNode;
   actions?: React.ReactNode;
   label?: string;
+  /** A wide drawer for a grid (a timesheet); on a phone it fills the screen instead of a 90% sheet. */
+  wide?: boolean;
 }) {
   const headActions = actions ?? footer;
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -37,7 +39,7 @@ export default function SidePanel({ title, subtitle, onClose, children, footer, 
   const panel = (
     <>
       <div className={s.backdrop} data-side-backdrop="" onClick={onClose} />
-      <aside className={s.panel} data-side-panel="" role="dialog" aria-modal="true" aria-label={label ?? title}>
+      <aside className={wide ? `${s.panel} ${s.wide}` : s.panel} data-side-panel="" role="dialog" aria-modal="true" aria-label={label ?? title}>
         <div className={s.head} data-side-head="">
           <div className={s.headText}>
             <div className={`bpm-t-section ${s.title}`}>{title}</div>
