@@ -12,6 +12,8 @@ import { useIsMobile } from "@/lib/useIsMobile";
 import { useCurrency } from "@/lib/tenant-context";
 import { formatMoney } from "@/lib/currency";
 import { addDayCounts, type DayCounts } from "@/lib/wfm/summaryAggregates";
+import { useSearchParams } from "next/navigation";
+import TimesheetsView from "./TimesheetsView";
 
 // Scoped smaller than the app-wide DEFAULT_PAGE_SIZE (20) -- this page
 // already has a name/code search box, so fewer rows per page reads cleaner
@@ -22,6 +24,7 @@ const VIEW_TABS = [
   { id: "monthly", label: "Monthly summary" },
   { id: "daily", label: "Daily — detailed" },
   { id: "range", label: "Custom range" },
+  { id: "timesheets", label: "Timesheets" },
 ];
 const VIEW_IDS = VIEW_TABS.map((t) => t.id);
 
@@ -359,11 +362,12 @@ export default function SummaryClient({ initial = null }: {
   // "range" (owner decision 2026-09-09, "custom date frames"): the summary
   // TABLE only -- day-by-day detail for an arbitrary range is export-only,
   // per the same decision, so there's no daily view to switch to here.
-  const [view, setView] = useUrlTab(VIEW_IDS) as ["daily" | "monthly" | "range", (id: string) => void];
+  const [view, setView] = useUrlTab(VIEW_IDS) as ["daily" | "monthly" | "range" | "timesheets", (id: string) => void];
+  const urlMonth = useSearchParams().get("month");
   // Daily view's optional single-date focus ("" = the whole month).
   const [dayFilter, setDayFilter] = useState("");
   const [dailyPage, setDailyPage] = useState(1);
-  const [month, setMonth] = useState(initial?.month ?? new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(initial?.month ?? (urlMonth && /^\d{4}-\d{2}$/.test(urlMonth) ? urlMonth : new Date().toISOString().slice(0, 7)));
   const todayStr = new Date().toISOString().slice(0, 10);
   const [customFrom, setCustomFrom] = useState(`${todayStr.slice(0, 7)}-01`);
   const [customTo, setCustomTo] = useState(todayStr);
@@ -415,8 +419,8 @@ export default function SummaryClient({ initial = null }: {
   }, []);
 
   useEffect(() => {
-    if (view === "range") return; // its own effect below
-    if (serverSeeded.current) { serverSeeded.current = false; return; }
+    if (view === "range" || view === "timesheets") return; // their own loading
+    if (serverSeeded.current) { serverSeeded.current = false; if (month === initial?.month) return; }
     load(month);
   }, [month, view, load]);
 
@@ -501,6 +505,17 @@ export default function SummaryClient({ initial = null }: {
     return () => { cancelled = true; };
   }, [missingIds, month]);
 
+  if (view === "timesheets") {
+    return (
+      <>
+        <div style={{ marginBottom: 14 }}>
+          <Tabs tabs={VIEW_TABS} value={view} onChange={setView} label="Summary views" />
+        </div>
+        <TimesheetsView month={month} onMonth={setMonth} />
+      </>
+    );
+  }
+
   return (
     <>
       <div style={{ marginBottom: 14 }}>
@@ -534,7 +549,7 @@ export default function SummaryClient({ initial = null }: {
           <button style={btn} onClick={() => setDayFilter("")}>All days</button>
         )}
         <a style={btnPrimary} href={view === "range" ? `/api/wfm/summary/export?from=${customFrom}&to=${customTo}` : `/api/wfm/summary/export?month=${month}`}>Export to Excel</a>
-        {view !== "range" && <a style={btn} href={`/api/wfm/summary/timesheet?month=${month}`}>Monthly timesheets</a>}
+        {view !== "range" && <button type="button" style={btn} onClick={() => setView("timesheets")}>Monthly timesheets</button>}
         {loading && <span style={{ fontSize: 12, color: c.hint }}>Loading…</span>}
       </div>
 

@@ -8,13 +8,15 @@ import s from "./SidePanel.module.css";
  * when it opens. `footer` stays at the bottom of the panel (the one primary action lives there). A generalised
  * copy of the Integration middleware panel; that page keeps its own until the owner validates, then they merge.
  */
-export default function SidePanel({ title, subtitle, onClose, children, footer, label }: {
+export default function SidePanel({ title, subtitle, onClose, children, footer, label, wide = false }: {
   title: string;
   subtitle?: React.ReactNode;
   onClose: () => void;
   children: React.ReactNode;
   footer?: React.ReactNode;
   label?: string;
+  /** A wide drawer for a grid (a timesheet); on a phone it fills the screen instead of a 90% sheet. */
+  wide?: boolean;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { closeRef.current?.focus(); }, []);
@@ -27,7 +29,7 @@ export default function SidePanel({ title, subtitle, onClose, children, footer, 
   return (
     <>
       <div className={s.backdrop} data-side-backdrop="" onClick={onClose} />
-      <aside className={s.panel} data-side-panel="" role="dialog" aria-modal="true" aria-label={label ?? title}>
+      <aside className={wide ? `${s.panel} ${s.wide}` : s.panel} data-side-panel="" role="dialog" aria-modal="true" aria-label={label ?? title}>
         <div className={s.head} data-side-head="">
           <div className={s.headText}>
             <div className={`bpm-t-section ${s.title}`}>{title}</div>
