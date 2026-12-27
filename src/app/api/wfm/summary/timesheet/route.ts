@@ -5,6 +5,7 @@ import { requireWfmSupervisor } from "@/lib/wfm/server";
 import { resolveWfmScope } from "@/lib/wfm/scope";
 import { getMonthlySummary } from "@/lib/wfm/monthlySummary";
 import { buildTimesheetWorkbook } from "@/lib/wfm/timesheetWorkbook";
+import { timesheetPhotos } from "@/lib/wfm/profilePhoto";
 import { MONTH_RE, scopeIds, timesheetAllowed, timesheetInputFor } from "@/lib/wfm/timesheetServer";
 
 export const maxDuration = 60;
@@ -39,7 +40,11 @@ export async function GET(request: NextRequest) {
 
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "BPMSquare";
-  buildTimesheetWorkbook(workbook, await timesheetInputFor(admin, tenantId, month, summaries));
+  const [input, photos] = await Promise.all([
+    timesheetInputFor(admin, tenantId, month, summaries),
+    timesheetPhotos(admin, tenantId, summaries.map((s) => s.employee_id)).catch(() => new Map<string, Buffer>()),
+  ]);
+  buildTimesheetWorkbook(workbook, input, photos);
 
   const one = employeeId !== null ? summaries[0] : null;
   const suffix = one ? `-${(one.employee_code || one.full_name).replace(/[^A-Za-z0-9_-]+/g, "_")}` : "";
