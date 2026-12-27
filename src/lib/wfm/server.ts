@@ -448,13 +448,18 @@ export async function getWfmLiveBoardSnapshot(
         .eq("tenant_id", tenantId)
         .eq("date", todayKey).order("id", { ascending: true }).range(lo, hi)),
       admin.from("wfm_sites").select("id, name, active").eq("tenant_id", tenantId),
-      readAllPages((lo, hi) => admin
-        .from("wfm_presence_events")
-        .select("id, employee_id, kind, ts, site_id, within_geofence, selfie_path, flags")
-        .eq("tenant_id", tenantId)
-        .is("superseded_by", null)
-        .gte("ts", new Date(now.getTime() - 36 * 60 * 60 * 1000).toISOString())
-        .order("ts", { ascending: true }).order("id", { ascending: true }).range(lo, hi)),
+      readAllPages((lo, hi) => {
+        let q = admin
+          .from("wfm_presence_events")
+          .select("id, employee_id, kind, ts, site_id, within_geofence, selfie_path, flags")
+          .eq("tenant_id", tenantId)
+          .is("superseded_by", null)
+          .gte("ts", new Date(now.getTime() - 36 * 60 * 60 * 1000).toISOString());
+        // A scoped supervisor's board only ever shows their own people, so
+        // reading the whole tenant's punches for it was wasted work.
+        if (employeeIds) q = q.in("employee_id", employeeIds);
+        return q.order("ts", { ascending: true }).order("id", { ascending: true }).range(lo, hi);
+      }),
       admin.from("wfm_holidays").select("date, applies_to").eq("tenant_id", tenantId).eq("date", todayKey),
       readAllPages((lo, hi) => admin
         .from("wfm_leave_records")
