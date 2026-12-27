@@ -135,25 +135,68 @@ async function fetchAllPresenceEvents(
   gteIso: string,
   ltIso: string
 ): Promise<{ employee_id: string; kind: string; ts: string }[]> {
-  const all: { employee_id: string; kind: string; ts: string }[] = [];
-  let from = 0;
+  type Row = { employee_id: string; kind: string; ts: string };
+  // `id` breaks ties between punches in the same second, so parallel pages
+  // can neither repeat nor skip a row at a page boundary.
+  const page = (lo: number, withCount = false) => admin
+    .from("wfm_presence_events")
+    .select("employee_id, kind, ts", withCount ? { count: "exact" } : undefined)
+    .eq("tenant_id", tenantId)
+    .in("employee_id", employeeIds)
+    .is("superseded_by", null)
+    .gte("ts", gteIso)
+    .lt("ts", ltIso)
+    .order("ts", { ascending: true })
+    .order("id", { ascending: true })
+    .range(lo, lo + PRESENCE_EVENTS_PAGE_SIZE - 1);
+
+  const all: Row[] = [];
+  const first = await page(0, true);
+  if (first.error) {
+    console.error("monthly summary: presence events page failed:", first.error.message);
+    return all;
+  }
+  all.push(...((first.data ?? []) as Row[]));
+  if (all.length < PRESENCE_EVENTS_PAGE_SIZE) return all;
+
+  // A month was about 15 pages read one after another (2026-12-27). With the
+  // count known, the rest are read four at a time.
+  const total = typeof first.count === "number" ? first.count : null;
+  if (total !== null && total > PRESENCE_EVENTS_MAX) {
+    throw new Error(
+      `presence events exceeded ${PRESENCE_EVENTS_MAX} rows (tenant ${tenantId}, ${gteIso}..${ltIso}, ${employeeIds.length} employees, count ${total})`
+    );
+  }
+  let from = PRESENCE_EVENTS_PAGE_SIZE;
+  if (total !== null) {
+    const offsets: number[] = [];
+    for (let lo = PRESENCE_EVENTS_PAGE_SIZE; lo < total; lo += PRESENCE_EVENTS_PAGE_SIZE) offsets.push(lo);
+    let lastFull = true;
+    for (let i = 0; i < offsets.length; i += 4) {
+      const results = await Promise.all(offsets.slice(i, i + 4).map((lo) => page(lo)));
+      for (const r of results) {
+        if (r.error) {
+          console.error("monthly summary: presence events page failed:", r.error.message);
+          return all;
+        }
+        const rows = (r.data ?? []) as Row[];
+        all.push(...rows);
+        lastFull = rows.length === PRESENCE_EVENTS_PAGE_SIZE;
+      }
+    }
+    // Punches booked after the count was taken land past the last page; the
+    // sequential loop below picks them up.
+    if (offsets.length > 0 && !lastFull) return all;
+    from = PRESENCE_EVENTS_PAGE_SIZE * (offsets.length + 1);
+  }
   for (;;) {
-    const { data, error } = await admin
-      .from("wfm_presence_events")
-      .select("employee_id, kind, ts")
-      .eq("tenant_id", tenantId)
-      .in("employee_id", employeeIds)
-      .is("superseded_by", null)
-      .gte("ts", gteIso)
-      .lt("ts", ltIso)
-      .order("ts", { ascending: true })
-      .range(from, from + PRESENCE_EVENTS_PAGE_SIZE - 1);
+    const { data, error } = await page(from);
     if (error) {
       console.error("monthly summary: presence events page failed:", error.message);
       break;
     }
-    const page = (data ?? []) as { employee_id: string; kind: string; ts: string }[];
-    all.push(...page);
+    const chunk = (data ?? []) as Row[];
+    all.push(...chunk);
     // A hard stop, not a tuning knob. The whole table was 5,305 rows on
     // 2026-09-23, so anything approaching this bound means the loop is not
     // advancing -- and a THROW is diagnosable where an OOM kill is not:
@@ -164,7 +207,7 @@ async function fetchAllPresenceEvents(
         `presence events exceeded ${PRESENCE_EVENTS_MAX} rows (tenant ${tenantId}, ${gteIso}..${ltIso}, ${employeeIds.length} employees) -- pagination is not terminating`
       );
     }
-    if (page.length < PRESENCE_EVENTS_PAGE_SIZE) break;
+    if (chunk.length < PRESENCE_EVENTS_PAGE_SIZE) break;
     from += PRESENCE_EVENTS_PAGE_SIZE;
   }
   return all;
