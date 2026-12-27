@@ -14,6 +14,7 @@ import { otCountedMinutes, standardMinutesForDay } from "./reportRules";
 import { clipDatesToValidity, inRangeOrFilter, isEmployeeInRange, isObsolete, obsoleteLabel } from "./obsolete";
 
 import { readAllPages } from "@/lib/pagedRead";
+import { reportExcludedIds } from "./reportExclusion";
 // Shared per-employee-per-month aggregation — the one place the "rules
 // engine" (§6) actually runs across a whole month, used by BOTH the
 // employee's own timesheet (/wfm-app/timesheet) and the admin monthly
@@ -280,12 +281,19 @@ function weekdayIndex(dateKey: string, timezone: string): number {
  * monthly summary). Obsolete employees are included for the days up to and
  * including their valid_to (see ./obsolete).
  */
+/**
+ * `opts.includeExcluded`: keep people marked "Leave out of attendance reports". Only for a person's OWN view (My
+ * Details, "My timesheet") and a single record page; every report leaves them out (reportExclusion.ts).
+ */
+export type SummaryOpts = { includeExcluded?: boolean };
+
 export async function getMonthlySummary(
   tenantId: string,
   yearMonth: string,
-  employeeIds?: string[]
+  employeeIds?: string[],
+  opts: SummaryOpts = {}
 ): Promise<EmployeeMonthSummary[]> {
-  return buildSummaries(tenantId, daysInMonth(yearMonth), employeeIds);
+  return buildSummaries(tenantId, daysInMonth(yearMonth), employeeIds, opts);
 }
 
 /**
@@ -299,17 +307,19 @@ export async function getSummaryForRange(
   tenantId: string,
   from: string,
   to: string,
-  employeeIds?: string[]
+  employeeIds?: string[],
+  opts: SummaryOpts = {}
 ): Promise<EmployeeMonthSummary[] | null> {
   const dates = dateRangeArray(from, to);
   if (!dates) return null;
-  return buildSummaries(tenantId, dates, employeeIds);
+  return buildSummaries(tenantId, dates, employeeIds, opts);
 }
 
 async function buildSummaries(
   tenantId: string,
   dates: string[],
-  employeeIds?: string[]
+  employeeIds?: string[],
+  opts: SummaryOpts = {}
 ): Promise<EmployeeMonthSummary[]> {
   const admin = createAdminSupabase();
   const tr = trace("getMonthlySummary");
@@ -344,7 +354,7 @@ async function buildSummaries(
   const narrow = employeeIds && employeeIds.length <= SCOPED_READ_MAX_IDS ? employeeIds : null;
 
   tr.stage("batchQueries");
-  const [{ data: employees }, { data: sites }, { data: shifts }, { data: holidays }, { data: leaves }, { data: otRows }, { data: rosterRows }] = await Promise.all([
+  const [{ data: employees }, { data: sites }, { data: shifts }, { data: holidays }, { data: leaves }, { data: otRows }, { data: rosterRows }, excluded] = await Promise.all([
     employeeQuery,
     admin.from("wfm_sites").select("id, name").eq("tenant_id", tenantId),
     admin.from("wfm_shifts").select("*").eq("tenant_id", tenantId),
@@ -389,11 +399,12 @@ async function buildSummaries(
       if (narrow) q = q.in("employee_id", narrow);
       return q.order("id", { ascending: true }).range(lo, hi);
     }),
+    opts.includeExcluded ? Promise.resolve(new Set<string>()) : reportExcludedIds(admin, tenantId),
   ]);
 
   const rangeFrom = dates[0];
   const rangeTo = dates[dates.length - 1];
-  const employeeRows = (employees ?? []).filter((e) => isEmployeeInRange(e, rangeFrom, rangeTo));
+  const employeeRows = (employees ?? []).filter((e) => isEmployeeInRange(e, rangeFrom, rangeTo) && !excluded.has(e.id as string));
   if (employeeRows.length === 0) return [];
 
   const shiftById = new Map((shifts ?? []).map((s) => [s.id, s]));

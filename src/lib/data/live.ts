@@ -38,6 +38,7 @@ import { getTenderDeskData } from "@/lib/tenderDesk/server";
 import type { TenderDeskData } from "@/lib/tenderDesk/types";
 
 import { readAllPages } from "@/lib/pagedRead";
+import { notInList, reportExcludedIds } from "@/lib/wfm/reportExclusion";
 /**
  * Every read helper below scopes to this tenant explicitly (service-role client
  * + .eq("tenant_id", ...)) rather than relying on RLS/the session JWT's baked-in
@@ -1955,10 +1956,14 @@ export async function getAnalyticsDataLive(opts: { tender?: boolean } = {}): Pro
 
     // Status tiles need counts, not rows: one head-only count per status. Reading every row was a full scan per
     // dashboard open, and silently capped at 1000 rows, so a busy tenant's tiles under-counted.
+    // "Leave out of attendance reports" (0294): those people are in none of these tiles. Fails open (nobody left out).
+    const excluded = await reportExcludedIds(createAdminSupabase(), tenantId);
+    const notExcluded = notInList(excluded);
     const statusCounts = async (table: string, statuses: string[]): Promise<Map<string, number>> =>
       new Map(await Promise.all(statuses.map(async (st): Promise<[string, number]> => {
         let q = supabase.from(table).select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("status", st);
         if (scopedIds) q = q.in("employee_id", scopedIds);
+        if (notExcluded) q = q.not("employee_id", "in", notExcluded);
         const { count } = await q;
         return [st, count ?? 0];
       })));
@@ -1969,9 +1974,9 @@ export async function getAnalyticsDataLive(opts: { tender?: boolean } = {}): Pro
       correctionCounts,
       leaveReqCounts,
       recheckCounts,
-      { data: activeEmployees },
+      { data: activeEmployeeRows },
       { data: sites },
-      { data: leaveRecordRows },
+      { data: leaveRecordAll },
       { data: leaveTypes },
     ] = await Promise.all([
       getWfmLiveBoardSnapshot(tenantId, scopedIds),
@@ -1985,8 +1990,8 @@ export async function getAnalyticsDataLive(opts: { tender?: boolean } = {}): Pro
         ? supabase.from("wfm_sites").select("id, name").eq("tenant_id", tenantId).in("id", scopedSiteIds)
         : supabase.from("wfm_sites").select("id, name").eq("tenant_id", tenantId),
       scopedIds
-        ? supabase.from("wfm_leave_records").select("date_from, date_to, half_day, leave_type_id").eq("tenant_id", tenantId).gte("date_from", yearStart).in("employee_id", scopedIds)
-        : supabase.from("wfm_leave_records").select("date_from, date_to, half_day, leave_type_id").eq("tenant_id", tenantId).gte("date_from", yearStart),
+        ? supabase.from("wfm_leave_records").select("employee_id, date_from, date_to, half_day, leave_type_id").eq("tenant_id", tenantId).gte("date_from", yearStart).in("employee_id", scopedIds)
+        : supabase.from("wfm_leave_records").select("employee_id, date_from, date_to, half_day, leave_type_id").eq("tenant_id", tenantId).gte("date_from", yearStart),
       supabase.from("wfm_leave_types").select("id, name").eq("tenant_id", tenantId),
     ]);
 
@@ -2014,6 +2019,8 @@ export async function getAnalyticsDataLive(opts: { tender?: boolean } = {}): Pro
     wfmLeaveRequestsByStatus = countByStatus(leaveReqCounts, CORR_LABELS);
     wfmRecheckByStatus = countByStatus(recheckCounts, RECHECK_LABELS);
 
+    const activeEmployees = (activeEmployeeRows ?? []).filter((e) => !excluded.has(e.id as string));
+    const leaveRecordRows = (leaveRecordAll ?? []).filter((r) => !excluded.has(r.employee_id as string));
     const siteNameById = new Map((sites ?? []).map((s) => [s.id as string, s.name as string]));
     const headcountMap = new Map<string, number>();
     for (const e of activeEmployees ?? []) {

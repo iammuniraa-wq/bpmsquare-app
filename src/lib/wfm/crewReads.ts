@@ -5,6 +5,7 @@ import type { AttendanceConfigLike, AttendanceReads, PunchFlagRow, SiteInfoLike,
 import { flagRowsFromEvents, type EventLike } from "./punchFlags";
 import { getSummaryForRange } from "./monthlySummary";
 import { getWfmConfig } from "./server";
+import { reportExcludedIds } from "./reportExclusion";
 
 // What the Attendance Anomalies agent reads from WFM (docs/design/nova-crew-agents.md section 3.4). Every function here takes (admin, tenantId): the admin client
 // bypasses RLS, so EVERY query carries .eq("tenant_id", tenantId). Nothing returned carries a name, a code, a coordinate or a selfie path: people are ids
@@ -98,7 +99,9 @@ export function attendanceReads(admin: SupabaseClient, tenantId: string): Attend
         const { data: active } = await admin.from("employees").select("id").eq("tenant_id", tenantId).eq("status", "active").in("id", extra.slice(i, i + 200));
         for (const r of (active ?? []) as { id: string }[]) ids.add(r.id);
       }
-      return [...ids].sort();
+      // "Leave out of attendance reports": not watched for anomalies either.
+      const excluded = await reportExcludedIds(admin, tenantId);
+      return [...ids].filter((id) => !excluded.has(id)).sort();
     },
     async getSummaryForRange(from, to, employeeIds) {
       const rows = await getSummaryForRange(tenantId, from, to, employeeIds);

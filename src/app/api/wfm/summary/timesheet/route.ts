@@ -35,7 +35,11 @@ export async function GET(request: NextRequest) {
   }
   const admin = createAdminSupabase();
 
-  const summaries = await getMonthlySummary(tenantId, month, employeeId !== null ? [employeeId] : scopeIds(scope));
+  const summaries = await getMonthlySummary(
+    tenantId, month, employeeId !== null ? [employeeId] : scopeIds(scope),
+    // Only "My timesheet" keeps someone left out of attendance reports; "Download all" never does.
+    { includeExcluded: employeeId !== null && employeeId === scope.selfEmployeeId },
+  );
   if (employeeId !== null && summaries.length === 0) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const workbook = new ExcelJS.Workbook();

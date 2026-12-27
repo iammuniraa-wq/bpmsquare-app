@@ -17,6 +17,9 @@ import { groupSpans, type Span } from "@/lib/wfm/rosterSpans";
 import { isEmployeeActiveOn, localToday, statusLabel } from "@/lib/wfm/obsolete";
 import ShowOlder from "@/components/wfm/ShowOlder";
 import ProfilePhotoControl from "@/components/wfm/ProfilePhotoControl";
+import InfoTip from "@/components/ui/InfoTip";
+import { useUserRole } from "@/lib/tenant-context";
+import { EXCLUDE_TIP } from "@/lib/wfm/reportExclusionTips";
 import type {
   WfmShift, WfmSite, CorrectionIssue, WfmCorrectionRequest, WfmLeaveRequest, WfmRecheckRequest,
 } from "@/lib/wfm/types";
@@ -46,6 +49,7 @@ type Profile = {
   supervisor_id: string | null; consent_recorded_at: string | null;
   custom_data?: Record<string, unknown> | null;
   photo_v?: number | null; photo_enabled?: boolean;
+  exclude_from_reports?: boolean;
   wfm_shifts: { id: string; name: string; start_time: string; end_time: string; is_night_shift: boolean } | { id: string; name: string; start_time: string; end_time: string; is_night_shift: boolean }[] | null;
   wfm_sites: { id: string; name: string } | { id: string; name: string }[] | null;
   supervisor: Person | null;
@@ -136,6 +140,7 @@ export default function EmployeeHubClient({ employeeId, initialProfile = null, i
   } | null;
 }) {
   const router = useRouter();
+  const isAdmin = useUserRole() === "admin";
   const [tab, setTab] = useUrlTab(TABS.map((t) => t.key)) as [Tab, (id: string) => void];
   const [month, setMonth] = useState(initialProfile?.month ?? thisMonth());
 
@@ -270,6 +275,24 @@ export default function EmployeeHubClient({ employeeId, initialProfile = null, i
       if (!res.ok) { setActionError(json.error ?? "Could not save"); return; }
       setEditing(false);
       await loadCore(month);
+    } catch {
+      setActionError("Network error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Saved on its own (admin only, server-checked), so it never rides along with a supervisor's edit.
+  async function saveExclude(value: boolean) {
+    setBusy(true);
+    setActionError("");
+    try {
+      const res = await fetch(`/api/wfm/employees/${employeeId}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ exclude_from_reports: value }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) { setActionError(json.error ?? "Could not save"); return; }
+      setProfile((p) => (p ? { ...p, exclude_from_reports: value } : p));
     } catch {
       setActionError("Network error");
     } finally {
@@ -510,6 +533,24 @@ export default function EmployeeHubClient({ employeeId, initialProfile = null, i
                 <option value="inactive">Obsolete</option>
               </select>
             </div>
+            {isAdmin && (
+              <div>
+                <span style={{ ...lbl, display: "inline-flex", alignItems: "center", gap: 4 }}>
+                  Attendance reports
+                  <InfoTip label="Leave out of attendance reports">{EXCLUDE_TIP}</InfoTip>
+                </span>
+                <label style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 40, fontSize: 13, color: c.ink, cursor: busy ? "default" : "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={!!profile.exclude_from_reports}
+                    disabled={busy}
+                    onChange={(e) => saveExclude(e.target.checked)}
+                    style={{ width: 18, height: 18 }}
+                  />
+                  Leave out of attendance reports
+                </label>
+              </div>
+            )}
             <div style={{ display: "flex", alignItems: "flex-end" }}>
               <button style={{ ...btnPrimary, opacity: busy ? 0.6 : 1 }} disabled={busy} onClick={saveEdit}>{busy ? "Saving…" : "Save"}</button>
             </div>

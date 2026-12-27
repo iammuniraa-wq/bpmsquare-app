@@ -7,6 +7,7 @@ import type { EmployeeMonthSummary } from "./monthlySummary";
 import { inRangeOrFilter, isEmployeeInRange, obsoleteLabel } from "./obsolete";
 import { sortTimesheetPeople, type TimesheetInput } from "./timesheetModel";
 import type { WfmScope } from "./scope";
+import { reportExcludedIds } from "./reportExclusion";
 
 type Admin = ReturnType<typeof createAdminSupabase>;
 
@@ -52,7 +53,7 @@ export type TimesheetPerson = {
  */
 export async function listSummaryEmployees(admin: Admin, tenantId: string, dates: string[], employeeIds?: string[]): Promise<TimesheetPerson[]> {
   if (employeeIds && employeeIds.length === 0) return [];
-  const [{ data: employees }, { data: sites }] = await Promise.all([
+  const [{ data: employees }, { data: sites }, excluded] = await Promise.all([
     readAllPages((lo, hi) => {
       let q = admin
         .from("employees")
@@ -63,10 +64,12 @@ export async function listSummaryEmployees(admin: Admin, tenantId: string, dates
       return q.order("id", { ascending: true }).range(lo, hi);
     }),
     admin.from("wfm_sites").select("id, name").eq("tenant_id", tenantId),
+    // "Leave out of attendance reports": the list (and so "Download all" and the pager) never holds them.
+    reportExcludedIds(admin, tenantId),
   ]);
   const siteById = new Map(((sites ?? []) as { id: string; name: string }[]).map((s) => [s.id, s.name]));
   return (employees ?? [])
-    .filter((e) => isEmployeeInRange(e, dates[0], dates[dates.length - 1]))
+    .filter((e) => isEmployeeInRange(e, dates[0], dates[dates.length - 1]) && !excluded.has(e.id as string))
     .map((e) => ({
       employee_id: e.id as string,
       employee_code: (e.employee_code as string | null) ?? null,

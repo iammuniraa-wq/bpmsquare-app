@@ -31,7 +31,8 @@ export async function GET(request: NextRequest) {
 
   const admin = createAdminSupabase();
   const [summaries, people, photos] = await Promise.all([
-    getMonthlySummary(tenantId, month, [employeeId]),
+    // "My timesheet" still opens for someone left out of attendance reports; a colleague who is left out does not.
+    getMonthlySummary(tenantId, month, [employeeId], { includeExcluded: employeeId === scope.selfEmployeeId }),
     listSummaryEmployees(admin, tenantId, daysInMonth(month), scopeIds(scope)),
     readPhotoVersions(admin, tenantId, [employeeId]).catch(() => null),
   ]);
