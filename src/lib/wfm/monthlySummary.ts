@@ -215,7 +215,7 @@ async function fetchAllPresenceEvents(
   return all;
 }
 
-function daysInMonth(yearMonth: string): string[] {
+export function daysInMonth(yearMonth: string): string[] {
   const [y, m] = yearMonth.split("-").map(Number);
   const count = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return Array.from({ length: count }, (_, i) => `${yearMonth}-${String(i + 1).padStart(2, "0")}`);

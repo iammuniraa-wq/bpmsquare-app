@@ -1,17 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
 import ExcelJS from "exceljs";
 import { createAdminSupabase } from "@/lib/supabase-server";
-import { requireWfmSupervisor, getWfmConfig } from "@/lib/wfm/server";
+import { requireWfmSupervisor } from "@/lib/wfm/server";
 import { resolveWfmScope } from "@/lib/wfm/scope";
 import { getMonthlySummary } from "@/lib/wfm/monthlySummary";
 import { buildTimesheetWorkbook } from "@/lib/wfm/timesheetWorkbook";
+import { MONTH_RE, scopeIds, timesheetInScope, timesheetInputFor } from "@/lib/wfm/timesheetServer";
 
 export const maxDuration = 60;
 
-const MONTH_RE = /^\d{4}-\d{2}$/;
-
-// GET /api/wfm/summary/timesheet?month=YYYY-MM -- one sheet per person for the month, scoped exactly like the
-// summary screen. Deliberately not on /api/v1: it is a print layout of data the API already serves.
+// GET /api/wfm/summary/timesheet?month=YYYY-MM[&employee_id=] -- one sheet per person for the month, scoped exactly
+// like the summary screen. With employee_id, a workbook holding that person's Summary row and sheet only (404 outside
+// the caller's scope). Deliberately not on /api/v1: it is a print layout of data the API already serves.
 export async function GET(request: NextRequest) {
   let ctx;
   try {
@@ -26,39 +26,28 @@ export async function GET(request: NextRequest) {
   if (!month || !MONTH_RE.test(month)) {
     return NextResponse.json({ error: "month (YYYY-MM) is required" }, { status: 400 });
   }
+  const employeeId = request.nextUrl.searchParams.get("employee_id");
 
   const scope = await resolveWfmScope(ctx);
-  const employeeIds = scope.unrestricted ? undefined : (scope.employeeIds ?? []);
+  if (employeeId !== null && !timesheetInScope(scope, employeeId)) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
   const admin = createAdminSupabase();
 
-  const [summaries, config, { data: tenantRow }] = await Promise.all([
-    getMonthlySummary(tenantId, month, employeeIds),
-    getWfmConfig(admin, tenantId),
-    admin.from("tenants").select("name").eq("id", tenantId).maybeSingle(),
-  ]);
-
-  const projectIds = [...new Set(summaries.flatMap((s) => s.days.flatMap((d) => d.sessions.map((x) => x.project_id))).filter((id): id is string => !!id))];
-  const { data: projects } = projectIds.length
-    ? await admin.from("wfm_projects").select("id, name").eq("tenant_id", tenantId).in("id", projectIds)
-    : { data: [] };
+  const summaries = await getMonthlySummary(tenantId, month, employeeId !== null ? [employeeId] : scopeIds(scope));
+  if (employeeId !== null && summaries.length === 0) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "BPMSquare";
-  buildTimesheetWorkbook(workbook, {
-    summaries,
-    config,
-    label: new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }),
-    tenantName: (tenantRow?.name as string | undefined) ?? "",
-    projectNames: new Map((projects ?? []).map((p) => [p.id as string, p.name as string])),
-    minMinutes: config.timesheet_min_minutes ?? 0,
-    todayKey: new Intl.DateTimeFormat("en-CA", { timeZone: config.timezone }).format(new Date()),
-  });
+  buildTimesheetWorkbook(workbook, await timesheetInputFor(admin, tenantId, month, summaries));
 
+  const one = employeeId !== null ? summaries[0] : null;
+  const suffix = one ? `-${(one.employee_code || one.full_name).replace(/[^A-Za-z0-9_-]+/g, "_")}` : "";
   const buffer = await workbook.xlsx.writeBuffer();
   return new NextResponse(buffer as unknown as BodyInit, {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": `attachment; filename="timesheets-${month}.xlsx"`,
+      "Content-Disposition": `attachment; filename="timesheets-${month}${suffix}.xlsx"`,
     },
   });
 }
