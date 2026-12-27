@@ -427,7 +427,9 @@ export function supabaseStore(db: SupabaseClient, tenantId: string, opts: StoreO
         const first = open[0] ? toJob(open[0]) : undefined;
         if (!mayClaim(first, worker, nowMs)) return null;
         // Two ticks may have read the same row. Only the one whose update still finds it as read (same status, lease end and attempts) gets a row back.
-        const won = rows(await run<unknown[]>(db.from(T.jobs).update({ status: "leased", attempts: first.attempts + 1, not_before: new Date(nowMs + leaseSeconds * 1000).toISOString() })
+        // A server job found still leased was cut off before it could save: counted, so a step that never fits in one call stops instead of running forever.
+        const cut = first.status === "leased" && worker === "server" ? { state: { ...first.state, cut: (first.state.cut ?? 0) + 1 } } : {};
+        const won = rows(await run<unknown[]>(db.from(T.jobs).update({ status: "leased", attempts: first.attempts + 1, not_before: new Date(nowMs + leaseSeconds * 1000).toISOString(), ...cut })
           .eq("tenant_id", tenantId).eq("project_id", projectId).eq("id", first.id).eq("status", first.status).eq("not_before", first.not_before).eq("attempts", first.attempts).select("*")));
         if (won.length) return toJob(won[0]);
       }

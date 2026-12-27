@@ -133,7 +133,7 @@ export async function loadStep(t: Tick, job: JobRow, run: RunRow | null): Promis
     batch = todo.filter((x) => !gone.has(x.id));
     if (!batch.length) return { done: false, state: { cursor: page[page.length - 1].id, rows } };
     // Saved before anything is sent: if the answer never arrives, the job still knows which records it was.
-    const noted: RState = { cursor, rows, ids: batch.map((x) => x.id) };
+    const noted: RState = { cursor, rows, ids: batch.map((x) => x.id), ...(state.cut ? { cut: state.cut } : {}) };
     await t.store.finishJob(job.id, { status: "leased", state: noted, not_before: isoAfter(t.deps, LEASE_S * 1000) });
     // Stop may have been pressed while this step prepared the batch; nothing more goes out then.
     if (!(await t.store.runs(pid)).some((x) => x.id === r.id && x.status === "running")) return { done: false, state: noted };

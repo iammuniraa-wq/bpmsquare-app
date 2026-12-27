@@ -396,7 +396,8 @@ export type TotalRow = { tenant_id: string; project_id: string; run_id: string |
 export const JOB_KINDS = ["companies", "schema", "currency", "read", "control", "target_values", "check", "company", "load", "poll", "totals", "finish", "evidence", "item"] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 export type JobStatus = "queued" | "leased" | "done" | "failed" | "stopped";
-export type JobState = { cursor?: string | null; ticket?: string | null; ids?: string[]; rows?: number; last_seq?: number };
+/** `cut`: how often in a row a server step of this job was cut off before it could save (its lease ran out); the store counts it on claim. */
+export type JobState = { cursor?: string | null; ticket?: string | null; ids?: string[]; rows?: number; last_seq?: number; cut?: number };
 export type JobRow = {
   id: string; tenant_id: string; project_id: string; run_id: string | null; seq: number; kind: JobKind;
   /** Who does it: our server, or the bridge program. */
@@ -457,7 +458,7 @@ export interface Store {
   addJobs(jobs: NewJob[]): Promise<void>;
   jobs(projectId: string, q?: { run_id?: string | null; status?: JobStatus[] }): Promise<JobRow[]>;
   /** The first unfinished job of the project in seq order, when it is due and belongs to this worker; leased for leaseSeconds. A job whose lease ran out is due again.
-   *  Claiming adds 1 to `attempts`; the row returned shows the new count.
+   *  Claiming adds 1 to `attempts`; the row returned shows the new count. Claiming a server job whose lease ran out also adds 1 to `state.cut`.
    *  Null: nothing to do for this worker now. Jobs run strictly one after another, except "poll": a poll that is not due lets no later job pass. */
   claimJob(projectId: string, worker: "server" | "bridge", leaseSeconds: number): Promise<JobRow | null>;
   /** status "queued" with not_before = try again then. */

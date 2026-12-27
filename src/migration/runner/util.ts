@@ -18,6 +18,9 @@ export const WRITE_PAGE = 500;
 export const POLL_WAIT_MS = 3000;
 export const RETRY_BASE_MS = 15_000;
 export const MAX_TRIES = 6;
+/** A server step cut off this often in a row (its call ended before it saved) is given up. */
+export const MAX_CUTS = 3;
+export const CUT_LINE = `The step did not finish within the server's time limit ${MAX_CUTS} times in a row.`;
 /** Seconds to wait after a 429 that names no time (docs/design/migration-2050.md 5.3). */
 export const DEFAULT_WAIT_S = 30;
 /** No new step is started with less than this left of the budget. */

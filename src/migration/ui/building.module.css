@@ -205,6 +205,9 @@
 .recTable th, .recTable td { padding: 8px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .recTable thead th { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
 .recKey { font-weight: 600; }
+/* A key reads as one word: the table scrolls sideways before a code such as SRP15 breaks letter by letter. */
+.recTable .recKey { white-space: nowrap; overflow-wrap: normal; }
+.recTable .recKey .refusal { white-space: normal; }
 .refusal { display: block; margin-top: 2px; color: var(--redink); font-weight: 400; }
 .empty { margin: 8px 0; color: var(--muted); }
 

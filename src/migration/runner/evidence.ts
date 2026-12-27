@@ -13,7 +13,7 @@ import type { ModuleDef, StepDef, StepExtra } from "../modules/types";
 import { paced } from "../online/pace";
 import { countList, readList } from "./lists";
 import type { RState, StepResult, Tick } from "./util";
-import { DEFAULT_WAIT_S, StepError } from "./util";
+import { CUT_LINE, DEFAULT_WAIT_S, MAX_CUTS, StepError } from "./util";
 
 // The reading job (section 5.1 of docs/design/migration-2050.md): one job per set-up list, in three small phases that each resume where they stopped:
 // fields (the field list and the name of the list), source (the source company's records), target (what each target company holds now).
@@ -65,6 +65,10 @@ export async function evidenceStep(t: Tick, job: JobRow): Promise<StepResult> {
     return { done: true };
   };
   const next = (to: (typeof PHASES)[number]): StepResult => ({ done: false, state: { ...state, phase: to } });
+  if ((state.cut ?? 0) >= MAX_CUTS) {
+    await markList(store, t.project.id, def.id, step.id, { found: false, message: CUT_LINE, at: now });
+    return finish(false, CUT_LINE);
+  }
   try {
     return await run(t, store, def, step, state, phase, single, finish, next, now);
   } catch (e) {
@@ -197,6 +201,11 @@ async function assistStep(t: Tick, store: ModuleStore, def: ModuleDef, step: Ext
   const codes = p.options.copy_targets?.length ? p.options.copy_targets.map((c) => c.code) : (await t.store.companies(p.id)).filter((c) => c.mode !== "skip").map((c) => c.new_code);
   const ref = assist.check?.kind === "refs" ? refItem(p, assist.check.item) : null;
   const list = { set: read.set, scope: read.scope ?? ("co" as const), select: read.fields ?? [] };
+  if ((state.cut ?? 0) >= MAX_CUTS) {
+    await keep(t, store, def, step, item, { source: null, target: null, missing: [], at: now, ok: null, message: CUT_LINE });
+    await touchReading(store, p.id, (r) => ({ ...r, done: r.done + 1 }), now);
+    return { done: true };
+  }
   try {
     const rowsOf = async (r: SystemRole, q: typeof list, company: string): Promise<CompanyRows["rows"]> => readList(adapter, await clientOf(t, r), { ...q, company });
     const fromSource = !!sourceCode && (start === "copy" || (start === "move" && p.source_type === "fo"));

@@ -286,6 +286,7 @@ export function memoryStore(tenantId: string, options: MemoryOptions = {}): Memo
       const nowMs = now().getTime();
       const first = mine(w.jobs, projectId).filter((j) => j.status === "queued" || j.status === "leased").sort((a, b) => a.seq - b.seq)[0];
       if (!mayClaim(first, worker, nowMs)) return null;
+      if (first.status === "leased" && worker === "server") first.state = { ...first.state, cut: (first.state.cut ?? 0) + 1 };
       first.status = "leased";
       first.attempts += 1;
       first.not_before = new Date(nowMs + leaseSeconds * 1000).toISOString();
