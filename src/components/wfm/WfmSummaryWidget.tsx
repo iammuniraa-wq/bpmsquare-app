@@ -16,10 +16,10 @@ const PAGE_SIZE = 10;
  * Attendance summary on the dashboard, for a supervisor.
  *
  * The figures and the Excel file already existed on /wfm/summary; what was
- * missing was seeing them without going and looking. Both views come from
- * ONE fetch of /api/wfm/summary -- the month payload already carries each
- * employee's `days`, so the daily view is a projection of it rather than a
- * second round trip, and switching Today/Month costs nothing.
+ * missing was seeing them without going and looking. The month view asks
+ * /api/wfm/summary for totals only, and the day view for that one date
+ * (from=to=day): each is a small payload, where one month of every
+ * employee's days was about 2 MB (2026-12-27).
  *
  * That route is supervisor-gated and scope-aware (resolveWfmScope), so a
  * site supervisor sees their own subtree here exactly as they do on the
@@ -49,7 +49,8 @@ type Summary = {
   employee_code: string | null;
   full_name: string;
   site_name: string | null;
-  days: DayRecord[];
+  /** Only on the day view's payload (a one-day range). */
+  days?: DayRecord[];
   totals: {
     days_present: number; absent_days: number; working_minutes: number;
     late_marks: number; ot_minutes: number; ot_amount: number;
@@ -89,11 +90,11 @@ export default function WfmSummaryWidget() {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<"day" | "month">("day");
   const [month, setMonth] = useState(thisMonth());
-  // The daily view is any date, not just today -- the month payload already
-  // carries every employee's days, so picking a date inside the loaded month
-  // is a free client-side projection; another month triggers one fetch.
+  // The daily view is any date, not just today; each date is one small fetch.
   const [day, setDay] = useState(today());
-  const [rows, setRows] = useState<Summary[] | null>(null);
+  const [monthData, setMonthData] = useState<Summary[] | null>(null);
+  const [dayData, setDayData] = useState<Summary[] | null>(null);
+  const rows = view === "day" ? dayData : monthData;
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   // The summary route is supervisor-only. Somebody without that role has no
@@ -101,8 +102,8 @@ export default function WfmSummaryWidget() {
   // just isn't for them, so it removes itself.
   const [forbidden, setForbidden] = useState(false);
   const [page, setPage] = useState(1);
-  // Filters. Applied client-side on the payload already loaded -- the month
-  // fetch carries every employee's days, so narrowing costs no round trip.
+  // Filters. Applied client-side on the payload already loaded, so narrowing
+  // costs no round trip.
   const [query, setQuery] = useState("");
   const [siteFilter, setSiteFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<DayStatus | "">("");
@@ -115,11 +116,11 @@ export default function WfmSummaryWidget() {
     try { setOpen(localStorage.getItem(OPEN_KEY) === "1"); } catch { /* private mode */ }
   }, []);
 
-  const load = useCallback(async (m: string) => {
+  const load = useCallback(async (url: string, set: (rows: Summary[]) => void) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/wfm/summary?month=${m}`);
+      const res = await fetch(url);
       if (res.status === 403) { setForbidden(true); return; }
       // Status first, body second. A 500/504 from the platform returns an HTML
       // error page, so parsing before checking made res.json() throw and every
@@ -135,7 +136,7 @@ export default function WfmSummaryWidget() {
         return;
       }
       const json = await res.json();
-      setRows(json.employees ?? []);
+      set(json.employees ?? []);
     } catch {
       setError("Could not reach the server");
     } finally {
@@ -145,7 +146,11 @@ export default function WfmSummaryWidget() {
 
   // Fetched only once opened -- a collapsed widget shouldn't cost a query on
   // every dashboard load.
-  useEffect(() => { if (open && rows === null) void load(month); }, [open, rows, month, load]);
+  useEffect(() => {
+    if (!open) return;
+    if (view === "day" && dayData === null) void load(`/api/wfm/summary?from=${day}&to=${day}`, setDayData);
+    if (view === "month" && monthData === null) void load(`/api/wfm/summary?month=${month}&detail=totals`, setMonthData);
+  }, [open, view, day, month, dayData, monthData, load]);
 
   function toggle() {
     setOpen((v) => {
@@ -156,14 +161,15 @@ export default function WfmSummaryWidget() {
 
   function changeMonth(m: string) {
     setMonth(m);
-    setRows(null);
+    setMonthData(null);
     setPage(1);
-    void load(m);
   }
 
   function changeDay(d: string) {
     if (!d) return;
     setDay(d);
+    setDayData(null);
+    setPage(1);
     const m = d.slice(0, 7);
     if (m !== month) changeMonth(m);
   }
@@ -182,7 +188,7 @@ export default function WfmSummaryWidget() {
 
   const dayRows = (rows ?? [])
     .filter(matchesEmployee)
-    .map((r) => ({ emp: r, day: r.days.find((d) => d.date === day) }))
+    .map((r) => ({ emp: r, day: (r.days ?? []).find((d) => d.date === day) }))
     .filter((x): x is { emp: Summary; day: DayRecord } => !!x.day)
     .filter((x) => !statusFilter || dayStatusOf(x.day) === statusFilter)
     .sort((a, b) => byName(a.emp.full_name, b.emp.full_name));
@@ -197,7 +203,7 @@ export default function WfmSummaryWidget() {
   const presentStatuses = [...new Set(
     (rows ?? [])
       .filter(matchesEmployee)
-      .map((r) => r.days.find((d) => d.date === day))
+      .map((r) => (r.days ?? []).find((d) => d.date === day))
       .filter((d): d is DayRecord => !!d)
       .map(dayStatusOf)
   )];
@@ -373,7 +379,7 @@ export default function WfmSummaryWidget() {
             {filtersOn && (
               <span style={{ fontSize: 11.5, color: c.hint }}>
                 {listTotal} of {view === "day"
-                  ? (rows ?? []).filter((r) => r.days.some((d) => d.date === day)).length
+                  ? (rows ?? []).filter((r) => (r.days ?? []).some((d) => d.date === day)).length
                   : (rows ?? []).length} shown
               </span>
             )}

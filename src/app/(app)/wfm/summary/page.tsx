@@ -3,6 +3,7 @@ import { requireFeature } from "@/lib/tenant";
 import { requireWfmSupervisorPage, requireWfm, getWfmConfig } from "@/lib/wfm/server";
 import { resolveWfmScope } from "@/lib/wfm/scope";
 import { getMonthlySummary } from "@/lib/wfm/monthlySummary";
+import { summaryTotalsRow } from "@/lib/wfm/summaryAggregates";
 import { createAdminSupabase } from "@/lib/supabase-server";
 import PageHeader from "@/components/PageHeader";
 import TabTitle from "@/components/TabTitle";
@@ -27,9 +28,11 @@ export default async function WfmSummaryPage() {
       timeZone: config.timezone, year: "numeric", month: "2-digit",
     }).format(new Date()).slice(0, 7);
     const scope = await resolveWfmScope(ctx);
-    const employees = await getMonthlySummary(
+    // Totals only: the day records were about 2 MB a month and went to the
+    // browser twice (RSC payload + hydration) for a table of ten rows.
+    const employees = (await getMonthlySummary(
       ctx.tenantId, month, scope.unrestricted ? undefined : (scope.employeeIds ?? [])
-    );
+    )).map(summaryTotalsRow);
     initial = { month, employees, deduct_breaks: config.deduct_breaks } as Initial;
   } catch {
     initial = null;
