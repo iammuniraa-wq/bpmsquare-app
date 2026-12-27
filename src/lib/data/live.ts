@@ -1953,26 +1953,31 @@ export async function getAnalyticsDataLive(opts: { tender?: boolean } = {}): Pro
     const scopedIds = wfmScope.unrestricted ? null : (wfmScope.employeeIds ?? []);
     const scopedSiteIds = wfmScope.unrestricted ? null : wfmScope.siteIds;
 
+    // Status tiles need counts, not rows: one head-only count per status. Reading every row was a full scan per
+    // dashboard open, and silently capped at 1000 rows, so a busy tenant's tiles under-counted.
+    const statusCounts = async (table: string, statuses: string[]): Promise<Map<string, number>> =>
+      new Map(await Promise.all(statuses.map(async (st): Promise<[string, number]> => {
+        let q = supabase.from(table).select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("status", st);
+        if (scopedIds) q = q.in("employee_id", scopedIds);
+        const { count } = await q;
+        return [st, count ?? 0];
+      })));
+    const CORR_LABELS = { pending: "Pending", approved: "Approved", rejected: "Rejected" };
+    const RECHECK_LABELS = { pending: "Pending", responded: "Responded", resolved: "Resolved", dismissed: "Dismissed" };
     const [
       snapshot,
-      { data: correctionRows },
-      { data: leaveReqRows },
-      { data: recheckRows },
+      correctionCounts,
+      leaveReqCounts,
+      recheckCounts,
       { data: activeEmployees },
       { data: sites },
       { data: leaveRecordRows },
       { data: leaveTypes },
     ] = await Promise.all([
       getWfmLiveBoardSnapshot(tenantId, scopedIds),
-      scopedIds
-        ? supabase.from("wfm_correction_requests").select("status").eq("tenant_id", tenantId).in("employee_id", scopedIds)
-        : supabase.from("wfm_correction_requests").select("status").eq("tenant_id", tenantId),
-      scopedIds
-        ? supabase.from("wfm_leave_requests").select("status").eq("tenant_id", tenantId).in("employee_id", scopedIds)
-        : supabase.from("wfm_leave_requests").select("status").eq("tenant_id", tenantId),
-      scopedIds
-        ? supabase.from("wfm_recheck_requests").select("status").eq("tenant_id", tenantId).in("employee_id", scopedIds)
-        : supabase.from("wfm_recheck_requests").select("status").eq("tenant_id", tenantId),
+      statusCounts("wfm_correction_requests", Object.keys(CORR_LABELS)),
+      statusCounts("wfm_leave_requests", Object.keys(CORR_LABELS)),
+      statusCounts("wfm_recheck_requests", Object.keys(RECHECK_LABELS)),
       scopedIds
         ? supabase.from("employees").select("id, site_id, wfm_role, employment_type").eq("tenant_id", tenantId).eq("status", "active").in("id", scopedIds)
         : supabase.from("employees").select("id, site_id, wfm_role, employment_type").eq("tenant_id", tenantId).eq("status", "active"),
@@ -2003,14 +2008,11 @@ export async function getAnalyticsDataLive(opts: { tender?: boolean } = {}): Pro
       }
     }
 
-    const countByStatus = (rows: { status: string }[] | null, labels: Record<string, string>) => {
-      const counts = new Map<string, number>();
-      for (const r of rows ?? []) counts.set(r.status, (counts.get(r.status) ?? 0) + 1);
-      return Object.entries(labels).map(([status, label]) => ({ status, label, count: counts.get(status) ?? 0 }));
-    };
-    wfmCorrectionsByStatus = countByStatus(correctionRows, { pending: "Pending", approved: "Approved", rejected: "Rejected" });
-    wfmLeaveRequestsByStatus = countByStatus(leaveReqRows, { pending: "Pending", approved: "Approved", rejected: "Rejected" });
-    wfmRecheckByStatus = countByStatus(recheckRows, { pending: "Pending", responded: "Responded", resolved: "Resolved", dismissed: "Dismissed" });
+    const countByStatus = (counts: Map<string, number>, labels: Record<string, string>) =>
+      Object.entries(labels).map(([status, label]) => ({ status, label, count: counts.get(status) ?? 0 }));
+    wfmCorrectionsByStatus = countByStatus(correctionCounts, CORR_LABELS);
+    wfmLeaveRequestsByStatus = countByStatus(leaveReqCounts, CORR_LABELS);
+    wfmRecheckByStatus = countByStatus(recheckCounts, RECHECK_LABELS);
 
     const siteNameById = new Map((sites ?? []).map((s) => [s.id as string, s.name as string]));
     const headcountMap = new Map<string, number>();
