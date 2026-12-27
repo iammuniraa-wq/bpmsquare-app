@@ -154,6 +154,41 @@ export async function removeProfilePhoto(admin: SupabaseClient, tenantId: string
   return true;
 }
 
+/**
+ * PNG thumbnails for the timesheet workbook (exceljs embeds PNG/JPEG, not WebP), read from each employee's own folder.
+ * Only people with a photo cost a read; at most `concurrency` at once, each given up after `timeoutMs`, so a hundred
+ * employees cannot stall "Download all". Any failure, or a missing table, just leaves that person out.
+ */
+export async function timesheetPhotos(
+  admin: SupabaseClient, tenantId: string, employeeIds: string[],
+  opts: { concurrency?: number; timeoutMs?: number } = {},
+): Promise<Map<string, Buffer>> {
+  const out = new Map<string, Buffer>();
+  if (employeeIds.length === 0) return out;
+  const { versions } = await readPhotoVersions(admin, tenantId, employeeIds).catch(() => ({ versions: new Map<string, number>() }));
+  const queue = employeeIds.filter((id) => versions.has(id));
+  if (queue.length === 0) return out;
+  const { default: sharp } = await import("sharp");
+  const timeoutMs = opts.timeoutMs ?? 4000;
+  const one = async (id: string) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), timeoutMs); });
+    try {
+      const webp = await Promise.race([readProfilePhoto(admin, tenantId, id, "thumb"), timeout]);
+      if (webp) out.set(id, await sharp(webp, { limitInputPixels: MAX_INPUT_PIXELS }).png().toBuffer());
+    } catch {
+      /* this person's sheet just has no photo */
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  const workers = Array.from({ length: Math.min(opts.concurrency ?? 5, queue.length) }, async () => {
+    for (let id = queue.shift(); id !== undefined; id = queue.shift()) await one(id);
+  });
+  await Promise.all(workers);
+  return out;
+}
+
 /** The stored file for one size, read with the service role from the employee's own folder only. Null when none. */
 export async function readProfilePhoto(
   admin: SupabaseClient, tenantId: string, employeeId: string, size: "thumb" | "full",

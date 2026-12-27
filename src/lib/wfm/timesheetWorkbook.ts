@@ -31,7 +31,7 @@ function put(sheet: ExcelJS.Worksheet, row: number, col: number, value: ExcelJS.
   if (style.fill) cell.fill = style.fill;
 }
 
-function writeEmployee(sheet: ExcelJS.Worksheet, view: TimesheetPersonView, input: TimesheetInput) {
+function writeEmployee(sheet: ExcelJS.Worksheet, view: TimesheetPersonView, input: TimesheetInput, photoId?: number) {
   const pairs = view.pairs;
   const totalCol = 3 + pairs * 3 + 1;
   const lastCol = totalCol + 1;
@@ -53,6 +53,9 @@ function writeEmployee(sheet: ExcelJS.Worksheet, view: TimesheetPersonView, inpu
   sheet.mergeCells(1, 4, 1, lastCol);
   put(sheet, 2, 4, view.counts_line);
   sheet.mergeCells(2, 4, 2, lastCol);
+  // The profile photo floats over the right end of the two header rows (owner decision 2026-12-27). An image, never
+  // a cell value: every value and merge stays as it was.
+  if (photoId !== undefined) sheet.addImage(photoId, { tl: { col: lastCol - 0.7, row: 0.08 }, ext: { width: 36, height: 36 }, editAs: "oneCell" });
 
   const headers = ["Date", "Day", "Project", ...Array.from({ length: pairs }, () => ["Check In", "Check Out", "Time"]).flat(), "Total Working Hours", "Extra / Short"];
   headers.forEach((h, i) => put(sheet, 3, i + 1, h, { fill: HEAD, bold: true }));
@@ -97,7 +100,11 @@ export function timesheetNote(minMinutes: number): string {
   return `Extra / Short is worked time against standard hours; Net is Extra minus Short.${counted} Absent days and days with a missing check-out are listed, not counted as short.`;
 }
 
-export function buildTimesheetWorkbook(workbook: ExcelJS.Workbook, input: TimesheetInput) {
+/**
+ * `photos`: PNG thumbnails by employee id (timesheetPhotos in profilePhoto.ts). Anyone without one simply gets no
+ * image; the cells are the same either way.
+ */
+export function buildTimesheetWorkbook(workbook: ExcelJS.Workbook, input: TimesheetInput, photos?: Map<string, Buffer>) {
   const people = sortTimesheetPeople(input.summaries, input.config);
 
   const taken = new Set<string>();
@@ -119,6 +126,9 @@ export function buildTimesheetWorkbook(workbook: ExcelJS.Workbook, input: Timesh
   people.forEach((person, i) => {
     const view = timesheetPersonView(person, input);
     listRowCells(view.list_row).forEach((v, c) => put(summary, 4 + i, c + 1, v));
-    writeEmployee(workbook.addWorksheet(uniqueSheetName(person.full_name, taken)), view, input);
+    const png = photos?.get(person.employee_id);
+    // exceljs types its buffer as the old global Buffer; the bytes are a PNG either way.
+    const photoId = png ? workbook.addImage({ buffer: png as unknown as ExcelJS.Buffer, extension: "png" }) : undefined;
+    writeEmployee(workbook.addWorksheet(uniqueSheetName(person.full_name, taken)), view, input, photoId);
   });
 }

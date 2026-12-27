@@ -4,7 +4,7 @@ import sharp from "sharp";
 vi.mock("server-only", () => ({}));
 
 const {
-  preparePhoto, readPhotoVersions, storeProfilePhoto, removeProfilePhoto, canManagePhoto, PhotoError, MAX_PHOTO_BYTES,
+  preparePhoto, readPhotoVersions, storeProfilePhoto, removeProfilePhoto, canManagePhoto, PhotoError, MAX_PHOTO_BYTES, timesheetPhotos,
 } = await import("./profilePhoto");
 
 const T = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -100,5 +100,46 @@ describe("who may change or see a photo", () => {
     expect(canManagePhoto({ role: "member", isSupervisor: true, employee: { id: "sup" } }, scope, "e2")).toBe(true);
     expect(canManagePhoto({ role: "member", isSupervisor: true, employee: { id: "sup" } }, scope, "e3")).toBe(false);
     expect(canManagePhoto({ role: "admin", isSupervisor: true, employee: null }, null, "e3")).toBe(true);
+  });
+});
+
+describe("timesheetPhotos (Excel)", () => {
+  function photoAdmin(ids: string[], opts: { missing?: boolean; hang?: string } = {}) {
+    let active = 0;
+    let peak = 0;
+    const thumb = sharp({ create: { width: 96, height: 96, channels: 3, background: "#808080" } }).webp().toBuffer();
+    const from = () => {
+      const f: Record<string, unknown> = {};
+      const b: Record<string, unknown> = {};
+      b.select = () => b;
+      b.eq = (k: string, v: unknown) => { f[k] = v; return b; };
+      b.in = () => b;
+      b.limit = async () => (opts.missing ? { data: null, error: { code: "42P01", message: "missing" } } : { data: ids.map((id) => ({ employee_id: id, updated_at: "2026-12-01T00:00:00Z" })), error: null });
+      b.maybeSingle = async () => ({ data: { storage_path: `${T}/profile-photo/${f.employee_id}/a.webp`, thumb_path: `${T}/profile-photo/${f.employee_id}/a_t.webp` }, error: null });
+      return b;
+    };
+    const download = async (p: string) => {
+      active++; peak = Math.max(peak, active);
+      try {
+        if (opts.hang && p.includes(opts.hang)) await new Promise(() => {});
+        await new Promise((r) => setTimeout(r, 5));
+        return { data: new Blob([new Uint8Array(await thumb)]), error: null };
+      } finally { active--; }
+    };
+    return { client: { from, storage: { from: () => ({ download }) } } as never, peak: () => peak };
+  }
+
+  it("converts to PNG, at most 5 at a time, and skips a hung photo after the timeout", async () => {
+    const ids = Array.from({ length: 23 }, (_, i) => `e${i}`);
+    const a = photoAdmin(ids, { hang: "/e7/" });
+    const out = await timesheetPhotos(a.client, T, [...ids, "nophoto"], { timeoutMs: 200 });
+    expect(out.size).toBe(22);
+    expect(out.has("e7")).toBe(false);
+    expect(a.peak()).toBeLessThanOrEqual(5);
+    expect((await sharp(out.get("e0")!).metadata()).format).toBe("png");
+  });
+
+  it("a missing photo table gives no photos and no error", async () => {
+    expect((await timesheetPhotos(photoAdmin(["e1"], { missing: true }).client, T, ["e1"])).size).toBe(0);
   });
 });
