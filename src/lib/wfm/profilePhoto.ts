@@ -115,11 +115,12 @@ export async function storeProfilePhoto(
   const id = randomUUID();
   const storage_path = `${tenantId}/${PHOTO_FOLDER}/${employeeId}/${id}.webp`;
   const thumb_path = `${tenantId}/${PHOTO_FOLDER}/${employeeId}/${id}_t.webp`;
-  const bucket = admin.storage.from(PHOTO_BUCKET);
-  const put = async (path: string, body: Buffer) => bucket.upload(path, body, { contentType: "image/webp", upsert: false });
+  const dropNew = () => admin.storage.from(PHOTO_BUCKET).remove([storage_path, thumb_path]);
+  const put = async (path: string, body: Buffer) =>
+    admin.storage.from(PHOTO_BUCKET).upload(path, body, { contentType: "image/webp", upsert: false });
   const [a, b] = await Promise.all([put(storage_path, full), put(thumb_path, thumb)]);
   if (a.error || b.error) {
-    await bucket.remove([storage_path, thumb_path]);
+    await dropNew();
     throw new PhotoError("Could not save the photo.", 500);
   }
   const updated_at = new Date().toISOString();
@@ -128,12 +129,12 @@ export async function storeProfilePhoto(
     { onConflict: "employee_id" },
   );
   if (writeErr) {
-    await bucket.remove([storage_path, thumb_path]);
+    await dropNew();
     throw new PhotoError("Could not save the photo.", 500);
   }
   const old = [existing?.storage_path, existing?.thumb_path].filter((p): p is string => ownPath(p, tenantId, employeeId));
   if (old.length > 0) {
-    const { error } = await bucket.remove(old);
+    const { error } = await admin.storage.from(PHOTO_BUCKET).remove(old);
     if (error) console.error("profile photo: old file delete failed:", error.message);
   }
   return { photo_v: Math.floor(new Date(updated_at).getTime() / 1000) };

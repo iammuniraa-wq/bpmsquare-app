@@ -26,6 +26,7 @@ const CALLS: Record<string, { calls: number; how: string }> = {
   "lib/tender/boq/server.ts": { calls: 3, how: "checked" },
   "lib/tender/roomServer.ts": { calls: 5, how: "checked" },
   "lib/wfm/faceEnrollment.ts": { calls: 1, how: "checked" },
+  "lib/wfm/profilePhoto.ts": { calls: 5, how: "checked" },
   "app/api/wfm/cron/retention/route.ts": { calls: 1, how: "own check: isOwnSelfiePath (lib/wfm/retention.ts)" },
   "lib/inbox/purge.ts": { calls: 1, how: "own check: ownsPath; the table has no member policy" },
   "lib/inbox/ingest.ts": { calls: 2, how: "paths built here from the channel's tenant, a new id and the sniffed type" },
