@@ -11,6 +11,7 @@ import { paginate, clampPage } from "@/lib/paginate";
 import { useIsMobile } from "@/lib/useIsMobile";
 import { useCurrency } from "@/lib/tenant-context";
 import { formatMoney } from "@/lib/currency";
+import { addDayCounts, type DayCounts } from "@/lib/wfm/summaryAggregates";
 
 // Scoped smaller than the app-wide DEFAULT_PAGE_SIZE (20) -- this page
 // already has a name/code search box, so fewer rows per page reads cleaner
@@ -51,7 +52,8 @@ type EmployeeSummary = {
   employment_type: "full_time" | "contractor";
   site_id: string | null;
   site_name: string | null;
-  days: DayRecord[];
+  /** Per-status day counts, worked out on the server (detail=totals); the day records come on demand. */
+  day_counts: DayCounts;
   totals: {
     days_present: number;
     absent_days: number;
@@ -246,13 +248,13 @@ function MonthlySection({ title, rows }: { title: string; rows: EmployeeSummary[
 
 // ── Daily view: one row per employee per day, every punch as booked ────────
 
-function DailyEmployee({ emp, deductBreaks, dayFilter }: { emp: EmployeeSummary; deductBreaks: boolean; dayFilter?: string }) {
+function DailyEmployee({ emp, days, deductBreaks, dayFilter }: { emp: EmployeeSummary; days: DayRecord[] | undefined; deductBreaks: boolean; dayFilter?: string }) {
   const [open, setOpen] = useState(false);
   // Only days the employee actually did something on -- a month of empty
   // future/week-off rows per employee would bury the real data. A date
   // filter overrides that: the chosen day is shown even when nothing was
   // booked on it (an empty row IS the answer for that day).
-  const rows = emp.days.filter((d) =>
+  const rows = (days ?? []).filter((d) =>
     dayFilter ? d.date === dayFilter : d.punches > 0 || d.on_leave || d.holiday || d.absent
   );
   // One chosen day auto-expands everyone -- collapsed cards would make the
@@ -331,13 +333,14 @@ function DailyEmployee({ emp, deductBreaks, dayFilter }: { emp: EmployeeSummary;
                   </tr>
                 );
               })}
-              {rows.length === 0 && <tr><td style={{ ...td, color: c.hint }} colSpan={8}>{dayFilter ? "Not on the roster this day." : "No activity this month."}</td></tr>}
+              {!days && <tr><td style={{ ...td, color: c.hint }} colSpan={8}>Loading…</td></tr>}
+              {days && rows.length === 0 && <tr><td style={{ ...td, color: c.hint }} colSpan={8}>{dayFilter ? "Not on the roster this day." : "No activity this month."}</td></tr>}
             </tbody>
-            {!dayFilter && <tfoot>
+            {!dayFilter && days && <tfoot>
               <tr>
                 <td style={{ ...td, fontWeight: 700, color: c.ink }} colSpan={4}>Month total</td>
-                <td style={{ ...td, fontWeight: 700 }}>{fmtHM(emp.days.reduce((s, d) => s + d.break_minutes, 0))}</td>
-                <td style={{ ...td, fontWeight: 700, color: c.muted }}>{fmtHM(emp.days.reduce((s, d) => s + d.gross_minutes, 0))}</td>
+                <td style={{ ...td, fontWeight: 700 }}>{fmtHM(days.reduce((s, d) => s + d.break_minutes, 0))}</td>
+                <td style={{ ...td, fontWeight: 700, color: c.muted }}>{fmtHM(days.reduce((s, d) => s + d.gross_minutes, 0))}</td>
                 <td style={{ ...td, fontWeight: 700, color: c.ink }}>{fmtHM(emp.totals.working_minutes)}</td>
                 <td style={td}></td>
               </tr>
@@ -372,6 +375,7 @@ export default function SummaryClient({ initial = null }: {
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [dayDetail, setDayDetail] = useState<{ month: string; byId: Record<string, DayRecord[]> }>({ month: "", byId: {} });
 
   // When the page server-prefetched the current month, skip the redundant
   // mount fetch -- the table paints from `initial` immediately. Any month
@@ -382,7 +386,7 @@ export default function SummaryClient({ initial = null }: {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`/api/wfm/summary?month=${m}`);
+      const res = await fetch(`/api/wfm/summary?month=${m}&detail=totals`);
       const json = await res.json();
       if (!res.ok) { setError(json.error ?? "Failed to load"); return; }
       setRows(json.employees);
@@ -398,7 +402,7 @@ export default function SummaryClient({ initial = null }: {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`/api/wfm/summary?from=${from}&to=${to}`);
+      const res = await fetch(`/api/wfm/summary?from=${from}&to=${to}&detail=totals`);
       const json = await res.json();
       if (!res.ok) { setError(json.error ?? "Failed to load"); return; }
       setRows(json.employees);
@@ -426,18 +430,7 @@ export default function SummaryClient({ initial = null }: {
   // Where the month's days actually went, across everyone in view -- the
   // proportional read a per-employee totals table can't give at a glance.
   const dayMix = useMemo(() => {
-    const counts = { Present: 0, Late: 0, Absent: 0, Leave: 0, Holiday: 0, "Week off": 0, Incomplete: 0 };
-    for (const emp of rows) {
-      for (const d of emp.days) {
-        if (d.holiday) counts.Holiday++;
-        else if (d.on_leave) counts.Leave++;
-        else if (d.is_week_off) counts["Week off"]++;
-        else if (d.incomplete) counts.Incomplete++;
-        else if (d.absent) counts.Absent++;
-        else if (d.late) counts.Late++;
-        else if (d.punches > 0) counts.Present++;
-      }
-    }
+    const counts = addDayCounts(rows);
     return [
       { label: "Present", value: counts.Present, color: pillar.green.base },
       { label: "Late", value: counts.Late, color: pillar.amber.base },
@@ -481,6 +474,32 @@ export default function SummaryClient({ initial = null }: {
     if (!q) return true;
     return r.full_name.toLowerCase().includes(q) || (r.employee_code ?? "").toLowerCase().includes(q);
   });
+
+  // Day records come only for the ten people on the visible page of the daily view, never for everyone.
+  const dailyPageRows = view === "daily" ? paginate(filtered, clampPage(dailyPage, filtered.length, PAGE_SIZE), PAGE_SIZE) : [];
+  const missingIds = dailyPageRows
+    .map((r) => r.employee_id)
+    .filter((id) => dayDetail.month !== month || !(id in dayDetail.byId))
+    .join(",");
+  useEffect(() => {
+    if (!missingIds) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/wfm/summary?month=${month}&detail=days&ids=${encodeURIComponent(missingIds)}`);
+        const json = await res.json();
+        if (cancelled) return;
+        if (!res.ok) { setError(json.error ?? "Failed to load"); return; }
+        const got: Record<string, DayRecord[]> = {};
+        for (const id of missingIds.split(",")) got[id] = [];
+        for (const e of json.employees as { employee_id: string; days: DayRecord[] }[]) got[e.employee_id] = e.days;
+        setDayDetail((cur) => ({ month, byId: { ...(cur.month === month ? cur.byId : {}), ...got } }));
+      } catch {
+        if (!cancelled) setError("Network error");
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [missingIds, month]);
 
   return (
     <>
@@ -593,8 +612,8 @@ export default function SummaryClient({ initial = null }: {
             Click an employee to see every punch they booked. Total worked ={" "}
             {deductBreaks ? "check-out − check-in − breaks" : "check-out − check-in (breaks not deducted)"}.
           </div>
-          {paginate(filtered, clampPage(dailyPage, filtered.length, PAGE_SIZE), PAGE_SIZE).map((emp) => (
-            <DailyEmployee key={emp.employee_id} emp={emp} deductBreaks={deductBreaks} dayFilter={dayFilter || undefined} />
+          {dailyPageRows.map((emp) => (
+            <DailyEmployee key={emp.employee_id} emp={emp} days={dayDetail.month === month ? dayDetail.byId[emp.employee_id] : undefined} deductBreaks={deductBreaks} dayFilter={dayFilter || undefined} />
           ))}
           {filtered.length === 0 && <div style={{ ...cardStyle, color: c.hint, fontSize: 12.5 }}>No employees.</div>}
           <Pager page={clampPage(dailyPage, filtered.length, PAGE_SIZE)} total={filtered.length} pageSize={PAGE_SIZE} onPage={setDailyPage} />
