@@ -7,7 +7,7 @@ import { assertLeaveOffered, loadLeaveType, monthlyLimitError } from "@/lib/wfm/
 import { ROUTES } from "@/lib/constants";
 import { markObsoleteEmbeds } from "@/lib/wfm/obsolete";
 import type { LeaveRequestStatus } from "@/lib/wfm/types";
-
+import { boundList, countOption, listBody, readListParams } from "@/lib/wfm/pagedList";
 
 // Capped per route, not via vercel.json. That config carried
 // "src/app/api/wfm/**": { maxDuration: 60 } from 2026-10-03 and it never
@@ -34,6 +34,7 @@ export async function GET(request: NextRequest) {
   }
   const { supabase, tenantId, employee, isSupervisor } = ctx;
   const status = request.nextUrl.searchParams.get("status");
+  const lp = readListParams(request.nextUrl.searchParams, { pending: status === "pending" });
   const employeeIdParam = request.nextUrl.searchParams.get("employee_id");
 
   let query = supabase
@@ -41,7 +42,8 @@ export async function GET(request: NextRequest) {
     .select(
       isSupervisor
         ? "*, employees(first_name, last_name, employee_code, status, employment_type), wfm_leave_types(name, category)"
-        : "*, wfm_leave_types(name, category)"
+        : "*, wfm_leave_types(name, category)",
+      countOption(lp)
     )
     .eq("tenant_id", tenantId)
     .order("created_at", { ascending: false });
@@ -60,9 +62,11 @@ export async function GET(request: NextRequest) {
     query = query.eq("status", status);
   }
 
-  const { data, error } = await query;
+  query = boundList(query, lp, "created_at", ["pending"]);
+
+  const { data, error, count } = await query;
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json(markObsoleteEmbeds(data ?? []));
+  return NextResponse.json(listBody(markObsoleteEmbeds(data ?? []), count, lp));
 }
 
 // POST /api/wfm/leave-requests — an employee requests leave. Never writes

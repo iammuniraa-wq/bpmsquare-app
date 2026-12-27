@@ -3,6 +3,7 @@ import { createAdminSupabase } from "@/lib/supabase-server";
 import { canApproveFor } from "@/lib/wfm/scope";
 import { requireWfmSupervisor } from "@/lib/wfm/server";
 import { wfmLeaveRecordsPayload } from "@/lib/wfm/bootstrap";
+import { readListParams } from "@/lib/wfm/pagedList";
 import { resolveWfmScope } from "@/lib/wfm/scope";
 import { assertLeaveOffered, loadLeaveType, monthlyLimitError } from "@/lib/wfm/leaveServer";
 
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest) {
   try {
     const scope = await resolveWfmScope(ctx);
     return NextResponse.json(
-      await wfmLeaveRecordsPayload(ctx.supabase, ctx.tenantId, request.nextUrl.searchParams.get("employee_id"), scope)
+      await wfmLeaveRecordsPayload(ctx.supabase, ctx.tenantId, request.nextUrl.searchParams.get("employee_id"), scope, readListParams(request.nextUrl.searchParams).since)
     );
   } catch (e: unknown) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });

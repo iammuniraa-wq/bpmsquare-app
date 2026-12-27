@@ -10,6 +10,7 @@ import { buildEmployeeHubProfile } from "@/lib/wfm/employeeHub";
 import TabTitle from "@/components/TabTitle";
 import ExternalRecordSlot from "@/components/ExternalRecordSlot";
 import EmployeeHubClient from "./EmployeeHubClient";
+import { historyCutoff } from "@/lib/wfm/pagedList";
 
 export default async function WfmEmployeeHubPage({ params }: { params: Promise<{ id: string }> }) {
   await requireWorkcenterView("wfm");
@@ -53,10 +54,11 @@ export default async function WfmEmployeeHubPage({ params }: { params: Promise<{
     safe(wfmSitesPayload(supabase, tenantId)),
     safe(wfmEmployeesPayload(supabase, tenantId)),
     safe(wfmRosterPayload(supabase, tenantId, from, to, id)),
-    safe(wfmCorrectionsPayload(supabase, tenantId, { employeeId: id })),
-    safe(wfmLeaveRequestsPayload(supabase, tenantId, { employeeId: id })),
-    safe(wfmLeaveRecordsPayload(supabase, tenantId, id)),
-    safe(wfmRecheckPayload(supabase, tenantId, { employeeId: id })),
+    // History shows the last 12 months; "Show older" on the hub loads the rest.
+    safe(wfmCorrectionsPayload(supabase, tenantId, { employeeId: id, since: historyCutoff() })),
+    safe(wfmLeaveRequestsPayload(supabase, tenantId, { employeeId: id, since: historyCutoff() })),
+    safe(wfmLeaveRecordsPayload(supabase, tenantId, id, undefined, historyCutoff())),
+    safe(wfmRecheckPayload(supabase, tenantId, { employeeId: id, since: historyCutoff() })),
   ]);
 
   // Lists seed only when the whole set is present -- the client's seeded path

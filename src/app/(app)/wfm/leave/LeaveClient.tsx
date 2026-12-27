@@ -15,6 +15,7 @@ import InfoTip from "@/components/ui/InfoTip";
 import { leavePayLabel, leaveRuleFor } from "@/lib/wfm/typeRules";
 import { TYPE_RULE_TIPS } from "@/app/(app)/settings/workforce/tips";
 import type { WfmTypeRules } from "@/lib/constants";
+import ShowOlder from "@/components/wfm/ShowOlder";
 
 type LeaveType = { id: string; name: string; category: "paid" | "unpaid" | "half_day"; active: boolean; annual_quota: number; paid_days_per_month?: number | null };
 type LeaveRecord = {
@@ -54,6 +55,8 @@ export default function LeaveClient({ initial = null, typeRules = {}, employment
   const [requests, setRequests] = useState<LeaveRequestRow[]>(initial?.requests ?? []);
   const serverSeeded = useRef(initial != null);
   const [requestFilter, setRequestFilter] = useState<"pending" | "all">("pending");
+  // Requests ("All") and records hold the last 12 months (server-side); "Show older" loads the rest.
+  const [older, setOlder] = useState(false);
   const [requestQuery, setRequestQuery] = useState("");
   const [requestPage, setRequestPage] = useState(1);
   const [recordPage, setRecordPage] = useState(1);
@@ -67,14 +70,14 @@ export default function LeaveClient({ initial = null, typeRules = {}, employment
 
   const load = useCallback(async () => {
     const [t, r, e, q] = await Promise.all([
-      fetch("/api/wfm/leave-types"), fetch("/api/wfm/leave-records"), fetch("/api/wfm/employees"),
-      fetch(requestFilter === "pending" ? "/api/wfm/leave-requests?status=pending" : "/api/wfm/leave-requests"),
+      fetch("/api/wfm/leave-types"), fetch(`/api/wfm/leave-records${older ? "?older=1" : ""}`), fetch("/api/wfm/employees"),
+      fetch(requestFilter === "pending" ? "/api/wfm/leave-requests?status=pending" : `/api/wfm/leave-requests${older ? "?older=1" : ""}`),
     ]);
     if (t.ok) setTypes(await t.json()); else setError((await t.json()).error ?? "Failed to load");
     if (r.ok) setRecords(await r.json());
     if (e.ok) setEmployees(await e.json());
     if (q.ok) setRequests(await q.json());
-  }, [requestFilter]);
+  }, [requestFilter, older]);
 
   useEffect(() => {
     if (serverSeeded.current) { serverSeeded.current = false; return; } // server-rendered bootstrap
@@ -251,6 +254,7 @@ export default function LeaveClient({ initial = null, typeRules = {}, employment
         </div>
         <div style={{ padding: "0 12px 10px" }}>
           <Pager page={rqPage} total={visibleRequests.length} pageSize={DEFAULT_PAGE_SIZE} onPage={setRequestPage} />
+          {requestFilter === "all" && <ShowOlder shown={older} onShow={() => setOlder(true)} />}
         </div>
       </section>
 
@@ -282,6 +286,7 @@ export default function LeaveClient({ initial = null, typeRules = {}, employment
         </table>
         <div style={{ padding: "0 12px 4px" }}>
           <Pager page={rcPage} total={visibleRecords.length} pageSize={DEFAULT_PAGE_SIZE} onPage={setRecordPage} />
+          <ShowOlder shown={older} onShow={() => setOlder(true)} />
         </div>
         <div style={{ padding: 14, borderTop: `1px solid ${c.line}`, background: "var(--panel-2, rgba(127,127,127,0.04))" }}>
           <div style={{ fontSize: 12.5, fontWeight: 700, color: c.ink, marginBottom: 12 }}>Add a leave record directly</div>

@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { scopeEmployeeIds, type WfmScope } from "./scope";
 import { markObsoleteEmbeds } from "./obsolete";
+import { recentOrOpenFilter } from "./pagedList";
 
 import { readAllPages } from "@/lib/pagedRead";
 // Shared payload builders for the WFM screens' bootstrap data -- each one
@@ -152,7 +153,9 @@ export async function wfmLeaveRecordsPayload(
   supabase: SupabaseClient,
   tenantId: string,
   employeeId?: string | null,
-  scope?: WfmScope
+  scope?: WfmScope,
+  /** Leave out records that ended before this date (pagedList.historyCutoff); null/omitted = all. */
+  since?: string | null
 ) {
   let query = supabase
     .from("wfm_leave_records")
@@ -162,6 +165,7 @@ export async function wfmLeaveRecordsPayload(
   const scoped = scope ? scopeEmployeeIds(scope) : null;
   if (scoped) query = query.in("employee_id", scoped);
   if (employeeId) query = query.eq("employee_id", employeeId);
+  if (since) query = query.or(recentOrOpenFilter("date_to", since));
   return markObsoleteEmbeds(orThrow(await query));
 }
 
@@ -169,7 +173,7 @@ export async function wfmLeaveRecordsPayload(
 export async function wfmLeaveRequestsPayload(
   supabase: SupabaseClient,
   tenantId: string,
-  opts: { status?: string | null; employeeId?: string | null; scope?: WfmScope } = {}
+  opts: { status?: string | null; employeeId?: string | null; scope?: WfmScope; since?: string | null } = {}
 ) {
   let query = supabase
     .from("wfm_leave_requests")
@@ -180,6 +184,7 @@ export async function wfmLeaveRequestsPayload(
   if (scoped) query = query.in("employee_id", scoped);
   if (opts.employeeId) query = query.eq("employee_id", opts.employeeId);
   if (opts.status) query = query.eq("status", opts.status);
+  if (opts.since) query = query.or(recentOrOpenFilter("created_at", opts.since, ["pending"]));
   return markObsoleteEmbeds(orThrow(await query));
 }
 
@@ -187,7 +192,7 @@ export async function wfmLeaveRequestsPayload(
 export async function wfmCorrectionsPayload(
   supabase: SupabaseClient,
   tenantId: string,
-  opts: { status?: string | null; employeeId?: string | null } = {}
+  opts: { status?: string | null; employeeId?: string | null; since?: string | null } = {}
 ) {
   let query = supabase
     .from("wfm_correction_requests")
@@ -196,6 +201,7 @@ export async function wfmCorrectionsPayload(
     .order("created_at", { ascending: false });
   if (opts.employeeId) query = query.eq("employee_id", opts.employeeId);
   if (opts.status) query = query.eq("status", opts.status);
+  if (opts.since) query = query.or(recentOrOpenFilter("created_at", opts.since, ["pending"]));
   return markObsoleteEmbeds(orThrow(await query));
 }
 
@@ -203,7 +209,7 @@ export async function wfmCorrectionsPayload(
 export async function wfmRecheckPayload(
   supabase: SupabaseClient,
   tenantId: string,
-  opts: { status?: string | null; employeeId?: string | null } = {}
+  opts: { status?: string | null; employeeId?: string | null; since?: string | null } = {}
 ) {
   let query = supabase
     .from("wfm_recheck_requests")
@@ -212,6 +218,7 @@ export async function wfmRecheckPayload(
     .order("created_at", { ascending: false });
   if (opts.employeeId) query = query.eq("employee_id", opts.employeeId);
   if (opts.status) query = query.eq("status", opts.status);
+  if (opts.since) query = query.or(recentOrOpenFilter("created_at", opts.since, ["pending", "responded"]));
   return markObsoleteEmbeds(orThrow(await query));
 }
 
