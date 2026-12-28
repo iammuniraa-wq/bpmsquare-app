@@ -3,6 +3,7 @@ import { allProbes, LEVELS, LEVEL_BY_ID, levelRows, levelStatus, lockReason, pre
 import { MODULES } from "../modules/defs";
 import { summarise, loadGate } from "../modules/engine";
 import type { ModuleStore } from "../modules/store";
+import type { ModuleDef } from "../modules/types";
 import type { ModuleCard } from "../modules/views";
 import type { ApiDeps } from "./deps";
 import { ApiError, cut, readJson } from "./http";
@@ -54,6 +55,12 @@ async function cards(deps: ApiDeps, p: ProjectRow, store: ModuleStore): Promise<
   return out;
 }
 
+/** A level is done by its modules when every module that was started is done. A module nobody started (fixed assets beside receivables) does not hold it open. */
+export function doneByModules(mods: readonly Pick<ModuleDef, "id" | "available">[], states: ReadonlyMap<string, ModuleCard["state"]>): boolean {
+  const live = mods.filter((m) => m.available && states.get(m.id) !== "not_started");
+  return live.length > 0 && live.every((m) => states.get(m.id) === "done");
+}
+
 export async function buildView(deps: ApiDeps, p: ProjectRow): Promise<BuildView> {
   const store = modulesOf(deps);
   const [saved, marks, states, system] = await Promise.all([store.step(p.id, BUILD, "check"), store.steps(p.id, BUILD), cards(deps, p, store), targetSystem(deps, p)]);
@@ -68,9 +75,9 @@ export async function buildView(deps: ApiDeps, p: ProjectRow): Promise<BuildView
     const marked = marks.find((m) => m.step === levelStep(l.id))?.status === "done";
     const mods = MODULES.filter((m) => l.modules.includes(m.id));
     const built = mods.some((m) => m.available);
-    const doneByModules = built && mods.filter((m) => m.available).every((m) => states.get(m.id) === "done");
+    const byModules = doneByModules(mods, states);
     const rows = check?.levels[l.id] ?? l.probes.map((x): CheckRow => ({ id: x.id, label: x.label, state: "unread", detail: "Not read yet" }));
-    const status = levelStatus(l, rows, { marked: marked || doneByModules, built, prereqsOk });
+    const status = levelStatus(l, rows, { marked: marked || byModules, built, prereqsOk });
     order.push({ id: l.id, label: l.label, done: status === "done" });
     return { id: l.id, label: l.label, note: l.note, status, rows, marked, lock: null, modules: mods.map((m) => ({ id: m.id, label: m.label, available: m.available, state: states.get(m.id) ?? "planned" })) };
   });

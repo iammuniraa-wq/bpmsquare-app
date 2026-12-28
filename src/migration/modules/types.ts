@@ -5,7 +5,7 @@ import type { FloorId } from "./floors";
 // A module is DATA: one definition file the engine reads (defs/). Nothing in the engine, the API or the screens branches on a module's id.
 // Adding AP is a new file in defs/ and a line in defs/index.ts.
 
-export const MODULE_IDS = ["gl", "ar", "ap", "fa", "cash", "pma", "budget"] as const;
+export const MODULE_IDS = ["gl", "ar", "ap", "fa", "cash", "pma", "budget", "inv", "hr", "wf"] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
 /** Where an answer on a screen came from. "doc" always carries a section and a quote; "data" a file and a column; "user" is a person's choice. */

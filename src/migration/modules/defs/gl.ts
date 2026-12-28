@@ -28,6 +28,8 @@ const steps: StepDef[] = [
   e("fnd", FND, { id: "coa", label: "Chart of accounts", entity: "ChartOfAccounts", set: "ChartOfAccounts", keys: ["ChartOfAccounts"], scope: "shared", verified: true }),
   e("fnd", FND, { id: "mac", label: "Main account categories", entity: "MainAccountCategory", set: "MainAccountCategories", keys: ["ReferenceId"], required: ["MainAccountCategory"], scope: "shared", verified: true }),
   { id: "ma", kind: "object", object: "main_accounts", label: "Main accounts", group: FND, floor: "fnd", after: ["gl:coa", "gl:mac"] },
+  // The main accounts read as an item, so another item's account field can be checked against them. Never written: the object step above loads them.
+  e("fnd", FND, { id: "mach", label: "Main accounts in the chart (check)", entity: "MainAccount", set: "MainAccounts", keys: ["ChartOfAccounts", "MainAccountId"], scope: "shared", write: "never", verified: true, after: ["gl:coa"] }),
   e("fnd", FND, { id: "male", label: "Main accounts per company", entity: "MainAccountLegalEntity", set: "MainAccountLegalEntities", keys: ["MainAccountId", "ChartOfAccounts", "LegalEntityId"], scope: CF("LegalEntityId"), verified: true, after: ["gl:ma"] }),
   e("fnd", FND, { id: "dim", label: "Financial dimensions", entity: "DimensionAttribute", set: "DimensionAttributes", keys: ["DimensionName"], required: ["UseValuesFrom"], scope: "shared", verified: true }),
   { id: "dimv", kind: "object", object: "dimension_values", label: "Dimension values", group: FND, floor: "fnd", after: ["gl:dim"] },
@@ -118,6 +120,7 @@ const coverage: CoverageItem[] = [
   L("coa", "Chart of accounts", GLP, { state: "load", step: "coa" }),
   L("mac", "Main account categories", GLP, { state: "load", step: "mac" }),
   L("ma", "Main accounts", GLP, { state: "load", step: "ma" }),
+  L("mach", "Main accounts in the chart (check)", GLP, { state: "load", step: "mach" }),
   L("male", "Main accounts per company", GLP, { state: "load", step: "male" }),
   L("dim", "Financial dimensions", "General ledger > Chart of accounts > Dimensions", { state: "load", step: "dim" }),
   L("dimv", "Dimension values", "General ledger > Chart of accounts > Dimensions", { state: "load", step: "dimv" }),

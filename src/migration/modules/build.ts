@@ -22,14 +22,14 @@ export const LEVELS: readonly LevelDef[] = [
     ],
   },
   {
-    id: "L3", label: "Tax", note: "Sales tax codes and groups.", modules: [], probes: [
+    id: "L3", label: "Tax", note: "Sales tax codes and groups, products and warehouses, people.", modules: ["inv", "hr"], probes: [
       { id: "taxc", label: "Sales tax codes", set: "TaxCodes", company: true },
       { id: "taxg", label: "Sales tax groups", set: "TaxGroups", company: true },
       { id: "itg", label: "Item sales tax groups", set: "TaxItemGroupHeadings", company: true },
     ],
   },
   { id: "L4", label: "Sub-ledgers", note: "Accounts receivable, accounts payable, fixed assets, cash and bank.", modules: ["ar", "ap", "fa", "cash"], probes: [] },
-  { id: "L5", label: "Projects and budgeting", note: "Projects, contracts and budgets.", modules: ["pma", "budget"], probes: [] },
+  { id: "L5", label: "Projects and budgeting", note: "Projects, contracts, approvals and budgets.", modules: ["pma", "budget", "wf"], probes: [] },
 ];
 export const LEVEL_BY_ID = Object.fromEntries(LEVELS.map((l) => [l.id, l])) as Record<LevelId, LevelDef>;
 export const allProbes = (): Probe[] => LEVELS.flatMap((l) => l.probes.map(({ id, set, company }) => ({ id, set, company })));

@@ -66,7 +66,7 @@ describe("what the screen says in words", () => {
   });
 
   it("describes a floor in one sentence", () => {
-    const f = floorCards({ ar: { ready: 12 } })[3];
+    const f = floorCards({ ar: { ready: 12 } }).find((x) => x.id === "ar")!;
     expect(floorSummary(f)).toBe("12 of 37 items are ready.");
     expect(floorSummary({ ...f, ready: 37 })).toBe("All 37 items are ready. Nothing for you here.");
     expect(floorSummary({ ...f, ready: 37, loaded: 37 })).toBe("All 37 items are in D365.");
@@ -129,7 +129,7 @@ describe("options", () => {
 
   it("draws an outline of every floor before anything is known", () => {
     const f = skeletonFloors();
-    expect(f).toHaveLength(9);
+    expect(f).toHaveLength(12);
     expect(f.every((x) => x.total === 0 && x.available)).toBe(true);
   });
 });
