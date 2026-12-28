@@ -2,6 +2,7 @@ import { MODULE_IDS, type ModuleDef, type ModuleId } from "../types";
 import { AR_MODULE } from "./ar";
 import { FA_MODULE } from "./fa";
 import { GL_MODULE } from "./gl";
+import { HR_MODULE } from "./hr";
 import { INV_MODULE } from "./inv";
 import { PMA_MODULE } from "./pma";
 
@@ -12,7 +13,7 @@ const planned = (id: ModuleId, label: string, frd: string, find: string): Module
 export const MODULES: readonly ModuleDef[] = [
   GL_MODULE,
   INV_MODULE,
-  planned("hr", "Human resources", "", "human resources, departments, jobs, positions, workers, employments"),
+  HR_MODULE,
   FA_MODULE,
   planned("ap", "Accounts payable", "5", "accounts payable, vendors, vendor invoices, payments"),
   AR_MODULE,

@@ -105,6 +105,9 @@ export type EntityDef = {
   splits?: true;
   /** Journal lines: no natural key, so a second send would post twice. Never sent record by record. */
   journal?: true;
+  /** The records are about people (section 7 of bpmsquarecore.md): only the fields written here are read and kept, D365's words about a refused
+   *  record are kept as their kind only, and nothing of them goes to the AI. */
+  personal?: true;
   /** The fields we know without asking D365. The full list replaces them once read. */
   fields: EntityField[];
   prefill?: PrefillRow[];

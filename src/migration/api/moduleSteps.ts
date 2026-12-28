@@ -301,7 +301,9 @@ export async function check(deps: ApiDeps, id: string, moduleText: string | unde
   if (!row?.file_name) throw new ApiError(422, "Add a file first");
   if (!row.mapping.length) throw new ApiError(422, "Map the columns first");
   const r = mapAndCheck(fieldsOf(e, row.model), row.mapping, await store.rows(p.id, def.id, step.id));
-  await store.saveStep(p.id, def.id, step.id, { checked: { ready: r.ready, problems: r.problems, at: now(deps), sample: r.sample }, status: "todo", done_by: null, done_at: null });
+  // A personal item keeps no value in the sample: the row, the field and what is wrong.
+  const sample = e.entity.personal ? r.issues.slice(0, 8).map((x) => `Row ${x.row + 2}: ${x.label} (${x.kind})`) : r.sample;
+  await store.saveStep(p.id, def.id, step.id, { checked: { ready: r.ready, problems: r.problems, at: now(deps), sample }, status: "todo", done_by: null, done_at: null });
   return getStep(deps, p.id, def.id, step.id);
 }
 

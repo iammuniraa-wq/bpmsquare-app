@@ -17,6 +17,7 @@ export type EntitySpec = {
   /** Key fields that D365 lets stay empty, so they are not asked for. */
   optionalKeys?: string[];
   prefill?: PrefillRow[]; tip?: string; journal?: true; splits?: true; cutover?: boolean; keyMax?: number; updateOnly?: true; leaveOut?: EntityDef["leaveOut"];
+  personal?: true;
 };
 
 /** One entity step. Key and required fields are the ones the facts file names; the full list is read from D365 by the reading job. */
@@ -32,6 +33,7 @@ export function entityStep(s: EntitySpec): StepDef {
     ...(s.set ? { set: s.set } : {}), ...(s.keys ? { keys: s.keys } : {}), ...(s.scope ? { scope: s.scope } : {}), ...(s.shape ? { shape: s.shape } : {}),
     ...(s.shared ? { shared: true } : {}), ...(s.verified ? { verified: s.verified === true ? READ_ON : s.verified } : {}), ...(s.write ? { write: s.write } : {}), ...(s.perCompany ? { perCompany: s.perCompany } : {}),
     ...(s.refs ? { refs: s.refs } : {}), ...(s.follows ? { follows: s.follows } : {}), ...(s.lines ? { lines: s.lines } : {}), ...(s.prefill ? { prefill: s.prefill } : {}), ...(s.journal ? { journal: true as const } : {}), ...(s.splits ? { splits: true as const } : {}), ...(s.updateOnly ? { updateOnly: true as const } : {}), ...(s.leaveOut ? { leaveOut: s.leaveOut } : {}),
+    ...(s.personal ? { personal: true as const } : {}),
   };
   return {
     id: s.id, kind: "entity", label: s.label, group: s.group, part: s.part, on: s.on, section: s.section, floor: s.floor, after: s.after, signals: s.signals, ...(s.tip ? { tip: s.tip } : {}), ...(s.cutover ? { cutover: true } : {}), entity,

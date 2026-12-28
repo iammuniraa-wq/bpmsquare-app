@@ -22,12 +22,24 @@ function typeOf(t: string): FieldType {
 
 /** What the template, the mapping and the check use: the entity as D365 gave it when it was read, else the fields we know. */
 export function fieldsOf(step: EntityStep, model: readonly ModelField[] | null): EntityField[] {
+  if (step.entity.personal) return personalFields(step, model);
   if (!model?.length) return step.entity.fields;
   const known = new Map(step.entity.fields.map((f) => [f.name.toLowerCase(), f]));
   return model.map((m) => {
     const k = known.get(m.name.toLowerCase());
     return { name: m.name, label: m.label, type: typeOf(m.type), required: m.required || !!k?.required, key: m.key || !!k?.key, max: k?.max };
   });
+}
+
+/** Least data: a personal item reads and keeps only the fields of its definition that D365 has, never the full list D365 offers. */
+function personalFields(step: EntityStep, model: readonly ModelField[] | null): EntityField[] {
+  if (!model?.length) return step.entity.fields;
+  const byName = new Map(model.map((m) => [m.name.toLowerCase(), m]));
+  const out = step.entity.fields.flatMap((f): EntityField[] => {
+    const m = byName.get(f.name.toLowerCase());
+    return m ? [{ ...f, name: m.name, type: typeOf(m.type), required: m.required || !!f.required, key: m.key || !!f.key }] : [];
+  });
+  return out.length ? out : step.entity.fields;
 }
 
 /** The entity as an ObjectDef, so the existing AI mapping (prompt, proposal, rules) works on it unchanged. Field ids are the D365 names. */

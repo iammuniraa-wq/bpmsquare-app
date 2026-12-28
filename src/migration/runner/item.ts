@@ -6,7 +6,7 @@ import { compareOne, compareToTarget, writesOf, type Row } from "../modules/comp
 import { defsFor } from "../modules/copyDefs";
 import { fieldsOf } from "../modules/entity";
 import { compareFields, keepOf, keysOfStep } from "../modules/plan";
-import { classify } from "../modules/refusals";
+import { classify, keptRefusal, mayExplain, plainError } from "../modules/refusals";
 import type { ItemState } from "../modules/state";
 import type { ModuleStore } from "../modules/store";
 import type { ModuleDef, PushState, RefusedRecord, StepDef, StepExtra } from "../modules/types";
@@ -122,6 +122,8 @@ export async function itemStep(t: Tick, job: JobRow, run: RunRow | null): Promis
   const fresh = async (): Promise<Built> => loadBuilding({ store: t.store, modules, now: t.deps.now }, (await t.store.project(t.project.id)) ?? t.project);
   const label = (): string => defsFor(t.project).find((m) => m.id === module)?.steps.find((s) => s.id === stepId)?.label ?? stepId;
   const selectOf = (step: EntityStep, b: Built): string[] => fieldsOf(step, b.steps.get(`${module}:${stepId}`)?.model ?? null).map((f) => f.name);
+  const defStep = defsFor(t.project).find((m) => m.id === module)?.steps.find((s) => s.id === stepId);
+  const entityOf = defStep?.kind === "entity" ? defStep : undefined;
 
   try {
     if (phase === "check") {
@@ -189,8 +191,9 @@ export async function itemStep(t: Tick, job: JobRow, run: RunRow | null): Promis
           continue;
         }
         refusedCount += 1;
-        const kind = classify({ key: r.key, status: r.status, message: r.message });
-        if (refused.length < MAX_REFUSED_KEPT) refused.push({ key: r.key, status: r.status, message: r.message.slice(0, 300), kind });
+        const kept = keptRefusal(plan.step, r);
+        const kind = kept.kind;
+        if (refused.length < MAX_REFUSED_KEPT) refused.push(kept);
         // The next records of the item are still sent, so one card can name them all. Only a list that cannot be written, missing rights, or too many refusals end it here.
         if (kind === "not_writable" || kind === "rights" || refusedCount >= MAX_REFUSED_BEFORE_STOP) {
           done += 1;
@@ -228,7 +231,7 @@ export async function itemStep(t: Tick, job: JobRow, run: RunRow | null): Promis
     return closeItem(t, modules, { module, step: stepId, company, system, sent: state.sent ?? 0, updated: state.updated ?? 0, already: state.already ?? 0, left: plan.shape === "list" ? plan.extra : 0, dropped: state.dropped ?? [], wroteSomething: (state.sent ?? 0) + (state.updated ?? 0) > 0 });
   } catch (e) {
     if (e instanceof OnlineError && e.status === 429) return { done: false, state, waitMs: retryAfterMs(e) };
-    throw e;
+    throw entityOf ? plainError(entityOf, e) : e;
   }
 }
 
@@ -251,7 +254,8 @@ async function finishRefused(t: Tick, run: RunRow | null, modules: ModuleStore, 
   const kinds = c.refused.map((r) => r.kind);
   const notWritable = kinds.length > 0 && kinds.every((k) => k === "not_writable");
   const previous = (await modules.step(t.project.id, c.module, c.step))?.extra.pushes?.[pushKey(c.company, c.system)];
-  const unknown = !notWritable && c.refused.length > 0 && c.refused.every((r) => (r.kind ?? classify(r)) === "unknown");
+  const step = defsFor(t.project).find((m) => m.id === c.module)?.steps.find((s) => s.id === c.step);
+  const unknown = !notWritable && c.refused.length > 0 && c.refused.every((r) => (r.kind ?? classify(r)) === "unknown") && mayExplain(step?.kind === "entity" ? step : undefined);
   const first = c.refused[0]?.message ?? "";
   // Asked once per stop. A failed question is not a problem: the card falls back to D365's own line.
   const explained = unknown && t.deps.ai ? (previous?.refused?.[0]?.message === first && previous.explained ? previous.explained : await explainRefusal(t.deps.ai, c.label, first)) : null;
