@@ -12,6 +12,7 @@ vi.mock("../runner/plan", () => ({
 }));
 vi.mock("../runner/tick", () => ({ tick: vi.fn(async () => ({ worked: 0 })) }));
 const { handle } = await import("./router");
+const { doneByModules } = await import("./build");
 
 const COMPANIES: SourceCompany[] = [{ code: "PCBC", name: "PCBC", currency: "SAR" }];
 let facts: TargetFacts | null;
@@ -122,5 +123,16 @@ describe("the build order of a project", () => {
     d = { ...deps(), store: memoryStore("tenant-b", { world, now: () => clock }) } as ApiDeps;
     d.modules = memoryModuleStore(d.store);
     expect((await call("GET", `projects/${id}/build`)).status).toBe(404);
+  });
+});
+
+describe("a level done by its modules", () => {
+  const mods = [{ id: "ar", available: true }, { id: "ap", available: false }, { id: "fa", available: true }] as const;
+  it("is done when receivables are done and fixed assets were never started", () => {
+    expect(doneByModules(mods, new Map([["ar", "done"], ["ap", "planned"], ["fa", "not_started"]]))).toBe(true);
+  });
+  it("is not done while fixed assets are in progress, nor when nothing was started", () => {
+    expect(doneByModules(mods, new Map([["ar", "done"], ["fa", "in_progress"]]))).toBe(false);
+    expect(doneByModules(mods, new Map([["ar", "not_started"], ["fa", "not_started"]]))).toBe(false);
   });
 });

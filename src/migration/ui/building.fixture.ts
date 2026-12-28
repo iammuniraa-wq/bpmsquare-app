@@ -6,7 +6,7 @@ import type { ItemState } from "../modules/state";
 export const ITEM_STATES: ItemState[] = ["na", "off", "shared", "asks", "ready", "loading", "loaded", "refused", "hand", "checked", "unread", "wait"];
 
 // Made-up companies only: Source Co, North Co, South Co.
-const TOTAL: Record<string, number> = { fnd: 14, gl: 46, tax: 18, ar: 37, ap: 34, fa: 24, cash: 21, pma: 29, budget: 18 };
+const TOTAL: Record<string, number> = { fnd: 14, gl: 46, tax: 18, inv: 23, hr: 11, ar: 37, ap: 34, fa: 24, cash: 21, pma: 29, wf: 5, budget: 18 };
 
 export const floorCards = (over: Partial<Record<string, Partial<FloorCard>>> = {}): FloorCard[] =>
   FLOORS.map((f) => ({
@@ -36,7 +36,7 @@ export const view = (over: Partial<BuildingView> = {}): BuildingView => ({
 });
 
 export const floorView = (items = 9): FloorView => ({
-  floor: floorCards({ ar: { ready: 12, open: 1, hand: 1 } })[3], company: "NEW1",
+  floor: floorCards({ ar: { ready: 12, open: 1, hand: 1 } }).find((f) => f.id === "ar")!, company: "NEW1",
   cards: [{ id: "decide:ar:pp", title: "One receivables account for everyone?", answered: null, may_change: true }, { id: "decide:ar:open", title: "Bring only the open invoices?", answered: "Yes, only open ones", may_change: true }],
   items: Array.from({ length: items }, (_, i) => ({
     id: `ar:i${i}`, module: "ar" as const, step: `i${i}`, label: `Item ${i + 1}`, state: (["ready", "loaded", "asks", "unread", "refused", "shared"] as const)[i % 6], how: "odata" as const, source: (["d365", "doc", "file", "standard"] as const)[i % 4],

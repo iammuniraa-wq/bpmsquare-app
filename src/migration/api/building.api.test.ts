@@ -49,7 +49,7 @@ describe("the building routes, called by the screens' own client functions", () 
 
   it("answer every call with the shapes the screen reads", async () => {
     let v = await buildingApi.get(id());
-    expect(v.floors).toHaveLength(9);
+    expect(v.floors).toHaveLength(12);
     expect(v.project).toMatchObject({ id: id(), start: "copy" });
     expect(v.card?.id).toBe("setup:build:read");
     expect(v.needs_update).toBeNull();
