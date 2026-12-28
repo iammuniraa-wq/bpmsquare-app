@@ -37,10 +37,11 @@ const steps: StepDef[] = [
   read({ id: "usr", label: "Users", entity: "SystemUser", set: "SystemUsers", scope: "shared" }),
   read({ id: "ugrp", label: "User groups", entity: "UserGroup", set: "UserGroups", scope: "shared" }),
   read({ id: "urole", label: "Security roles per user and company", entity: "SecurityUserRole", alt: ["SecurityUserRoleOrganization"], set: "SecurityUserRoles", scope: "shared" }),
-  read({ id: "queue", label: "Work item queues", entity: "WorkflowWorkItemQueue", alt: ["WorkItemQueue"], set: "WorkflowWorkItemQueues", scope: "co" }),
   // Approvers by reporting line or position, and whether they are employed in the new company, are answered on the People floor.
   manualStep("types", "Copy each workflow", SET, undefined, TYPES, { on: "scope", after: ["hr:emp", "hr:phier"] }),
   manualStep("hand", "Set by hand in D365", SET, undefined, [
+    // D365 offers no list for work item queues (read 2026-12-29).
+    { id: "queue", label: "Work item queues", detail: "Queues a workflow assigns to; recreate the ones the copied workflows name.", d365: "Organization administration > Setup > Workflow > Work item queues" },
     { id: "limits", label: "Signing limits", detail: "Per company; who may approve how much.", d365: "Procurement and sourcing > Setup > Policies > Signing limit policies" },
     { id: "policy", label: "Purchasing policies", detail: "The policy picks the requisition workflow per company.", d365: "Procurement and sourcing > Setup > Policies > Purchasing policies" },
     { id: "mail", label: "Notification e-mail templates", detail: "The mail a workflow sends to the approver.", d365: "Organization administration > Setup > Organization email templates" },
@@ -59,7 +60,7 @@ const coverage: CoverageItem[] = [
   ifYes("usr", "Users", "System administration > Users > Users"),
   ifYes("ugrp", "User groups", "System administration > Users > User groups"),
   ifYes("urole", "Security roles per user", "System administration > Users > Users > Roles"),
-  ifYes("queue", "Work item queues", "Organization administration > Setup > Workflow > Work item queues"),
+  L("hand-queue", "Work item queues", "Organization administration > Setup > Workflow > Work item queues", { state: "manual", step: "hand", tick: "queue" }),
   ...TYPES.map((i) => L(`types-${i.id}`, `${i.label} workflow`, i.d365, { state: "assist", step: "types", tick: i.id })),
   L("hand-limits", "Signing limits", "Procurement and sourcing > Setup > Policies", { state: "manual", step: "hand", tick: "limits" }),
   L("hand-policy", "Purchasing policies", "Procurement and sourcing > Setup > Policies", { state: "manual", step: "hand", tick: "policy" }),

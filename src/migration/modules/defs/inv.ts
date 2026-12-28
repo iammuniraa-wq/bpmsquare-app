@@ -1,8 +1,11 @@
 import type { CoverageItem, EntityField, ModuleDef, Question, StepDef } from "../types";
 import { cov, entityStep, manualStep, type EntitySpec } from "./kit";
 
-// Products and warehouses on Finance & Operations (docs/design/migration-inventory-fa.md, section 3). No name below was read from a live system: every
-// entity, list and key is UNVERIFIED, so none is marked `verified`. The reading job tries each name once; an item whose list does not answer is by hand.
+// Products and warehouses on Finance & Operations (docs/design/migration-inventory-fa.md, section 3). The names of the warehouse lists and of tracking
+// dimension groups were read from D365's own metadata on 2026-12-29; their keys were not, so no item is marked `verified` (a verified item needs its
+// keys) and each is read before anything is planned, taking its keys and scope from D365. Every other name is UNVERIFIED.
+// Storage dimension groups, item model groups, item groups, item group posting, inventory journal names and the parameters have no data entity that the
+// data service offers in that D365, so they are ticks by hand, never read or written.
 // Units, unit conversions, dimension groups and the category hierarchy are one list for every company in F&O: inside one D365 they are only checked.
 
 const t = (name: string, label: string, o: Partial<EntityField> = {}): EntityField => ({ name, label, type: "text", ...o });
@@ -11,21 +14,21 @@ const words = (label: string): string => label.toLowerCase().replace(/[^a-z0-9]+
 const SET = "Product and warehouse set-up";
 
 /** An item on this floor: per company unless said, switched by the gate question, recognised in a file by its name. */
-const item = (part: string, o: Omit<EntitySpec, "group" | "part" | "on" | "verified">): StepDef =>
+const item = (part: string, o: Omit<EntitySpec, "group" | "part" | "on">): StepDef =>
   entityStep({
     group: SET, part, scope: "co", on: "scope", ...o,
     signals: o.signals ?? { names: [words(o.label)], headings: o.keys?.[0] ? [o.keys[0].toLowerCase()] : [] },
   });
 /** One list for every company: read and compared, never written. */
-const global = (o: Omit<EntitySpec, "group" | "part" | "on" | "verified" | "scope" | "write">): StepDef => item("Shared lists", { ...o, scope: "shared", write: "never", tip: "sharedList" });
+const global = (o: Omit<EntitySpec, "group" | "part" | "on" | "scope" | "write">): StepDef => item("Shared lists", { ...o, scope: "shared", write: "never", tip: "sharedList" });
 
 const steps: StepDef[] = [
   { id: "q", kind: "questions", label: "Product and warehouse questions", group: SET },
 
   global({ id: "uom", label: "Units", entity: "UnitOfMeasure", set: "UnitsOfMeasure", keys: ["UnitSymbol"], extra: [desc()] }),
   global({ id: "uomc", label: "Unit conversions", entity: "UnitOfMeasureConversion", set: "UnitOfMeasureConversions", after: ["inv:uom"] }),
-  global({ id: "sdg", label: "Storage dimension groups", entity: "ProductStorageDimensionGroup", alt: ["StorageDimensionGroup"], set: "ProductStorageDimensionGroups" }),
-  global({ id: "tdg", label: "Tracking dimension groups", entity: "ProductTrackingDimensionGroup", alt: ["TrackingDimensionGroup"], set: "ProductTrackingDimensionGroups" }),
+  // The list was read; its entity name is taken from the list's name.
+  global({ id: "tdg", label: "Tracking dimension groups", entity: "TrackingDimensionGroup", set: "TrackingDimensionGroups" }),
   global({ id: "hier", label: "Category hierarchies", entity: "ProductCategoryHierarchy", set: "ProductCategoryHierarchies" }),
   global({ id: "cat", label: "Product categories", entity: "ProductCategory", set: "ProductCategories", after: ["inv:hier"] }),
   global({ id: "role", label: "Category hierarchy roles", entity: "ProductCategoryHierarchyRole", set: "ProductCategoryHierarchyRoles", after: ["inv:hier"] }),
@@ -40,38 +43,25 @@ const steps: StepDef[] = [
   item("Locations", { id: "zgrp", label: "Zone groups", entity: "WarehouseZoneGroup", set: "WarehouseZoneGroups" }),
   item("Locations", { id: "zone", label: "Zones", entity: "WarehouseZone", set: "WarehouseZones", after: ["inv:zgrp"] }),
   item("Locations", { id: "aisle", label: "Aisles", entity: "WarehouseAisle", set: "WarehouseAisles", after: ["inv:wh"] }),
+  // UNVERIFIED: the two keys below are a guess; D365's own keys replace them once the list is read.
   item("Locations", {
     id: "loc", label: "Warehouse locations", entity: "WarehouseLocation", set: "WarehouseLocations", keys: ["WarehouseId", "WarehouseLocationId"],
     after: ["inv:wh", "inv:lprof", "inv:zone", "inv:aisle"], refs: [{ field: "WarehouseId", item: "inv:wh", match: "WarehouseId" }],
     signals: { names: ["(warehouse.?)?locations?"], headings: ["warehouselocationid", "warehouseid"] },
   }),
 
-  item("Item groups", { id: "img", label: "Item model groups", entity: "ItemModelGroup", alt: ["InventItemModelGroup", "InventoryModelGroup"], set: "ItemModelGroups", keys: ["ItemModelGroupId"], extra: [desc("Name", "Name")] }),
-  item("Item groups", { id: "ig", label: "Item groups", entity: "ItemGroup", alt: ["InventItemGroup"], set: "ItemGroups", keys: ["ItemGroupId"], extra: [desc("Name", "Name")] }),
-  // UNVERIFIED: no list name is known for item group posting, so it stays by hand (tick "igpcheck") until the reading job finds one. The account field is
-  // not known either, so no account is checked here yet; D365 refuses an account it does not have.
-  item("Item groups", {
-    id: "igp", label: "Item group posting (ledger accounts)", entity: "InventoryPosting", alt: ["InventPosting", "ItemGroupPosting"], after: ["inv:ig", "gl:mach"],
-    signals: { names: ["item.?group.?posting", "inventory.?posting"], headings: ["itemgroupid", "mainaccount", "ledgeraccount"] },
-  }),
-  // UNVERIFIED: the field that holds the voucher number sequence of a journal name.
-  item("Journals", {
-    id: "ijn", label: "Inventory journal names", entity: "InventoryJournalName", set: "InventoryJournalNames", after: ["gl:seq"],
-    perCompany: ["VoucherNumberSequenceCode"], refs: [{ field: "VoucherNumberSequenceCode", item: "gl:seq", match: "NumberSequenceCode" }],
-  }),
-  item("Parameters", {
-    id: "par", label: "Inventory and warehouse parameters", entity: "InventoryParameters", alt: ["InventParameters", "InventoryManagementParameters"], set: "InventoryParameters", keys: [], shape: "one",
-    after: ["inv:ijn", "inv:img"], signals: { names: ["inventory.?(and.?warehouse.?)?parameters?"], headings: [] },
-  }),
-
   manualStep("hand", "Set by hand in D365", SET, undefined, [
     // UNVERIFIED: every menu path below.
+    { id: "sdg", label: "Storage dimension groups", detail: "One list for every company: check the new company's products use groups that exist.", d365: "Product information management > Setup > Dimension and variant groups > Storage dimension groups" },
+    { id: "img", label: "Item model groups", detail: "Costing method and stock rules, per company.", d365: "Inventory management > Setup > Inventory > Item model groups" },
+    { id: "ig", label: "Item groups", detail: "Per company; the posting below hangs on them.", d365: "Inventory management > Setup > Inventory > Item groups" },
+    { id: "igpcheck", label: "Item group posting", detail: "The ledger accounts of each item group; the accounts must be in the new company's chart.", d365: "Inventory management > Setup > Posting > Posting" },
+    { id: "ijn", label: "Inventory journal names", detail: "Each with the new company's voucher number sequence.", d365: "Inventory management > Setup > Journal names > Inventory" },
+    { id: "par", label: "Inventory and warehouse parameters", detail: "Set once the journal names and item model groups exist.", d365: "Inventory management > Setup > Inventory and warehouse management parameters" },
     { id: "dimlink", label: "Sites linked to a financial dimension", detail: "Activate the link between sites and the dimension once per company.", d365: "Inventory management > Setup > Inventory and warehouse management parameters > Inventory dimensions" },
     { id: "addr", label: "Addresses of sites and warehouses", detail: "Addresses live in the global address book.", d365: "Inventory management > Setup > Inventory breakdown > Warehouses > Addresses" },
     { id: "catco", label: "Per-company values on a category", detail: "Item sales tax group and project category of a product category.", d365: "Product information management > Setup > Categories and attributes > Category hierarchies" },
     { id: "wms", label: "Warehouse management processes", detail: "The switch per warehouse, and the reservation hierarchies.", d365: "Inventory management > Setup > Inventory breakdown > Warehouses" },
-    { id: "igpcheck", label: "Item group posting", detail: "The ledger accounts of each item group, while D365 gives no list for them.", d365: "Inventory management > Setup > Posting > Posting",
-      assist: { read: { set: "ItemGroups", scope: "co" }, check: { kind: "match", on: ["ItemGroupId"] } } },
   ], { on: "scope" }),
 ];
 
@@ -85,7 +75,6 @@ const hand = (tick: string, label: string, path: string) => L(`hand-${tick}`, la
 const coverage: CoverageItem[] = [
   ifYes("uom", "Units", "Organization administration > Setup > Units > Units"),
   ifYes("uomc", "Unit conversions", "Organization administration > Setup > Units > Unit conversions"),
-  ifYes("sdg", "Storage dimension groups", `${PIM} > Dimension and variant groups`),
   ifYes("tdg", "Tracking dimension groups", `${PIM} > Dimension and variant groups`),
   ifYes("hier", "Category hierarchies", `${PIM} > Categories and attributes`),
   ifYes("cat", "Product categories", `${PIM} > Categories and attributes`),
@@ -98,16 +87,16 @@ const coverage: CoverageItem[] = [
   ifYes("zone", "Zones", `${WM} > Zones`),
   ifYes("aisle", "Aisles", `${IM} > Inventory breakdown > Aisles`),
   ifYes("loc", "Warehouse locations", `${IM} > Inventory breakdown > Locations`),
-  ifYes("img", "Item model groups", `${IM} > Inventory > Item model groups`),
-  ifYes("ig", "Item groups", `${IM} > Inventory > Item groups`),
-  ifYes("igp", "Item group posting", `${IM} > Posting > Posting`),
-  ifYes("ijn", "Inventory journal names", `${IM} > Journal names > Inventory`),
-  ifYes("par", "Inventory and warehouse parameters", `${IM} > Inventory and warehouse management parameters`),
+  hand("sdg", "Storage dimension groups", `${PIM} > Dimension and variant groups`),
+  hand("img", "Item model groups", `${IM} > Inventory > Item model groups`),
+  hand("ig", "Item groups", `${IM} > Inventory > Item groups`),
+  hand("igpcheck", "Item group posting", `${IM} > Posting > Posting`),
+  hand("ijn", "Inventory journal names", `${IM} > Journal names > Inventory`),
+  hand("par", "Inventory and warehouse parameters", `${IM} > Inventory and warehouse management parameters`),
   hand("dimlink", "Sites linked to a financial dimension", `${IM} > Inventory and warehouse management parameters`),
   hand("addr", "Addresses of sites and warehouses", `${IM} > Inventory breakdown`),
   hand("catco", "Per-company values on a category", `${PIM} > Categories and attributes`),
   hand("wms", "Warehouse management processes", `${IM} > Inventory breakdown > Warehouses`),
-  L("hand-igpcheck", "Item group posting (check)", `${IM} > Posting > Posting`, { state: "assist", step: "hand", tick: "igpcheck" }),
 
   L("seq", "Number sequences for inventory", IM, { state: "otherModule", module: "General ledger" }),
   L("taxig", "Item sales tax groups", "Tax > Indirect taxes > Sales tax", { state: "otherModule", module: "General ledger" }),
@@ -128,7 +117,7 @@ const questions: Question[] = [
     key: "scope", group: "Products and warehouses", label: "Product and warehouse set-up", title: "Copy the product and warehouse set-up?", ask: "always",
     options: [COPY, LEAVE], offWhen: [LEAVE], standard: COPY,
     find: "product categories, sites, warehouses, warehouse locations, item groups, item model groups, units",
-    infer: { item: "inv:ig", kind: "any", yes: COPY, no: LEAVE },
+    infer: { item: "inv:wh", kind: "any", yes: COPY, no: LEAVE },
   },
   {
     key: "codes", group: "Products and warehouses", label: "Site and warehouse codes", title: "Same site and warehouse codes as the source?", ask: "always", when: { key: "scope", is: COPY },

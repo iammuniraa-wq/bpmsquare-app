@@ -51,10 +51,10 @@ describe("the questions of the products and warehouses floor", () => {
     }
   });
 
-  it("recommends Copy when the source has item groups, and Leave out when it has none", () => {
+  it("recommends Copy when the source has warehouses, and Leave out when it has none", () => {
     const rec = (input: CardsInput) => cardsOf(input).find((c) => c.id === "decide:inv:scope")?.options[0].label;
     expect(rec(fixture())).toBe("Copy");
-    expect(rec(fixture({ "inv:ig": [] }))).toBe("Leave out");
+    expect(rec(fixture({ "inv:wh": [] }))).toBe("Leave out");
   });
 });
 
@@ -71,7 +71,7 @@ describe("the load order and how each item is written", () => {
   it("loads sites, warehouses and locations in the order D365 needs, before receivables", () => {
     const all = order();
     const at = (id: string) => all.indexOf(id);
-    for (const [a, b] of [["site", "wh"], ["wh", "loc"], ["lprof", "loc"], ["zone", "loc"], ["ig", "igp"], ["ijn", "par"]]) expect(at(`inv:${a}`), `${a} before ${b}`).toBeLessThan(at(`inv:${b}`));
+    for (const [a, b] of [["site", "wh"], ["wh", "loc"], ["lprof", "loc"], ["zone", "loc"], ["zgrp", "zone"], ["lfmt", "lprof"]]) expect(at(`inv:${a}`), `${a} before ${b}`).toBeLessThan(at(`inv:${b}`));
     const lastInv = Math.max(...all.map((id, n) => (id.startsWith("inv:") ? n : -1)));
     const firstAr = all.findIndex((id) => id.startsWith("ar:"));
     expect(lastInv).toBeLessThan(firstAr);
@@ -82,12 +82,12 @@ describe("the load order and how each item is written", () => {
     for (const id of ["uom", "cat", "hier"]) expect(howOf(step(id), facts), id).toBe("checked");
     expect(howOf(step("site"), facts)).toBe("odata");
     expect(howOf(step("site"), { ...facts, listFound: false })).toBe("hand");
-    expect(howOf(step("igp"), { ...facts, listFound: null })).toBe("hand");
+    expect(howOf(step("loc"), { ...facts, listFound: false })).toBe("hand");
   });
 
   it("shows a shared list as already there in a copy inside one D365", () => {
     const input = { ...fixture(), answers: [answer("scope", "Copy")] };
-    for (const id of ["uom", "uomc", "sdg", "tdg", "hier", "cat", "role"]) expect(stateOf(input, id).state, id).toBe("shared");
+    for (const id of ["uom", "uomc", "tdg", "hier", "cat", "role"]) expect(stateOf(input, id).state, id).toBe("shared");
   });
 });
 
@@ -100,13 +100,23 @@ describe("references between the lists", () => {
     expect(refs[0].item).toBe("inv:site");
   });
 
-  it("gives an inventory journal name the new company's number sequence, and asks when there is none", () => {
-    const base = fixture({ "inv:ijn": [{ JournalNameId: "IJ", VoucherNumberSequenceCode: "INV_SRC" }] });
-    const withSeq = (seq: ItemEvidence): CardsInput => ({ ...base, evidence: { ...base.evidence, "gl:seq": seq }, answers: [answer("scope", "Copy")] });
-    const ijn = stateOf(withSeq(ev({ source: [{ NumberSequenceCode: "INV_SRC" }], sourceCount: 1, there: { NEW1: [{ NumberSequenceCode: "INV_NEW1" }] } })), "ijn");
-    expect(ijn.plan!.rows[0].VoucherNumberSequenceCode).toBe("INV_NEW1");
-    expect(ijn.plan!.problems.filter((p) => p.kind === "ref")).toEqual([]);
-    const lacking = stateOf(withSeq(ev({ source: [], sourceCount: 0, there: { NEW1: [{ NumberSequenceCode: "OTHER" }] } })), "ijn");
-    expect(lacking.plan!.problems.some((p) => p.kind === "ref")).toBe(true);
+  it("keeps the set-up D365 offers no list for as ticks by hand, read and written by nobody", () => {
+    const ids = INV.steps.map((x) => x.id);
+    const hand = INV.steps.find((x) => x.id === "hand");
+    const ticks = hand?.kind === "manual" ? hand.items : [];
+    for (const id of ["sdg", "img", "ig", "igpcheck", "ijn", "par"]) {
+      expect(ids, id).not.toContain(id);
+      const tick = ticks.find((x) => x.id === id);
+      expect(tick?.d365, id).toBeTruthy();
+      expect(tick?.assist, id).toBeUndefined();
+      expect(INV.coverage.find((c) => c.state === "manual" && c.step === "hand" && c.tick === id), id).toBeTruthy();
+    }
+    expect(INV.steps.some((x) => (x.after ?? []).some((a) => /^inv:(sdg|img|ig|igp|ijn|par)$/.test(a)))).toBe(false);
+  });
+
+  it("uses the list names read on the live system, and trusts none of them before it is read", () => {
+    const set = (id: string) => { const x = step(id); return x.kind === "entity" ? x.entity.set : null; };
+    expect(["lfmt", "lprof", "zgrp", "zone", "aisle", "loc", "tdg"].map(set)).toEqual(["WarehouseLocationFormats", "WarehouseLocationProfiles", "WarehouseZoneGroups", "WarehouseZones", "WarehouseAisles", "WarehouseLocations", "TrackingDimensionGroups"]);
+    expect(INV.steps.some((x) => x.kind === "entity" && x.entity.verified)).toBe(false);
   });
 });
