@@ -14,6 +14,7 @@ describe("itemState", () => {
     expect(s({ how: "hand", loaded: true })).toBe("hand");
     expect(s({ how: "checked" })).toBe("checked");
     expect(s({ shared: true })).toBe("shared");
+    expect(s({ shared: true, how: "checked" })).toBe("shared");
     expect(s({ read: false })).toBe("unread");
     expect(s({ loaded: true, loading: true })).toBe("loaded");
     expect(s({ loading: true, refused: true })).toBe("loading");

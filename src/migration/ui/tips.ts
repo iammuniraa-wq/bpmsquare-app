@@ -38,6 +38,7 @@ export const TIPS = {
   projectRecon: "Opening project balances must add up, account by account, to the ledger. A difference is fixed or accepted with a reason.",
   projectOpen: "Project balances are a journal, so D365 would post a second send twice. Check the file here, then load it once in D365.",
   projectWorkers: "Workers belong to HR. The cockpit reads whether they are there and never changes them.",
+  sharedList: "D365 keeps this list once for every company. In one D365 the new company sees it already, so it is only checked.",
   moduleLoad: "Loads what is approved through the test run. Steps that are not data are done in D365.",
   moduleSource: "Where the answer came from: a section of the document, or a column of a file. Not found means nobody has answered it yet.",
   prereqs: "What D365 must have before anything is loaded. We only read it; nothing is changed.",
