@@ -1,9 +1,11 @@
 import type { CoverageItem, EntityField, ModuleDef, Question, StepDef } from "../types";
 import { cov, entityStep, manualStep, type EntitySpec } from "./kit";
 
-// Fixed assets on Finance & Operations (docs/design/migration-inventory-fa.md, section 4). No fixed-asset name was read from a live system: every entity,
-// list, key and field name below is UNVERIFIED, so none is marked `verified`. The reading job tries each name once; an item whose list does not answer is
-// by hand. A reference to another fixed-asset list names no field there, so it is checked against that list's key once D365 has given it.
+// Fixed assets on Finance & Operations (docs/design/migration-inventory-fa.md, section 4). Every entity and list name below was read from D365's own
+// metadata on 2026-12-29, except the posting profile names (no list was found for them) and the assets list. Their keys were not read, so no item is
+// marked `verified` (a verified item needs its keys): each is read before anything is planned and takes its keys and scope from D365. Every field
+// name below (references, sequences, accounts) is UNVERIFIED. A reference to another fixed-asset list names no field there,
+// so it is checked against that list's key once D365 has given it.
 
 const t = (name: string, label: string, o: Partial<EntityField> = {}): EntityField => ({ name, label, type: "text", ...o });
 const n = (name: string, label: string, o: Partial<EntityField> = {}): EntityField => ({ name, label, type: "number", ...o });
@@ -12,7 +14,7 @@ const SET = "Fixed asset set-up";
 const ASSETS = "Assets";
 
 /** An item on this floor: per company unless said, switched by the gate question unless said, recognised in a file by its name. */
-const item = (part: string, o: Omit<EntitySpec, "group" | "part" | "verified">): StepDef =>
+const item = (part: string, o: Omit<EntitySpec, "group" | "part">): StepDef =>
   entityStep({
     group: part === ASSETS ? ASSETS : SET, part, scope: "co", on: "scope", ...o,
     signals: o.signals ?? { names: [words(o.label)], headings: o.keys?.[0] ? [o.keys[0].toLowerCase()] : [] },
@@ -21,19 +23,20 @@ const item = (part: string, o: Omit<EntitySpec, "group" | "part" | "verified">):
 const steps: StepDef[] = [
   { id: "q", kind: "questions", label: "Fixed asset questions", group: SET },
 
-  item("Books", { id: "dep", label: "Depreciation profiles", entity: "AssetDepreciationProfile", alt: ["FixedAssetDepreciationProfile"], set: "AssetDepreciationProfiles" }),
-  item("Books", { id: "book", label: "Books", entity: "AssetBookTable", alt: ["FixedAssetBook"], set: "AssetBookTables", after: ["fa:dep", "gl:fcal"], refs: [{ field: "DepreciationProfile", item: "fa:dep" }] }),
+  item("Books", { id: "dep", label: "Depreciation profiles", entity: "DepreciationProfile", set: "DepreciationProfiles" }),
+  item("Books", { id: "book", label: "Books", entity: "FixedAssetValueModel", set: "FixedAssetValueModels", after: ["fa:dep", "gl:fcal"], refs: [{ field: "DepreciationProfile", item: "fa:dep" }] }),
   // UNVERIFIED: the field of the group's number sequence. The new company's own code is taken (the company code in the old one is replaced); the check
   // proves the new company has it, and a card asks when it has not. No sequence is created.
   item("Groups", {
-    id: "grp", label: "Fixed asset groups", entity: "AssetGroup", alt: ["FixedAssetGroup"], set: "AssetGroups", after: ["gl:seq"],
+    id: "grp", label: "Fixed asset groups", entity: "FixedAssetGroup", set: "FixedAssetGroups", after: ["gl:seq"],
     perCompany: ["NumberSequenceCode"], refs: [{ field: "NumberSequenceCode", item: "gl:seq", match: "NumberSequenceCode" }],
   }),
-  item("Groups", { id: "gbs", label: "Books per group", entity: "AssetGroupBookSetup", alt: ["FixedAssetGroupBook"], set: "AssetGroupBookSetups", after: ["fa:grp", "fa:book"], refs: [{ field: "AssetGroup", item: "fa:grp" }, { field: "BookId", item: "fa:book" }] }),
-  item("Posting", { id: "pp", label: "Posting profiles", entity: "AssetLedger", alt: ["FixedAssetPostingProfile"], set: "AssetLedgers" }),
+  item("Groups", { id: "gbs", label: "Books per group", entity: "FixedAssetGroupValueModelSetup", set: "FixedAssetGroupValueModelSetups", after: ["fa:grp", "fa:book"], refs: [{ field: "AssetGroup", item: "fa:grp" }, { field: "BookId", item: "fa:book" }] }),
+  // UNVERIFIED: no list was found for the posting profile names; if none answers, they are set by hand.
+  item("Posting", { id: "pp", label: "Posting profiles", entity: "AssetLedger", set: "AssetLedgers" }),
   // UNVERIFIED: the account fields of a posting line. An account the new company's chart lacks is a reference card; nothing is created here.
   item("Posting", {
-    id: "ppl", label: "Posting profile accounts", entity: "AssetLedgerAccounts", alt: ["FixedAssetPostingProfileAccount"], set: "AssetLedgerAccounts",
+    id: "ppl", label: "Posting profile accounts", entity: "FixedAssetPostingProfile", set: "FixedAssetPostingProfiles",
     after: ["fa:pp", "fa:book", "fa:grp", "gl:mach"],
     refs: [
       { field: "MainAccountId", item: "gl:mach", match: "MainAccountId" }, { field: "OffsetMainAccountId", item: "gl:mach", match: "MainAccountId" },
@@ -42,9 +45,9 @@ const steps: StepDef[] = [
     extra: [t("PostingProfile", "Posting profile"), t("BookId", "Book"), t("AssetGroup", "Fixed asset group"), t("TransactionType", "Transaction type"), t("MainAccountId", "Main account"), t("OffsetMainAccountId", "Offset account")],
     signals: { names: ["fixed.?asset.?(posting|accounts?)", "fa.?(posting|accounts?)"], headings: ["assetgroup", "book", "valuemodel", "acquisition", "accumulateddepreciation", "depreciationexpense", "mainaccount"] },
   }),
-  item("Posting", { id: "ppd", label: "Disposal accounts", entity: "AssetDisposalParameters", alt: ["FixedAssetDisposalAccount"], set: "AssetDisposalParameters", after: ["fa:pp", "gl:mach"], refs: [{ field: "MainAccountId", item: "gl:mach", match: "MainAccountId" }] }),
+  item("Posting", { id: "ppd", label: "Disposal accounts", entity: "FixedAssetPostingProfileDisposal", set: "FixedAssetPostingProfileDisposals", after: ["fa:pp", "gl:mach"], refs: [{ field: "MainAccountId", item: "gl:mach", match: "MainAccountId" }] }),
   item("Parameters", {
-    id: "par", label: "Fixed asset parameters", entity: "AssetParameters", alt: ["FixedAssetParameter"], set: "AssetParameters", keys: [], shape: "one", after: ["fa:pp", "fa:book"],
+    id: "par", label: "Fixed asset parameters", entity: "AssetParameter", set: "AssetParameters", keys: [], shape: "one", after: ["fa:pp", "fa:book"],
     signals: { names: ["fixed.?asset.?parameters?"], headings: [] },
   }),
 
@@ -58,7 +61,7 @@ const steps: StepDef[] = [
   ], { on: "scope" }),
 
   item(ASSETS, { id: "asset", label: "Fixed assets", entity: "FixedAsset", alt: ["AssetFixedAssetV2"], set: "FixedAssets", on: "assets", after: ["fa:grp", "fa:book"] }),
-  item(ASSETS, { id: "abook", label: "Books of each asset", entity: "FixedAssetBookAssociation", alt: ["AssetBook"], set: "FixedAssetBookAssociations", on: "assets", after: ["fa:asset", "fa:book"], follows: { field: "FixedAssetNumber", item: "fa:asset" } }),
+  item(ASSETS, { id: "abook", label: "Books of each asset", entity: "FixedAssetBookV2", set: "FixedAssetBooksV2", on: "assets", after: ["fa:asset", "fa:book"], follows: { field: "FixedAssetNumber", item: "fa:asset" } }),
   // One journal, never sent record by record: a second send would post twice.
   entityStep({
     id: "open", label: "Opening values of assets", group: ASSETS, part: ASSETS, on: "assets", cutover: true, journal: true, scope: "co",

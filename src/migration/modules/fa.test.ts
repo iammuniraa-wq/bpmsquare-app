@@ -110,3 +110,14 @@ describe("company values and accounts", () => {
     expect(writesOf(grp.compared!, () => "d365").insert).toEqual([]);
   });
 });
+
+describe("the names read on the live system", () => {
+  it("uses D365's own entity and list names", () => {
+    const named = (id: string) => { const x = FA.steps.find((y) => y.id === id); return x?.kind === "entity" ? `${x.entity.name} > ${x.entity.set}` : null; };
+    expect(["dep", "book", "grp", "gbs", "ppl", "ppd", "par", "abook"].map(named)).toEqual([
+      "DepreciationProfile > DepreciationProfiles", "FixedAssetValueModel > FixedAssetValueModels", "FixedAssetGroup > FixedAssetGroups",
+      "FixedAssetGroupValueModelSetup > FixedAssetGroupValueModelSetups", "FixedAssetPostingProfile > FixedAssetPostingProfiles",
+      "FixedAssetPostingProfileDisposal > FixedAssetPostingProfileDisposals", "AssetParameter > AssetParameters", "FixedAssetBookV2 > FixedAssetBooksV2",
+    ]);
+  });
+});
