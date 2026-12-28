@@ -1,6 +1,7 @@
 import type { Card, Option } from "./cardTypes";
 import type { FloorId } from "./floors";
-import type { ModuleId, RefusedRecord } from "./types";
+import { OnlineError } from "../contract";
+import type { EntityDef, ModuleId, RefusedRecord } from "./types";
 import { refusalText } from "./cardText";
 
 // A refusal becomes one card (section 8.6 of docs/design/migration-2050.md). Pure.
@@ -21,6 +22,23 @@ const PATTERNS: { kind: RefusalKind; test: (r: Refusal) => boolean }[] = [
 const KINDS: readonly string[] = ["missing_ref", "sequence", "rights", "not_writable", "closed", "unknown"];
 
 export const classify = (r: Refusal): RefusalKind => PATTERNS.find((p) => p.test(r))?.kind ?? "unknown";
+
+type Personal = { entity: Pick<EntityDef, "personal"> };
+
+/** What is kept of a refused record. For a personal item D365's words can carry a person's details, so only the key and the kind are kept. */
+export function keptRefusal(step: Personal, r: Refusal): RefusedRecord {
+  const kind = classify(r);
+  return step.entity.personal ? { key: r.key, status: r.status, message: `D365 refused the record (${kind})`, kind } : { key: r.key, status: r.status, message: r.message.slice(0, 300), kind };
+}
+
+/** A personal item's error loses D365's words: they would reach the job's message and the logs. */
+export function plainError(step: Personal, e: unknown): unknown {
+  if (!step.entity.personal || !(e instanceof OnlineError)) return e;
+  return new OnlineError(`D365 answered ${e.status}`, e.status, e.retryable, e.retryAfter);
+}
+
+/** Whether a refusal may be put to the AI for a plain sentence. Never for a personal item. */
+export const mayExplain = (step: Personal | undefined): boolean => !step?.entity.personal;
 
 export type RefusalGroup = { kind: RefusalKind; records: Refusal[] };
 export function groupRefusals(refused: readonly RefusedRecord[]): RefusalGroup[] {

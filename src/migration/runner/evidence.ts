@@ -6,6 +6,7 @@ import { MODULES } from "../modules/defs";
 import { defsFor } from "../modules/copyDefs";
 import { fieldsOf } from "../modules/entity";
 import { assistItems, evaluate, type CompanyRows } from "../modules/assist";
+import { plainError } from "../modules/refusals";
 import { floorAvailable, floorOf, floorRank, FLOOR_BY_ID } from "../modules/floors";
 import type { ModuleStore } from "../modules/store";
 import type { AssistState } from "../modules/assist";
@@ -51,6 +52,16 @@ const namedLine = (label: string, line: string): string => `${label}: ${line}`;
 const unreadable = (e: unknown): e is OnlineError => e instanceof OnlineError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
 
 export async function evidenceStep(t: Tick, job: JobRow): Promise<StepResult> {
+  const st: RState = job.state ?? {};
+  const step = defsFor(t.project).find((m) => m.id === st.module)?.steps.find((s) => s.id === st.step);
+  try {
+    return await readStep(t, job);
+  } catch (e) {
+    throw step?.kind === "entity" ? plainError(step, e) : e;
+  }
+}
+
+async function readStep(t: Tick, job: JobRow): Promise<StepResult> {
   const store = modulesOf(t);
   const state: RState = job.state ?? {};
   const def = defsFor(t.project).find((m) => m.id === state.module);
@@ -78,7 +89,7 @@ export async function evidenceStep(t: Tick, job: JobRow): Promise<StepResult> {
       return { done: false, state, waitMs: wait * 1000 };
     }
     if (unreadable(e)) {
-      const line = refusedLine(e.message.slice(0, 200));
+      const line = refusedLine(step.entity.personal ? null : e.message.slice(0, 200));
       await markList(store, t.project.id, def.id, step.id, { found: false, message: line, at: now });
       return finish(false, line);
     }
@@ -158,7 +169,7 @@ async function run(
       const why = { message: null as string | null };
       const rows = await readList(adapter, await clientOf(t, "source"), { set, scope, company: sourceCode, select, why });
       if (rows === null) {
-        const line = refusedLine(why.message);
+        const line = refusedLine(step.entity.personal ? null : why.message);
         await markList(store, pid, def.id, step.id, { found: false, message: line, at: now });
         return finish(false, line);
       }
@@ -177,7 +188,7 @@ async function run(
   const why = { message: null as string | null };
   const rows = await readList(adapter, await clientOf(t, role), { set, scope, company: codes[i], select, why });
   if (rows === null) {
-    const line = refusedLine(why.message);
+    const line = refusedLine(step.entity.personal ? null : why.message);
     await markList(store, pid, def.id, step.id, { found: false, message: line, at: now });
     return finish(false, line);
   }
