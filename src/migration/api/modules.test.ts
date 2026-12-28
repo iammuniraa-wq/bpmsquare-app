@@ -113,7 +113,7 @@ describe("the modules list", () => {
     expect(r.status).toBe(200);
     const ar = r.body.modules.find((m: any) => m.id === "ar");
     expect(ar).toMatchObject({ available: true, state: "not_started", open_questions: 18 });
-    expect(r.body.modules.filter((m: any) => !m.available).map((m: any) => m.id).sort()).toEqual(["ap", "budget", "cash", "wf"]);
+    expect(r.body.modules.filter((m: any) => !m.available).map((m: any) => m.id).sort()).toEqual(["ap", "budget", "cash"]);
     expect(ai).not.toHaveBeenCalled();
   });
 

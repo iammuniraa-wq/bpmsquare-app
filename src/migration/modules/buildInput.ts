@@ -297,13 +297,14 @@ export async function loadBuilding(deps: BuildDeps, p: ProjectRow, o: { compared
   };
   let picture = buildPicture(input);
   const handItems = new Set(picture.items.filter((i) => i.state === "hand").map((i) => i.id));
-  const offStep = (module: ModuleId, s: StepDef): boolean => {
-    const q = s.on;
-    const a = q ? answers.find((x) => x.module === module && x.key === q && x.source.kind !== "doc")?.value : undefined;
-    const final = q ? picture.answers.get(`${module}:${q}`)?.value ?? a : undefined;
+  const offKey = (module: ModuleId, q: string): boolean => {
+    const a = answers.find((x) => x.module === module && x.key === q && x.source.kind !== "doc")?.value;
+    const final = picture.answers.get(`${module}:${q}`)?.value ?? a;
     const def = available.find((d) => d.id === module)?.questions.find((x) => x.key === q);
-    return !!q && !!final && (def?.offWhen ?? ["No"]).includes(final);
+    if (def?.when && offKey(module, def.when.key)) return true;
+    return !!final && (def?.offWhen ?? ["No"]).includes(final);
   };
+  const offStep = (module: ModuleId, s: StepDef): boolean => !!s.on && offKey(module, s.on);
   const hand = handLines(defs, steps, handItems, offStep, (mi) => menuLink(inUse?.config.url, mi, targets[0]?.code ?? null));
 
   // The companies that are completely loaded feed the "next company", "by hand" and "sign off" cards, so the picture is made again once they are known.

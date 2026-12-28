@@ -131,7 +131,7 @@ const questions: Question[] = [
     infer: { item: "inv:ig", kind: "any", yes: COPY, no: LEAVE },
   },
   {
-    key: "codes", group: "Products and warehouses", label: "Site and warehouse codes", title: "Same site and warehouse codes as the source?", ask: "always",
+    key: "codes", group: "Products and warehouses", label: "Site and warehouse codes", title: "Same site and warehouse codes as the source?", ask: "always", when: { key: "scope", is: COPY },
     options: ["Same codes", "New codes from a file"], standard: "Same codes",
     subs: { "New codes from a file": "Drop the file on Sites, Warehouses and Locations" },
     find: "new site codes, new warehouse codes, warehouse naming per company",

@@ -119,7 +119,7 @@ const questions: Question[] = [
     infer: { item: "fa:grp", kind: "any", yes: COPY, no: LEAVE },
   },
   {
-    key: "assets", group: "Fixed assets", label: "Assets and their opening values", title: "Bring the assets and their opening values?", ask: "always",
+    key: "assets", group: "Fixed assets", label: "Assets and their opening values", title: "Bring the assets and their opening values?", ask: "always", when: { key: "scope", is: COPY },
     options: [LEAVE, BRING], offWhen: [LEAVE], standard: LEAVE,
     find: "fixed asset register, asset opening balances, acquisition values, accumulated depreciation at cut-over",
   },

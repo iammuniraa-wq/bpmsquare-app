@@ -109,13 +109,13 @@ const questions: Question[] = [
     infer: { item: "hr:emp", kind: "any", yes: COPY, no: LEAVE },
   },
   {
-    key: "people", group: "Human resources", label: "Employments in the new company", title: "Give every worker of the source an employment in the new company?", ask: "always",
+    key: "people", group: "Human resources", label: "Employments in the new company", title: "Give every worker of the source an employment in the new company?", ask: "always", when: { key: "scope", is: COPY },
     options: [PEOPLE_YES, SETUP_ONLY], offWhen: [SETUP_ONLY], standard: PEOPLE_YES,
     subs: { [PEOPLE_YES]: "The source company is not changed" },
     find: "employees of the new company, employment in the new legal entity, workers moved or copied to the new company",
   },
   {
-    key: "positions", group: "Human resources", label: "Positions in the new company", title: "Which positions do the people hold in the new company?", ask: "always",
+    key: "positions", group: "Human resources", label: "Positions in the new company", title: "Which positions do the people hold in the new company?", ask: "always", when: { key: "scope", is: COPY },
     options: ["The same positions", "New positions from a file"], standard: "The same positions",
     subs: { "New positions from a file": "Drop the file on Positions and Assignments" },
     find: "positions, position numbers, reporting lines per company",

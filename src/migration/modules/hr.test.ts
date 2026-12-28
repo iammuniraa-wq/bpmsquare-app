@@ -45,8 +45,9 @@ const people = (): CardsInput => ({
 describe("the questions of the human resources floor", () => {
   it("has three questions, all asked", () => {
     expect(HR.questions.map((q) => q.key)).toEqual(["scope", "people", "positions"]);
-    const ids = cardsOf(fixture()).map((c) => c.id);
-    expect(ids).toEqual(expect.arrayContaining(["decide:hr:scope", "decide:hr:people", "decide:hr:positions"]));
+    expect(cardsOf(fixture()).map((c) => c.id).filter((id) => id.startsWith("decide:hr:"))).toEqual(["decide:hr:scope"]);
+    const ids = cardsOf({ ...fixture(), answers: [answer("scope", "Copy")] }).map((c) => c.id);
+    expect(ids).toEqual(expect.arrayContaining(["decide:hr:people", "decide:hr:positions"]));
   });
 
   it("switches the employments and assignments off for Set-up only, and the set-up off for Leave out", () => {
@@ -54,7 +55,7 @@ describe("the questions of the human resources floor", () => {
     expect(off([answer("scope", "Copy"), answer("people", "Set-up only")], "emp")).toBe(true);
     expect(off([answer("scope", "Copy"), answer("people", "Set-up only")], "asg")).toBe(true);
     expect(off(COPY, "emp")).toBe(false);
-    for (const id of ["dept", "job", "pos", "wrk", "par"]) expect(off([answer("scope", "Leave out"), answer("people", "Set-up only")], id), id).toBe(true);
+    for (const id of ["dept", "job", "pos", "wrk", "par", "emp", "asg"]) expect(off([answer("scope", "Leave out")], id), id).toBe(true);
   });
 
   it("offers no card that ends anything in the source company", () => {

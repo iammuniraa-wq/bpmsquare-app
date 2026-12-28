@@ -1,5 +1,5 @@
-import type { Assist, CoverageItem, EntityDef, EntityField, ManualItem, ModuleDef, PrefillRow, Question, StepDef } from "../types";
-import { cov, entityStep, line, manualStep, type EntitySpec } from "./kit";
+import type { CoverageItem, EntityDef, EntityField, ManualItem, ModuleDef, PrefillRow, Question, StepDef } from "../types";
+import { cov, entityStep, line, manualStep, WORKFLOW, type EntitySpec } from "./kit";
 
 // Accounts receivable on Finance & Operations (section 10.2 of docs/design/migration-2050.md, corrected from docs/design/migration-d365-facts.md).
 // An item marked `verified` has its entity, list, keys and scope READ from a live system on 2026-12-21. Everything else is UNVERIFIED: the field names
@@ -16,8 +16,6 @@ const asEntity = (s: Omit<EntitySpec, "id" | "label" | "group">): EntityDef => (
 const YN = ["Yes", "No"];
 // The by-hand lists of the facts file.
 const READ_GAPS = "2026-12-26";
-// UNVERIFIED: the field that names a workflow (only the list and its key were read).
-const WORKFLOW: Assist = { read: { set: "Workflows", scope: "shared", verified: false }, check: { kind: "match", on: ["Name"] }, why: "whyWorkflow" };
 const SET = "AR set-up";
 const MASTERS = "AR masters";
 const OPENING = "Opening balances";
