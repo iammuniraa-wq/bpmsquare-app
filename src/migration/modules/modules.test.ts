@@ -19,7 +19,7 @@ const ALL_YES = AR.questions.map((q) => user(q.key, q.options[0]));
 describe("module definitions", () => {
   it("lists every module id once, with AR and Projects built", () => {
     expect(MODULES.map((m) => m.id).sort()).toEqual([...MODULE_IDS].sort());
-    expect(MODULES.filter((m) => m.available).map((m) => m.id)).toEqual(["gl", "ar", "pma"]);
+    expect(MODULES.filter((m) => m.available).map((m) => m.id)).toEqual(["gl", "inv", "ar", "pma"]);
     expect(isModuleId("ar")).toBe(true);
     expect(isModuleId("nope")).toBe(false);
   });

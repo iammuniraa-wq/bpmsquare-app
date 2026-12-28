@@ -43,8 +43,9 @@ export function itemState(i: ItemInput): ItemState {
   if (i.floorUnavailable) return "na";
   if (i.off) return "off";
   if (i.how === "hand") return "hand";
-  if (i.how === "checked") return "checked";
+  // A list every company shares is already there in a copy inside one D365, whether the cockpit may write it or only checks it.
   if (i.shared && i.start === "copy" && i.sameSystem) return i.read ? "shared" : "unread";
+  if (i.how === "checked") return "checked";
   if (i.hasList && !i.read) return "unread";
   if (i.noRecord && !i.loading) return "wait";
   if (i.loaded) return "loaded";

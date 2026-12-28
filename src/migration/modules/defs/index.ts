@@ -1,6 +1,7 @@
 import { MODULE_IDS, type ModuleDef, type ModuleId } from "../types";
 import { AR_MODULE } from "./ar";
 import { GL_MODULE } from "./gl";
+import { INV_MODULE } from "./inv";
 import { PMA_MODULE } from "./pma";
 
 // Every module of the cockpit. A module that is not built yet is listed with its place in a typical requirements document, so the screen can say
@@ -9,7 +10,7 @@ const planned = (id: ModuleId, label: string, frd: string, find: string): Module
 
 export const MODULES: readonly ModuleDef[] = [
   GL_MODULE,
-  planned("inv", "Products and warehouses", "", "inventory, product categories, sites, warehouses, locations, item groups, item model groups, units"),
+  INV_MODULE,
   planned("hr", "Human resources", "", "human resources, departments, jobs, positions, workers, employments"),
   planned("fa", "Fixed assets", "4", "fixed assets, depreciation, asset groups"),
   planned("ap", "Accounts payable", "5", "accounts payable, vendors, vendor invoices, payments"),
