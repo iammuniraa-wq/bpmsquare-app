@@ -188,8 +188,10 @@ export function buildPicture(inp: CardsInput): Picture {
     }
   }
   const answerOf = (module: ModuleId, key: string): string | null => eff.get(`${module}:${key}`)?.final?.value ?? null;
+  // A follow-up question is not asked while its gate is switched off, so what hangs on it is off too.
   const questionOff = (module: ModuleId, key: string): boolean => {
     const e = eff.get(`${module}:${key}`);
+    if (e?.q.when && questionOff(module, e.q.when.key)) return true;
     const v = e?.final?.value;
     return !!e && v !== undefined && (e.q.offWhen ?? ["No"]).includes(v);
   };

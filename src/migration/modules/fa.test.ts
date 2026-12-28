@@ -33,14 +33,14 @@ const COPY = [answer("scope", "Copy")];
 const stateOf = (input: CardsInput, id: string) => buildPicture(input).items.find((i) => i.id === `fa:${id}` && i.company === "NEW1")!;
 
 describe("the questions of the fixed asset floor", () => {
-  it("has two questions, both asked", () => {
+  it("has two questions: the assets are asked once the set-up is copied", () => {
     expect(FA.questions.map((q) => q.key)).toEqual(["scope", "assets"]);
-    const ids = cardsOf(fixture()).map((c) => c.id);
-    expect(ids).toEqual(expect.arrayContaining(["decide:fa:scope", "decide:fa:assets"]));
+    expect(cardsOf(fixture()).map((c) => c.id).filter((id) => id.startsWith("decide:fa:"))).toEqual(["decide:fa:scope"]);
+    expect(cardsOf({ ...fixture(), answers: [answer("scope", "Copy")] }).map((c) => c.id)).toContain("decide:fa:assets");
   });
 
   it("recommends leaving the assets out even when the source has assets", () => {
-    const card = cardsOf(fixture({ "fa:asset": [{ FixedAssetNumber: "A1" }] })).find((c) => c.id === "decide:fa:assets")!;
+    const card = cardsOf({ ...fixture({ "fa:asset": [{ FixedAssetNumber: "A1" }] }), answers: [answer("scope", "Copy")] }).find((c) => c.id === "decide:fa:assets")!;
     expect(card.options[0].label).toBe("Leave out");
   });
 

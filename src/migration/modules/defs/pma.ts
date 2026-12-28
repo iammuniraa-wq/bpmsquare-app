@@ -1,5 +1,5 @@
-import type { Assist, CoverageItem, EntityField, ModuleDef, PrefillRow, Question, StepDef } from "../types";
-import { cov, entityStep, manualStep, type EntitySpec } from "./kit";
+import type { CoverageItem, EntityField, ModuleDef, PrefillRow, Question, StepDef } from "../types";
+import { cov, entityStep, manualStep, WORKFLOW, type EntitySpec } from "./kit";
 
 // Project management and accounting on Finance & Operations (docs/design/migration-pma.md). Entity names, lists, keys, scopes and required fields marked
 // `verified` were READ from a live system on 2026-12-26 (docs/design/migration-d365-facts.md). The other field names and every menu path are UNVERIFIED;
@@ -13,8 +13,6 @@ const desc = (name = "Description", label = "Description"): EntityField => t(nam
 const CF = (field: string): { companyField: string } => ({ companyField: field });
 const words = (label: string): string => label.toLowerCase().replace(/[^a-z0-9]+/g, ".?");
 
-// UNVERIFIED: the field that names a workflow (only the list and its key were read).
-const WORKFLOW: Assist = { read: { set: "Workflows", scope: "shared", verified: false }, check: { kind: "match", on: ["Name"] }, why: "whyWorkflow" };
 const SET = "Project set-up";
 const RECORDS = "Projects";
 const OPENING = "Opening position";

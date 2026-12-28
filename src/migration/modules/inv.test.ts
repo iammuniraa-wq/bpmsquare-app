@@ -31,11 +31,12 @@ const answer = (key: string, value: string): Answer & { module: "inv" } => ({ mo
 const stateOf = (input: CardsInput, id: string) => buildPicture(input).items.find((i) => i.id === `inv:${id}` && i.company === "NEW1")!;
 
 describe("the questions of the products and warehouses floor", () => {
-  it("has two questions, both asked", () => {
+  it("has two questions: the codes are asked once the set-up is copied", () => {
     expect(INV.questions.map((q) => q.key)).toEqual(["scope", "codes"]);
     const ids = cardsOf(fixture()).map((c) => c.id);
     expect(ids).toContain("decide:inv:scope");
-    expect(ids).toContain("decide:inv:codes");
+    expect(ids).not.toContain("decide:inv:codes");
+    expect(cardsOf({ ...fixture(), answers: [answer("scope", "Copy")] }).map((c) => c.id)).toContain("decide:inv:codes");
   });
 
   it("switches every item off for Leave out, and only then", () => {

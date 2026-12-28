@@ -93,8 +93,11 @@ describe("the load order and how each item is written", () => {
     for (const [a, b] of [["con", "fund"], ["fund", "prj"], ["prj", "wbs"], ["prj", "hcost"], ["wbs", "frule"]]) expect(at(a), `${a} before ${b}`).toBeLessThan(at(b));
     const first = all.findIndex((i) => i.startsWith("pma:"));
     expect(all.slice(0, first).some((i) => i === "ar:rec")).toBe(true);
-    expect(all.slice(first).every((i) => i.startsWith("pma:"))).toBe(true);
-    expect(all[all.length - 1]).toBe("pma:prec");
+    // Only the approvals floor stands above the projects floor (it is read, never written).
+    const rest = all.slice(first);
+    expect(rest.every((i) => i.startsWith("pma:") || i.startsWith("wf:"))).toBe(true);
+    expect(rest.filter((i) => i.startsWith("pma:")).pop()).toBe("pma:prec");
+    expect(rest.findIndex((i) => i.startsWith("wf:"))).toBeGreaterThan(rest.indexOf("pma:prec"));
   });
 
   it("checks workers, keeps the opening journal by hand, and keeps an item whose list is unknown by hand", () => {

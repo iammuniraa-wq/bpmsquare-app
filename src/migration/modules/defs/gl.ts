@@ -1,6 +1,6 @@
 import type { FloorId } from "../floors";
-import type { Assist, CoverageItem, ModuleDef, StepDef } from "../types";
-import { cov, entityStep, line, manualStep, type EntitySpec } from "./kit";
+import type { CoverageItem, ModuleDef, StepDef } from "../types";
+import { cov, entityStep, line, manualStep, WORKFLOW, type EntitySpec } from "./kit";
 
 // General ledger on Finance & Operations: three floors (foundation, general ledger, tax). Section 10.1 of docs/design/migration-2050.md.
 // Lists, scopes, keys and required fields marked `verified` are READ from a live system (docs/design/migration-d365-facts.md, 2026-12-21).
@@ -13,8 +13,6 @@ const CF = (field: string): { companyField: string } => ({ companyField: field }
 // The by-hand lists of the facts file, read on a later day than the rest.
 const READ_GAPS = "2026-12-26";
 
-// UNVERIFIED: the field that names a workflow (only the list and its key were read).
-const WORKFLOW: Assist = { read: { set: "Workflows", scope: "shared", verified: false }, check: { kind: "match", on: ["Name"] }, why: "whyWorkflow" };
 
 // UNVERIFIED: the data type names of the number sequences a ledger needs, and the field names of the sequence list beyond what the facts file shows.
 const steps: StepDef[] = [

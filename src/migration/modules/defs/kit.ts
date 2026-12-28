@@ -1,7 +1,11 @@
 import type { FloorId } from "../floors";
-import type { CoverageItem, CoverageState, EntityDef, EntityField, ManualItem, PrefillRow, Scope, StepDef } from "../types";
+import type { Assist, CoverageItem, CoverageState, EntityDef, EntityField, ManualItem, PrefillRow, Scope, StepDef } from "../types";
 
 export const READ_ON = "2026-12-21";
+
+// UNVERIFIED: the field that names a workflow, its type and its company (only the list and its key were read). One list for every company until the
+// company field is read; then `scope` and a match on the type field make the check per company, here once for every floor.
+export const WORKFLOW: Assist = { read: { set: "Workflows", scope: "shared", verified: false }, check: { kind: "match", on: ["Name"] }, why: "whyWorkflow" };
 
 const text = (name: string, o: Partial<EntityField> = {}): EntityField => ({ name, label: name.replace(/([a-z0-9])([A-Z])/g, "$1 $2"), type: /Date$/.test(name) ? "date" : "text", ...o });
 

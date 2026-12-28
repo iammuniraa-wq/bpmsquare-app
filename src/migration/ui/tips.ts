@@ -72,6 +72,7 @@ export const TIPS = {
   whySeqCodes: "D365 has no list for the codes themselves. Run its Generate wizard once per company.",
   whyUnposted: "Posting or deleting somebody's half-finished document is not a program's decision.",
   whyWbs: "D365 has no switch that forces a work breakdown structure, so each project is checked.",
+  whyActivate: "Activating a workflow changes who approves what in the new company. Only the owner decides it, in D365.",
   whyYearEnd: "Needed at the first year end, so it does not hold up sign-off.",
 } as const;
 
