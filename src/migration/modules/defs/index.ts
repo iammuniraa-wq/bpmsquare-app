@@ -1,5 +1,6 @@
 import { MODULE_IDS, type ModuleDef, type ModuleId } from "../types";
 import { AR_MODULE } from "./ar";
+import { FA_MODULE } from "./fa";
 import { GL_MODULE } from "./gl";
 import { INV_MODULE } from "./inv";
 import { PMA_MODULE } from "./pma";
@@ -12,7 +13,7 @@ export const MODULES: readonly ModuleDef[] = [
   GL_MODULE,
   INV_MODULE,
   planned("hr", "Human resources", "", "human resources, departments, jobs, positions, workers, employments"),
-  planned("fa", "Fixed assets", "4", "fixed assets, depreciation, asset groups"),
+  FA_MODULE,
   planned("ap", "Accounts payable", "5", "accounts payable, vendors, vendor invoices, payments"),
   AR_MODULE,
   PMA_MODULE,
