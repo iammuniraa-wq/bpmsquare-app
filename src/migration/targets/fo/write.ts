@@ -94,6 +94,10 @@ export function refusedField(message: string, rec: Row, keep: readonly string[])
   return null;
 }
 
+// Every value read from a list is kept as text (facts.records), and D365 takes a 64-bit or decimal number as text only when the body says
+// IEEE754Compatible=true; without it OperationalSite.Establishment "0" was refused on the first PCBS to PCBC load (2026-12-29).
+export const WRITE_HEADERS: Readonly<Record<string, string>> = { "content-type": "application/json;IEEE754Compatible=true" };
+
 const REFUSAL = (e: unknown): e is OnlineError => e instanceof OnlineError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429 && e.status !== 401;
 const MAX_DROPS = 2;
 
@@ -119,7 +123,7 @@ async function send(go: (body: Row) => Promise<unknown>, body: Row, key: string,
 /** Insert one record. A refusal comes back as a result; at most two fields D365 names as the cause are left out and the record is sent again. */
 export function insert(client: OnlineClient, target: Target, rec: Row, company: string): Promise<Written> {
   const keep = [...target.keys, ...(companyKey(target.scope) ? [companyKey(target.scope) as string] : [])];
-  return send((b) => client.post(insertAddress(target), b), bodyOf(rec, target, company), keyOf(target, rec), keep);
+  return send((b) => client.post(insertAddress(target), b, { ...WRITE_HEADERS }), bodyOf(rec, target, company), keyOf(target, rec), keep);
 }
 
 /** Update one record by its key. `fields` is only what changes; the keys and the company are never in the body. */
@@ -127,5 +131,5 @@ export function update(client: OnlineClient, target: Target, rec: Row, fields: r
   const keep = [...target.keys, ...(companyKey(target.scope) ? [companyKey(target.scope) as string] : [])];
   const body: Row = {};
   for (const f of fields) if (!keep.includes(f) && rec[f] !== undefined && rec[f] !== null && rec[f] !== "") body[f] = rec[f];
-  return send((b) => client.patch(updateAddress(target, rec, company), b), body, keyOf(target, rec), keep);
+  return send((b) => client.patch(updateAddress(target, rec, company), b, { ...WRITE_HEADERS }), body, keyOf(target, rec), keep);
 }
