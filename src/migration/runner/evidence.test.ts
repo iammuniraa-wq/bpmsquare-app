@@ -4,7 +4,7 @@ import { loadBuilding } from "../modules/buildInput";
 import { MODULES } from "../modules/defs";
 import type { StepDef } from "../modules/types";
 import { buildingWorld, type BuildingWorld } from "./buildingHarness";
-import { planReading } from "./evidence";
+import { openRows, planReading } from "./evidence";
 import { tick } from "./tick";
 
 const SRC_ROWS = [{ Name: "CASH", dataAreaId: "SRC" }, { Name: "BANK", dataAreaId: "SRC" }];
@@ -181,5 +181,33 @@ describe("an assisted by-hand item", () => {
     await tick(w.deps, w.project.id, 600_000);
     expect(await found(w, "gl:glhand", "seqcodes")).toMatchObject({ ok: false, missing: ["NEW2 · CustAccount"] });
     expect((await lines(w)).find((h) => h.item === "seqcodes")?.done).toBe(false);
+  });
+});
+
+describe("an HR copy reads only current employments", () => {
+  const emp = (n: string, end: string | null) => ({ PersonnelNumber: n, LegalEntityId: "SRC", EmploymentStartDate: "2020-01-01T00:00:00Z", EmploymentEndDate: end, WorkerType: "Employee" });
+
+  it("keeps a row whose end date is empty, today or later, or D365's never-ending date, and drops an ended one", () => {
+    const rows = [emp("E1", null), emp("E2", "2154-12-31T23:59:59Z"), emp("E3", "9999-12-31"), emp("E4", "2027-03-31T00:00:00Z"), emp("E5", "2026-12-29T00:00:00Z"), emp("E6", "2026-12-28T00:00:00Z"), emp("E7", "2019-05-31T00:00:00Z"), emp("E8", ""), emp("E9", "1900-01-01T00:00:00Z")];
+    expect(openRows(rows, "EmploymentEndDate", "2026-12-29").map((r) => r.PersonnelNumber)).toEqual(["E1", "E2", "E3", "E4", "E5", "E8", "E9"]);
+  });
+
+  it("stores and counts only the open employments of the source", async () => {
+    const w = await buildingWorld();
+    w.d365.sets.set("CustomerPaymentMethods", SRC_ROWS.map((r) => ({ ...r })));
+    const today = w.clock.now.toISOString().slice(0, 10);
+    const past = `${Number(today.slice(0, 4)) - 1}${today.slice(4)}T00:00:00Z`;
+    const future = `${Number(today.slice(0, 4)) + 1}${today.slice(4)}T00:00:00Z`;
+    w.d365.sets.set("Employments", [emp("OPEN", null), emp("NEVER", "2154-12-31T23:59:59Z"), emp("LATER", future), emp("LEFT", past)]);
+    await planReading(w.store, w.modules, w.project, { at: w.clock.now.toISOString() });
+    await tick(w.deps, w.project.id, 600_000);
+    const ev = (await w.modules.evidences(w.project.id))["hr:emp"];
+    expect(ev.source?.map((r) => r.PersonnelNumber).sort()).toEqual(["LATER", "NEVER", "OPEN"]);
+    expect(ev.source_count).toBe(3);
+  });
+
+  it("is declared on the employment step only", () => {
+    const steps = MODULES.flatMap((m) => m.steps.filter((s): s is Extract<StepDef, { kind: "entity" }> => s.kind === "entity" && !!s.entity.openOnly).map((s) => `${m.id}:${s.id}:${s.entity.openOnly}`));
+    expect(steps).toEqual(["hr:emp:EmploymentEndDate"]);
   });
 });

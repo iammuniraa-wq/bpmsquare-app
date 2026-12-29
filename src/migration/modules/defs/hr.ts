@@ -42,6 +42,8 @@ const steps: StepDef[] = [
   item(PEOPLE, {
     id: "emp", tip: "hrCopy", label: "Employment in the company", entity: "Employment", set: "Employments", keys: ["PersonnelNumber", "LegalEntityId", "EmploymentStartDate", "EmploymentEndDate"],
     optionalKeys: ["EmploymentEndDate"], required: ["WorkerType"], scope: CF("LegalEntityId"), verified: HR_READ, personal: true, on: "people",
+    // An ended employment copied over would make someone who left the source company look like a former employee of the new one.
+    openOnly: "EmploymentEndDate",
     after: ["hr:wrk"], refs: [{ field: "PersonnelNumber", item: "hr:wrk", match: "PersonnelNumber" }],
     signals: { names: ["employments?"], headings: ["personnelnumber", "employmentstartdate"] },
   }),

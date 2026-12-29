@@ -12,7 +12,7 @@ import type { ModuleStore } from "../modules/store";
 import type { AssistState } from "../modules/assist";
 import type { ModuleDef, StepDef, StepExtra } from "../modules/types";
 import { paced } from "../online/pace";
-import { countList, readList } from "./lists";
+import { countList, readList, type Row } from "./lists";
 import type { RState, StepResult, Tick } from "./util";
 import { CUT_LINE, DEFAULT_WAIT_S, MAX_CUTS, StepError } from "./util";
 
@@ -159,7 +159,8 @@ async function run(
     await markList(store, pid, def.id, step.id, { found: false, message: line, at: now });
     return finish(false, line);
   }
-  const select = fields.map((f) => f.name);
+  const openOnly = step.entity.openOnly;
+  const select = [...new Set([...fields.map((f) => f.name), ...(openOnly ? [openOnly] : [])])];
   const start = startOf(p);
   const sourceCode = p.options.copy_company ?? null;
   const targets = (p.options.copy_targets?.length ? p.options.copy_targets.map((c) => c.code) : (await t.store.companies(pid)).filter((c) => c.mode !== "skip").map((c) => c.new_code));
@@ -173,10 +174,11 @@ async function run(
         await markList(store, pid, def.id, step.id, { found: false, message: line, at: now });
         return finish(false, line);
       }
-      await store.putSource(pid, def.id, step.id, { rows, count: rows.length });
+      const kept = openOnly ? openRows(rows, openOnly, now.slice(0, 10)) : rows;
+      await store.putSource(pid, def.id, step.id, { rows: kept, count: kept.length });
       await markList(store, pid, def.id, step.id, { found: true, message: null, at: now });
       // A list the source does not use costs one request, not one per target.
-      if (start === "copy" && rows.length === 0) return finish(true, null);
+      if (start === "copy" && kept.length === 0) return finish(true, null);
     }
     return { done: false, state: { ...state, phase: "target", done: 0 } };
   }
@@ -270,6 +272,16 @@ async function keep(t: Tick, store: ModuleStore, def: ModuleDef, step: Extract<S
 }
 
 /** The lists a reading covers, bottom floor first. */
+/** The rows still open on `today` (YYYY-MM-DD): `field` is empty, today or later, or D365's never-ending date. D365 gives an empty date as 1900-01-01. */
+export function openRows(rows: readonly Row[], field: string, today: string): Row[] {
+  return rows.filter((r) => {
+    const v = r[field];
+    if (v === null || v === undefined || v === "") return true;
+    const day = String(v).slice(0, 10);
+    return day === "1900-01-01" || day.startsWith("2154") || day.startsWith("9999") || day >= today;
+  });
+}
+
 export function readingItems(defs: readonly ModuleDef[] = MODULES): { module: ModuleDef["id"]; step: string; item?: string }[] {
   const out: { module: ModuleDef["id"]; step: string; item?: string; rank: number; order: number }[] = [];
   for (const d of defs.filter((x) => x.available)) {
