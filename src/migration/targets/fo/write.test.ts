@@ -61,6 +61,13 @@ describe("insert and update", () => {
     expect(r).toEqual({ ok: true, key: "zz-1", dropped: [] });
     expect(f.calls).toEqual([{ method: "POST", path: "/data/Things?cross-company=true", body: { Name: "ZZ-1", Description: "x", dataAreaId: "NEW1" } }]);
   });
+  it("says IEEE754Compatible on every write, so a 64-bit or decimal value read as text is taken", async () => {
+    const seen: unknown[] = [];
+    const client = { product: "fo", base: "https://x", get: async () => ({}), post: async (_p: string, _b: unknown, h?: unknown) => { seen.push(h); return {}; }, patch: async (_p: string, _b: unknown, h?: unknown) => { seen.push(h); return {}; }, putBytes: async () => undefined, getBytes: async () => new Uint8Array() } as unknown as OnlineClient;
+    await insert(client, list, { Name: "P26/18", Establishment: "0" }, "NEW1");
+    await update(client, list, { Name: "P26/18", Description: "x" }, ["Description"], "NEW1");
+    expect(seen).toEqual([{ "content-type": "application/json;IEEE754Compatible=true" }, { "content-type": "application/json;IEEE754Compatible=true" }]);
+  });
   it("patches only the fields that change and never the key or the company", async () => {
     const f = fake();
     await update(f.client, list, { Name: "A", Description: "new", dataAreaId: "NEW1" }, ["Name", "Description", "dataAreaId"], "NEW1");
