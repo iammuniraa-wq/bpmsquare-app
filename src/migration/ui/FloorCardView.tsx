@@ -6,6 +6,7 @@ import { InfoTip } from "../host/ui";
 import { ITEM_PILL, floorSummary, itemCounts, sourceChip } from "./buildingLogic";
 import { useRemembered } from "./useBuilding";
 import { TIPS } from "./tips";
+import HoldButton from "./HoldButton";
 import InputControl from "./InputControl";
 import { num, pill, when } from "./words";
 import s from "./building.module.css";
@@ -72,12 +73,14 @@ function HandRow({ projectId, line: h, checked, busy, onTick, onChanged }: { pro
 }
 
 /** What the floor holds, in the card's place: the questions that are for you, the items with one word each, what is by hand, what is not used. */
-export default function FloorCardView({ projectId, view, sourceCode, busy, openHand, onBack, onCard, onItem, onTick, onChanged }: {
+export default function FloorCardView({ projectId, view, sourceCode, busy, openHand, load, onBack, onCard, onItem, onTick, onChanged }: {
   projectId: string;
   view: FloorView;
   sourceCode: string | null;
   busy: boolean;
   openHand?: boolean;
+  /** Loading this floor alone: the system it goes into, whether it may start now, and what holding does. */
+  load?: { system: "test" | "live"; may: boolean; onHold: () => void };
   onBack: () => void;
   onCard: (id: string) => void;
   onItem: (module: FloorView["items"][number]["module"], step: string) => void;
@@ -134,6 +137,12 @@ export default function FloorCardView({ projectId, view, sourceCode, busy, openH
       <Group k={key("off")} title="Not used" count={view.not_used.length} tip={TIPS.floorNotUsed} initial={false}>
         {view.not_used.map((n) => <div key={n.id} className={s.handRow}><span className={s.itemName}>{n.label}<small>{n.why}</small></span></div>)}
       </Group>
+      {load && view.company && f.available && view.items.length > 0 && f.state !== "loaded" ? (
+        <div className={s.items} data-floor-load={f.id}>
+          <p className={s.sub}>Load this floor<InfoTip label="Load this floor">{TIPS.floorLoad}</InfoTip></p>
+          <HoldButton company={view.company} floor={f.label} system={load.system} disabled={!load.may} reason={null} busy={busy} onComplete={load.onHold} />
+        </div>
+      ) : null}
       <div className={s.foot}><button type="button" className={s.lnk} onClick={onBack}>Back</button></div>
     </section>
   );

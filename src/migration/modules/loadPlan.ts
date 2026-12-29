@@ -46,4 +46,10 @@ export function mayLoad(items: readonly { state: ItemState; kind?: string }[]): 
   return count.length > 0 && count.every((i) => i.state === "ready" || i.state === "loaded") && count.some((i) => i.state === "ready");
 }
 
+/** Whether an open card holds back a load of these floors: a card of one of them, or a card of the whole building that settles items on one of them. */
+export function holdsFloors(card: { floor: FloorId | null; counts: Partial<Record<FloorId, number>> }, floors: readonly FloorId[]): boolean {
+  if (card.floor !== null) return floors.includes(card.floor);
+  return floors.some((f) => (card.counts[f] ?? 0) > 0);
+}
+
 export const floorLevel = (f: FloorId): number => FLOOR_BY_ID[f].level;

@@ -35,7 +35,8 @@ export type BuildingState = {
   later: (card: string) => Promise<void>;
   say: (text: string, card: string | null) => Promise<void>;
   read: (again?: boolean) => Promise<void>;
-  load: (system: "test" | "live") => Promise<boolean>;
+  /** Loads the company; with floors, only those floors. */
+  load: (system: "test" | "live", floors?: FloorId[]) => Promise<boolean>;
   pickCompany: (code: string) => void;
   openFloor: (id: FloorId) => Promise<void>;
   closeFloor: () => void;
@@ -180,10 +181,12 @@ export function useBuilding(id: string): BuildingState {
     await act("read", async () => { apply(await buildingApi.read(id, again), "Reading D365."); });
   }, [act, apply, id]);
 
-  const load: BuildingState["load"] = useCallback((system) => act("load", async () => {
+  const load: BuildingState["load"] = useCallback((system, floors) => act("load", async () => {
     const code = companyRef.current;
     if (!code) return false;
-    apply(await buildingApi.load(id, code, system), `Loading ${code}.`);
+    const v = await buildingApi.load(id, code, system, floors);
+    if (floors?.length) setFloor(null);
+    apply(v, `Loading ${code}.`);
   }), [act, apply, id]);
 
   const pickCompany = useCallback((code: string) => {

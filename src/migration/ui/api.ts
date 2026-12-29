@@ -105,7 +105,7 @@ export const buildingApi = {
     return request<ItemDetail>("GET", `${p(id)}/building/items/${encodeURIComponent(module)}/${encodeURIComponent(step)}${tail ? `?${tail}` : ""}`);
   },
   /** Holds the button: loads one company, floor by floor, into the test system (or the live one after sign-off). */
-  load: (id: string, company: string, system: "test" | "live") => request<BuildingView>("POST", `${p(id)}/building/load`, { company, system }),
+  load: (id: string, company: string, system: "test" | "live", floors?: FloorId[]) => request<BuildingView>("POST", `${p(id)}/building/load`, { company, system, ...(floors?.length ? { floors } : {}) }),
   hand: (id: string, body: { module: ModuleId; step: string; item: string; done: boolean; reason?: string }) => request<FloorView>("POST", `${p(id)}/building/hand`, body),
 };
 
