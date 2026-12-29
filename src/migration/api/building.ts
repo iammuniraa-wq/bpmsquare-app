@@ -235,7 +235,16 @@ async function apply(deps: ApiDeps, p: ProjectRow, b: Built, card: Card, option:
   for (const e of effects) {
     if (e.do === "read") await planReading(deps.store, modules, p, { at: deps.now().toISOString() });
     if (e.do === "sign") await signBuilding(deps, p, b);
-    if (e.do === "retry") await startLoad(deps, p, { company: company ?? card.company ?? companyOf(b, null) ?? "", system: b.system, retry: true });
+    if (e.do === "retry") {
+      const o = { company: company ?? card.company ?? companyOf(b, null) ?? "", system: b.system, retry: true };
+      // A refusal met in a one-floor load is retried on that floor when a question elsewhere still holds the whole building.
+      try {
+        await startLoad(deps, p, o);
+      } catch (err) {
+        if (!(err instanceof ApiError) || err.status !== 409 || !card.floor) throw err;
+        await startLoad(deps, p, { ...o, floors: [card.floor] });
+      }
+    }
   }
 }
 

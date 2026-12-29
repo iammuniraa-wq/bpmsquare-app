@@ -106,6 +106,26 @@ describe("building/load of chosen floors", () => {
     expect(notes.at(-1)).toBe("Load started: company NEW1, test system, floors Accounts receivable");
   });
 
+  it("retries a refusal met in a one-floor load on that floor while another floor still has an open question", async () => {
+    w.d365.sets.set("CustomerPaymentMethods", [{ Name: "CASH", dataAreaId: "SRC" }, { Name: "CARD", dataAreaId: "SRC" }]);
+    await read();
+    await answerOnly(["same:build:all", "decide:ar:pp", "decide:ar:openonly"]);
+    w.d365.refuse = (method, set, b) => (method === "POST" && set === "CustomerPaymentMethods" && b.Name === "CARD" ? { status: 400, message: "The number sequence is missing" } : null);
+    await goFloors(["ar"]);
+    for (let i = 0; i < 80 && (await w.store.jobs(w.project.id, { status: ["queued", "leased"] })).length; i += 1) {
+      await tick(w.deps, w.project.id, 600_000);
+      w.clock.now = new Date(w.clock.now.getTime() + 30_000);
+    }
+    const asked = await viewOf(d, await fresh(), { card: "refusal:ar:mop:NEW1" });
+    expect(asked.card?.id).toBe("refusal:ar:mop:NEW1");
+    expect(asked.floors.find((f) => f.id === "gl")?.may_load).toBe(false);
+    w.d365.refuse = null;
+    await answer(d, w.project.id, body({ card: "refusal:ar:mop:NEW1", option: "retry" }));
+    const items = (await runJobs()).filter((j) => j.kind === "item" || j.kind === "evidence").map((j) => (j.state as { module: string }).module);
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.every((m) => m === "ar")).toBe(true);
+  });
+
   it("is held by a question for the whole building only when that question settles items on the chosen floor", async () => {
     await read();
     await answerOnly(["decide:ar:pp", "decide:ar:openonly", "decide:gl:history"]);
