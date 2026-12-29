@@ -10,8 +10,10 @@ const reduced = (): boolean => typeof window !== "undefined" && window.matchMedi
  * Press and hold to start. With a pointer the fill runs while you hold; with a keyboard or a screen reader there is nothing to time:
  * Enter or Space once arms it, again within five seconds starts it, Escape disarms it. The rules are in holdLogic.ts.
  */
-export default function HoldButton({ company, system, disabled, reason, busy, onComplete }: {
+export default function HoldButton({ company, floor, system, disabled, reason, busy, onComplete }: {
   company: string;
+  /** Loads only this floor, named by its label. */
+  floor?: string;
   system: "test" | "live";
   disabled: boolean;
   /** Said under the button while it is disabled. */
@@ -42,8 +44,10 @@ export default function HoldButton({ company, system, disabled, reason, busy, on
     if (r.fire) done.current();
   }, [clear, duration]);
 
-  const base = system === "live" ? `Hold to build ${company} in the live system` : `Hold to build ${company}`;
-  const label = holdLabel(base, company, state, calm);
+  const what = floor ?? company;
+  const verb = floor ? "load" : "build";
+  const base = `Hold to ${verb} ${what}${system === "live" ? " in the live system" : ""}`;
+  const label = state.mode === "armed" ? `Press again to ${verb} ${what}` : holdLabel(base, company, state, calm);
   const holding = state.mode === "holding";
   const onDown = (e: PointerEvent) => { if (!disabled && !busy && e.button === 0) send({ t: "down", now: Date.now() }); };
   const onUp = () => { if (stateRef.current.mode === "holding") send({ t: "up", now: Date.now() }); };
@@ -75,7 +79,7 @@ export default function HoldButton({ company, system, disabled, reason, busy, on
         <i aria-hidden="true" />
         <span>{label}</span>
       </button>
-      <span className={s.srOnly} role="status">{state.mode === "armed" ? `Press again within five seconds to build ${company}.` : ""}</span>
+      <span className={s.srOnly} role="status">{state.mode === "armed" ? `Press again within five seconds to ${verb} ${what}.` : ""}</span>
       {reason ? <p id="hold-reason" className={s.holdReason}>{reason}</p> : null}
     </div>
   );

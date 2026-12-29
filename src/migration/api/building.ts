@@ -6,7 +6,7 @@ import type { DecisionDetail } from "../modules/cardTypes";
 import { keysOfStep } from "../modules/plan";
 import { fieldsOf } from "../modules/entity";
 import { FLOORS, FLOOR_BY_ID, floorAvailable, isFloorId, type FloorId } from "../modules/floors";
-import { mayLoad } from "../modules/loadPlan";
+import { holdsFloors, mayLoad } from "../modules/loadPlan";
 import { say } from "../modules/say";
 import { floorCounts } from "../modules/state";
 import type { StoredDecision } from "../modules/store";
@@ -42,7 +42,7 @@ async function build(deps: ApiDeps, p: ProjectRow, o: { compared?: boolean; with
   if (!(await signoffCompared(deps, p))) return first;
   return loadBuilding({ store: deps.store, modules: modulesOf(deps), now: deps.now }, p, { ...o, canRead, compared: true });
 }
-async function startLoad(deps: ApiDeps, p: ProjectRow, o: { company: string; system: "test" | "live"; retry?: boolean }): Promise<void> {
+async function startLoad(deps: ApiDeps, p: ProjectRow, o: { company: string; system: "test" | "live"; retry?: boolean; floors?: FloorId[] }): Promise<void> {
   try {
     await start({ ...deps, supports: (object) => deps.runner.targets[p.target_type].supports(object) }, p, o);
   } catch (e) {
@@ -99,7 +99,9 @@ function floorCard(b: Built, id: FloorId, company: string | null): FloorCard {
     : n.loaded === n.total ? "loaded"
     : n.ready === n.total && open === 0 ? "ready"
     : "filling";
-  return { id, label: f.label, short: f.short, level: f.level, lane: f.lane, available, total: n.total, ready: n.ready, loaded: n.loaded, open, hand: n.hand, state };
+  const blocked = b.picture.cards.some((c) => c.blocks && holdsFloors(c, [id]));
+  const may_load = available && !!company && !b.pending && !b.run && b.reading.state !== "none" && b.reading.state !== "reading" && b.reading.state !== "waiting" && !blocked && mayLoad(mine);
+  return { id, label: f.label, short: f.short, level: f.level, lane: f.lane, available, total: n.total, ready: n.ready, loaded: n.loaded, open, hand: n.hand, state, may_load };
 }
 
 const companyOf = (b: Built, wanted: string | null | undefined): string | null => {
@@ -492,12 +494,19 @@ export async function hand(deps: ApiDeps, id: string, request: Request): Promise
   return getFloor(deps, id, line.floor, new URL("http://x/"));
 }
 
+function floorsOf(v: unknown): FloorId[] | undefined {
+  if (v === undefined || v === null) return undefined;
+  if (!Array.isArray(v) || v.length === 0 || v.length > FLOORS.length || !v.every(isFloorId)) throw new ApiError(422, "A floor is not valid");
+  return [...new Set(v)];
+}
+
 export async function load(deps: ApiDeps, id: string, request: Request): Promise<BuildingView> {
   const p = await projectOf(deps.store, id);
   const body = await readJson(request);
   const company = str(body.company, "Company", { max: 30, required: true });
   const system = body.system === "live" ? "live" : body.system === "test" ? "test" : null;
   if (!system) throw new ApiError(422, "Choose the test or the live system");
-  await startLoad(deps, p, { company, system });
+  const floors = floorsOf(body.floors);
+  await startLoad(deps, p, { company, system, ...(floors ? { floors } : {}) });
   return viewOf(deps, p, { company });
 }

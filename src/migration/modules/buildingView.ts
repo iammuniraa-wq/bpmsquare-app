@@ -11,6 +11,8 @@ export type FloorCard = {
   id: FloorId; label: string; short: string; level: number; lane: number; available: boolean;
   total: number; ready: number; loaded: number; open: number; hand: number;
   state: "na" | "empty" | "filling" | "ready" | "loading" | "loaded" | "refused";
+  /** This floor alone may be loaded now for the company shown. */
+  may_load: boolean;
 };
 
 export type BuildingView = {

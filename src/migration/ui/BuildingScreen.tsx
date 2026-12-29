@@ -108,6 +108,7 @@ export default function BuildingScreen({ id, onNeedsUpdate }: { id: string; /** 
 
   const stop = () => { void project.act("stop").then(() => b.refresh()); };
   const hold = async () => { setActed(true); if (await b.load(view?.system ?? "test")) afterRun(); };
+  const holdFloor = async (fid: FloorId) => { setActed(true); if (await b.load(view?.system ?? "test", [fid])) afterRun(); };
 
   const menu = (
     <MoreMenu label="More" items={[
@@ -145,6 +146,7 @@ export default function BuildingScreen({ id, onNeedsUpdate }: { id: string; /** 
       <FloorCardView
         projectId={id} view={b.floor.data} sourceCode={view.source?.code ?? null} busy={busy}
         onBack={b.closeFloor} openHand={handFloor === b.floor.id} onCard={(cid) => void b.showCard(cid)}
+        load={{ system: view.system, may: !!view.floors.find((f) => f.id === b.floor?.id)?.may_load, onHold: () => void holdFloor(b.floor?.id as FloorId) }}
         onItem={(module, step) => setItem({ module, step, title: b.floor?.data?.items.find((i) => i.module === module && i.step === step)?.label ?? "Item" })}
         onTick={(line, done, reason) => void b.tick(line.module, line.step, line.item, done, reason)}
         onChanged={() => void b.openFloor(b.floor?.id as FloorId)}

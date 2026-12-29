@@ -241,6 +241,20 @@ describe("a floor, in the card's place", () => {
     expect(fv({ view: { ...f, floor: { ...f.floor, ready: 37 }, cards: [] } })).toContain("All 37 items are ready. Nothing for you here.");
     expect(fv({ view: { ...f, floor: { ...f.floor, available: false }, cards: [], items: [], hand: [], not_used: [] } })).toContain("Not available yet.");
   });
+
+  it("offers to load this floor alone, held like the whole building, and locked until the floor may load", () => {
+    expect(fv()).not.toContain("data-floor-load");
+    const on = fv({ load: { system: "test", may: true, onHold: noop } });
+    expect(on).toContain("Hold to load Accounts receivable");
+    expect(on).toContain('data-hold="idle"');
+    expect(on).not.toMatch(/data-floor-load="ar"[^]*disabled=""/);
+    const off = fv({ load: { system: "live", may: false, onHold: noop } });
+    expect(off).toContain("Hold to load Accounts receivable in the live system");
+    expect(off).toContain('disabled=""');
+    expect(off).not.toContain("hold-reason");
+    const f = floorView();
+    expect(fv({ view: { ...f, floor: { ...f.floor, state: "loaded" } }, load: { system: "test", may: false, onHold: noop } })).not.toContain("data-floor-load");
+  });
 });
 
 describe("an item", () => {

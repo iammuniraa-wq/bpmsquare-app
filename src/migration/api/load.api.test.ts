@@ -67,3 +67,81 @@ describe("building/load", () => {
     await expect(go("test")).rejects.toMatchObject({ status: 409, message: "Run the database update first" });
   });
 });
+
+describe("building/load of chosen floors", () => {
+  const notes: string[] = [];
+  const read = async (): Promise<void> => {
+    d = { ...d, audit: async (e: { note?: string }) => { if (e.note) notes.push(e.note); } } as unknown as ApiDeps;
+    notes.length = 0;
+    await planReading(w.store, w.modules, w.project, { at: w.clock.now.toISOString() });
+    await tick(w.deps, w.project.id, 600_000);
+  };
+  const answerOnly = async (ids: string[]): Promise<void> => {
+    for (const c of ids) {
+      const v = await viewOf(d, await fresh(), { card: c });
+      if (v.card?.id === c) await answer(d, w.project.id, body({ card: c, option: v.card.options[0].id }));
+    }
+  };
+  const goFloors = (floors: unknown) => load(d, w.project.id, body({ company: "NEW1", system: "test", floors }));
+  const runJobs = async () => {
+    const run = (await w.store.runs(w.project.id)).find((r) => r.status === "running");
+    return run ? w.store.jobs(w.project.id, { run_id: run.id }) : [];
+  };
+
+  it("loads one floor while another floor still has an open question, and makes jobs only for that floor", async () => {
+    await read();
+    await answerOnly(["same:build:all", "decide:ar:pp", "decide:ar:openonly"]);
+    const before = await viewOf(d, await fresh());
+    expect(before.may_load).toBe(false);
+    expect(before.floors.find((f) => f.id === "ar")?.may_load).toBe(true);
+    expect(before.floors.find((f) => f.id === "gl")?.may_load).toBe(false);
+    await expect(go("test")).rejects.toMatchObject({ status: 409, message: "Answer the open question first" });
+    const v = await goFloors(["ar"]);
+    expect(v.floors.every((f) => !f.may_load)).toBe(true);
+    const jobs = await runJobs();
+    const items = jobs.filter((j) => j.kind === "item" || j.kind === "evidence").map((j) => (j.state as { module: string }).module);
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.every((m) => m === "ar")).toBe(true);
+    expect(jobs.filter((j) => j.kind === "load").map((j) => j.object)).toEqual(["customer_invoices"]);
+    expect(notes.at(-1)).toBe("Load started: company NEW1, test system, floors Accounts receivable");
+  });
+
+  it("is held by a question for the whole building only when that question settles items on the chosen floor", async () => {
+    await read();
+    await answerOnly(["decide:ar:pp", "decide:ar:openonly", "decide:gl:history"]);
+    const v = await viewOf(d, await fresh());
+    expect(v.card?.id).toBe("same:build:all");
+    expect(v.card?.floor).toBeNull();
+    expect(v.card?.counts).toEqual({ ar: 1 });
+    expect(v.floors.find((f) => f.id === "ar")?.may_load).toBe(false);
+    expect(v.floors.find((f) => f.id === "gl")?.may_load).toBe(true);
+    await expect(goFloors(["ar"])).rejects.toMatchObject({ status: 409, message: "Answer the open question first" });
+    expect(await w.store.runs(w.project.id)).toHaveLength(0);
+    await goFloors(["gl"]);
+    expect((await runJobs()).filter((j) => j.kind === "load").map((j) => j.object)).toEqual(["ledger_balances"]);
+    expect(notes.at(-1)).toBe("Load started: company NEW1, test system, floors General ledger");
+  });
+
+  it("still refuses a floor that has its own open question", async () => {
+    await read();
+    await expect(goFloors(["ar"])).rejects.toMatchObject({ status: 409, message: "Answer the open question first" });
+    await answerOnly(["same:build:all", "decide:ar:pp", "decide:ar:openonly"]);
+    await expect(goFloors(["gl"])).rejects.toMatchObject({ status: 409, message: "Answer the open question first" });
+    await expect(goFloors(["gl", "ar"])).rejects.toMatchObject({ status: 409, message: "Answer the open question first" });
+    expect(await w.store.runs(w.project.id)).toHaveLength(0);
+  });
+
+  it("refuses a floor that is not valid", async () => {
+    await settle();
+    for (const bad of [["roof"], [], "ar", [1]]) await expect(goFloors(bad)).rejects.toMatchObject({ status: 422, message: "A floor is not valid" });
+    expect(await w.store.runs(w.project.id)).toHaveLength(0);
+  });
+
+  it("without floors, loads every floor as before", async () => {
+    await read();
+    await settle();
+    await go("test");
+    expect((await runJobs()).filter((j) => j.kind === "load").map((j) => j.object)).toEqual(["ledger_balances", "customer_invoices"]);
+    expect(notes.at(-1)).toBe("Load started: company NEW1, test system");
+  });
+});

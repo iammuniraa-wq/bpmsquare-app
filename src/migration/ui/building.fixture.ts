@@ -10,7 +10,7 @@ const TOTAL: Record<string, number> = { fnd: 14, gl: 46, tax: 18, inv: 23, hr: 1
 
 export const floorCards = (over: Partial<Record<string, Partial<FloorCard>>> = {}): FloorCard[] =>
   FLOORS.map((f) => ({
-    id: f.id, label: f.label, short: f.short, level: f.level, lane: f.lane, available: true, total: TOTAL[f.id], ready: 0, loaded: 0, open: 0, hand: 0, state: "empty" as const,
+    id: f.id, label: f.label, short: f.short, level: f.level, lane: f.lane, available: true, total: TOTAL[f.id], ready: 0, loaded: 0, open: 0, hand: 0, state: "empty" as const, may_load: false,
     ...over[f.id],
   }));
 

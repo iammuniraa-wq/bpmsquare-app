@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadPlan, mayLoad, type LoadItem } from "./loadPlan";
+import { holdsFloors, loadPlan, mayLoad, type LoadItem } from "./loadPlan";
 
 const it_ = (id: string, floor: LoadItem["floor"], order: number, o: Partial<LoadItem> = {}): LoadItem => ({ id, floor, state: "ready", how: "odata", order, after: [], reconcile: false, ...o });
 
@@ -20,5 +20,18 @@ describe("loadPlan", () => {
     expect(mayLoad([{ state: "ready" }, { state: "asks" }])).toBe(false);
     expect(mayLoad([{ state: "ready" }, { state: "hand" }, { state: "off" }, { state: "loaded" }])).toBe(true);
     expect(mayLoad([{ state: "loaded" }])).toBe(false);
+  });
+});
+
+describe("holdsFloors", () => {
+  it("holds a load of a floor for a card of that floor, not for a card of another floor", () => {
+    expect(holdsFloors({ floor: "inv", counts: { inv: 3 } }, ["inv", "hr"])).toBe(true);
+    expect(holdsFloors({ floor: "gl", counts: { gl: 1 } }, ["inv", "hr"])).toBe(false);
+  });
+  it("holds it for a card of the whole building only when that card settles items on a chosen floor", () => {
+    expect(holdsFloors({ floor: null, counts: {} }, ["inv", "hr"])).toBe(false);
+    expect(holdsFloors({ floor: null, counts: { gl: 4, ar: 2 } }, ["inv", "hr"])).toBe(false);
+    expect(holdsFloors({ floor: null, counts: { inv: 0 } }, ["inv"])).toBe(false);
+    expect(holdsFloors({ floor: null, counts: { gl: 1, inv: 2 } }, ["inv"])).toBe(true);
   });
 });

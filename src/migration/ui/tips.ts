@@ -59,6 +59,7 @@ export const TIPS = {
   floorHand: "Things D365 gives us no list for, or does not let us write. Do them in D365 and tick them here.",
   floorNotUsed: "Items the source does not use, or that an answer switched off. Nothing is asked about them.",
   floorItems: "Each item is one list in D365. Press one to see its records and what will happen to each.",
+  floorLoad: "Loads only this floor. It opens when every item here is ready and no open question settles anything on this floor.",
   itemRecords: "New records will be written, same ones are left, and left alone are in D365 only. Nothing is edited here; questions change them.",
   lookInside: "The rows behind this question. A row with an arrow opens its item.",
   filesDrop: "The client's document and the exports of the old system. Each file finds its place, and the document's answers are only used after you confirm them.",
