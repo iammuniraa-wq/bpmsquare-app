@@ -99,6 +99,9 @@ export type EntityDef = {
   updateOnly?: true;
   /** Records a person may leave out: those whose `field` says they are finished. `values` are the usual words for that. */
   leaveOut?: { field: string; values: string[] };
+  /** A date field that ends the record (an employment's end date). Only source rows still open on the day of the reading are kept: the field is empty, today
+   *  or later, or D365's never-ending date (2154, 9999). */
+  openOnly?: string;
   /** never: D365 holds the list but the cockpit does not write it (it needs an activation or a wizard). It is checked by reading. */
   write?: "never";
   /** The records of one company are divided between several new companies: the building asks how (the split card). */
