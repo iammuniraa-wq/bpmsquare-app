@@ -213,15 +213,25 @@ export default function InvoicePrintKsa({ invoice, lines, payments, companyInfo 
         </div>
       )}
 
-      {/* QR placeholder + identity */}
+      {/* QR + identity */}
       <div style={{ borderTop: `1px solid ${line}`, padding: "10px 22px", display: "flex", gap: 16, alignItems: "center", breakInside: "avoid" }}>
+        {ksa.qrSvg ? (
+          <div
+            data-einvoice-qr="zatca"
+            style={{ width: 140, height: 140, flexShrink: 0 }}
+            // Our own SVG from src/lib/qr (rects and one path, the label escaped), never text from a request.
+            dangerouslySetInnerHTML={{ __html: ksa.qrSvg }}
+          />
+        ) : (
         <div
           data-einvoice-qr="placeholder"
           style={{ width: 96, height: 96, flexShrink: 0, border: `2px dashed ${line}`, borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", fontSize: 9, color: "#8a96a5", padding: 6 }}
         >
           QR
         </div>
+        )}
         <div style={{ fontSize: 10.5, color: muted, lineHeight: 1.5, minWidth: 0 }}>
+          {ksa.testDocument && <div style={{ fontWeight: 700, color: "#b45309" }}>TEST / <span dir="rtl" lang="ar">تجريبي</span></div>}
           <div>{PRINT_LABELS.qrNotice.en}</div>
           <div dir="rtl" lang="ar">{PRINT_LABELS.qrNotice.ar}</div>
           {ksa.uuid && <div style={{ marginTop: 4 }}>{PRINT_LABELS.uuid.en}: <span style={{ fontFamily: "monospace", wordBreak: "break-all" }}>{ksa.uuid}</span></div>}

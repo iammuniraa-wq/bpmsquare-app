@@ -2,7 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requireTenantUser, getAuthUser } from "@/lib/supabase-server";
 import { logChange } from "@/lib/changeLog";
 import { einvoicingEnabled } from "@/lib/einvoicing/server";
-import { LINE_EINVOICE_KEYS, cleanLineVat } from "@/lib/einvoicing/invoiceFields";
+import { LINE_EINVOICE_KEYS, cleanLineVat, withoutExemptionCode } from "@/lib/einvoicing/invoiceFields";
+import { assertInvoiceOpen } from "@/lib/einvoicing/lock";
+import { isSchemaPending } from "@/lib/marketing/pending";
 
 async function recomputeTotal(supabase: Awaited<ReturnType<typeof requireTenantUser>>["supabase"], invoiceId: string, tenantId: string) {
   const { data: lines } = await supabase.from("invoice_lines").select("amount").eq("invoice_id", invoiceId);
@@ -23,6 +25,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const { data: invoice } = await supabase.from("invoices").select("ref, status").eq("id", id).eq("tenant_id", tenantId).maybeSingle();
   if (!invoice) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (invoice.status !== "draft") return NextResponse.json({ error: "Only draft invoice lines can be edited" }, { status: 409 });
+  const locked = await assertInvoiceOpen(supabase, tenantId, id);
+  if (locked) return NextResponse.json(locked, { status: 409 });
 
   const body = await request.json();
   const patch: Record<string, unknown> = {};
@@ -36,19 +40,22 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
   // Saudi e-invoicing (0219): VAT category, rate and reason, made consistent (Z/E/O are 0%). Ignored for other workspaces.
   if (LINE_EINVOICE_KEYS.some((k) => k in body) && await einvoicingEnabled(supabase, tenantId)) {
-    Object.assign(patch, cleanLineVat(body, existing as { vat_category?: null; vat_rate?: number | null; vat_exemption_reason?: string | null }));
+    Object.assign(patch, cleanLineVat(body, existing as { vat_category?: null; vat_rate?: number | null; vat_exemption_reason?: string | null; vat_exemption_code?: string | null }));
   }
   const qty = "qty" in patch ? (patch.qty as number) : existing.qty;
   const rate = "rate" in patch ? (patch.rate as number) : existing.rate;
   patch.amount = qty * rate;
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from("invoice_lines")
     .update(patch)
     .eq("id", lineId)
     .eq("invoice_id", id)
     .select("*")
     .single();
+  if (error && isSchemaPending(error) && "vat_exemption_code" in patch) {
+    ({ data, error } = await supabase.from("invoice_lines").update(withoutExemptionCode(patch)).eq("id", lineId).eq("invoice_id", id).select("*").single());
+  }
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   await recomputeTotal(supabase, id, tenantId);
@@ -87,6 +94,8 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   const { data: invoice } = await supabase.from("invoices").select("ref, status").eq("id", id).eq("tenant_id", tenantId).maybeSingle();
   if (!invoice) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (invoice.status !== "draft") return NextResponse.json({ error: "Only draft invoice lines can be removed" }, { status: 409 });
+  const lockedDel = await assertInvoiceOpen(supabase, tenantId, id);
+  if (lockedDel) return NextResponse.json(lockedDel, { status: 409 });
 
   const { data: existing } = await supabase.from("invoice_lines").select("description, qty, rate, amount").eq("id", lineId).eq("invoice_id", id).maybeSingle();
 

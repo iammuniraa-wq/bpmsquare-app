@@ -186,3 +186,13 @@ describe("texts", () => {
     expect(printTime("not a date")).toBe("");
   });
 });
+
+describe("ZATCA exemption code on a line (0295)", () => {
+  it("is written only when the body sends it, upper-cased, and only for Z, E and O", () => {
+    expect(cleanLineVat({ vat_category: "Z" })).not.toHaveProperty("vat_exemption_code");
+    expect(cleanLineVat({ vat_category: "Z", vat_exemption_code: "vatex-sa-32" }).vat_exemption_code).toBe("VATEX-SA-32");
+    expect(cleanLineVat({ vat_category: "Z", vat_exemption_code: "nonsense" }).vat_exemption_code).toBeNull();
+    expect(cleanLineVat({ vat_category: "S", vat_exemption_code: "VATEX-SA-32" }).vat_exemption_code).toBeNull();
+    expect(cleanLineVat({ vat_category: "S" }, { vat_category: "Z", vat_rate: 0, vat_exemption_reason: null, vat_exemption_code: "VATEX-SA-32" }).vat_exemption_code).toBeNull();
+  });
+});

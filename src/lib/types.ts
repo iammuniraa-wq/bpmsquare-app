@@ -389,6 +389,10 @@ export type Invoice = {
   original_invoice_id?: string | null;
   credit_reason?: string | null;
   supply_date?: string | null;
+  // ZATCA direct (0295): the status of the document sent to ZATCA, written by the server only.
+  einvoice_status?: "prepared" | "submitted" | "cleared" | "reported" | "rejected" | "failed" | null;
+  einvoice_document_id?: string | null;
+  einvoice_env?: "sandbox" | "simulation" | "production" | null;
 };
 
 export type InvoiceLine = {
@@ -405,6 +409,8 @@ export type InvoiceLine = {
   vat_category?: import("@/lib/einvoicing/rules").VatCategory | null;
   vat_rate?: number | null;
   vat_exemption_reason?: string | null;
+  /** ZATCA exemption code (VATEX-SA-...) for a Z, E or O line (0295). */
+  vat_exemption_code?: string | null;
 };
 
 // Employee -- pure master data (0057). A person on the org's books; may or
