@@ -18,6 +18,7 @@ const pipe = (n: number, sku: string): AccessoryRule => ({
   id: `pipe-${n}`, match: `\\b${n}\\s*mm\\s+CORRUGATED\\s+PIPE`, sku, label: `Corrugated pipe ${n} mm`, uom: "Pcs", factor: 1, confidence: "medium",
   note: "The sheet counts pieces of a stated length; PCBS to confirm whether the item is counted in pieces or metres",
 });
+const fixing = (id: string, match: string, sku: string, label: string): AccessoryRule => ({ id, match, sku, label, uom: "Pcs", factor: 1, confidence: "high" });
 const mesh = (sku: string, label: string): ItemMap => ({ sku, label, uom: "Sheet", factor: 1, confidence: "medium", note: "Sheets of 2.5 x 5.6 m; the drawing gives the mesh size, not the number of sheets" });
 
 export const PCBS_CAD_MAPPING: CadMappingConfig = {
@@ -41,6 +42,11 @@ export const PCBS_CAD_MAPPING: CadMappingConfig = {
   },
   accessories: [
     loop(60, "0105000024"), loop(80, "0105000019"), loop(100, "0105000020"), loop(120, "0105000025"),
-    pipe(60, "0105000021"), pipe(50, "0105000022"), pipe(40, "0105000036"),
+    pipe(60, "0105000021"), pipe(50, "0105000022"), pipe(40, "0105000036"), pipe(70, "0105000023"),
+    // Named by PCBS's own bills of materials for the same drawings (PCBS-048212, Jarir CJ-IPN-2024) and by the D365 item names.
+    fixing("anchor-5t", "\\bHA-?5(?:\\.0)?\\s*T\\b", "0105000027", "Two hole anchor HAG-5"),
+    fixing("anchor-2-5t", "\\bHA-?2\\.5\\s*T\\b", "0105000026", "Two hole anchor HAG-2.5"),
+    fixing("socket-rd16", "\\bRD\\s?16\\b.*SOCKET", "0105000002", "Lifting socket Rd 16"),
+    fixing("socket-rd20", "\\bRD\\s?20\\b.*SOCKET", "0105000004", "Lifting socket Rd 20"),
   ],
 };

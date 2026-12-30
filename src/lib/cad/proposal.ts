@@ -203,9 +203,28 @@ function meshLines(page: PageRead | null, specPage: PageRead | null, cfg: CadMap
   return out;
 }
 
+// A straight bar in the catalogue ("2 Ø16mm DOWEL BAR, L=880mm  2 PCS") is rebar. Its BOM quantity is its weight (steel at 7850 kg/m³), because
+// the rebar items are held by weight; counting it in pieces made people convert by hand.
+const BAR = /(?:Ø|%%C|\bDIA\.?\s*)(\d{1,2})\s*(?:MM)?\b.*?\bL\s*=\s*(\d{2,5})\s*MM\b/i;
+export const barKgPerM = (diaMm: number): number => (Math.PI / 4) * diaMm * diaMm * 1e-6 * 7850;
+
+function barLine(r: CatalogueLine, i: number, cfg: CadMappingConfig, origin: Origin): BomProposalLine | null {
+  const m = BAR.exec(r.text);
+  if (!m || !(r.qty > 0) || !/^(pcs?|nos?\.?|no\.?)$/i.test(r.unit.trim())) return null;
+  const dia = Number(m[1]), metres = Number(m[2]) / 1000;
+  if (dia < 6 || dia > 40) return null;
+  const kg = round(r.qty * metres * barKgPerM(dia), 2);
+  return mapped({
+    id: `acc-${r.no ?? i + 1}`, kind: "rebar", label: r.text, source: `${r.qty} pcs × ${metres} m × ${round(barKgPerM(dia), 3)} kg/m (Ø${dia}) = ${kg} kg`, qty: kg, unit: "kg",
+    origin: r.evidence.origin === "text" ? origin : r.evidence.origin, evidence: [r.evidence], read_from: "main", qtyForBom: kg,
+  }, cfg.rebarByDia[String(dia)], { status: "code_needed", confidence: "low" });
+}
+
 function accessoryLines(rows: CatalogueLine[], cfg: CadMappingConfig, origin: Origin): BomProposalLine[] {
   return rows.map((r, i) => {
     const rule = cfg.accessories.find((a) => { try { return new RegExp(a.match, "i").test(r.text); } catch { return false; } });
+    const bar = rule ? null : barLine(r, i, cfg, origin);
+    if (bar) return bar;
     return mapped({
       id: `acc-${r.no ?? i + 1}`, kind: "accessory", label: r.text, source: r.evidence.quote, qty: r.qty, unit: r.unit, origin: r.evidence.origin === "text" ? origin : r.evidence.origin,
       evidence: [r.evidence], read_from: "main", qtyForBom: r.qty > 0 ? r.qty : null,

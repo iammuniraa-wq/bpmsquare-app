@@ -137,3 +137,21 @@ describe("Everything read", () => {
     expect(items.some((i) => i.group === "not_read")).toBe(true);
   });
 });
+
+describe("cast-in items of a Jarir sheet (CJ-IPN-2024)", () => {
+  const ev = (quote: string) => ({ ...main.pages[0].catalogue[0].evidence, quote });
+  const line = (no: string, text: string, qty: number) => ({ no, text, qty, unit: "pcs", evidence: ev(`${no} ${text} ${qty} PCS.`) });
+  const read = { ...main, pages: main.pages.map((pg, i) => i === 0 ? { ...pg, catalogue: [
+    line("1", "HA-5.0T 2 HOLE ANCHOR", 4), line("2", "Ø16mm DOWEL BAR, L=880mm", 2), line("3", "RD20 DEMOULDING SOCKET", 4), line("4", "RD16 FIXING SOCKET", 2),
+  ] } : pg) };
+  const p = buildProposal({ cfg: PCBS_CAD_MAPPING, base: "V2C-IPL-1001", typeCode: "IPL", main: { ref: ref("V2C-IPL-1001", "C"), read }, sheets: [], rebar: null })!;
+  it("a dowel bar is weighed from its diameter and length, not counted in pieces", () => {
+    const bar = p.lines.find((l) => l.id === "acc-2")!;
+    expect(bar).toMatchObject({ kind: "rebar", qty: 2.78, unit: "kg", sku: PCBS_CAD_MAPPING.rebarByDia["16"].sku, bom_qty: 0.0028, bom_uom: "t", status: "mapped" });
+    expect(bar.source).toBe("2 pcs × 0.88 m × 1.578 kg/m (Ø16) = 2.78 kg");
+  });
+  it("anchors and sockets get PCBS's item codes, with the drawing's piece counts", () => {
+    const got = Object.fromEntries(p.lines.filter((l) => l.kind === "accessory").map((l) => [l.id, `${l.sku} ${l.bom_qty} ${l.bom_uom}`]));
+    expect(got).toEqual({ "acc-1": "0105000027 4 Pcs", "acc-3": "0105000004 4 Pcs", "acc-4": "0105000002 2 Pcs" });
+  });
+});
