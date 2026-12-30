@@ -17,6 +17,25 @@ import type { UnitsInfo } from "../types";
 type Status = "read" | "counted" | "notRead";
 type Ctx = { layout: string; def: string | null };
 
+/** x' = a·x + c·y + e, y' = b·x + d·y + f: where a point of a block definition lands on the sheet it is placed on. */
+type Affine = [number, number, number, number, number, number];
+type BlockText = { type: "TEXT" | "MTEXT"; plain: string; raw: string; x: number; y: number; h: number | null; rot: number; layer: string; handle?: string };
+type NestedInsert = { name: string; m: Affine };
+
+/** A block placed more often than this on one sheet is a symbol, not a title block or legend: its texts are not repeated on the sheet. */
+const MAX_PLACED_TEXT_BLOCK = 2;
+/** Blocks inside blocks are followed this deep. */
+const MAX_BLOCK_DEPTH = 4;
+
+const mul = (p: Affine, q: Affine): Affine => [p[0] * q[0] + p[2] * q[1], p[1] * q[0] + p[3] * q[1], p[0] * q[2] + p[2] * q[3], p[1] * q[2] + p[3] * q[3], p[0] * q[4] + p[2] * q[5] + p[4], p[1] * q[4] + p[3] * q[5] + p[5]];
+
+/** The placement of an INSERT: its point, scale and rotation, less the base point of the block it places. */
+function placement(at: [number, number], sx: number, sy: number, deg: number, base: [number, number]): Affine {
+  const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+  const m: Affine = [c * sx, s * sx, -s * sy, c * sy, at[0], at[1]];
+  return mul(m, [1, 0, 0, 1, -base[0], -base[1]]);
+}
+
 const DIM_KINDS = ["linear", "aligned", "angular", "diameter", "radius", "angular (3 point)", "ordinate"] as const;
 const LENGTH_DIM = new Set([0, 1, 3, 4, 6]);
 
@@ -92,6 +111,10 @@ class Reader {
   private dw = new DrawingBuilder();
 
   private blockTextRows = 0;
+  private blockBase = new Map<string, [number, number]>();
+  private blockTexts = new Map<string, BlockText[]>();
+  private blockNested = new Map<string, NestedInsert[]>();
+  private placedInserts: { name: string; layout: string; m: Affine; handle?: string }[] = [];
 
   constructor(private t: Tokens, private starts: number[], private drawingLimit: number | undefined, private forced: { stated: UnitsInfo; used: UnitsInfo } | null) {}
 
@@ -182,6 +205,7 @@ class Reader {
           if (flags & 4) this.xrefs.set(name, { name, path: (rec.get(1) ?? "").trim(), overlay: (flags & 8) !== 0 });
           if (!isModel && !isPaper && !name.startsWith("*") && !(flags & 4)) { this.definedBlocks.add(name); this.blockDefs.blocks++; }
           if (!isModel && !isPaper) this.dw.defineBlock(name, [rec.num(10) ?? 0, rec.num(20) ?? 0]);
+          if (!isModel && !isPaper) this.blockBase.set(name, [rec.num(10) ?? 0, rec.num(20) ?? 0]);
           cur = { name, layout: isModel ? "Model" : isPaper ? name : null, def: isModel || isPaper ? null : name };
           continue;
         }
@@ -284,7 +308,8 @@ class Reader {
 
     if (cx.def) { // inside a block definition: only its text is listed; the rest is counted apart
       this.blockDefs.entities++;
-      if (type === "TEXT" || type === "MTEXT") { if (this.textEntity(rec, cx, type, true)) this.blockDefs.textRead++; }
+      if (type === "TEXT" || type === "MTEXT") { if (this.textEntity(rec, cx, type, true)) this.blockDefs.textRead++; this.keepBlockText(rec, cx.def, type); }
+      else if (type === "INSERT") this.keepNestedInsert(rec, cx.def);
       return last;
     }
 
@@ -355,6 +380,62 @@ class Reader {
     return ok;
   }
 
+  // ── Texts of a block placed on a sheet ────────────────────────────────────────────────────────────────────────
+  // A title block is often a block: its labels (SPECIFICATION, VOLUME =, DWG. NO.) live in the definition while the values are typed on the sheet.
+  // The definition's texts are listed once as block rows; for a block placed at most MAX_PLACED_TEXT_BLOCK times on a sheet they are also listed
+  // where they land on that sheet, so the sheet readers see labels and values side by side.
+
+  private keepBlockText(rec: Rec, def: string, type: "TEXT" | "MTEXT"): void {
+    const raw = type === "MTEXT" ? rec.all(3).join("") + (rec.get(1) ?? "") : rec.get(1) ?? "";
+    const plain = type === "MTEXT" ? mtextToPlain(raw) : textToPlain(raw);
+    const p = this.point(rec);
+    if (!plain || !p) return;
+    const list = this.blockTexts.get(def) ?? [];
+    list.push({ type, plain, raw, x: p[0], y: p[1], h: rec.num(40) ?? null, rot: rec.num(50) ?? 0, layer: rec.layer, ...(rec.handle ? { handle: rec.handle } : {}) });
+    this.blockTexts.set(def, list);
+  }
+
+  private placementOf(rec: Rec, name: string): Affine | null {
+    const at = this.point(rec);
+    if (!at) return null;
+    const sx = rec.num(41) ?? 1, sy = rec.num(42) ?? sx;
+    return placement(at, sx, sy, rec.num(50) ?? 0, this.blockBase.get(name) ?? [0, 0]);
+  }
+
+  private keepNestedInsert(rec: Rec, def: string): void {
+    const name = (rec.get(2) ?? "").trim();
+    if (!name || name.startsWith("*") || name === def) return;
+    const m = this.placementOf(rec, name);
+    if (!m) return;
+    const list = this.blockNested.get(def) ?? [];
+    list.push({ name, m });
+    this.blockNested.set(def, list);
+  }
+
+  private placedBlockTexts(): void {
+    const perSheet = new Map<string, number>();
+    for (const p of this.placedInserts) perSheet.set(`${p.layout}\u0000${p.name}`, (perSheet.get(`${p.layout}\u0000${p.name}`) ?? 0) + 1);
+    for (const p of this.placedInserts) {
+      if ((perSheet.get(`${p.layout}\u0000${p.name}`) ?? 0) > MAX_PLACED_TEXT_BLOCK) continue;
+      this.emitBlockTexts(p.name, p.m, p.layout, p.handle, p.name, 0);
+    }
+  }
+
+  private emitBlockTexts(name: string, m: Affine, layout: string, parent: string | undefined, top: string, depth: number): void {
+    if (depth > MAX_BLOCK_DEPTH || this.xrefs.has(name)) return;
+    const scale = Math.hypot(m[2], m[3]) || 1;
+    const turn = (Math.atan2(m[1], m[0]) * 180) / Math.PI;
+    for (const t of this.blockTexts.get(name) ?? []) {
+      if (this.blockTextRows >= MAX_BLOCK_TEXT_ROWS) { this.truncated.block_text = (this.truncated.block_text ?? 0) + 1; return; }
+      this.blockTextRows++;
+      const x = m[0] * t.x + m[2] * t.y + m[4], y = m[1] * t.x + m[3] * t.y + m[5];
+      const value: Record<string, unknown> = { plain: t.plain, height: t.h === null ? null : t.h * scale, rotation_deg: Math.round((t.rot + turn) * 1e6) / 1e6, placed_from: top };
+      if (t.raw !== t.plain) value.raw = t.raw;
+      this.add("text", t.type, oneLine(t.plain), value, { layer: t.layer, layout, bbox: [x, y, x, y], ...(t.handle ? { handle: t.handle } : {}), ...(parent ? { parent } : {}) }, "high", `Text of block ${top}, at its place on the sheet`);
+    }
+    for (const n of this.blockNested.get(name) ?? []) this.emitBlockTexts(n.name, mul(m, n.m), layout, parent, top, depth + 1);
+  }
+
   private mleader(rec: Rec, cx: Ctx): void {
     const raw = rec.get(304) ?? rec.get(1) ?? "";
     const plain = mtextToPlain(raw);
@@ -373,6 +454,10 @@ class Reader {
     this.blocks.set(name, b);
     if (this.xrefs.has(name)) this.xrefInserts.set(name, (this.xrefInserts.get(name) ?? 0) + count);
     this.tally("INSERT", "read");
+    if (!cx.def && count === 1 && name && !name.startsWith("*")) {
+      const m = this.placementOf(rec, name);
+      if (m) this.placedInserts.push({ name, layout: cx.layout, m, ...(rec.handle ? { handle: rec.handle } : {}) });
+    }
 
     const handle = rec.handle;
     const attrs: { tag: string; text: string; handle?: string; layer: string }[] = [];
@@ -558,6 +643,7 @@ class Reader {
     const units = this.header.units;
     const unitNote = units.assumed ? `; drawing units not stated, ${units.name}` : "";
     const layoutName = (l: string) => this.layoutByBlock.get(l) ?? l;
+    this.placedBlockTexts();
 
     // The inserts of an xref are read, but what they stand for was not supplied.
     for (const [name, x] of this.xrefs) {

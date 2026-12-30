@@ -3,7 +3,7 @@ import { readDxf } from "./dxf";
 import { readDxfSheet } from "./dxfSheet";
 import { buildProposal, type SourceRef } from "./proposal";
 import { PCBS_CAD_MAPPING } from "@/extensions/pcbs/cadMapping";
-import { dxfOf, productDxf, rebarDxf, specification } from "./testing/dxfSheetFixture";
+import { dxfOf, productDxf, rebarDxf, specification, type SheetText } from "./testing/dxfSheetFixture";
 import type { SheetRead } from "./sheetTypes";
 
 // The DXF sheet reader on made-up (ZTEST) DXF files written by testing/dxfSheetFixture.ts: the file is read by the real DXF reader, its rows go
@@ -63,13 +63,64 @@ describe("a product sheet", () => {
 
   it("finds nothing missing", () => { expect(read.misses).toEqual([]); });
 
-  it("ignores text inside block definitions", () => {
+  it("ignores text inside block definitions that are not placed on the sheet", () => {
     const withBlock = sheetOf(dxfOf({
       layouts: [{ name: "ZT-A3", paper: [297, 420] }], texts: { "ZT-A3": specification() },
       blocks: [{ name: "BS_TEST_SHAPES", texts: ["WEIGHT", "99.00", "AREA", "CONCRETE VOLUME", "7.00 m3", "REQUIRED QTY. :- 77"] }],
     }));
     const s = withBlock.pages[0].spec;
     expect([s.volume_m3?.value, s.required_qty?.value, s.weight_t?.value]).toEqual([2, 3, 5]);
+  });
+});
+
+// A title block drawn as a block (ZTEST, made up): its labels live in the block definition, the values are typed on the sheet beside them.
+describe("a title block that is a block", () => {
+  const L = (x: number, y: number, s: string, h = 1.5): SheetText => ({ at: [x, y], s, h });
+  const labels: SheetText[] = [
+    L(348, 290.6, "REQUIRED QTY.  :-", 2.8), L(357.7, 288.3, "SPECIFICATION :-", 2),
+    L(347.1, 282.6, "NET AREA ="), L(365.7, 282.7, "m²"), L(347.1, 278.5, "CONCRE. VOL. ="), L(366, 278.5, "m³"), L(370.9, 278.4, "WEIGHT   ="), L(389.1, 278.5, "Ton."),
+    L(370.5, 274.3, "COLOUR:-"), L(393.6, 274.3, "VOLUME ="), L(409.3, 274.3, "m³"), L(370.5, 270.1, "COLOUR:-"), L(393.6, 270.2, "VOLUME ="), L(409.3, 270.2, "m³"),
+    L(347.4, 266, "CEMENT TYPE :-"), L(363.2, 266, "O.P.C"), L(347.4, 261.8, "CONCRETE STRENGTH:    fc  ="), L(373.6, 261.8, "35"), L(376.9, 261.8, "MPa @ 28 days"),
+    L(359.3, 238.7, "CAST IN MATERIAL :-", 2), L(350.2, 234.4, "ITEM", 1.8), L(376.8, 234.4, "DESCRIPTION", 1.8), L(401.5, 234.4, "QTY.", 1.8), L(408.7, 234.4, "UNIT", 1.8),
+    L(370.2, 190.8, "LEGENDS, FINISHES & ABBREVIATIONS :-", 2), L(378.7, 7.7, "DWG. NO."), L(408.5, 7.7, "REV."),
+  ];
+  // On the sheet the block is placed at x = 500, so every value sits 500 to the right of its label's position in the definition.
+  const values: SheetText[] = [
+    L(897.6, 290.6, "1", 2.8), L(861.4, 282.6, "8.02"), L(861.4, 278.5, "2.09"), L(883, 278.5, "5.23"), L(881.1, 274.3, "WHITE"), L(881.1, 270.2, "GREY"), L(903.8, 270.2, "2.09"),
+    L(850.1, 230.1, "1", 1.25), L(855.8, 229.2, "ZT ANCHOR 5T"), L(900.6, 228.6, "4"), L(906.8, 228.5, "PCS."),
+    L(850.3, 225.7, "2", 1.25), L(855.8, 225.1, "ZT DOWEL BAR"), L(900.6, 224.5, "2"), L(906.8, 224.4, "PCS."),
+    L(893.9, 6.6, "ZT-IPN-9001", 2.5), L(908, 3.1, "A", 2),
+  ];
+  const sheet = (o: { blocks: NonNullable<Parameters<typeof dxfOf>[0]["blocks"]>; inserts: NonNullable<Parameters<typeof dxfOf>[0]["inserts"]> }) =>
+    sheetOf(dxfOf({ layouts: [{ name: "ZT-A3", paper: [297, 420] }], texts: { "ZT-A3": values }, ...o }));
+  const expectRead = (read: SheetRead) => {
+    const page = read.pages.find((p) => Object.keys(p.spec).length > 0)!;
+    expect(Object.fromEntries(Object.entries(page.spec).map(([k, v]) => [k, v!.value]))).toEqual({
+      required_qty: 1, area_m2: 8.02, volume_m3: 2.09, weight_t: 5.23, colour1: "WHITE", colour2: "GREY", colour2_volume_m3: 2.09, cement: "O.P.C", fc_mpa: 35,
+    });
+    expect(page.catalogue.map((c) => [c.no, c.text, c.qty, c.unit])).toEqual([["1", "ZT ANCHOR 5T", 4, "pcs"], ["2", "ZT DOWEL BAR", 2, "pcs"]]);
+    expect(page.title.dwg_no?.value).toBe("ZT-IPN-9001");
+  };
+
+  it("reads the labels of the placed block beside the values on the sheet", () => {
+    expectRead(sheet({ blocks: [{ name: "ZT_TITLE", texts: labels }], inserts: [{ layout: "ZT-A3", name: "ZT_TITLE", at: [500, 0] }] }));
+  });
+
+  it("follows a block placed inside another block, and a scaled placement", () => {
+    expectRead(sheet({ blocks: [{ name: "ZT_TITLE", texts: labels }, { name: "ZT_FRAME", texts: [], inserts: [{ name: "ZT_TITLE", at: [0, 0] }] }], inserts: [{ layout: "ZT-A3", name: "ZT_FRAME", at: [500, 0] }] }));
+    const half = labels.map((t) => ({ ...t, at: [t.at[0] / 2, t.at[1] / 2] as [number, number], h: (t.h ?? 1.5) / 2 }));
+    expectRead(sheet({ blocks: [{ name: "ZT_TITLE", texts: half }], inserts: [{ layout: "ZT-A3", name: "ZT_TITLE", at: [500, 0], scale: 2 }] }));
+  });
+
+  it("does not repeat the text of a symbol placed many times on one sheet", () => {
+    // Placed above the real table, the tag's text would be read first if it were repeated on the sheet.
+    const placed = (n: number) => sheetOf(dxfOf({
+      layouts: [{ name: "ZT-A3", paper: [297, 420] }], texts: { "ZT-A3": specification() },
+      blocks: [{ name: "ZT_TAG", texts: [L(0, 0, "REQUIRED QTY. :- 77"), L(0, -3, "WEIGHT 99.00 Ton.")] }],
+      inserts: Array.from({ length: n }, (_, i) => ({ layout: "ZT-A3", name: "ZT_TAG", at: [900 + i * 5, 300] as [number, number] })),
+    })).pages[0].spec;
+    expect([placed(3).required_qty?.value, placed(3).weight_t?.value]).toEqual([3, 5]);
+    expect(placed(1).required_qty?.value).toBe(77);
   });
 });
 

@@ -30,14 +30,16 @@ const MATERIAL_ROW = /^(?:(\d{1,2})\s+)?(.+?)\s+(\d+(?:\.\d+)?)\s+([A-Za-z²³0-
 
 export function readSpec(lines: TextLine[], spec: Spec): void {
   const set = <K extends keyof Spec>(k: K, v: Spec[K]) => { if (spec[k] === undefined) spec[k] = v; };
+  // Sheets that print "COLOUR:-" without a number: the first such row is colour 1, the next colour 2.
+  let unnumbered = 0;
   for (const l of lines) {
     const t = l.text;
     let m: RegExpExecArray | null;
     if ((m = /REQUIRED\s+QTY\.?\s*:?\s*-?\s*(\d+)\b/i.exec(t))) set("required_qty", cite(num(m[1]), l, m[0]));
-    if ((m = /\bAREA\s+(\d+(?:\.\d+)?)\s*m[²2]/i.exec(t))) set("area_m2", cite(num(m[1]), l, m[0]));
-    if ((m = /\bWEIGHT\s+(\d+(?:\.\d+)?)\s*(ton|tons|t|kg)\b/i.exec(t))) set("weight_t", cite(/kg/i.test(m[2]) ? num(m[1]) / 1000 : num(m[1]), l, m[0]));
-    if ((m = /CONCRETE\s+VOLUME\s+(\d+(?:\.\d+)?)/i.exec(t))) set("volume_m3", cite(num(m[1]), l, m[0]));
-    if ((m = /INSULATION\s+(\d+(?:\.\d+)?)\s*m[²2]/i.exec(t))) set("insulation_m2", cite(num(m[1]), l, m[0]));
+    if ((m = /\bAREA\s*[=:]?\s*(\d+(?:\.\d+)?)\s*m[²2]/i.exec(t))) set("area_m2", cite(num(m[1]), l, m[0]));
+    if ((m = /\bWEIGHT\s*[=:]?\s*(\d+(?:\.\d+)?)\s*(ton|tons|t|kg)\b/i.exec(t))) set("weight_t", cite(/kg/i.test(m[2]) ? num(m[1]) / 1000 : num(m[1]), l, m[0]));
+    if ((m = /CONCRE(?:TE|\.)?\s*VOL(?:UME|\.)?\s*[=:]?\s*(\d+(?:\.\d+)?)/i.exec(t))) set("volume_m3", cite(num(m[1]), l, m[0]));
+    if ((m = /INSULATION\s*[=:]?\s*(\d+(?:\.\d+)?)\s*m[²2]/i.exec(t))) set("insulation_m2", cite(num(m[1]), l, m[0]));
     if ((m = /COLOU?R-?\s*1\s+(\S+)(?:\s+VOLUME\s+(\d+(?:\.\d+)?))?/i.exec(t))) {
       if (!/^-+$/.test(m[1])) set("colour1", cite(m[1].toUpperCase(), l, m[0]));
       if (m[2]) set("colour1_volume_m3", cite(num(m[2]), l, m[0]));
@@ -45,6 +47,14 @@ export function readSpec(lines: TextLine[], spec: Spec): void {
     if ((m = /COLOU?R-?\s*2\s+(\S+)(?:\s+VOLUME\s+(\d+(?:\.\d+)?))?/i.exec(t))) {
       if (!/^-+$/.test(m[1]) && !/^VOLUME$/i.test(m[1])) set("colour2", cite(m[1].toUpperCase(), l, m[0]));
       if (m[2]) set("colour2_volume_m3", cite(num(m[2]), l, m[0]));
+    }
+    if (!/COLOU?R-?\s*[12]\b/i.test(t) && (m = /COLOU?R\s*:?\s*-?\s+(\S+)(?:\s+VOLUME\s*[=:]?\s*(\d+(?:\.\d+)?))?/i.exec(t))) {
+      unnumbered++;
+      const [name, vol] = unnumbered === 1 ? (["colour1", "colour1_volume_m3"] as const) : unnumbered === 2 ? (["colour2", "colour2_volume_m3"] as const) : [null, null];
+      if (name && vol) {
+        if (!/^-+$/.test(m[1]) && !/^VOLUME$/i.test(m[1])) set(name, cite(m[1].toUpperCase(), l, m[0]));
+        if (m[2]) set(vol, cite(num(m[2]), l, m[0]));
+      }
     }
     if ((m = /CEMENT\s+TYPE\s*:?\s*-?\s*(\S.*)$/i.exec(t))) set("cement", cite(m[1].trim(), l, m[0]));
     if ((m = /\bfc\s*=\s*(\d+(?:\.\d+)?)\s*MPa/i.exec(t))) set("fc_mpa", cite(num(m[1]), l, m[0]));
@@ -57,7 +67,7 @@ export function readSpec(lines: TextLine[], spec: Spec): void {
 
 export function readCatalogue(lines: TextLine[]): CatalogueLine[] {
   const out: CatalogueLine[] = [];
-  const at = lines.findIndex((l) => /MATERIAL\s+CATALOGUE/i.test(l.text));
+  const at = lines.findIndex((l) => /MATERIAL\s+CATALOGUE|CAST[\s-]*IN\s+MATERIALS?\b/i.test(l.text));
   if (at < 0) return out;
   for (const l of lines.slice(at + 1)) {
     if (/LEGENDS|FINISHES\s*&|^NOTES\b/i.test(l.text)) break;

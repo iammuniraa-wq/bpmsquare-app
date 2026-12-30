@@ -9,7 +9,8 @@ import type { ExtractItem } from "./types";
 // The deterministic reading of a DXF shop drawing into the same SheetRead a PDF sheet gives, so the proposer works from either. A sheet's texts
 // become rows exactly as the PDF text layer does and go through the same readers (specification table, material catalogue, revisions, mesh
 // notes); the title block is paired by position (dxfPairing, dxfTitle) and the rebar schedule comes from its table entity (dxfRebar). Text inside
-// block definitions never reaches this reader. Pure: it works on the rows of the DXF extraction.
+// a block definition reaches this reader only where the DXF reader placed it on a sheet (a title block whose labels are a block); a symbol placed
+// many times does not. Pure: it works on the rows of the DXF extraction.
 
 /** Drawing units to the reader's "points": a row of the printed sheet is about 3.5 points high and a plotted DXF row about 1.75 mm. */
 const SCALE = 2;

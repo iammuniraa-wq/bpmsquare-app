@@ -12,7 +12,10 @@ export type SheetDxf = {
   /** Frame rectangles per layout, drawn as four lines (gives the layout its extent). */
   frames?: Record<string, [number, number, number, number]>;
   tables?: SheetTable[];
-  blocks?: { name: string; texts: string[] }[];
+  /** Block definitions: plain strings sit at the block's origin, positioned texts where given; a block may place other blocks. */
+  blocks?: { name: string; texts: (string | SheetText)[]; inserts?: { name: string; at: [number, number] }[] }[];
+  /** Blocks placed on a layout. */
+  inserts?: { layout: string; name: string; at: [number, number]; scale?: number }[];
 };
 
 class W {
@@ -35,7 +38,11 @@ export function dxfOf(o: SheetDxf): string {
     w.p(0, "SECTION").p(2, "BLOCKS");
     for (const b of o.blocks) {
       w.p(0, "BLOCK").p(5, w.h()).p(100, "AcDbEntity").p(8, "0").p(100, "AcDbBlockBegin").p(2, b.name).p(70, 0).p(10, 0).p(20, 0).p(30, 0).p(3, b.name);
-      for (const s of b.texts) w.p(0, "TEXT").p(5, w.h()).p(100, "AcDbEntity").p(8, "0").p(100, "AcDbText").p(10, 0).p(20, 0).p(30, 0).p(40, 2).p(1, s).p(100, "AcDbText");
+      for (const s of b.texts) {
+        const t: SheetText = typeof s === "string" ? { at: [0, 0], s, h: 2 } : s;
+        w.p(0, "TEXT").p(5, w.h()).p(100, "AcDbEntity").p(8, "0").p(100, "AcDbText").p(10, t.at[0]).p(20, t.at[1]).p(30, 0).p(40, t.h ?? 1.5).p(1, t.s).p(100, "AcDbText");
+      }
+      for (const i of b.inserts ?? []) w.p(0, "INSERT").p(5, w.h()).p(100, "AcDbEntity").p(8, "0").p(100, "AcDbBlockReference").p(2, i.name).p(10, i.at[0]).p(20, i.at[1]).p(30, 0);
       w.p(0, "ENDBLK").p(5, w.h()).p(100, "AcDbEntity").p(8, "0").p(100, "AcDbBlockEnd");
     }
     w.p(0, "ENDSEC");
@@ -47,6 +54,11 @@ export function dxfOf(o: SheetDxf): string {
       if (t.m) w.p(100, "AcDbMText").p(10, t.at[0]).p(20, t.at[1]).p(30, 0).p(40, t.h ?? 1.5).p(41, 80).p(1, t.s);
       else w.p(100, "AcDbText").p(10, t.at[0]).p(20, t.at[1]).p(30, 0).p(40, t.h ?? 1.5).p(1, t.s).p(100, "AcDbText");
     }
+  }
+  for (const i of o.inserts ?? []) {
+    head(w, "INSERT", "TITLE", i.layout);
+    w.p(100, "AcDbBlockReference").p(2, i.name).p(10, i.at[0]).p(20, i.at[1]).p(30, 0);
+    if (i.scale !== undefined) w.p(41, i.scale).p(42, i.scale).p(43, i.scale);
   }
   for (const [layout, [x0, y0, x1, y1]] of Object.entries(o.frames ?? {})) {
     for (const [a, b] of [[[x0, y0], [x1, y0]], [[x1, y0], [x1, y1]], [[x1, y1], [x0, y1]], [[x0, y1], [x0, y0]]] as [number, number][][]) {
