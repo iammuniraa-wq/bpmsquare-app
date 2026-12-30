@@ -5,6 +5,7 @@ import {
   type EinvoiceBuyer, type EinvoiceDocType, type EinvoiceInvoiceInput, type EinvoiceLineInput,
   type EinvoiceSeller, type ReadinessArea, type ReadinessIssue, type StructuredAddress,
 } from "./rules";
+import { VATEX_CODES } from "./zatca/xml";
 
 export type ValidateOptions = {
   /** Overrides the type stored on the invoice. */
@@ -18,6 +19,11 @@ export type ValidateOptions = {
    * is not a blocker for a draft. Once the invoice is issued they are required.
    */
   draft?: boolean;
+  /**
+   * The workspace submits to ZATCA directly (a unit exists): Z/E/O lines need a VATEX code, and the seller needs a
+   * connected unit (`unitConnected`).
+   */
+  zatca?: { unitConnected: boolean } | null;
 };
 
 /** Which path a document takes: a note follows its buyer (a business with a VAT number = the Standard path). */
@@ -69,13 +75,13 @@ export function validateInvoiceForZatca(
   if (!present(seller.crn)) s("crn", "Seller commercial registration number (CRN) is missing.");
   else if (!ZATCA_RULES.crn.test(seller.crn!)) s("crn", "Seller commercial registration number must be 10 digits.");
   out.push(...addressIssues("seller", "Seller", seller.address, "seller"));
+  if (opts.zatca && !opts.zatca.unitConnected) s("zatca_unit", "This seller is not connected to ZATCA yet (Integration middleware, ZATCA).");
 
   // ── Buyer ─────────────────────────────────────────────────────────────────
   const b = (field: string, message: string) => out.push({ field: `buyer.${field}`, area: "buyer", message });
   if (path === "standard") {
     if (buyer.buyer_type === "individual") b("buyer_type", "A Standard invoice is for a business. Make this a Simplified invoice, or set the buyer as a business.");
     if (!present(buyer.name)) b("name", "Buyer name is missing.");
-    if (!present(buyer.name_ar)) b("name_ar", "Buyer name in Arabic is missing (printed on the bilingual invoice).");
     if (!present(buyer.vat_number)) b("vat_number", "Buyer VAT number is missing (a Standard invoice needs it).");
     else if (!ZATCA_RULES.vatNumber.test(buyer.vat_number!)) b("vat_number", "Buyer VAT number must be 15 digits, starting and ending with 3.");
     out.push(...addressIssues("buyer", "Buyer", buyer.address, "buyer"));
@@ -117,8 +123,16 @@ export function validateInvoiceForZatca(
     else if (l.vat_rate < 0 || l.vat_rate > 100) ln("vat_rate", "VAT rate must be between 0 and 100.");
     else if (l.vat_category === "S" && l.vat_rate <= 0) ln("vat_rate", "a Standard rated line needs a rate above 0%.");
     else if ((ZATCA_RULES.zeroRateCategories as readonly string[]).includes(l.vat_category) && l.vat_rate !== 0) ln("vat_rate", "a Zero rated, Exempt or Out of scope line must have a 0% rate.");
-    if ((ZATCA_RULES.reasonRequiredCategories as readonly string[]).includes(l.vat_category) && !present(l.vat_exemption_reason)) {
-      ln("vat_exemption_reason", "the reason for the zero rate, exemption or out-of-scope treatment is missing.");
+    if ((ZATCA_RULES.reasonRequiredCategories as readonly string[]).includes(l.vat_category)) {
+      const code = l.vat_exemption_code?.trim() ?? "";
+      if (opts.zatca) {
+        const known = VATEX_CODES[code];
+        if (!code) ln("vat_exemption_code", "the VATEX reason code for the zero rate, exemption or out-of-scope treatment is missing.");
+        else if (!known) ln("vat_exemption_code", `${code} is not a VATEX reason code.`);
+        else if (known.category !== l.vat_category) ln("vat_exemption_code", `${code} is for category ${known.category}, not ${l.vat_category}.`);
+      } else if (!present(l.vat_exemption_reason)) {
+        ln("vat_exemption_reason", "the reason for the zero rate, exemption or out-of-scope treatment is missing.");
+      }
     }
   });
 
