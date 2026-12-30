@@ -1,4 +1,5 @@
 import { ZATCA_UNVERIFIED } from "./unverified";
+import { qrSvg } from "@/lib/qr";
 
 // The QR payload [SEC 4, DTG 6]: TLV records (one-byte tag, one-byte length, value), base64 of the whole byte array.
 // Only the TEXT is made here. Drawing the QR image is slice S6 (QrSvgRenderer below is the seam it fills); the print page
@@ -85,8 +86,7 @@ export function readZatcaQr(text: string): Record<number, string> {
   return out;
 }
 
-/**
- * Seam for S6: turns the QR text into an SVG for the print page and the PDF. Not implemented until the owner decides
- * between the `qrcode` package and an in-house encoder (design open question 1).
- */
+/** Turns the QR text into an SVG for the print page and the PDF (src/lib/qr: byte mode, ECC M, no package). */
 export type QrSvgRenderer = (text: string) => string;
+
+export const renderZatcaQrSvg: QrSvgRenderer = (text) => qrSvg(text, { ecc: "M", margin: 4, size: 140, label: "ZATCA e-invoice QR code" });

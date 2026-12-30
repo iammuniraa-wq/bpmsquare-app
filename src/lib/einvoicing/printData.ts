@@ -18,6 +18,10 @@ export type KsaPrintData = {
   /** Ref of the invoice a credit or debit note corrects. */
   originalRef: string | null;
   reason: string | null;
+  /** The QR of the document sent to ZATCA, as SVG (src/lib/qr); null before an invoice is sent. */
+  qrSvg?: string | null;
+  /** The document went to a ZATCA test environment, so the print says "Test". */
+  testDocument?: boolean;
 };
 
 export function buildKsaPrintData(

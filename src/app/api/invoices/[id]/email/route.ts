@@ -8,6 +8,7 @@ import { logEmail } from "@/lib/emailLog";
 import { emailOutputFor, resolveOutbound } from "@/lib/emailOutput";
 import { Resend } from "resend";
 import { gateIssue } from "@/lib/einvoicing/server";
+import { clearedXmlAttachment } from "@/lib/einvoicing/zatca/server";
 import type { Account, Contact } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -133,9 +134,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   // Saudi e-invoicing: sending a draft makes it a tax document, so it must be ready first, and the PDF that goes out carries the
   // counter number and issue time this step stamps. A workspace without e-invoicing passes straight through.
   if (invoice.status === "draft") {
-    const gate = await gateIssue(createAdminSupabase(), tenantId, id);
+    const actor = await getAuthUser();
+    const gate = await gateIssue(createAdminSupabase(), tenantId, id, actor ? { id: actor.id, email: actor.email ?? null } : null);
     if (gate.block) return NextResponse.json(gate.body, { status: gate.status });
   }
+  // A cleared standard invoice travels with ZATCA's cleared XML: that file, not the PDF, is the tax document (design 10.1).
+  const xmlAttachment = await clearedXmlAttachment(createAdminSupabase(), tenantId, id);
 
   const cookieHeader = request.headers.get("cookie") ?? "";
   const pdfRes = await fetch(new URL(`/api/invoices/${id}/pdf`, request.nextUrl.origin).toString(), {
@@ -175,7 +179,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const resend = new Resend(process.env.RESEND_API_KEY);
   const result = await resend.emails.send({
     from: fromAddress, to: mail.to, replyTo, subject: mail.subject, text: mail.text,
-    attachments: [{ filename: `${invoice.ref}.pdf`, content: pdfBuffer }],
+    attachments: [{ filename: `${invoice.ref}.pdf`, content: pdfBuffer }, ...(xmlAttachment ? [xmlAttachment] : [])],
   });
   const sendError = result.error ?? null;
 
@@ -193,9 +197,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   if (invoice.status === "draft") {
-    await supabase.from("invoices")
-      .update({ status: "sent", issued_at: invoice.issued_at ?? new Date().toISOString() })
+    // Re-read: the e-invoice gate may have stamped issued_at, and a ZATCA-locked invoice refuses any other value.
+    const { data: now } = await supabase.from("invoices").select("issued_at").eq("id", id).eq("tenant_id", tenantId).maybeSingle();
+    const stamped = (now as { issued_at?: string | null } | null)?.issued_at ?? null;
+    const { error: statusError } = await supabase.from("invoices")
+      .update(stamped ? { status: "sent" } : { status: "sent", issued_at: new Date().toISOString() })
       .eq("id", id).eq("tenant_id", tenantId);
+    if (statusError) console.error("[invoices/email] status update failed", statusError.message);
   }
   if (account) {
     await supabase.from("activities").insert({

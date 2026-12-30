@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requireTenantUser, getAuthUser } from "@/lib/supabase-server";
 import { logChange } from "@/lib/changeLog";
 import { defaultLineVat, einvoicingEnabled } from "@/lib/einvoicing/server";
-import { cleanLineVat } from "@/lib/einvoicing/invoiceFields";
+import { cleanLineVat, withoutExemptionCode } from "@/lib/einvoicing/invoiceFields";
+import { assertInvoiceOpen } from "@/lib/einvoicing/lock";
 import { isSchemaPending } from "@/lib/marketing/pending";
 
 async function recomputeTotal(supabase: Awaited<ReturnType<typeof requireTenantUser>>["supabase"], invoiceId: string, tenantId: string) {
@@ -24,6 +25,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const { data: invoice } = await supabase.from("invoices").select("ref, status").eq("id", id).eq("tenant_id", tenantId).maybeSingle();
   if (!invoice) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (invoice.status !== "draft") return NextResponse.json({ error: "Only draft invoices can have lines added" }, { status: 409 });
+  const locked = await assertInvoiceOpen(supabase, tenantId, id);
+  if (locked) return NextResponse.json(locked, { status: 409 });
 
   const body = await request.json();
   const { description, uom, qty, rate } = body;
@@ -47,6 +50,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const einv = await einvoicingEnabled(supabase, tenantId);
   const vat = einv ? (() => { const v = cleanLineVat(body); return v.vat_category ? v : defaultLineVat(); })() : {};
   let { data, error } = await supabase.from("invoice_lines").insert({ ...baseRow, ...vat }).select("*").single();
+  if (error && einv && isSchemaPending(error) && "vat_exemption_code" in vat) {
+    ({ data, error } = await supabase.from("invoice_lines").insert({ ...baseRow, ...withoutExemptionCode(vat) }).select("*").single());
+  }
   if (error && einv && isSchemaPending(error)) {
     ({ data, error } = await supabase.from("invoice_lines").insert(baseRow).select("*").single());
   }

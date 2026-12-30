@@ -6,6 +6,7 @@ import { createAdminSupabase } from "@/lib/supabase-server";
 import { einvoicingOn } from "@/lib/einvoicing/gate";
 import { evaluateInvoice } from "@/lib/einvoicing/evaluate";
 import { buildKsaPrintData } from "@/lib/einvoicing/printData";
+import { renderZatcaQrSvg } from "@/lib/einvoicing/zatca/qr";
 
 export default async function InvoicePrintPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -28,6 +29,14 @@ export default async function InvoicePrintPage({ params }: { params: Promise<{ i
       originalRef = (original as { ref?: string } | null)?.ref ?? null;
     }
     ksa = buildKsaPrintData(ev, invoice, originalRef);
+    // The QR is the one of the document sent to ZATCA (for a cleared invoice, ZATCA's own stamped QR).
+    const documentId = (invoice as { einvoice_document_id?: string | null }).einvoice_document_id;
+    if (documentId) {
+      const { data: doc } = await createAdminSupabase()
+        .from("einvoice_documents").select("qr, environment, status").eq("id", documentId).eq("tenant_id", tenant.id).maybeSingle();
+      const d = doc as { qr?: string | null; environment?: string; status?: string } | null;
+      if (d?.qr && d.status !== "rejected") ksa = { ...ksa, qrSvg: renderZatcaQrSvg(d.qr), testDocument: d.environment !== "production" };
+    }
   }
 
   return (

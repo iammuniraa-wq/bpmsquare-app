@@ -27,9 +27,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   const { id } = await params;
-  const body = (await request.json().catch(() => ({}))) as { reason?: unknown };
+  const body = (await request.json().catch(() => ({}))) as { reason?: unknown; kind?: unknown };
+  // A debit note (ZATCA type 383) is made the same way: a copy of the original's lines the user then edits down to the extra charge.
+  const kind: "credit_note" | "debit_note" = body.kind === "debit_note" ? "debit_note" : "credit_note";
   const reason = typeof body.reason === "string" ? body.reason.trim() : "";
-  if (!reason) return NextResponse.json({ error: "A credit note needs a reason." }, { status: 400 });
+  if (!reason) return NextResponse.json({ error: kind === "debit_note" ? "A debit note needs a reason." : "A credit note needs a reason." }, { status: 400 });
 
   // The original is looked up by id AND tenant: another workspace's invoice id simply matches nothing.
   const { data: original } = await supabase.from("invoices").select("*").eq("id", id).eq("tenant_id", tenantId).maybeSingle();
@@ -41,8 +43,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ error: "Only an issued invoice can be credited. Edit or cancel a draft instead." }, { status: 409 });
   }
 
-  const { data: existing } = await supabase
-    .from("invoices").select("ref, status").eq("tenant_id", tenantId).eq("original_invoice_id", id).neq("status", "cancelled").limit(1);
+  const { data: existing } = kind === "debit_note" ? { data: [] as { ref: string }[] } : await supabase
+    .from("invoices").select("ref, status").eq("tenant_id", tenantId).eq("original_invoice_id", id).eq("einvoice_doc_type", "credit_note").neq("status", "cancelled").limit(1);
   if (existing && existing.length > 0) {
     return NextResponse.json({ error: `A credit note (${existing[0].ref}) already exists for this invoice.` }, { status: 409 });
   }
@@ -52,7 +54,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   let note;
   try {
-    note = buildNoteFromInvoice(original, lines as EinvoiceLineInput[], reason, "credit_note");
+    note = buildNoteFromInvoice(original, lines as EinvoiceLineInput[], reason, kind);
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Could not build the credit note" }, { status: 400 });
   }
@@ -90,7 +92,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     tenantId, objectType: "invoices", objectId: created.id, objectLabel: created.ref,
     action: "create", actorId: user?.id, actorEmail: user?.email,
     changes: [
-      { field: "einvoice_doc_type", from: null, to: "credit_note" },
+      { field: "einvoice_doc_type", from: null, to: kind },
       { field: "original_invoice_id", from: null, to: original.ref },
       { field: "credit_reason", from: null, to: reason },
       { field: "total", from: null, to: note.total },

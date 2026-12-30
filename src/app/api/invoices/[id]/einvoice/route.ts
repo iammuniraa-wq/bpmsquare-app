@@ -1,15 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { requireTenantUser, getAuthUser } from "@/lib/supabase-server";
+import { requireTenantUser, getAuthUser, createAdminSupabase } from "@/lib/supabase-server";
 import { logChange } from "@/lib/changeLog";
-import { applyDefaultVat, einvoiceColumnsPresent, evaluateInvoiceById, loadEinvoiceTenant, type EinvoiceTenant } from "@/lib/einvoicing/server";
+import { applyDefaultVat, einvoiceColumnsPresent, evaluateInvoiceById, gateIssue, loadEinvoiceTenant, zatcaReadinessWith, type EinvoiceTenant } from "@/lib/einvoicing/server";
+import { zatcaStatusOf } from "@/lib/einvoicing/zatca/server";
 import { fromHalalas } from "@/lib/einvoicing/totals";
 
 // Saudi e-invoicing, phase E1: the readiness of one invoice, and the two things a person can ask the server to do about it.
 //   GET  -> { doc_type, ready, issues[], totals, uuid, seq }   (what the invoice's "Saudi e-invoice" panel shows)
 //   POST { action: "apply_default_vat" }  -> gives every line without a VAT category the standard one (15%), draft only
 //   POST { action: "check" }              -> as GET, and makes sure the invoice has its UUID
+//   POST { action: "zatca_send" }         -> sends the invoice to ZATCA again (after a rejection or when it did not answer)
+// GET also carries `zatca`: the status of the invoice's ZATCA document, when the workspace submits directly.
 // A workspace without e-invoicing gets 404 from all of it: the route does not exist for them.
 
 type Guarded = { supabase: SupabaseClient; tenantId: string; tenant: EinvoiceTenant };
@@ -30,13 +33,16 @@ async function readiness(g: Guarded, id: string): Promise<NextResponse> {
   if (!(await einvoiceColumnsPresent(g.supabase))) {
     return NextResponse.json({ error: "Needs a database update (bundle 30, e-invoicing data).", needsDatabaseUpdate: true }, { status: 503 });
   }
-  const ev = await evaluateInvoiceById(g.supabase, g.tenantId, id, g.tenant);
+  const admin = createAdminSupabase();
+  const ev = await evaluateInvoiceById(g.supabase, g.tenantId, id, g.tenant, zatcaReadinessWith(admin, g.tenantId));
   if (!ev) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const zatca = await zatcaStatusOf(admin, g.tenantId, id);
   const { data: row } = await g.supabase.from("invoices").select("einvoice_uuid, einvoice_seq").eq("id", id).eq("tenant_id", g.tenantId).maybeSingle();
   return NextResponse.json({
     doc_type: ev.docType,
     ready: ev.ready,
     issues: ev.issues,
+    zatca,
     uuid: (row as { einvoice_uuid?: string | null } | null)?.einvoice_uuid ?? null,
     seq: (row as { einvoice_seq?: number | null } | null)?.einvoice_seq ?? null,
     totals: {
@@ -93,5 +99,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return readiness(g, id);
   }
 
-  return NextResponse.json({ error: "action must be apply_default_vat or check" }, { status: 400 });
+  if (body.action === "zatca_send") {
+    const user = await getAuthUser();
+    const gate = await gateIssue(createAdminSupabase(), g.tenantId, id, user ? { id: user.id, email: user.email ?? null } : null);
+    if (gate.block) return NextResponse.json(gate.body, { status: gate.status });
+    return readiness(g, id);
+  }
+
+  return NextResponse.json({ error: "action must be apply_default_vat, check or zatca_send" }, { status: 400 });
 }

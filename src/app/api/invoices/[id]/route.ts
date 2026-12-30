@@ -4,6 +4,8 @@ import { diffForLog, logChange } from "@/lib/changeLog";
 import { emitInvoiceSent, emitInvoiceOverdue } from "@/lib/events/emitters";
 import { createAdminSupabase } from "@/lib/supabase-server";
 import { einvoicingEnabled, gateIssue } from "@/lib/einvoicing/server";
+import { isLockRefusal, LOCKED_MESSAGE, OPEN_WHEN_LOCKED } from "@/lib/einvoicing/lock";
+import { isLockedStatus } from "@/lib/einvoicing/zatca/types";
 import { INVOICE_EINVOICE_KEYS, cleanInvoiceEinvoicePatch, shapeInvoiceForApi, shapeLineForApi } from "@/lib/einvoicing/invoiceFields";
 import type { EinvoiceDocType } from "@/lib/einvoicing/rules";
 
@@ -60,29 +62,44 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .select("*")
     .eq("id", id).eq("tenant_id", tenantId).maybeSingle();
 
+  // An invoice sent to ZATCA keeps its content (0295 triggers are the real guard; this is the friendly answer). It is
+  // corrected by a credit or debit note, so it is not cancelled either.
+  if (isLockedStatus((before as { einvoice_status?: string | null } | null)?.einvoice_status ?? null)) {
+    const touchesContent = Object.keys(body).some((k) => !OPEN_WHEN_LOCKED.has(k));
+    if (touchesContent || patch.status === "cancelled") return NextResponse.json({ error: LOCKED_MESSAGE, locked: true }, { status: 409 });
+  }
+
   // Saudi e-invoicing (0219): the supply date, a note's reason and the standard/simplified choice are the only e-invoice
-  // fields a body may set. The UUID, counter and original-invoice link are the server's alone. A future "cleared" status
-  // (E3) will make this route refuse every edit of a cleared or reported invoice here.
+  // fields a body may set. The UUID, counter and original-invoice link are the server's alone.
   const wantsEinvoice = INVOICE_EINVOICE_KEYS.some((k) => k in body);
   const einv = (wantsEinvoice || patch.status === "sent") && await einvoicingEnabled(supabase, tenantId);
   if (einv && wantsEinvoice) {
     Object.assign(patch, cleanInvoiceEinvoicePatch(body, ((before as { einvoice_doc_type?: EinvoiceDocType | null } | null)?.einvoice_doc_type) ?? null));
   }
   // Sending a draft is the moment an invoice becomes a tax document: it must be ready, and it takes its UUID and counter number.
+  // With ZATCA the gate locks the invoice, so the content of this same request is saved first and the status after.
+  let write = patch;
   if (einv && patch.status === "sent" && (before as { status?: string } | null)?.status === "draft") {
-    const gate = await gateIssue(createAdminSupabase(), tenantId, id);
+    const { status: _status, ...content } = patch;
+    if (Object.keys(content).length > 0) {
+      const { error: contentError } = await supabase.from("invoices").update(content).eq("id", id).eq("tenant_id", tenantId);
+      if (contentError) return NextResponse.json({ error: contentError.message }, { status: 500 });
+      write = { status: "sent" };
+    }
+    const actor = await getAuthUser();
+    const gate = await gateIssue(createAdminSupabase(), tenantId, id, actor ? { id: actor.id, email: actor.email ?? null } : null);
     if (gate.block) return NextResponse.json(gate.body, { status: gate.status });
   }
 
   const { data, error } = await supabase
     .from("invoices")
-    .update(patch)
+    .update(write)
     .eq("id", id)
     .eq("tenant_id", tenantId)
     .select("*")
     .single();
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) return NextResponse.json({ error: isLockRefusal(error) ? LOCKED_MESSAGE : error.message }, { status: isLockRefusal(error) ? 409 : 500 });
 
   const user = await getAuthUser();
   const changes = diffForLog("invoices", (before as Record<string, unknown>) ?? {}, patch);

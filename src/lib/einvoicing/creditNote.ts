@@ -78,6 +78,7 @@ export function buildNoteFromInvoice(
     vat_category: l.vat_category ?? null,
     vat_rate: l.vat_rate ?? null,
     vat_exemption_reason: l.vat_exemption_reason ?? null,
+    ...(l.vat_exemption_code ? { vat_exemption_code: l.vat_exemption_code } : {}),
   }));
   return {
     header: {

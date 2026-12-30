@@ -6,9 +6,13 @@ import { ZATCA_RULES, isVatCategory, type EinvoiceDocType, type VatCategory } fr
 
 export const INVOICE_EINVOICE_KEYS = [
   "einvoice_doc_type", "einvoice_uuid", "einvoice_seq", "einvoice_unit", "original_invoice_id", "credit_reason", "supply_date",
+  // ZATCA direct (0295): read-only on every API; the server alone writes them.
+  "einvoice_status", "einvoice_env", "einvoice_document_id",
 ] as const;
 
-export const LINE_EINVOICE_KEYS = ["vat_category", "vat_rate", "vat_exemption_reason"] as const;
+export const LINE_EINVOICE_KEYS = ["vat_category", "vat_rate", "vat_exemption_reason", "vat_exemption_code"] as const;
+
+const VATEX_RE = /^VATEX-SA-[A-Z0-9-]{1,12}$/;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -40,7 +44,7 @@ export function cleanInvoiceEinvoicePatch(body: Record<string, unknown>, current
   return out;
 }
 
-export type LineVat = { vat_category: VatCategory | null; vat_rate: number | null; vat_exemption_reason: string | null };
+export type LineVat = { vat_category: VatCategory | null; vat_rate: number | null; vat_exemption_reason: string | null; vat_exemption_code?: string | null };
 
 /**
  * A line's VAT fields from a request body, made consistent: Zero, Exempt and Out-of-scope lines are always 0%, a Standard
@@ -53,7 +57,9 @@ export function cleanLineVat(body: Record<string, unknown>, existing?: Partial<L
   const category: VatCategory | null = "vat_category" in body
     ? (isVatCategory(body.vat_category) ? body.vat_category : null)
     : (existing?.vat_category ?? null);
-  if (category == null) return { vat_category: null, vat_rate: null, vat_exemption_reason: null };
+  // The ZATCA exemption code (0295) is only written when the body sends it, so a workspace still before 0295 never names the column.
+  const sendsCode = "vat_exemption_code" in body;
+  if (category == null) return { vat_category: null, vat_rate: null, vat_exemption_reason: null, ...(sendsCode ? { vat_exemption_code: null } : {}) };
 
   let rate: number | null;
   const sent = body.vat_rate;
@@ -67,7 +73,18 @@ export function cleanLineVat(body: Record<string, unknown>, existing?: Partial<L
   else if ("vat_exemption_reason" in body) reason = typeof body.vat_exemption_reason === "string" && body.vat_exemption_reason.trim() !== "" ? body.vat_exemption_reason.trim().slice(0, 300) : null;
   else reason = existing?.vat_exemption_reason ?? null;
 
-  return { vat_category: category, vat_rate: rate, vat_exemption_reason: reason };
+  const out: Partial<LineVat> = { vat_category: category, vat_rate: rate, vat_exemption_reason: reason };
+  if (sendsCode || (category === "S" && existing?.vat_exemption_code)) {
+    const raw = typeof body.vat_exemption_code === "string" ? body.vat_exemption_code.trim().toUpperCase() : "";
+    out.vat_exemption_code = category !== "S" && VATEX_RE.test(raw) ? raw : null;
+  }
+  return out;
+}
+
+/** The same line values without the 0295 column, for the retry while that migration is pending. */
+export function withoutExemptionCode<T extends Record<string, unknown>>(row: T): T {
+  const { vat_exemption_code: _c, ...rest } = row;
+  return rest as T;
 }
 
 /** An invoice row as an API shows it: the e-invoice keys are removed unless the workspace has e-invoicing on. */

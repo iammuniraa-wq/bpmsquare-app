@@ -10,6 +10,9 @@ import { allocateEinvoiceSeq, type SeqClient } from "./counter";
 import { evaluateInvoice, type EinvoiceEvaluation } from "./evaluate";
 import { einvoicingOn } from "./gate";
 import { ZATCA_RULES, type EinvoiceInvoiceInput, type EinvoiceLineInput, type ReadinessIssue } from "./rules";
+import { pickEntity } from "./parties";
+import { readinessOption, sendInvoiceToZatca, zatcaForSeller, type SellerZatca } from "./zatca/server";
+import type { UnitRow } from "./zatca/types";
 
 // The database-facing half of the e-invoice code. Every query here carries .eq("tenant_id", tenantId); the tenant id is
 // always the one a route got from requireTenantUser() (or the host-resolved one a server page already has), never a
@@ -59,12 +62,15 @@ export async function loadInvoiceForEinvoice(supabase: SupabaseClient, tenantId:
 
 export async function evaluateInvoiceById(
   supabase: SupabaseClient, tenantId: string, invoiceId: string, t?: EinvoiceTenant,
+  /** Pass the ZATCA readiness lookup (service-role reads) when the caller may; members' routes leave it out. */
+  zatcaReadiness?: (tenant: EinvoiceTenant, invoice: { entity_id?: string | null }) => Promise<{ unitConnected: boolean } | null>,
 ): Promise<(EinvoiceEvaluation & { tenant: EinvoiceTenant }) | null> {
   const [tenant, loaded] = await Promise.all([t ? Promise.resolve(t) : loadEinvoiceTenant(supabase, tenantId), loadInvoiceForEinvoice(supabase, tenantId, invoiceId)]);
   if (!loaded) return null;
+  const zatca = zatcaReadiness ? await zatcaReadiness(tenant, loaded.invoice) : null;
   const ev = evaluateInvoice({
     invoice: loaded.invoice, lines: loaded.lines, account: loaded.account,
-    entities: tenant.entities, config: tenant.config, currency: tenant.currency,
+    entities: tenant.entities, config: tenant.config, currency: tenant.currency, zatca,
   });
   return { ...ev, tenant };
 }
@@ -75,7 +81,7 @@ export function riyadhDate(d: Date): string {
 }
 
 export type IssueResult =
-  | { ok: true; seq: number; uuid: string }
+  | { ok: true; seq: number | null; uuid: string; issuedAt: string; zatca?: { unit: UnitRow; ev: EinvoiceEvaluation; loaded: NonNullable<Awaited<ReturnType<typeof loadInvoiceForEinvoice>>> } }
   | { ok: false; reason: "not_ready"; issues: ReadinessIssue[] }
   | { ok: false; reason: "pending" | "not_found" | "error"; message: string };
 
@@ -85,17 +91,19 @@ export type IssueResult =
  * repeat (every step is idempotent: it keeps a value that is already there). `admin` must be the service-role client -- the
  * counter function is not callable by a member.
  *
- * A future status that locks a cleared or reported invoice (E3) will be checked at the top of this function and in the
- * routes that edit an invoice; E1 has nothing to lock yet.
+ * When the seller has a connected ZATCA unit, the counter is taken by the chain (einvoice_append_document) instead of
+ * allocate_einvoice_seq, and the result carries what the caller needs to send the document (gateIssue).
  */
 export async function issueEinvoice(admin: SupabaseClient, tenantId: string, invoiceId: string, tenant?: EinvoiceTenant): Promise<IssueResult> {
   const t = tenant ?? await loadEinvoiceTenant(admin, tenantId);
   const loaded = await loadInvoiceForEinvoice(admin, tenantId, invoiceId);
   if (!loaded) return { ok: false, reason: "not_found", message: "Invoice not found." };
 
+  const sellerKey = pickEntity(t.entities, (loaded.invoice as { entity_id?: string | null }).entity_id ?? null)?.id ?? "";
+  const z: SellerZatca = await zatcaForSeller(admin, tenantId, sellerKey);
   const ev = evaluateInvoice({
     invoice: loaded.invoice, lines: loaded.lines, account: loaded.account,
-    entities: t.entities, config: t.config, currency: t.currency, draft: true,
+    entities: t.entities, config: t.config, currency: t.currency, draft: true, zatca: readinessOption(z),
   });
   if (!ev.ready) return { ok: false, reason: "not_ready", issues: ev.issues };
 
@@ -116,9 +124,13 @@ export async function issueEinvoice(admin: SupabaseClient, tenantId: string, inv
     }
   }
 
+  if (z.unit) {
+    const fresh = { ...loaded, invoice: { ...loaded.invoice, ...patch } as typeof loaded.invoice };
+    return { ok: true, seq: inv.einvoice_seq ?? null, uuid, issuedAt, zatca: { unit: z.unit, ev, loaded: fresh } };
+  }
   const alloc = await allocateEinvoiceSeq(admin as unknown as SeqClient, { tenantId, invoiceId, sellerKey: ev.seller.key });
   if (!alloc.ok) return { ok: false, reason: alloc.reason, message: alloc.message };
-  return { ok: true, seq: alloc.seq, uuid };
+  return { ok: true, seq: alloc.seq, uuid, issuedAt };
 }
 
 /** Gives every line that has no VAT category the standard category and rate. Returns how many lines it touched. */
@@ -145,18 +157,22 @@ export async function einvoiceColumnsPresent(supabase: SupabaseClient): Promise<
 
 export type IssueGate =
   | { block: false }
-  | { block: true; status: number; body: { error: string; issues?: ReadinessIssue[] } };
+  | { block: true; status: number; body: { error: string; issues?: ReadinessIssue[]; zatca?: string } };
 
 /**
  * What a route does just before a DRAFT invoice is sent (the status change or the email): for a workspace with e-invoicing
  * on, the invoice must be ready, and sending gives it its UUID, issue time and counter number. For every other workspace,
  * and while migration 0219 is pending, it lets the send through untouched.
  */
-export async function gateIssue(admin: SupabaseClient, tenantId: string, invoiceId: string): Promise<IssueGate> {
+export async function gateIssue(admin: SupabaseClient, tenantId: string, invoiceId: string, actor?: { id?: string | null; email?: string | null } | null): Promise<IssueGate> {
   const tenant = await loadEinvoiceTenant(admin, tenantId);
   if (!tenant.on) return { block: false };
   if (!(await einvoiceColumnsPresent(admin))) return { block: false };
   const res = await issueEinvoice(admin, tenantId, invoiceId, tenant);
+  if (res.ok && res.zatca) {
+    const z = await sendInvoiceToZatca(admin, tenantId, invoiceId, { unit: res.zatca.unit, loaded: res.zatca.loaded, ev: res.zatca.ev, issuedAt: res.issuedAt, actor });
+    return z.block ? { block: true, status: z.status, body: z.body } : { block: false };
+  }
   if (res.ok) return { block: false };
   if (res.reason === "not_ready") {
     const n = res.issues.length;
@@ -164,4 +180,12 @@ export async function gateIssue(admin: SupabaseClient, tenantId: string, invoice
   }
   if (res.reason === "pending") return { block: false };
   return { block: true, status: res.reason === "not_found" ? 404 : 500, body: { error: res.message } };
+}
+
+/** The ZATCA readiness lookup for evaluateInvoiceById, for a caller that holds the service-role client. */
+export function zatcaReadinessWith(admin: SupabaseClient, tenantId: string) {
+  return async (tenant: EinvoiceTenant, invoice: { entity_id?: string | null }) => {
+    const key = pickEntity(tenant.entities, invoice.entity_id ?? null)?.id ?? "";
+    return readinessOption(await zatcaForSeller(admin, tenantId, key));
+  };
 }
