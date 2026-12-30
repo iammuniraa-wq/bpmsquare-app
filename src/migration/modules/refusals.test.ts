@@ -14,6 +14,17 @@ describe("refusals", () => {
     const g = groupRefusals([{ key: "a", status: 403, message: "" }, { key: "b", status: 403, message: "" }, { key: "c", status: 500, message: "x" }] as never);
     expect(g.map((x) => [x.kind, x.records.length])).toEqual([["rights", 2], ["unknown", 1]]);
   });
+  it("gives a refused record the key the item shows, so its row and a skip find it", () => {
+    expect(groupRefusals([{ key: "fa-01|book1", status: 400, message: "x" }] as never)[0].records[0].key).toBe("fa-01 · book1");
+  });
+  it("shows the refused records with what D365 said, except for a personal item", () => {
+    const c = refusalCard(input)!;
+    expect(c.look).toEqual([{ label: "Customer groups", value: "1 refused", item: "ar:grp" }, { label: "G1", value: "", note: "x", item: "ar:grp" }]);
+    expect(c.why).toBe("D365 says: x");
+    const p = refusalCard({ ...input, personal: true })!;
+    expect(p.look?.[1]).toEqual({ label: "G1", value: "", item: "ar:grp" });
+    expect(p.why).not.toContain("D365 says");
+  });
   it("lets a not-writable item through and stops on the rest", () => {
     expect(stopsLoad("not_writable")).toBe(false);
     expect(stopsLoad("unknown")).toBe(true);

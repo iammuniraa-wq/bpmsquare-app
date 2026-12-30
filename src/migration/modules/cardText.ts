@@ -116,7 +116,7 @@ export function refusalText(kind: RefusalKind, i: { label: string; n: number; co
   const stop = `Stopped at ${i.n} ${i.label.toLowerCase()}.`;
   const safe = "Everything below it is loaded and safe.";
   switch (kind) {
-    case "missing_ref": return W(`${stop} Create the ${(i.ref ?? "records").toLowerCase()} they use?`, `D365 refused them because the ${(i.ref ?? "other record").toLowerCase()} is missing. ${safe}`);
+    case "missing_ref": return W(`${stop} Create the ${(i.ref ?? "records").toLowerCase()} they use?`, i.line ? `D365 says: ${i.line}` : `D365 refused them because the ${(i.ref ?? "other record").toLowerCase()} is missing. ${safe}`);
     case "sequence": return W(`${i.label} needs a number sequence in ${i.company}.`, `D365 says: ${i.line} ${safe}`);
     case "rights": return W(`The connection may not write ${i.label.toLowerCase()}.`, `D365 says: ${i.line} ${safe}`);
     case "closed": return W(`${i.company} does not take postings on that date.`, `D365 says: ${i.line} ${safe}`);
