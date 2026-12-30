@@ -45,6 +45,8 @@ const SCOPE_FOR_TYPE: Record<string, string> = {
   // Sales orders (0212): a customer-facing document with no personal data in the v1 shape, so like quotations the wildcard
   // reaches them and a named key must name "sales_orders". Order types are settings, not an API object: wildcard-only.
   sales_orders: "sales_orders", sales_order: "sales_orders",
+  // Logistics: the same scopes as the list endpoints.
+  warehouses: "warehouses", deliveries: "deliveries", goods_receipts: "goods-receipts",
 };
 
 /** Columns that are internal by design and are kept out of every API select; the feed must not

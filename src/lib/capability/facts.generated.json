@@ -292,7 +292,7 @@
     }
   ],
   "mcp": {
-    "version": "1.21.0",
+    "version": "1.22.0",
     "tools": [
       {
         "name": "list_accounts",
@@ -365,6 +365,34 @@
       {
         "name": "list_standard_quotes",
         "description": "List the tenant's standard quotes (the Standard Quotes module, separate from Quotations): ref, status (draft, sent, accepted, rejected, expired), customer account, validity, header discount, tax and shipping, subtotal an"
+      },
+      {
+        "name": "list_warehouses",
+        "description": "List warehouses (Logistics module)."
+      },
+      {
+        "name": "list_stock",
+        "description": "Stock on hand, reserved and available per item and warehouse (Logistics)."
+      },
+      {
+        "name": "list_stock_movements",
+        "description": "Posted stock movements, newest first (Logistics)."
+      },
+      {
+        "name": "list_deliveries",
+        "description": "Outbound deliveries with status, customer and sales order (Logistics)."
+      },
+      {
+        "name": "get_delivery",
+        "description": "One delivery with its lines."
+      },
+      {
+        "name": "list_goods_receipts",
+        "description": "Goods receipts with status, supplier and purchase order (Logistics)."
+      },
+      {
+        "name": "get_goods_receipt",
+        "description": "One goods receipt with its lines."
       },
       {
         "name": "list_sales_orders",
@@ -816,7 +844,7 @@
     },
     "logistics": {
       "status": "live",
-      "plain": "Warehouses and bins, a stock record that is only added to, adjustments, transfers between warehouses and stock counts, with the average cost of each item.",
+      "plain": "Warehouses and bins, goods receipts from purchase orders, put-away, quality hold, reservations, deliveries with pick lists, packing and delivery notes, invoices from deliveries, transfers, stock counts and a stock record that is only added to, with the average cost of each item.",
       "rules": []
     },
     "marketing": {

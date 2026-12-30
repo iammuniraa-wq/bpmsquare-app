@@ -82,7 +82,7 @@ export const OBJECT_FEATURE: Record<string, keyof TenantFeatures | null> = {
   // Inventory is the stock side of Purchasing; it has never had a key of
   // its own, and the nav gates it on `purchasing` too.
   inventory: "purchasing",
-  // Logistics (0296-0298). The stock ledger, its documents and set-up; L1 has no v1 endpoint or list source for them.
+  // Logistics (0296-0298). The stock ledger, its documents and set-up; read on v1, without costs.
   warehouses: "logistics",
   warehouse_bins: "logistics",
   carriers: "logistics",

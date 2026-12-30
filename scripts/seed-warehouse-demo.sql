@@ -1,9 +1,11 @@
--- Logistics demo data for demo workspaces ONLY (tenants.is_demo). Run AFTER 0296, 0297 and 0298. Safe to run again.
+-- Logistics demo data for demo workspaces ONLY (tenants.is_demo). Run AFTER 0296 to 0301. Safe to run again.
 -- Switches the Logistics module on for demo workspaces, makes two warehouses (MAIN without bins, STORE with 12 bins),
--- keeps up to 15 products in stock, books their opening stock, moves a few between warehouses and posts one count.
+-- keeps up to 15 products in stock, books their opening stock, moves a few between warehouses, posts one count, and leaves
+-- one goods receipt with put-away open and one delivery ready to pick.
 
 do $$
 declare
+  v_acc uuid; v_gr uuid; v_dn uuid; v_prod record;
   t record; wa uuid; wb uuid; j uuid; tr uuid; c uuid; r record; n int; first_bin uuid;
 begin
   for t in select id from tenants where is_demo loop
@@ -65,5 +67,22 @@ begin
     end loop;
     update stock_counts set status = 'review' where id = c;
     perform lg_post_count(t.id, c, null);
+
+    -- A receipt into the binned store, waiting to be put away.
+    select id, uom into v_prod from products where tenant_id = t.id and stock_managed and status = 'active' and not track_batch order by created_at, id limit 1;
+    insert into goods_receipts (tenant_id, ref, kind, warehouse_id, note) values (t.id, 'GRO-DEMO1', 'other', wb, 'Demo receipt') returning id into v_gr;
+    insert into goods_receipt_lines (tenant_id, receipt_id, line_no, product_id, qty, uom, qty_base, unit_cost)
+    values (t.id, v_gr, 1, v_prod.id, 25, v_prod.uom, 25, 10);
+    perform lg_post_receipt(t.id, v_gr, null, false);
+
+    -- A delivery from MAIN, released so the pick list can be printed.
+    select id into v_acc from accounts where tenant_id = t.id order by created_at, id limit 1;
+    if v_acc is not null then
+      insert into deliveries (tenant_id, ref, kind, warehouse_id, account_id, source_type, note)
+      values (t.id, 'DS-DEMO1', 'no_order', wa, v_acc, 'direct', 'Demo delivery') returning id into v_dn;
+      insert into delivery_lines (tenant_id, delivery_id, line_no, product_id, qty, uom, qty_base)
+      values (t.id, v_dn, 1, v_prod.id, 3, v_prod.uom, 3);
+      perform lg_release_delivery(t.id, v_dn, null, true);
+    end if;
   end loop;
 end $$;

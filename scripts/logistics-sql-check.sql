@@ -1,4 +1,4 @@
--- L1 acceptance checks of the stock functions (docs/design/logistics.md). Run after 0296-0298 in the SQL editor, on any
+-- Acceptance checks of the stock functions (docs/design/logistics.md). Run after 0296-0301 in the SQL editor, on any
 -- database with a demo workspace. It works inside one block that ALWAYS ends with an error, so nothing is kept:
 --   "LOGISTICS CHECK PASSED (nothing was kept)"  = all good
 --   "CHECK n FAILED: ..." or any other error     = tell the developer
@@ -6,6 +6,7 @@
 
 do $$
 declare
+  gr uuid; dn uuid; dl uuid; acc uuid; res jsonb;
   t uuid; wa uuid; wb uuid; p uuid; q uuid; item uuid; j uuid; j3 uuid; tr uuid; c uuid; n int; v numeric; v2 numeric; v3 numeric;
 
 begin
@@ -113,7 +114,7 @@ begin
 
   -- 10: members may neither write the tables nor call the functions
   select count(*) into n from pg_policies where schemaname = 'public' and cmd <> 'SELECT'
-     and (tablename like 'stock\_%' or tablename in ('warehouses','warehouse_bins','product_uoms','carriers','logistics_reasons','logistics_document_types'));
+     and (tablename like 'stock\_%' or tablename like 'deliver%' or tablename like 'goods\_receipt%' or tablename in ('warehouses','warehouse_bins','product_uoms','carriers','logistics_reasons','logistics_document_types'));
   if n <> 0 then raise exception 'CHECK 10 FAILED: % write policies', n; end if;
   select count(*) into n from pg_proc where proname like 'lg\_%' and pronamespace = 'public'::regnamespace
      and (has_function_privilege('authenticated', oid, 'execute') or has_function_privilege('anon', oid, 'execute'));
@@ -134,6 +135,36 @@ begin
   exception when others then
     if sqlerrm not like 'LG008%' then raise; end if;
   end;
+
+  -- 15: receive 30, hold them for quality, accept
+  insert into goods_receipts (tenant_id, ref, kind, warehouse_id) values (t, 'ZZ-GR1', 'other', wa) returning id into gr;
+  insert into goods_receipt_lines (tenant_id, receipt_id, line_no, product_id, qty, qty_base, unit_cost, to_quality) values (t, gr, 1, p, 30, 30, 6, true) returning id into dl;
+  select coalesce(sum(available), 0) into v from stock_availability where tenant_id = t and product_id = p and warehouse_id = wa;
+  perform lg_post_receipt(t, gr, null, false);
+  select coalesce(sum(available), 0) into v2 from stock_availability where tenant_id = t and product_id = p and warehouse_id = wa;
+  if v2 <> v then raise exception 'CHECK 15 FAILED: held stock is available (% then %)', v, v2; end if;
+  perform lg_quality(t, gr, null, jsonb_build_array(jsonb_build_object('line_id', dl, 'action', 'accept', 'qty', 30)));
+  select coalesce(sum(available), 0) into v2 from stock_availability where tenant_id = t and product_id = p and warehouse_id = wa;
+  if v2 <> v + 30 then raise exception 'CHECK 15 FAILED: accepted stock is not available'; end if;
+
+  -- 16: release asks too much, then ships what was asked, and reverses
+  select id into acc from accounts where tenant_id = t limit 1;
+  insert into deliveries (tenant_id, ref, kind, warehouse_id, account_id) values (t, 'ZZ-DN1', 'no_order', wa, acc) returning id into dn;
+  insert into delivery_lines (tenant_id, delivery_id, line_no, product_id, qty, qty_base) values (t, dn, 1, p, 100000, 100000) returning id into dl;
+  res := lg_release_delivery(t, dn, null, false);
+  if (res ->> 'released')::boolean then raise exception 'CHECK 16 FAILED: released more than there is'; end if;
+  update delivery_lines set qty = 5, qty_base = 5 where id = dl;
+  select coalesce(sum(qty), 0) into v from stock_balances where tenant_id = t and product_id = p;
+  perform lg_post_goods_issue(t, dn, null);
+  select coalesce(sum(qty), 0), coalesce(sum(allocated_qty), 0) into v2, v3 from stock_balances where tenant_id = t and product_id = p;
+  if v2 <> v - 5 or v3 <> 0 then raise exception 'CHECK 16 FAILED: stock %, still allocated %', v2, v3; end if;
+  perform lg_reverse_goods_issue(t, dn, null, 'check');
+  select coalesce(sum(qty), 0) into v2 from stock_balances where tenant_id = t and product_id = p;
+  if v2 <> v then raise exception 'CHECK 16 FAILED: the reversal did not restore the stock'; end if;
+  perform lg_cancel_delivery(t, dn);
+  select coalesce(sum(allocated_qty), 0) into v from stock_balances where tenant_id = t and product_id = p;
+  select count(*) into n from stock_reservations where tenant_id = t and product_id = p and status = 'active';
+  if v <> 0 or n <> 0 then raise exception 'CHECK 16 FAILED: cancel left % allocated, % reservations', v, n; end if;
 
   raise exception 'LOGISTICS CHECK PASSED (nothing was kept)';
 end $$;

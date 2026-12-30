@@ -2384,6 +2384,18 @@ const SEARCH_SPECS: SearchSpec[] = [
     featureKeys: ["sales_orders"],
   },
   {
+    type: "delivery", table: "deliveries", columns: "id, ref, status, tracking_no",
+    textCols: ["ref", "tracking_no"],
+    toResult: (r) => ({ id: r.id, title: r.ref, subtitle: r.status, href: ROUTES.logisticsDelivery(r.id), matched: "ref" }),
+    featureKeys: ["logistics"],
+  },
+  {
+    type: "goods_receipt", table: "goods_receipts", columns: "id, ref, status, supplier_delivery_note",
+    textCols: ["ref", "supplier_delivery_note"],
+    toResult: (r) => ({ id: r.id, title: r.ref, subtitle: r.status, href: ROUTES.logisticsReceipt(r.id), matched: "ref" }),
+    featureKeys: ["logistics"],
+  },
+  {
     type: "work_order", table: "work_orders", columns: "id, ref, description, status",
     textCols: ["ref", "description"],
     toResult: (r) => ({ id: r.id, title: r.ref, subtitle: r.description || r.status, href: ROUTES.workOrder(r.id), matched: "ref" }),

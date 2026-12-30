@@ -10,6 +10,10 @@ import { listTenders } from "@/lib/tender/server";
 import { fetchAllRows } from "@/lib/import/server";
 import { loadStandardQuotesForApi } from "@/lib/api/standardQuoteRows";
 import { loadSalesOrdersForApi } from "@/lib/api/salesOrderRows";
+import {
+  DELIVERY_FIELDS, GOODS_RECEIPT_FIELDS, STOCK_FIELDS, STOCK_MOVEMENT_FIELDS, WAREHOUSE_FIELDS,
+  loadDeliveriesForApi, loadGoodsReceiptsForApi, loadStockForApi, loadStockMovementsForApi, loadWarehousesForApi,
+} from "@/lib/api/logisticsRows";
 import { loadEinvoiceSummaries } from "@/lib/einvoicing/listRows";
 
 // One place that defines, per list object, both its queryable-field
@@ -652,6 +656,26 @@ export const LIST_SOURCES: Record<string, ListSource> = {
     // Header only. The creator and owner, the cancellation note, a party's contact details and the order type's template
     // are deliberately not selected: see salesOrderRows.ts.
     load: loadSalesOrdersForApi,
+  },
+  warehouses: {
+    label: "Warehouses", description: "The warehouses of the workspace (Logistics).", relatedWorkcenter: "logistics_stock",
+    fields: WAREHOUSE_FIELDS, load: loadWarehousesForApi,
+  },
+  stock: {
+    label: "Stock on hand", description: "Quantity on hand, reserved and available per item and warehouse (Logistics). No costs.", relatedWorkcenter: "logistics_stock",
+    fields: STOCK_FIELDS, load: loadStockForApi,
+  },
+  stock_movements: {
+    label: "Stock movements", description: "Every posted stock movement: receipts, issues, transfers, counts, scrap (Logistics). No costs.", relatedWorkcenter: "logistics_stock",
+    fields: STOCK_MOVEMENT_FIELDS, load: loadStockMovementsForApi,
+  },
+  deliveries: {
+    label: "Deliveries", description: "Outbound deliveries to customers: status, dates, sales order, carrier tracking (Logistics).", relatedWorkcenter: "logistics_outbound",
+    fields: DELIVERY_FIELDS, load: loadDeliveriesForApi,
+  },
+  goods_receipts: {
+    label: "Goods receipts", description: "Goods received, mostly from purchase orders: status, put-away and quality state (Logistics).", relatedWorkcenter: "logistics_inbound",
+    fields: GOODS_RECEIPT_FIELDS, load: loadGoodsReceiptsForApi,
   },
   abm_programs: {
     label: "ABM programs (account-based marketing)",

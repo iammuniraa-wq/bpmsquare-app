@@ -6,6 +6,7 @@ import { ROUTES } from "@/lib/constants";
 import ExternalRecordSlot from "@/components/ExternalRecordSlot";
 import SalesOrderDetail from "@/components/salesOrders/SalesOrderDetail";
 import DocumentFlowSlot from "@/components/docflow/DocumentFlowSlot";
+import OrderDeliveries from "@/components/logistics/OrderDeliveries";
 import { standardQuoteProducts } from "../../standard-quotes/formData";
 
 /**
@@ -32,6 +33,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
         externalLine={<ExternalRecordSlot objectType="sales_orders" objectId={id} />}
         documentFlow={<DocumentFlowSlot kind="sales_order" id={id} />}
       />
+      {tenant?.features?.logistics && <OrderDeliveries orderId={id} />}
     </Suspense>
   );
 }

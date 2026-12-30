@@ -50,6 +50,8 @@ export async function computeMasterAvailability(
   tenantId: string,
   lines: readonly AvailabilityLine[],
   today: string,
+  // Logistics workspaces answer from the stock ledger instead of the old inventory items.
+  ledgerStock?: ReadonlyMap<string, number> | null,
 ): Promise<ComputedAvailability> {
   const mine = lines.filter((l) => l.availability_source !== "erp");
   const productIds = mine.map((l) => l.product_id).filter((x): x is string => !!x);
@@ -75,7 +77,9 @@ export async function computeMasterAvailability(
   const out: ComputedAvailability = {};
   for (const l of mine) {
     const itemId = l.product_id ? itemIdByProduct.get(l.product_id) ?? null : null;
-    const stock = itemId && onHand.has(itemId) ? (onHand.get(itemId) as number) : null;
+    const stock = ledgerStock
+      ? (l.product_id ? ledgerStock.get(l.product_id) ?? null : null)
+      : itemId && onHand.has(itemId) ? (onHand.get(itemId) as number) : null;
     const lead = l.product_id ? leadTimes.get(l.product_id) ?? null : null;
     out[l.id] = masterAvailability(l, { stock, leadTimeDays: lead }, today);
   }

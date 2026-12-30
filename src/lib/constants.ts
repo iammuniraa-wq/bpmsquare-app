@@ -375,6 +375,7 @@ export const NAV: NavGroup[] = [
           { label: "Overview", href: ROUTES.logistics, icon: "◈", pillar: "green", featureKey: "logistics", workcenterAnyOf: ["logistics_stock", "logistics_inbound", "logistics_outbound"] },
           { label: "Stock", href: ROUTES.logisticsStock, icon: "▨", pillar: "green", featureKey: "logistics", workcenterKey: "logistics_stock" },
           { label: "Receipts", href: ROUTES.logisticsReceipts, icon: "↓", pillar: "green", featureKey: "logistics", workcenterKey: "logistics_inbound" },
+          { label: "Deliveries", href: ROUTES.logisticsDeliveries, icon: "↑", pillar: "green", featureKey: "logistics", workcenterKey: "logistics_outbound" },
           { label: "Transfers", href: ROUTES.logisticsTransfers, icon: "⇄", pillar: "green", featureKey: "logistics", workcenterKey: "logistics_stock" },
           { label: "Counts", href: ROUTES.logisticsCounts, icon: "✓", pillar: "green", featureKey: "logistics", workcenterKey: "logistics_stock" },
         ],

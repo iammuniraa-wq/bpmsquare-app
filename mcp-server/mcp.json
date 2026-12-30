@@ -1,6 +1,6 @@
 {
   "name": "bpmsquare",
-  "version": "1.21.0",
+  "version": "1.22.0",
   "description": "BPMSquare MCP server — read access to a workspace's business data (accounts, contacts, quotations, cases, invoices, inventory and more) through the BPMSquare REST API. Generic across every tenant; nothing here is specific to one workspace.",
   "api_base": "https://<your-tenant-domain>/api/v1",
   "auth": {
@@ -427,6 +427,117 @@
             "description": "Only quotes linked to this deal"
           }
         }
+      }
+    },
+    {
+      "name": "list_warehouses",
+      "description": "List warehouses (Logistics module). Needs an API key scoped to \"warehouses\" (or to all objects).",
+      "method": "GET",
+      "path": "/api/v1/warehouses",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "Search text"
+          }
+        }
+      }
+    },
+    {
+      "name": "list_stock",
+      "description": "Stock on hand, reserved and available per item and warehouse (Logistics). No costs. Needs an API key scoped to \"stock\" (or to all objects).",
+      "method": "GET",
+      "path": "/api/v1/stock",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "Search text"
+          }
+        }
+      }
+    },
+    {
+      "name": "list_stock_movements",
+      "description": "Posted stock movements, newest first (Logistics). No costs. Needs an API key scoped to \"stock-movements\" (or to all objects).",
+      "method": "GET",
+      "path": "/api/v1/stock-movements",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "Search text"
+          }
+        }
+      }
+    },
+    {
+      "name": "list_deliveries",
+      "description": "Outbound deliveries with status, customer and sales order (Logistics). Needs an API key scoped to \"deliveries\" (or to all objects).",
+      "method": "GET",
+      "path": "/api/v1/deliveries",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "Search text"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_delivery",
+      "description": "One delivery with its lines. Needs an API key scoped to \"deliveries\" (or to all objects).",
+      "method": "GET",
+      "path": "/api/v1/deliveries/{id}",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Record id"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "list_goods_receipts",
+      "description": "Goods receipts with status, supplier and purchase order (Logistics). Needs an API key scoped to \"goods-receipts\" (or to all objects).",
+      "method": "GET",
+      "path": "/api/v1/goods-receipts",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "Search text"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_goods_receipt",
+      "description": "One goods receipt with its lines. Needs an API key scoped to \"goods-receipts\" (or to all objects).",
+      "method": "GET",
+      "path": "/api/v1/goods-receipts/{id}",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Record id"
+          }
+        },
+        "required": [
+          "id"
+        ]
       }
     },
     {

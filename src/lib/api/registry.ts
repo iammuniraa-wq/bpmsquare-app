@@ -32,4 +32,9 @@ export const UNDOCUMENTED_ENDPOINTS = [
   "/api/v1/standard-quotes",
   "/api/v1/sales-orders",
   "/api/v1/tenders",
+  "/api/v1/warehouses",
+  "/api/v1/stock",
+  "/api/v1/stock-movements",
+  "/api/v1/deliveries",
+  "/api/v1/goods-receipts",
 ] as const;
