@@ -36,6 +36,13 @@ export const NAV_GLYPHS: Record<string, GlyphComponent> = {
   [ROUTES.purchaseOrders]: ShoppingBag,
   [ROUTES.contractProjects]: Briefcase,
   [ROUTES.invoices]: Receipt,
+  // Logistics
+  [ROUTES.logistics]: Gauge,
+  [ROUTES.logisticsStock]: Package,
+  [ROUTES.logisticsReceipts]: InboxTray,
+  [ROUTES.logisticsDeliveries]: Truck,
+  [ROUTES.logisticsTransfers]: ArrowRightLeft,
+  [ROUTES.logisticsCounts]: CheckIcon,
   // Service
   [ROUTES.cases]: Activity,
   [ROUTES.amc]: Repeat,
@@ -91,6 +98,7 @@ export const NAV_GLYPHS: Record<string, GlyphComponent> = {
 export const GROUP_ICON: Record<string, GlyphComponent> = {
   "WORKSPACE": Home,
   "SALES & PROCUREMENT": Wallet,
+  "LOGISTICS": Box,
   "SERVICE": LifeBuoy,
   "MARKETING": Megaphone,
   "INTELLIGENCE": Compass,

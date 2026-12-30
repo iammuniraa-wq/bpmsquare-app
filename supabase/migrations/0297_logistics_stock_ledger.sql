@@ -43,9 +43,11 @@ create table if not exists stock_documents (
   posted_by uuid,
   posted_at timestamptz not null default now(),
   unique (tenant_id, id),
-  unique (tenant_id, ref),
-  foreign key (tenant_id, reverses_id) references stock_documents (tenant_id, id)
+  unique (tenant_id, ref)
 );
+-- Added apart: a table cannot name itself before the statement that creates it has run.
+alter table stock_documents drop constraint if exists stock_documents_reverses_fk;
+alter table stock_documents add constraint stock_documents_reverses_fk foreign key (tenant_id, reverses_id) references stock_documents (tenant_id, id);
 create unique index if not exists stock_documents_one_reversal on stock_documents (reverses_id) where reverses_id is not null;
 alter table stock_documents enable row level security;
 drop policy if exists "stock_documents: tenant read" on stock_documents;
