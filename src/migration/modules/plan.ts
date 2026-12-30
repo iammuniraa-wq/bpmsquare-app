@@ -1,3 +1,4 @@
+import { translateAccounts, type AccountMap } from "./accountMap";
 import { fieldIn } from "./leaveOut";
 import type { ModelField, Scalar } from "../contract";
 import type { Effect } from "./cardTypes";
@@ -43,7 +44,7 @@ export type ItemEvidence = {
 
 export const emptyEvidence = (): ItemEvidence => ({ source: null, sourceCount: null, doc: [], file: [], fileByUser: false, standard: [], there: {}, listFound: null, proof: null, model: null, hasDataAreaId: null });
 
-export type ProblemKind = "empty" | "type" | "long" | "duplicate" | "per_company" | "ref" | "unmapped";
+export type ProblemKind = "empty" | "type" | "long" | "duplicate" | "per_company" | "ref" | "unmapped" | "account";
 export type PlanProblem = { key: string; field: string; label: string; kind: ProblemKind; message: string; value: string; item?: string };
 export type Plan = {
   rows: Row[];
@@ -78,6 +79,8 @@ export type PlanInput = {
   chain?: readonly string[];
   /** Ids (lower case) that still carry money. */
   money?: ReadonlySet<string>;
+  /** The project's account map; null: account fields are copied as they are. A map with no usable line translates nothing, so every account asks. */
+  accountMap?: AccountMap | null;
 };
 
 const text = (v: Scalar | undefined): string => (v === null || v === undefined ? "" : String(v).trim());
@@ -154,11 +157,12 @@ function pickSource(i: PlanInput, keys: readonly string[]): { source: SourceKind
   return { source: first.kind, rows: first.rows, sources, disagree: null };
 }
 
-function toTarget(row: Row, i: PlanInput, writable: Set<string> | null): Row {
+function toTarget(row: Row, i: PlanInput, writable: Set<string> | null, dropped: (field: string) => boolean = () => false): Row {
   const out: Row = {};
   for (const [k, v] of Object.entries(row)) {
     if (SYSTEM(k)) continue;
     if (writable && !writable.has(k)) continue;
+    if (dropped(k)) continue;
     out[k] = v;
   }
   if (i.scope === "co") out.dataAreaId = i.company;
@@ -201,7 +205,9 @@ export function planOf(i: PlanInput): Plan {
   const picked = pickSource(i, keys);
   if (!picked.source) return { rows: [], source: null, sources: picked.sources, disagree: picked.disagree, problems: [] };
 
-  let rows: Row[] = picked.rows.map((r) => toTarget(r, i, writable));
+  const notCopied = (i.step.entity.notCopied ?? []).map((p) => new RegExp(p));
+  const dropped = (k: string): boolean => !keys.includes(k) && notCopied.some((re) => re.test(k));
+  let rows: Row[] = picked.rows.map((r) => toTarget(r, i, writable, dropped));
   let lastBy: { field: string; map: Record<string, string[]> } | null = null;
   if (i.step.entity.shape === "one") {
     const own = i.sourceCompany && typeof i.scope === "object" ? picked.rows.findIndex((r) => lower(r[(i.scope as { companyField: string }).companyField]) === i.sourceCompany!.toLowerCase()) : 0;
@@ -231,7 +237,7 @@ export function planOf(i: PlanInput): Plan {
     } else if (e.do === "add") {
       const want = new Set(e.keys.map((k) => k.toLowerCase()));
       const have = new Set(rows.map(keyOf));
-      const more = (i.evidence.source ?? []).map((r) => toTarget(r, i, writable)).filter((r) => want.has(keyOf(r)) && !have.has(keyOf(r)));
+      const more = (i.evidence.source ?? []).map((r) => toTarget(r, i, writable, dropped)).filter((r) => want.has(keyOf(r)) && !have.has(keyOf(r)));
       rows = [...rows, ...more];
     } else if (e.do === "assign") {
       const by = e.by;
@@ -272,15 +278,35 @@ export function planOf(i: PlanInput): Plan {
   }
 
   const problems: PlanProblem[] = [];
+  const accounts = i.step.entity.accounts;
+  if (accounts && i.accountMap) {
+    const t = translateAccounts(rows, accounts, i.accountMap, (r, field) => given.has(`${keyOf(r)}|${field}`));
+    for (const m of t.misses) {
+      const label = i.fields.find((f) => f.name === m.field)?.label ?? m.field;
+      const where = m.group ? ` for ${m.group}` : "";
+      problems.push({
+        key: keyText(rows[m.row], keys), field: m.field, label, kind: "account", value: m.group ? `${m.value} (${m.group})` : m.value,
+        message: m.conflict ? `${label} ${m.value} has two new accounts${where}: ${m.conflict.join(", ")}` : `${label} ${m.value} has no new account${where}`,
+      });
+    }
+    rows = t.rows;
+  }
   if (lastBy) {
     const by = lastBy;
     for (const r of rows) if (!(by.map[valueOf(r, by.field)] ?? []).length) problems.push({ key: keyText(r, keys), field: by.field, label: by.field, kind: "unmapped", message: `${valueOf(r, by.field)} belongs to no company`, value: valueOf(r, by.field) });
   }
+  const targetHas = (field: string, v: string): boolean => {
+    const ref = (i.step.entity.refs ?? []).find((x) => x.field === field);
+    const known = ref ? i.known?.(ref.item, ref.match ?? null) : null;
+    return !!known && [...known].some((x) => x.toLowerCase() === v.toLowerCase());
+  };
   for (const field of i.step.entity.perCompany ?? []) {
     rows = rows.map((r) => {
       const v = text(r[field]);
       if (v === "" || given.has(`${keyOf(r)}|${field}`) || !i.sourceCompany) return r;
       const t = retarget(v, i.sourceCompany, i.company);
+      // A code that does not name the old company is kept when the new company has that very code.
+      if (t === null && targetHas(field, v)) return r;
       if (t === null) {
         problems.push({ key: keyText(r, keys), field, label: field, kind: "per_company", message: `${field} needs a value for ${i.company}`, value: v });
         return r;

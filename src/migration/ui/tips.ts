@@ -58,6 +58,7 @@ export const TIPS = {
   sayBar: "Type undo, later, show a floor, or the answer. With AI on, other words work too, and you confirm what it understood first.",
   floorHand: "Things D365 gives us no list for, or does not let us write. Do them in D365 and tick them here.",
   floorNotUsed: "Items the source does not use, or that an answer switched off. Nothing is asked about them.",
+  accountMap: "Each old account and its new one, from a file you drop here. A line that names a group is for that group only and comes before the line without one.",
   floorItems: "Each item is one list in D365. Press one to see its records and what will happen to each.",
   floorLoad: "Loads only this floor. It opens when every item here is ready and no open question settles anything on this floor.",
   itemRecords: "New records will be written, same ones are left, and left alone are in D365 only. Nothing is edited here; questions change them.",

@@ -1,4 +1,5 @@
 import type { Scalar } from "../contract";
+import { ACCOUNT_MAP_ITEM, accountMapOf, type AccountMap } from "./accountMap";
 import { LEAVE_ITEM, MONEY_ITEMS, projectsNamed } from "./leaveOut";
 import type { Card, CardRule, Decision, DecisionDetail, Effect, Option, Start } from "./cardTypes";
 import { confirmText, decideText, differsText, disagreeText, fixText, flowText, gapText, handText, label, rereadText, sameText, setupText, sharedText, splitText, finishedText, sub } from "./cardText";
@@ -242,7 +243,8 @@ export function buildPicture(inp: CardsInput): Picture {
     const values = new Set<string>();
     let any = false;
     if (there) { any = true; for (const r of there) if (text(r[f])) values.add(text(r[f])); }
-    if (own) { any = true; for (const r of own.rows) if (text(r[f])) values.add(text(r[f])); }
+    // What a list the cockpit never writes will hold is only what the new company holds now.
+    if (own && it.step.entity.write !== "never") { any = true; for (const r of own.rows) if (text(r[f])) values.add(text(r[f])); }
     return any ? values : null;
   };
 
@@ -264,7 +266,7 @@ export function buildPicture(inp: CardsInput): Picture {
     if (seen.has(it.id)) return;
     seen.add(it.id);
     if (it.step.kind === "entity") {
-      for (const up of [it.step.entity.follows?.item, ...(it.step.entity.refs ?? []).map((r) => r.item)]) {
+      for (const up of [it.step.entity.follows?.item, ...(it.step.entity.refs ?? []).map((r) => r.item), it.step.entity.accounts ? ACCOUNT_MAP_ITEM : undefined]) {
         const found = up ? itemById.get(up) : undefined;
         if (found) place(found);
       }
@@ -276,6 +278,14 @@ export function buildPicture(inp: CardsInput): Picture {
   // Read from the rows as they came, not from a plan: a balance file dropped later keeps its projects from then on.
   const money = new Set(MONEY_ITEMS.flatMap((id) => (itemById.has(id) ? [ev(id).source, ev(id).doc, ev(id).file, ev(id).sample ?? null] : [])).flatMap((rows) => [...projectsNamed(rows ?? [])]));
   const sourceCode = inp.source?.code ?? null;
+  const maps = new Map<string, AccountMap | null>();
+  const mapFor = (company: string): AccountMap | null => {
+    if (!maps.has(company)) {
+      const rows = views.find((v) => v.id === ACCOUNT_MAP_ITEM && v.company === company)?.plan?.rows;
+      maps.set(company, rows?.length ? accountMapOf(rows) : null);
+    }
+    return maps.get(company) ?? null;
+  };
   for (const it of planned) {
     for (const t of targets.length ? targets : [{ code: "", name: "" }]) {
       const e = ev(it.id);
@@ -292,9 +302,10 @@ export function buildPicture(inp: CardsInput): Picture {
         const step = it.step as EntityStep;
         fields = fieldsOf(step, e.model);
         scope = scopeOf(step.entity, e.model, e.hasDataAreaId);
-        plan = off ? null : planOf({ item: it.id, step, fields, scope, company: t.code, sourceCompany: sourceCode, evidence: e, effects, known: known(t.code), chain: chainOf(step), money });
+        plan = off ? null : planOf({ item: it.id, step, fields, scope, company: t.code, sourceCompany: sourceCode, evidence: e, effects, known: known(t.code), chain: chainOf(step), money, ...(step.entity.accounts ? { accountMap: mapFor(t.code) } : {}) });
         how = howOf(step, { listFound: e.listFound, planned: plan?.rows.length ?? 0, writable: e.proof });
-        const there = e.there[t.code];
+        // A list held in the cockpit is its own record: its rows show as they are.
+        const there = step.entity.held ? plan?.rows ?? null : e.there[t.code];
         if (plan?.source && there && how !== "hand") {
           const keys = keysOfStep(step, fields);
           const cf = compareFields(step, fields, plan.rows);
@@ -647,6 +658,9 @@ export function buildPicture(inp: CardsInput): Picture {
         const skip = opt("skip", `Leave these ${n} out`, [{ do: "skip", item: it.id, keys }], ["skip", "leave", "out", "no"]);
         const base = { id, rule: "fix" as CardRule, module: it.module, floor: it.floor, company: p0.kind === "per_company" ? t.code : null, counts: countsOf([it.id]), records: n, blocks: true, later: true, info: "fix" };
         const at: [number, number, number] = [floorSort(it.floor), it.order, 4];
+        // A field the new company may leave empty, with the fields that go with it (no number sequence: no automatic numbers).
+        const also = step.entity.mayBeEmpty?.[p0.field];
+        const none = also ? opt("empty", fixText.leaveEmpty, [p0.field, ...Object.keys(also)].map((f): Effect => ({ do: "set", item: it.id, keys, field: f, value: f === p0.field ? "" : also[f] })), ["empty", "none", "no"]) : null;
         if (p0.kind === "long") {
           const max = field?.max ?? 0;
           const w = fixText.long(n, fname, max);
@@ -666,9 +680,17 @@ export function buildPicture(inp: CardsInput): Picture {
           const by = lastAssign && lastAssign.do === "assign" && lastAssign.by !== "all" ? lastAssign.by : null;
           const every = by ? opt("every", "Put them in every company", [{ do: "assign", item: it.id, by: { field: by.field, map: { ...by.map, ...Object.fromEntries([...new Set(ps.map((p) => p.value))].map((val) => [val, targets.map((x) => x.code)])) } } }], ["every", "all", "yes"]) : null;
           add(at, { ...base, ...fixText.unmapped(n, itemName), options: [...(every ? [every] : []), skip], look: ps.slice(0, 20).map((p) => ({ label: p.key, value: p.value })) }, [it.id]);
+        } else if (p0.kind === "account") {
+          const toMap = itemById.has(ACCOUNT_MAP_ITEM) ? [opt("map", fixText.addToMap, [{ do: "open", panel: "files" }], ["map", "add", "file"])] : [];
+          add(at, { ...base, ...fixText.account(n, itemName, fname), options: [...toMap, skip, opt("hand", "I set it up in D365", [{ do: "hand", item: it.id }], ["hand", "myself"])].slice(0, 3), look: ps.slice(0, 20).map((p) => ({ label: p.key, value: p.value })), recommended: false }, [it.id]);
         } else if (p0.kind === "per_company") {
           const proposal = ps.map((p) => ({ key: p.key, value: `${t.code}-${p.value}`.slice(0, field?.max ?? 20) }));
-          add(at, { ...base, ...fixText.per_company(fname, t.code), options: [...proposal.map((x) => opt(`u:${x.key}`, `Use ${x.value}`, [{ do: "set", item: it.id, keys: [x.key], field: p0.field, value: x.value }], ["use", "yes"])).slice(0, 1), skip].slice(0, 3), look: proposal.map((x) => ({ label: x.key, value: x.value })) }, [it.id]);
+          const ref = (step.entity.refs ?? []).find((r) => r.field === p0.field);
+          const there = ref ? known(t.code)(ref.item, ref.match ?? null) : null;
+          const exists = !!there && proposal.every((x) => [...there].some((v) => lc(v) === lc(x.value)));
+          const use = proposal.map((x) => opt(`u:${x.key}`, `Use ${x.value}`, [{ do: "set", item: it.id, keys: [x.key], field: p0.field, value: x.value }], ["use", "yes"])).slice(0, 1);
+          const empty = none && !exists;
+          add(at, { ...base, ...(empty ? fixText.per_company_empty(fname, t.code) : fixText.per_company(fname, t.code)), options: [...(empty ? [none] : []), ...use, ...(none && !empty ? [none] : []), skip].slice(0, 3), look: proposal.map((x) => ({ label: x.key, value: x.value })) }, [it.id]);
         } else {
           const refIt = p0.item ? itemById.get(p0.item) : undefined;
           const have = refIt?.step.kind === "entity" ? (ev(refIt.id).source ?? []) : [];
@@ -676,7 +698,7 @@ export function buildPicture(inp: CardsInput): Picture {
           const wanted = new Set(ps.map((p) => lc(p.value)));
           const wantKeys = have.filter((r) => wanted.has(lc(text(r[rk[rk.length - 1] ?? ""])))).map((r) => keyText(r, rk));
           const bring = refIt && wantKeys.length ? [opt("add", "Bring them too", [{ do: "add", item: refIt.id, keys: wantKeys, from: "d365" }], ["add", "bring", "yes"], { source: "d365" })] : [];
-          add(at, { ...base, ...fixText.ref(n, itemName, refIt?.step.label ?? "records"), options: [...bring, skip, opt("hand", "I set it up in D365", [{ do: "hand", item: it.id }], ["hand", "myself"])].slice(0, 3) }, [it.id]);
+          add(at, { ...base, ...(none ? fixText.per_company_empty(fname, t.code) : fixText.ref(n, itemName, refIt?.step.label ?? "records")), options: [...(none ? [none] : []), ...bring, skip, opt("hand", "I set it up in D365", [{ do: "hand", item: it.id }], ["hand", "myself"])].slice(0, 3) }, [it.id]);
         }
       }
       // differs

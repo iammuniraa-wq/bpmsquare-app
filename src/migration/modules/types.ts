@@ -91,6 +91,15 @@ export type EntityDef = {
   lines?: Pick<EntityDef, "name" | "public" | "set" | "keys" | "scope" | "verified" | "fields">;
   /** Fields whose value names the company or something of the company (a number sequence code). They are never copied as they are. */
   perCompany?: string[];
+  /** A per-company field the new company may leave empty, with the values other fields take then (no number sequence: no automatic numbers). */
+  mayBeEmpty?: Record<string, Record<string, string>>;
+  /** Fields whose value is a main account. With an account map in the project they take the new account; `group` is the field that picks a
+   *  group's own line of the map (the asset group of a posting line). */
+  accounts?: { fields: string[]; group?: string };
+  /** Fields never copied, as patterns of their names: D365 starts them at its own default (the money on an asset that is brought without values). */
+  notCopied?: string[];
+  /** Kept in the cockpit only: never read from D365 and never written. Its rows come from a file placed on it (the account map). */
+  held?: true;
   /** A field whose value must exist in another item ("module:step") before D365 takes the record. `match` is the field of that item that holds the value. */
   refs?: { field: string; item: string; match?: string }[];
   /** The records belong to a record of another item (the bank account of a customer). When that item is divided or records of it are left out, these go only where their record goes. */
