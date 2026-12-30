@@ -12,6 +12,7 @@ const n = (name: string, label: string, o: Partial<EntityField> = {}): EntityFie
 const words = (label: string): string => label.toLowerCase().replace(/[^a-z0-9]+/g, ".?");
 const SET = "Fixed asset set-up";
 const ASSETS = "Assets";
+const LISTS = "Asset lists";
 const ACC = "MainAccountIdDisplayValue", OFFSET = "OffsetMainAccountIdDisplayValue";
 // A posting line is for one asset group (AccountGroupings "GroupId", the group in AccountRelation) or for all (AccountRelation empty): the account map
 // translates its accounts for that group.
@@ -74,7 +75,14 @@ const steps: StepDef[] = [
     { id: "missacc", label: "Accounts the new chart lacks", detail: "Create them on the Ledger floor (Main accounts), never here.", d365: "General ledger > Chart of accounts > Accounts > Main accounts" },
   ], { on: "scope" }),
 
-  item(ASSETS, { id: "asset", label: "Fixed assets", entity: "FixedAsset", alt: ["AssetFixedAssetV2"], set: "FixedAssets", on: "assets", after: ["fa:grp", "fa:gbs"], notCopied: NO_VALUES }),
+  // The per-company lists an asset names. D365 refuses an asset whose location or condition the company lacks (PCBC, 2026-12-30: 25 assets).
+  // UNVERIFIED: the entity names; the reading job tries each name and takes the list, keys and scope from D365.
+  item(LISTS, { id: "loc", label: "Fixed asset locations", entity: "FixedAssetLocation", alt: ["AssetLocation", "AssetLocationEntity"], on: "assets" }),
+  item(LISTS, { id: "cond", label: "Fixed asset conditions", entity: "FixedAssetCondition", alt: ["AssetCondition", "AssetConditionEntity"], on: "assets" }),
+  item(ASSETS, {
+    id: "asset", label: "Fixed assets", entity: "FixedAsset", alt: ["AssetFixedAssetV2"], set: "FixedAssets", on: "assets", after: ["fa:grp", "fa:gbs", "fa:loc", "fa:cond"], notCopied: NO_VALUES,
+    refs: [{ field: "AssetLocationId", item: "fa:loc" }, { field: "AssetConditionId", item: "fa:cond" }],
+  }),
   item(ASSETS, {
     id: "abook", label: "Books of each asset", entity: "FixedAssetBookV2", set: "FixedAssetBooksV2", keys: ["FixedAssetNumber", "BookId"], verified: FA_READ, on: "assets",
     after: ["fa:asset", "fa:gbs"], follows: { field: "FixedAssetNumber", item: "fa:asset" }, notCopied: NO_VALUES,
@@ -110,6 +118,8 @@ const coverage: CoverageItem[] = [
   hand("jn", "Fixed asset journal names", "General ledger > Journal setup > Journal names"),
   hand("cap", "Capitalization thresholds", `${P} > Fixed asset parameters`),
   hand("missacc", "Accounts the new chart lacks", "General ledger > Chart of accounts"),
+  ifYes("loc", "Fixed asset locations", `${P} > Fixed asset locations`, "assets"),
+  ifYes("cond", "Fixed asset conditions", `${P} > Fixed asset conditions`, "assets"),
   ifYes("asset", "Fixed assets", "Fixed assets > Fixed assets", "assets"),
   ifYes("abook", "Books of each asset", "Fixed assets > Fixed assets", "assets"),
   ifYes("open", "Opening values of assets", "Fixed assets > Journal entries", "values"),
@@ -118,9 +128,7 @@ const coverage: CoverageItem[] = [
   L("jngl", "Journal names", "General ledger > Journal setup", { state: "otherModule", module: "General ledger" }),
   L("reasons", "Reason codes", "Organization administration > Setup", { state: "otherModule", module: "General ledger" }),
   L("fcal", "Fiscal calendars", "General ledger > Calendars", { state: "otherModule", module: "General ledger" }),
-  L("loct", "Asset locations", P, { state: "notUsed", reason: NOT("Asset locations") }),
   L("majt", "Major types", P, { state: "notUsed", reason: NOT("Major types") }),
-  L("cond", "Asset conditions", P, { state: "notUsed", reason: NOT("Asset conditions") }),
   L("lease", "Leases", "Asset leasing", { state: "notUsed", reason: NOT("Lease accounting") }),
   L("ins", "Insurance", P, { state: "notUsed", reason: NOT("Insurance") }),
   L("spec", "Special depreciation", P, { state: "notUsed", reason: NOT("Special depreciation") }),

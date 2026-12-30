@@ -76,7 +76,7 @@ describe("the load order and how each item is written", () => {
   it("loads profiles, books, groups and posting in the order D365 needs", () => {
     const all = order();
     const at = (id: string) => all.indexOf(`fa:${id}`);
-    for (const [a, b] of [["dep", "gbs"], ["grp", "gbs"], ["grp", "ppl"], ["ppl", "ppd"], ["ppl", "gbs"], ["grp", "asset"], ["gbs", "asset"], ["asset", "abook"]]) {
+    for (const [a, b] of [["dep", "gbs"], ["grp", "gbs"], ["grp", "ppl"], ["ppl", "ppd"], ["ppl", "gbs"], ["grp", "asset"], ["gbs", "asset"], ["loc", "asset"], ["cond", "asset"], ["asset", "abook"]]) {
       expect(at(a), `${a} is planned`).toBeGreaterThanOrEqual(0);
       expect(at(a), `${a} before ${b}`).toBeLessThan(at(b));
     }
@@ -232,5 +232,47 @@ describe("the names read on the live system", () => {
     expect(FA.steps.some((x) => x.kind === "entity" && x.entity.set === "FixedAssetValueModels")).toBe(false);
     const hand = FA.steps.find((x) => x.id === "hand");
     expect(hand?.kind === "manual" && hand.items.map((i) => i.id)).toContain("book");
+  });
+});
+
+// PCBC, 2026-12-30: 25 assets refused because the new company had none of the asset locations the assets name.
+describe("the lists an asset names", () => {
+  const BRING = [answer("scope", "Copy"), answer("assets", "Bring them")];
+  const assets = [{ FixedAssetNumber: "A1", AssetLocationId: "CLINIC", AssetConditionId: "NEW" }, { FixedAssetNumber: "A2", AssetLocationId: "CAMP", AssetConditionId: "USED" }];
+  const locations = [{ Location: "CLINIC" }, { Location: "CAMP" }, { Location: "STORE" }];
+  const read = (rows: Row[], m: ItemEvidence["model"]): ItemEvidence => ev({ source: rows, sourceCount: rows.length, there: { NEW1: [] }, model: m });
+  const plain = (name: string) => ({ name, label: name, type: "String", required: false, key: false });
+  const input = (): CardsInput => ({
+    ...fixture({}, {
+      "fa:asset": read(assets, [...model("FixedAssetNumber"), plain("AssetLocationId"), plain("AssetConditionId")]),
+      "fa:loc": read(locations, model("Location")),
+      "fa:cond": read([{ Condition: "NEW" }, { Condition: "USED" }], model("Condition")),
+    }),
+    answers: BRING,
+  });
+
+  it("copies the asset locations and conditions before the assets, per company, with the assets", () => {
+    for (const id of ["loc", "cond"]) {
+      const s = step(id);
+      expect(s.kind === "entity" && s.entity.scope).toBe("co");
+      expect(s.kind === "entity" && s.on).toBe("assets");
+      expect(stateOf({ ...input(), answers: [answer("scope", "Copy"), answer("assets", "Leave out")] }, id).state).toBe("off");
+    }
+    const a = step("asset");
+    expect(a.kind === "entity" && a.after).toEqual(expect.arrayContaining(["fa:loc", "fa:cond"]));
+    expect(a.kind === "entity" && a.entity.refs?.map((r) => r.item)).toEqual(["fa:loc", "fa:cond"]);
+  });
+
+  it("asks to create the missing location like in the source, shows what D365 said, and opens the assets", () => {
+    const refusals = [{ module: "fa" as const, step: "asset", company: "NEW1", kind: "missing_ref" as const, records: [
+      { key: "a1", status: 400, message: "Location CLINIC does not exist." }, { key: "a2", status: 400, message: "Location CAMP does not exist." },
+    ] }];
+    const card = cardsOf({ ...input(), load: { refusals } }).find((c) => c.id === "refusal:fa:asset:NEW1")!;
+    expect(card.title).toContain("fixed asset locations");
+    expect(card.why).toBe("D365 says: Location CLINIC does not exist.");
+    expect(card.options[0].label).toBe("Create it, like in Source company");
+    expect(card.options[0].effects[0]).toEqual({ do: "add", item: "fa:loc", keys: ["CLINIC", "CAMP"], from: "d365" });
+    expect(card.look?.[0]).toEqual({ label: "Fixed assets", value: "2 refused", item: "fa:asset" });
+    expect(card.look?.[1]).toMatchObject({ label: "a1", note: "Location CLINIC does not exist.", item: "fa:asset" });
   });
 });

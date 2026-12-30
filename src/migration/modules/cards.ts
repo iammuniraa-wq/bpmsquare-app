@@ -80,6 +80,8 @@ export type Picture = { items: ItemView[]; cards: Card[]; answered: string[]; ef
 const text = (v: Scalar | undefined): string => (v === null || v === undefined ? "" : String(v).trim());
 const many = (n: number, one: string, more = `${one}s`): string => `${n} ${n === 1 ? one : more}`;
 const lc = (s: string): string => s.toLowerCase();
+/** The word a message names a list by: the last word of its label, in the singular ("Fixed asset locations" -> "location"). Too short to tell: nothing. */
+const headWord = (label: string): string => { const w = lc(label).split(/\s+/).pop()?.replace(/s$/, "") ?? ""; return w.length >= 4 ? w : "\u0000"; };
 
 /** The effects of every answered decision in order. A bulk card's `except` list takes its items out of the adopt and names them. */
 export function effectsOf(decisions: readonly Decision[]): Effect[] {
@@ -408,16 +410,30 @@ export function buildPicture(inp: CardsInput): Picture {
   for (const r of inp.load?.refusals ?? []) {
     const it = itemById.get(`${r.module}:${r.step}`);
     if (!it) continue;
+    const st = it.step.kind === "entity" ? it.step : null;
     const refItem = ((): { label: string; item: string; keys: string[] } | null => {
-      const st = it.step.kind === "entity" ? it.step : null;
-      const ref = st?.entity.refs?.[0];
-      const ri = ref ? itemById.get(ref.item) : undefined;
-      if (!ref || !ri) return null;
+      const refs = (st?.entity.refs ?? []).filter((x) => itemById.has(x.item));
+      if (!st || !refs.length) return null;
+      // The refused records as the source has them, for the values their reference fields carry.
+      const refusedKeys = new Set(r.records.map((x) => x.key.toLowerCase()));
+      const ownKeys = keysOfStep(st, fieldsOf(st, ev(it.id).model));
+      const refused = (ev(it.id).source ?? []).filter((x) => refusedKeys.has(keyText(x, ownKeys).toLowerCase()));
+      const used = (field: string): Set<string> => new Set(refused.map((x) => text(x[field]).toLowerCase()).filter(Boolean));
+      // The reference D365 names: by its field, by the name of its list, or by a value of it in the message. Else the first reference.
+      const said = r.records.map((x) => x.message.toLowerCase()).join(" ");
+      const names = (x: (typeof refs)[number]): boolean => said.includes(x.field.toLowerCase()) || said.includes(headWord(itemById.get(x.item)?.step.label ?? ""));
+      const ref = refs.find(names) ?? refs.find((x) => [...used(x.field)].some((v) => v.length > 1 && said.includes(v))) ?? refs[0];
+      const ri = itemById.get(ref.item);
+      if (!ri) return null;
       const rows = ev(ri.id).source ?? [];
       const rkeys = ri.step.kind === "entity" ? keysOfStep(ri.step, fieldsOf(ri.step, ev(ri.id).model)) : [];
-      return { label: ri.step.label, item: ri.id, keys: rows.map((x) => keyText(x, rkeys)) };
+      // Only the records the refused ones use, when they can be told; else every record of the list, as before.
+      const want = used(ref.field);
+      const matchOf = (x: Row): string => lc(text(x[ref.match ?? rkeys[rkeys.length - 1] ?? ""]));
+      const picked = want.size ? rows.filter((x) => want.has(matchOf(x))) : [];
+      return { label: ri.step.label, item: ri.id, keys: (picked.length ? picked : rows).map((x) => keyText(x, rkeys)) };
     })();
-    const c = refusalCard({ module: r.module, step: r.step, item: it.id, label: it.step.label, floor: it.floor, company: r.company, refItem, records: r.records, kind: r.kind, explained: r.explained ?? null, sourceName: inp.source?.name ?? null });
+    const c = refusalCard({ module: r.module, step: r.step, item: it.id, label: it.step.label, floor: it.floor, company: r.company, refItem, records: r.records, kind: r.kind, explained: r.explained ?? null, sourceName: inp.source?.name ?? null, personal: !!st?.entity.personal });
     if (c) add([0, 0, 0], c, [it.id]);
   }
 

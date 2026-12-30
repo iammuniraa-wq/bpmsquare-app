@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { OnlineError } from "../contract";
-import { answer, getFloor, load, viewOf } from "../api/building";
+import { answer, getFloor, getItem, load, viewOf } from "../api/building";
 import type { ApiDeps } from "../api/deps";
 import { loadBuilding } from "../modules/buildInput";
 import { whyStopped } from "./item";
@@ -97,7 +97,13 @@ describe("writing one set-up list", () => {
     expect(w.d365.calls.filter((c) => c.method === "POST" && /CustomerPaymentMethods/.test(c.path))).toHaveLength(2);
     expect(w.d365.calls.filter((c) => c.method === "POST" && !/CustomerPaymentMethods/.test(c.path))).toHaveLength(0);
     expect((await mop())?.state).toBe("refused");
-    expect((await viewOf(d, await fresh())).card?.rule).toBe("refusal");
+    const card = (await viewOf(d, await fresh())).card;
+    expect(card?.rule).toBe("refusal");
+    expect(card?.why).toContain("does not exist");
+    // The writer keeps the key in lower case: the item still shows each refused record with D365's words.
+    const detail = await getItem(d, w.project.id, "ar", "mop", new URL("https://x/?company=NEW1"));
+    expect(detail.counts.refused).toBe(2);
+    expect(detail.rows.filter((r) => r.state === "refused").every((r) => /does not exist/.test(r.message ?? ""))).toBe(true);
   });
 
   it("lets only the read-back decide: a record that is not there afterwards is not loaded", async () => {
