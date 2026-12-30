@@ -7,7 +7,7 @@ import { einvoicingOn } from "@/lib/einvoicing/gate";
 import { evaluateInvoice } from "@/lib/einvoicing/evaluate";
 import { isNote } from "@/lib/einvoicing/parties";
 import { fromHalalas } from "@/lib/einvoicing/totals";
-import { DOC_CHIP, VAT_CATEGORY_LABEL, ZATCA_WORD } from "@/lib/einvoicing/labels";
+import { VAT_CATEGORY_LABEL, ZATCA_WORD } from "@/lib/einvoicing/labels";
 import { getInvoiceLive } from "@/lib/data/live";
 import { c, type PillarKey } from "@/lib/theme";
 import StatusPill from "@/components/ui/StatusPill";
@@ -72,7 +72,7 @@ export default async function InvoiceDetailPage({
   if (!data) notFound();
   const { invoice, lines, payments, account, contact, quote, workOrder, serviceCase, contract } = data;
 
-  // Saudi e-invoicing (flag einvoicing_ksa + scheme): readiness, the type chip and the "Saudi e-invoice" section. Shown only
+  // Saudi e-invoicing (flag einvoicing_ksa + scheme): readiness, the header chip and the ZATCA tab. Shown only
   // when migration 0219 has put the columns on the row (until then there is nothing to show and nothing is computed).
   const einvActive = !!tenant && einvoicingOn(tenant.features, tenant.config) && "einvoice_doc_type" in invoice;
   // ZATCA direct: whether the seller submits, and where this invoice stands with ZATCA (service-role reads, tenant-scoped).
@@ -145,13 +145,14 @@ export default async function InvoiceDetailPage({
         <>
           <StatusPill label={STATUS_LABEL[invoice.status]} tone={STATUS_TONE[invoice.status]} />
           {isOverdue && <StatusPill label="Overdue" tone="red" />}
-          {/* Once the invoice went to ZATCA, one chip says where it stands there; the type is in the e-invoice section. */}
-          {einv && zatcaStatus?.status
-            ? <StatusPill label={`ZATCA · ${ZATCA_WORD[zatcaStatus.status].text}`} tone={ZATCA_WORD[zatcaStatus.status].tone} />
-            : einv && <>
-              <StatusPill label={DOC_CHIP[einv.docType]} tone={isNote(einv.docType) ? "purple" : "blue"} />
-              <StatusPill label={einv.ready ? "E-invoice ready" : "E-invoice not ready"} tone={einv.ready ? "green" : "amber"} />
-            </>}
+          {/* One chip for the e-invoice, linking to its tab: where it stands with ZATCA once sent, its readiness before. */}
+          {einv && (
+            <Link href={`${basePath}?tab=zatca`} aria-label="Open the ZATCA tab" style={{ display: "inline-flex", textDecoration: "none" }} data-guide="invoice.zatca_chip">
+              {zatcaStatus?.status
+                ? <StatusPill label={`ZATCA · ${ZATCA_WORD[zatcaStatus.status].text}`} tone={ZATCA_WORD[zatcaStatus.status].tone} />
+                : <StatusPill label={einv.ready ? "E-invoice ready" : "E-invoice not ready"} tone={einv.ready ? "green" : "amber"} />}
+            </Link>
+          )}
         </>
       }
       primaryAction={primaryAction}
@@ -179,60 +180,18 @@ export default async function InvoiceDetailPage({
           id: "overview",
           label: "Overview",
           content: (
-            <>
-              {einv && (
-                <div style={{ marginBottom: 14 }}>
-                  <EinvoicePanel
-                    invoiceId={invoice.id}
-                    basePath={basePath}
-                    editable={isDraft && !zatcaLocked}
-                    docType={einv.docType}
-                    typeLocked={isNote(einv.docType) || invoice.einvoice_seq != null}
-                    ready={einv.ready}
-                    issues={einv.issues}
-                    accountHref={account ? ROUTES.account(account.id) : null}
-                    uuid={invoice.einvoice_uuid ?? null}
-                    seq={invoice.einvoice_seq ?? null}
-                    original={originalInvoice ? { ref: originalInvoice.ref, href: ROUTES.invoice(originalInvoice.id) } : null}
-                    creditNotes={creditNotes}
-                    canCreditNote={!isNote(einv.docType) && (!isDraft || zatcaLocked) && invoice.status !== "cancelled" && creditNotes.length === 0}
-                    canDebitNote={!isNote(einv.docType) && (!isDraft || zatcaLocked) && invoice.status !== "cancelled" && !!zatcaStatus?.submits}
-                    zatca={zatcaStatus}
-                    locked={zatcaLocked}
-                    vatexOptions={zatcaStatus?.submits ? Object.entries(VATEX_CODES).map(([code, v]) => ({ code, category: v.category, label: `${code} ${v.reason}` })) : []}
-                    lines={lines.map((l, i) => ({
-                      id: l.id, label: l.sl_no ?? String(i + 1), description: l.description,
-                      vat_category: l.vat_category ?? null, vat_rate: l.vat_rate ?? null, vat_exemption_reason: l.vat_exemption_reason ?? null, vat_exemption_code: l.vat_exemption_code ?? null,
-                    }))}
-                    groups={einv.totals.groups.map((g) => ({
-                      label: g.category ? VAT_CATEGORY_LABEL[g.category].en : "Not set",
-                      rate: g.rate == null ? "" : `${g.rate}%`,
-                      taxable: money2(fromHalalas(g.taxable)),
-                      vat: money2(fromHalalas(g.vat)),
-                    }))}
-                    totals={{
-                      subtotal: money2(fromHalalas(einv.totals.subtotal)),
-                      discount: einv.totals.discount > 0 ? money2(fromHalalas(einv.totals.discount)) : null,
-                      taxable: money2(fromHalalas(einv.totals.taxableTotal)),
-                      vat: money2(fromHalalas(einv.totals.vatTotal)),
-                      grand: money2(fromHalalas(einv.totals.grandTotal)),
-                    }}
-                  />
-                </div>
-              )}
-              <ObjectSections
-                objectType="invoice"
-                record={invoice as unknown as Record<string, unknown>}
-                patchUrl={`/api/invoices/${invoice.id}`}
-                exclude={[
-                  "ref",
-                  ...(einv ? ["einvoice_doc_type", "einvoice_seq", "einvoice_uuid"] : []),
-                  // Read-only and empty fields of a sent invoice are noise: no discount, and a reason only on a note.
-                  ...(!isDraft && !invoice.discount_pct && !invoice.discount_fixed ? ["discount_type", "discount_pct", "discount_fixed"] : []),
-                  ...(einv && !isNote(einv.docType) ? ["credit_reason"] : []),
-                ]}
-              />
-            </>
+            <ObjectSections
+              objectType="invoice"
+              record={invoice as unknown as Record<string, unknown>}
+              patchUrl={`/api/invoices/${invoice.id}`}
+              exclude={[
+                "ref",
+                ...(einv ? ["einvoice_doc_type", "einvoice_seq", "einvoice_uuid"] : []),
+                // Read-only and empty fields of a sent invoice are noise: no discount, and a reason only on a note.
+                ...(!isDraft && !invoice.discount_pct && !invoice.discount_fixed ? ["discount_type", "discount_pct", "discount_fixed"] : []),
+                ...(einv && !isNote(einv.docType) ? ["credit_reason"] : []),
+              ]}
+            />
           ),
         },
         {
@@ -256,6 +215,47 @@ export default async function InvoiceDetailPage({
             />
           ),
         },
+        ...(einv ? [{
+          id: "zatca",
+          label: "ZATCA",
+          content: (
+            <EinvoicePanel
+              invoiceId={invoice.id}
+              basePath={basePath}
+              editable={isDraft && !zatcaLocked}
+              docType={einv.docType}
+              typeLocked={isNote(einv.docType) || invoice.einvoice_seq != null}
+              ready={einv.ready}
+              issues={einv.issues}
+              accountHref={account ? ROUTES.account(account.id) : null}
+              seq={invoice.einvoice_seq ?? null}
+              original={originalInvoice ? { ref: originalInvoice.ref, href: ROUTES.invoice(originalInvoice.id) } : null}
+              creditNotes={creditNotes}
+              canCreditNote={!isNote(einv.docType) && (!isDraft || zatcaLocked) && invoice.status !== "cancelled" && creditNotes.length === 0}
+              canDebitNote={!isNote(einv.docType) && (!isDraft || zatcaLocked) && invoice.status !== "cancelled" && !!zatcaStatus?.submits}
+              zatca={zatcaStatus}
+              locked={zatcaLocked}
+              vatexOptions={zatcaStatus?.submits ? Object.entries(VATEX_CODES).map(([code, v]) => ({ code, category: v.category, label: `${code} ${v.reason}` })) : []}
+              lines={lines.map((l, i) => ({
+                id: l.id, label: l.sl_no ?? String(i + 1), description: l.description,
+                vat_category: l.vat_category ?? null, vat_rate: l.vat_rate ?? null, vat_exemption_reason: l.vat_exemption_reason ?? null, vat_exemption_code: l.vat_exemption_code ?? null,
+              }))}
+              groups={einv.totals.groups.map((g) => ({
+                label: g.category ? VAT_CATEGORY_LABEL[g.category].en : "Not set",
+                rate: g.rate == null ? "" : `${g.rate}%`,
+                taxable: money2(fromHalalas(g.taxable)),
+                vat: money2(fromHalalas(g.vat)),
+              }))}
+              totals={{
+                subtotal: money2(fromHalalas(einv.totals.subtotal)),
+                discount: einv.totals.discount > 0 ? money2(fromHalalas(einv.totals.discount)) : null,
+                taxable: money2(fromHalalas(einv.totals.taxableTotal)),
+                vat: money2(fromHalalas(einv.totals.vatTotal)),
+                grand: money2(fromHalalas(einv.totals.grandTotal)),
+              }}
+            />
+          ),
+        }] : []),
         {
           id: "payments",
           label: "Payments",

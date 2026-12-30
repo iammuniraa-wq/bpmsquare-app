@@ -2021,6 +2021,52 @@ textarea.bpm-input { min-height: 72px; resize: vertical; }
   .bpm-tap .bpm-btn, .bpm-tap .bpm-input { min-height: 44px; }
 }
 
+/* The invoice's ZATCA tab (EinvoicePanel): a status block of label/value facts, and tables built from grid rows so an
+   editable cell and its line anchor exist once. The tab's own width decides the layout (the record page may carry a
+   rail), so in a column narrower than 600px the facts become one column and every table row becomes a stack. */
+.einv-tab { container: einv / inline-size; display: grid; gap: 14px; min-width: 0; }
+.einv-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 18px; }
+.einv-fact { display: grid; gap: 4px; min-width: 0; align-content: start; }
+.einv-fact-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+.einv-fact-value { font-size: 13.5px; font-weight: 600; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.einv-block { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); min-width: 0; }
+.einv-linked { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; }
+.einv-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.einv-fix { list-style: none; margin: 0; padding: 0; }
+.einv-fix li { display: flex; justify-content: space-between; align-items: center; gap: 0 12px; flex-wrap: wrap; padding: 2px 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink); }
+.einv-fix li:first-child { border-top: 0; }
+.einv-table { display: grid; min-width: 0; }
+.einv-tr { display: grid; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); min-width: 0; }
+.einv-head { border-top: 0; padding-top: 0; }
+.einv-lines .einv-tr { grid-template-columns: 44px minmax(0, 2fr) minmax(0, 1.3fr) 96px minmax(0, 2fr); }
+.einv-rates .einv-tr { grid-template-columns: minmax(0, 2fr) 72px minmax(0, 1fr) minmax(0, 1fr); }
+.einv-rates .einv-grand { grid-template-columns: minmax(0, 1fr) auto; }
+.einv-th { font-size: 11px; font-weight: 700; color: var(--hint); text-transform: uppercase; letter-spacing: 0.5px; }
+.einv-td { min-width: 0; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
+.einv-num { text-align: right; font-variant-numeric: tabular-nums; }
+.einv-lineno { color: var(--muted); font-variant-numeric: tabular-nums; }
+.einv-total .einv-td, .einv-grand .einv-td { font-weight: 700; }
+.einv-grand { border-top-color: var(--ink); }
+.einv-grand .einv-td { font-size: 14px; }
+@container einv (max-width: 600px) {
+  .einv-facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .einv-fact { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; border-top: 1px solid var(--line); }
+  .einv-fact:first-child { border-top: 0; }
+  .einv-fact-value { text-align: right; }
+  .einv-head { display: none; }
+  .einv-table .einv-tr { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
+  .einv-lines .einv-tr { grid-template-columns: auto minmax(0, 1fr); }
+  .einv-desc { font-weight: 600; }
+  .einv-td[data-label] { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: right; }
+  .einv-td[data-label]::before { content: attr(data-label); flex-shrink: 0; font-size: 12px; font-weight: 600; color: var(--muted); text-align: left; }
+  .einv-td.einv-ctl { display: grid; justify-content: stretch; gap: 4px; text-align: left; }
+  .einv-td.einv-ctl .bpm-input { max-width: none !important; text-align: left !important; }
+  .einv-skip, .einv-na { display: none !important; }
+}
+@media (pointer: coarse) {
+  .einv-tab .bpm-btn, .einv-tab .bpm-input { min-height: 44px; }
+}
+
 @media (max-width: 780px) {
   .bpm-list-cards { display: flex; }
   .bpm-list-table { display: none !important; }

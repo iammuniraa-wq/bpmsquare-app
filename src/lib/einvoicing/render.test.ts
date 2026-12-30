@@ -7,7 +7,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace:
 import InvoicePrintDocument from "@/components/InvoicePrintDocument";
 import EntitiesTab from "@/app/(app)/settings/company/EntitiesTab";
 import EinvoiceSellerFields from "@/app/(app)/settings/company/EinvoiceSellerFields";
-import EinvoicePanel, { type EinvoicePanelProps } from "@/app/(app)/invoices/[id]/EinvoicePanel";
+import EinvoicePanel, { NOTE_BUTTONS_ENABLED, type EinvoicePanelProps } from "@/app/(app)/invoices/[id]/EinvoicePanel";
 import { evaluateInvoice } from "./evaluate";
 import { buildKsaPrintData } from "./printData";
 import type { Invoice, InvoiceLine } from "@/lib/types";
@@ -137,7 +137,7 @@ describe("the invoice's Saudi e-invoice section", () => {
       { field: "buyer.vat_number", area: "buyer", message: "Buyer VAT number is missing (a Standard invoice needs it)." },
       { field: "lines.vat_category", area: "lines", message: "Line 1: VAT category is missing (Standard, Zero rated, Exempt or Out of scope).", line: "l1" },
     ],
-    accountHref: "/accounts/a1", uuid: null, seq: null, original: null, creditNotes: [], canCreditNote: false,
+    accountHref: "/accounts/a1", seq: null, original: null, creditNotes: [], canCreditNote: false,
     lines: [{ id: "l1", label: "1", description: "Maintenance", vat_category: null, vat_rate: null, vat_exemption_reason: null }],
     groups: [{ label: "Not set", rate: "", taxable: "100.00", vat: "0.00" }],
     totals: { subtotal: "100.00", discount: null, taxable: "100.00", vat: "0.00", grand: "100.00" },
@@ -162,13 +162,36 @@ describe("the invoice's Saudi e-invoice section", () => {
     expect(out).not.toContain("Set standard VAT on all lines");
   });
 
-  it("is read-only once the invoice is sent: no selects, no credit note unless allowed", () => {
-    const sent = html(createElement(EinvoicePanel, { ...base, editable: false, typeLocked: true, ready: true, issues: [], uuid: "u-1", seq: 4 }));
+  it("is read-only once the invoice is sent: no selects, the counter as a labelled value, never a UUID", () => {
+    const sent = html(createElement(EinvoicePanel, { ...base, editable: false, typeLocked: true, ready: true, issues: [], seq: 4 }));
     expect(sent).not.toContain("<select");
     expect(sent).not.toContain("Create credit note");
-    expect(sent).toContain("u-1");
-    const withCredit = html(createElement(EinvoicePanel, { ...base, editable: false, typeLocked: true, ready: true, issues: [], canCreditNote: true }));
-    expect(withCredit).toContain("Create credit note");
+    expect(sent).toContain("ZATCA counter");
+    expect(sent).not.toMatch(/uuid/i);
+  });
+
+  it("shows the credit note button only while the note buttons are switched on", () => {
+    const withCredit = html(createElement(EinvoicePanel, { ...base, editable: false, typeLocked: true, ready: true, issues: [], canCreditNote: true, canDebitNote: true }));
+    expect(withCredit.includes("Create credit note")).toBe(NOTE_BUTTONS_ENABLED);
+    expect(withCredit.includes("Create debit note")).toBe(NOTE_BUTTONS_ENABLED);
+  });
+
+  it("lays out the status, VAT by rate with its totals, and linked documents on one line", () => {
+    const out = html(createElement(EinvoicePanel, {
+      ...base, editable: false, typeLocked: true, ready: true, issues: [], seq: 7, locked: true,
+      original: { ref: "INV-2026-0001", href: "/invoices/i0" }, creditNotes: [{ id: "cn1", ref: "INV-2026-0009" }],
+      zatca: { submits: true, status: "cleared", environment: "sandbox", flow: "clearance", icv: 12, acceptedAt: "2026-12-30T08:00:00Z", submittedAt: null, attempts: 1, reasons: [], warnings: [] },
+    }));
+    expect(out).toContain("Cleared");
+    expect(out).toContain("Accepted");
+    expect(out).toContain(">Test<");
+    expect(out).toContain("Download XML");
+    expect(out).toContain("Linked documents");
+    expect(out).toContain("Corrects INV-2026-0001");
+    expect(out).toContain("Credit note INV-2026-0009");
+    expect(out).toContain("Total incl. VAT");
+    expect(out).not.toContain("Line VAT");
+    expect(out).not.toContain("#ba7517");
   });
 
   it("keeps explanations behind an i: no hint paragraphs", () => {
