@@ -146,6 +146,14 @@ describe("company values", () => {
     expect(abook.plan!.rows[0]).toEqual({ FixedAssetNumber: "A1", BookId: "SL", ServiceLife: 5, DepreciationProfile: "SRL", dataAreaId: "NEW1" });
     expect(stateOf({ ...fixture(), answers: [...all, answer("values", "Leave out")] }, "open").state).toBe("off");
   });
+
+  it("leaves the Brazil-only tax fields out of an asset, so D365 fills its own", () => {
+    const assets = [{ FixedAssetNumber: "A1", Name: "Crane", AssetGroup: "G1", ExceptionTaxationRateDenominator: 0, ExceptionTaxationRate: 0, TaxationCodeForPIS: "", FiscalEstablishmentId: "", OutgoingICMS: "No" }];
+    const all = [answer("scope", "Copy"), answer("assets", "Bring them")];
+    const row = stateOf({ ...fixture({ "fa:asset": assets }), answers: all }, "asset").plan!.rows[0];
+    expect(Object.keys(row).filter((k) => /Taxation|Fiscal|ICMS/.test(k))).toEqual([]);
+    expect(row.FixedAssetNumber).toBe("A1");
+  });
 });
 
 // The account map of a copy into a new chart: lines for one asset group come before the line for every group.
