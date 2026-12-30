@@ -13,6 +13,16 @@ export const DOC_TITLE: Record<EinvoiceDocType, Bilingual> = {
 };
 
 /** Short, one-language label for chips and filters (the chip stays compact; the printed title uses both languages). */
+/** How an invoice's ZATCA status reads on screen. */
+export const ZATCA_WORD: Record<string, { text: string; tone: "green" | "amber" | "red" | "blue" }> = {
+  prepared: { text: "Waiting for ZATCA", tone: "amber" },
+  submitted: { text: "Waiting for ZATCA", tone: "amber" },
+  cleared: { text: "Cleared", tone: "green" },
+  reported: { text: "Reported", tone: "green" },
+  rejected: { text: "Rejected", tone: "red" },
+  failed: { text: "Needs attention", tone: "red" },
+};
+
 export const DOC_CHIP: Record<EinvoiceDocType, string> = {
   standard: "Standard",
   simplified: "Simplified",

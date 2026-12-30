@@ -11,7 +11,7 @@ import StatusPill from "@/components/ui/StatusPill";
 import { Input, Select } from "@/components/ui/Input";
 import { EINVOICE_TIPS } from "@/lib/einvoicing/tips";
 import { fixTarget, lineAnchor } from "@/lib/einvoicing/fixLinks";
-import { DOC_CHIP, VAT_CATEGORY_LABEL } from "@/lib/einvoicing/labels";
+import { DOC_CHIP, VAT_CATEGORY_LABEL, ZATCA_WORD } from "@/lib/einvoicing/labels";
 import { ROUTES } from "@/lib/constants";
 import type { EinvoiceDocType, ReadinessIssue, VatCategory } from "@/lib/einvoicing/rules";
 import { ZATCA_TIPS } from "@/lib/einvoicing/zatca/tips";
@@ -167,8 +167,9 @@ export default function EinvoicePanel(p: EinvoicePanelProps) {
             </ul>
           )}
 
-          {/* Type */}
-          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          {/* Type: once sent, the header chip already says it; only the links to related notes stay. */}
+          {(!p.locked || p.original || p.creditNotes.length > 0) && <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            {!p.locked && <>
             <span className="bpm-label-row"><span className="bpm-t-label">Type</span><InfoTip label="Type">{EINVOICE_TIPS.docType}</InfoTip></span>
             {p.editable && !p.typeLocked ? (
               <Select aria-label="E-invoice type" value={p.docType} disabled={busy} onChange={(e) => setType(e.target.value)} style={{ width: "auto", minHeight: 44 }} data-guide="invoice.einvoice.type">
@@ -178,14 +179,15 @@ export default function EinvoicePanel(p: EinvoicePanelProps) {
             ) : (
               <span style={{ fontSize: 13, fontWeight: 600 }}>{DOC_CHIP[p.docType]}</span>
             )}
+            </>}
             {p.original && <Link href={p.original.href} style={{ fontSize: 12.5, color: c.accent, fontFamily: "monospace", textDecoration: "none" }}>Corrects {p.original.ref}</Link>}
             {p.creditNotes.map((cn) => (
               <Link key={cn.id} href={ROUTES.invoice(cn.id)} style={{ fontSize: 12.5, color: c.accent, fontFamily: "monospace", textDecoration: "none" }}>Credit note {cn.ref}</Link>
             ))}
-          </div>
+          </div>}
 
-          {/* Line VAT */}
-          <div style={{ display: "grid", gap: 8 }}>
+          {/* Line VAT: once sent, VAT by rate below says the same, so the per-line list is for preparing the invoice only. */}
+          {!p.locked && <div style={{ display: "grid", gap: 8 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", justifyContent: "space-between" }}>
               <span className="bpm-label-row"><span className="bpm-t-label">Line VAT</span><InfoTip label="Line VAT">{EINVOICE_TIPS.vatCategory}</InfoTip></span>
               {p.editable && missingCategory && (
@@ -237,7 +239,7 @@ export default function EinvoicePanel(p: EinvoicePanelProps) {
                 )}
               </div>
             ))}
-          </div>
+          </div>}
 
           {/* VAT by rate */}
           <div style={{ display: "grid", gap: 6 }}>
@@ -258,7 +260,7 @@ export default function EinvoicePanel(p: EinvoicePanelProps) {
           <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12, color: c.muted, alignItems: "center" }}>
             <InfoTip label="Document identity">{EINVOICE_TIPS.identity}</InfoTip>
             <span>UUID <span style={{ fontFamily: "monospace", wordBreak: "break-all" }}>{p.uuid ?? "—"}</span></span>
-            <span>Counter <span style={{ fontFamily: "monospace" }}>{p.seq ?? "—"}</span></span>
+            {p.zatca?.icv == null && <span>Counter <span style={{ fontFamily: "monospace" }}>{p.seq ?? "—"}</span></span>}
           </div>
 
           {/* Credit note */}
@@ -285,15 +287,6 @@ export default function EinvoicePanel(p: EinvoicePanelProps) {
   );
 }
 
-const ZATCA_WORD: Record<string, { text: string; tone: "green" | "amber" | "red" | "blue" }> = {
-  prepared: { text: "Waiting for ZATCA", tone: "amber" },
-  submitted: { text: "Waiting for ZATCA", tone: "amber" },
-  cleared: { text: "Cleared", tone: "green" },
-  reported: { text: "Reported", tone: "green" },
-  rejected: { text: "Rejected", tone: "red" },
-  failed: { text: "Needs attention", tone: "red" },
-};
-
 /** The status row of design 8.3: one chip, one line, and what to do next. */
 function ZatcaRow({ z, invoiceId, locked, busy, onSend }: { z: InvoiceZatcaStatus; invoiceId: string; locked: boolean; busy: boolean; onSend: () => void }) {
   const w = z.status ? ZATCA_WORD[z.status] : { text: "Not sent to ZATCA", tone: "blue" as const };
@@ -312,7 +305,6 @@ function ZatcaRow({ z, invoiceId, locked, busy, onSend }: { z: InvoiceZatcaStatu
           {z.reasons.map((r, i) => <li key={i} title={r.original}>{r.text}</li>)}
         </ul>
       )}
-      {locked && <div style={{ fontSize: 12.5, color: c.muted }}>Locked: corrected only by a credit or debit note.</div>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {canResend && <Button size="sm" variant="primary" loading={busy} onClick={onSend} data-guide="invoice.einvoice.zatca_send">Send again to ZATCA</Button>}
         {z.status && <Button size="sm" variant="quiet" href={`/api/invoices/${invoiceId}/einvoice/xml`} data-guide="invoice.einvoice.xml">Download XML</Button>}

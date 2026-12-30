@@ -7,5 +7,5 @@ export const EINVOICE_TIPS = {
   vatCategory: "Standard is the usual 15%. Zero rated, Exempt and Out of scope lines are always 0% and need a reason.",
   byRate: "VAT is worked out once for each rate on the taxable amount, after any discount. Amounts are in whole halalas.",
   identity: "The UUID is fixed when the invoice is created. The counter number is taken when it is sent, one sequence per seller unit.",
-  creditNote: "Corrects an issued invoice in full. The note copies its lines, links back to it and needs a reason.",
+  creditNote: "An invoice sent to ZATCA is locked and corrected only by a note. The note copies its lines, links back and needs a reason.",
 } as const;

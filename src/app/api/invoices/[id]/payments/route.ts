@@ -4,6 +4,8 @@ import { logChange } from "@/lib/changeLog";
 import { getTenantCurrency } from "@/lib/tenant";
 import { formatMoney } from "@/lib/currency";
 import { emitInvoicePaid } from "@/lib/events/emitters";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { computeVatTotals, fromHalalas } from "@/lib/einvoicing/totals";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   let supabase, tenantId;
@@ -62,7 +64,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const { data: payments } = await supabase.from("invoice_payments").select("amount").eq("invoice_id", id);
   const paidAmount = (payments ?? []).reduce((s, p) => s + (p.amount ?? 0), 0);
-  const newStatus = paidAmount >= invoice.total ? "paid" : paidAmount > 0 ? "partial" : invoice.status;
+  const payable = await payableTotal(supabase, tenantId, id, invoice.total);
+  const newStatus = paidAmount >= payable ? "paid" : paidAmount > 0 ? "partial" : invoice.status;
 
   const { data: updated, error: updErr } = await supabase
     .from("invoices")
@@ -90,4 +93,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   return NextResponse.json(updated, { status: 201 });
+}
+
+// A Saudi e-invoice (it holds a counter number) stores its total before VAT; the customer owes the total with VAT, worked
+// out exactly as the e-invoice itself is (computeVatTotals). Any other invoice is paid against its stored total.
+async function payableTotal(supabase: SupabaseClient, tenantId: string, id: string, total: number): Promise<number> {
+  const { data: inv, error } = await supabase.from("invoices").select("einvoice_seq, discount_type, discount_pct, discount_fixed").eq("id", id).eq("tenant_id", tenantId).maybeSingle();
+  const row = inv as { einvoice_seq: number | null; discount_type: string | null; discount_pct: number | null; discount_fixed: number | null } | null;
+  if (error || !row || row.einvoice_seq == null) return total;
+  const { data: lines } = await supabase.from("invoice_lines").select("amount, vat_category, vat_rate, vat_exemption_reason").eq("invoice_id", id).eq("tenant_id", tenantId);
+  const totals = computeVatTotals(row as never, (lines ?? []) as never);
+  return fromHalalas(totals.grandTotal);
 }

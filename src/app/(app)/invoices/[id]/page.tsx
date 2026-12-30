@@ -7,7 +7,7 @@ import { einvoicingOn } from "@/lib/einvoicing/gate";
 import { evaluateInvoice } from "@/lib/einvoicing/evaluate";
 import { isNote } from "@/lib/einvoicing/parties";
 import { fromHalalas } from "@/lib/einvoicing/totals";
-import { DOC_CHIP, VAT_CATEGORY_LABEL } from "@/lib/einvoicing/labels";
+import { DOC_CHIP, VAT_CATEGORY_LABEL, ZATCA_WORD } from "@/lib/einvoicing/labels";
 import { getInvoiceLive } from "@/lib/data/live";
 import { c, type PillarKey } from "@/lib/theme";
 import StatusPill from "@/components/ui/StatusPill";
@@ -104,7 +104,10 @@ export default async function InvoiceDetailPage({
   const isAdmin = role === "admin";
   const basePath = ROUTES.invoice(invoice.id);
 
-  const balanceDue = Math.max(0, invoice.total - invoice.paid_amount);
+  // With Saudi e-invoicing the stored total is before VAT; what the customer owes is the e-invoice's total with VAT,
+  // the same figure the printed tax invoice and the payments route use.
+  const payable = einv ? fromHalalas(einv.totals.grandTotal) : invoice.total;
+  const balanceDue = Math.max(0, payable - invoice.paid_amount);
   const isOverdue = invoice.due_date != null
     && new Date(invoice.due_date) < new Date()
     && ["sent", "partial"].includes(invoice.status);
@@ -142,8 +145,13 @@ export default async function InvoiceDetailPage({
         <>
           <StatusPill label={STATUS_LABEL[invoice.status]} tone={STATUS_TONE[invoice.status]} />
           {isOverdue && <StatusPill label="Overdue" tone="red" />}
-          {einv && <StatusPill label={DOC_CHIP[einv.docType]} tone={isNote(einv.docType) ? "purple" : "blue"} />}
-          {einv && <StatusPill label={einv.ready ? "E-invoice ready" : "E-invoice not ready"} tone={einv.ready ? "green" : "amber"} />}
+          {/* Once the invoice went to ZATCA, one chip says where it stands there; the type is in the e-invoice section. */}
+          {einv && zatcaStatus?.status
+            ? <StatusPill label={`ZATCA · ${ZATCA_WORD[zatcaStatus.status].text}`} tone={ZATCA_WORD[zatcaStatus.status].tone} />
+            : einv && <>
+              <StatusPill label={DOC_CHIP[einv.docType]} tone={isNote(einv.docType) ? "purple" : "blue"} />
+              <StatusPill label={einv.ready ? "E-invoice ready" : "E-invoice not ready"} tone={einv.ready ? "green" : "amber"} />
+            </>}
         </>
       }
       primaryAction={primaryAction}
@@ -158,7 +166,7 @@ export default async function InvoiceDetailPage({
         />
       }
       facts={[
-        { label: "Total", value: inr(invoice.total) },
+        { label: einv ? "Total incl. VAT" : "Total", value: inr(payable) },
         { label: "Paid to date", value: <span style={{ color: "var(--teal)" }}>{inr(invoice.paid_amount)}</span> },
         { label: "Balance due", value: <span style={{ color: balanceDue > 0 ? "var(--red)" : undefined }}>{inr(balanceDue)}</span> },
         { label: "Due", value: fmtDate(invoice.due_date) },
@@ -216,7 +224,13 @@ export default async function InvoiceDetailPage({
                 objectType="invoice"
                 record={invoice as unknown as Record<string, unknown>}
                 patchUrl={`/api/invoices/${invoice.id}`}
-                exclude={einv ? ["ref", "einvoice_doc_type", "einvoice_seq", "einvoice_uuid"] : ["ref"]}
+                exclude={[
+                  "ref",
+                  ...(einv ? ["einvoice_doc_type", "einvoice_seq", "einvoice_uuid"] : []),
+                  // Read-only and empty fields of a sent invoice are noise: no discount, and a reason only on a note.
+                  ...(!isDraft && !invoice.discount_pct && !invoice.discount_fixed ? ["discount_type", "discount_pct", "discount_fixed"] : []),
+                  ...(einv && !isNote(einv.docType) ? ["credit_reason"] : []),
+                ]}
               />
             </>
           ),
@@ -238,7 +252,7 @@ export default async function InvoiceDetailPage({
                 { label: "Rate", align: "right", cellStyle: { color: c.muted }, render: (l) => inr(l.rate) },
                 { label: "Amount", align: "right", cellStyle: { fontWeight: 500 }, render: (l) => inr(l.amount) },
               ]}
-              footer={<div style={{ fontSize: 14, fontWeight: 700 }}>Total: {inr(invoice.total)}</div>}
+              footer={<div style={{ fontSize: 14, fontWeight: 700 }}>{einv ? <>Before VAT {inr(invoice.total)} · Incl. VAT {inr(payable)}</> : <>Total: {inr(invoice.total)}</>}</div>}
             />
           ),
         },
