@@ -149,12 +149,12 @@ export default async function InvoiceDetailPage({
       primaryAction={primaryAction}
       menu={
         <RecordMoreMenu
-          inlineEdit={{ overviewHref: basePath }}
+          inlineEdit={zatcaLocked ? undefined : { overviewHref: basePath }}
           printHref={`/api/invoices/${invoice.id}/pdf`}
           extraItems={extraItems}
           actions={actions}
           adapt={{ objectType: "invoice", objectLabel: "Invoice", isAdmin }}
-          remove={isDraft ? { endpoint: `/api/invoices/${invoice.id}`, recordName: invoice.ref, entityLabel: "draft invoice", afterHref: ROUTES.invoices } : undefined}
+          remove={isDraft && invoice.einvoice_seq == null ? { endpoint: `/api/invoices/${invoice.id}`, recordName: invoice.ref, entityLabel: "draft invoice", afterHref: ROUTES.invoices } : undefined}
         />
       }
       facts={[

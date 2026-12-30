@@ -24,7 +24,7 @@ import { Notice, Segmented, useFlash, useLoad } from "./ui";
 // The ZATCA chip of the Integration middleware page (design 8): Units (connect, renew, disconnect), Queue (waiting,
 // rejected, failed documents) and Monitor (every call, the page's own Monitor filtered to ZATCA). Admin only, like the page.
 
-type Seller = { key: string; name: string; issues: { field: string; message: string }[] };
+type Seller = { key: string; name: string; issues: { field: string; message: string }[]; sandboxProblem?: string | null };
 type UnitsAnswer = { units: UnitView[]; sellers: Seller[]; needsDatabaseUpdate?: boolean };
 type StepLine = { step: string; ok: boolean; text: string };
 type OnboardAnswer = { ok: boolean; needsOtp: boolean; lines: StepLine[]; error: string | null; errors: { code?: string | null; message: string }[]; unit: UnitView | null };
@@ -153,6 +153,7 @@ function ConnectPanel({ sellers, onClose, onCreated }: { sellers: Seller[]; onCl
   const [error, setError] = useState<string | null>(null);
   const picked = sellers.find((x) => x.key === seller);
   const types = b2b && b2c ? "1100" : b2b ? "1000" : "0100";
+  const sandboxBlock = env === "sandbox" ? picked?.sandboxProblem ?? null : null;
 
   const create = async () => {
     setBusy(true);
@@ -170,7 +171,7 @@ function ConnectPanel({ sellers, onClose, onCreated }: { sellers: Seller[]; onCl
   return (
     <Panel
       title="Connect a seller to ZATCA" onClose={onClose}
-      footer={<Button variant="primary" disabled={busy || !seller || (!b2b && !b2c) || (picked?.issues.length ?? 0) > 0} onClick={() => void create()} data-guide="zatca.create">Next</Button>}
+      footer={<Button variant="primary" disabled={busy || !seller || (!b2b && !b2c) || (picked?.issues.length ?? 0) > 0 || !!sandboxBlock} onClick={() => void create()} data-guide="zatca.create">Next</Button>}
     >
       <Field label="Seller" info={ZATCA_TIPS.seller} htmlFor="zatca-seller">
         <Select id="zatca-seller" value={seller} onChange={(e) => setSeller(e.target.value)}>
@@ -189,6 +190,7 @@ function ConnectPanel({ sellers, onClose, onCreated }: { sellers: Seller[]; onCl
           <CheckOpt label="Simplified (B2C)" checked={b2c} onChange={setB2c} />
         </div>
       </Field>
+      {sandboxBlock && <Notice tone="warn" action={<Button size="sm" href={ROUTES.settingsEntities}>Open Entities</Button>}>{sandboxBlock}</Notice>}
       {error && <Notice tone="err">{error}</Notice>}
     </Panel>
   );

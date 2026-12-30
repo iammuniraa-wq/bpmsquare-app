@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireTenantUser, getAuthUser, createAdminSupabase } from "@/lib/supabase-server";
 import { logChange } from "@/lib/changeLog";
+import { emitInvoiceSent } from "@/lib/events/emitters";
 import { applyDefaultVat, einvoiceColumnsPresent, evaluateInvoiceById, gateIssue, loadEinvoiceTenant, zatcaReadinessWith, type EinvoiceTenant } from "@/lib/einvoicing/server";
 import { zatcaStatusOf } from "@/lib/einvoicing/zatca/server";
 import { fromHalalas } from "@/lib/einvoicing/totals";
@@ -103,6 +104,20 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const user = await getAuthUser();
     const gate = await gateIssue(createAdminSupabase(), g.tenantId, id, user ? { id: user.id, email: user.email ?? null } : null);
     if (gate.block) return NextResponse.json(gate.body, { status: gate.status });
+    // The first send (Mark as sent / Email) stops at a rejection and leaves the invoice a draft. Once ZATCA has it, it is an
+    // issued tax document, so a draft becomes sent here instead of waiting for someone to press Mark as sent again.
+    const { data: inv } = await g.supabase.from("invoices").select("ref, status, einvoice_status, total, account_id, contact_id").eq("id", id).eq("tenant_id", g.tenantId).maybeSingle();
+    const row = inv as { ref: string | null; status: string; einvoice_status: string | null; total: number | null; account_id: string; contact_id: string | null } | null;
+    if (row && row.status === "draft" && (row.einvoice_status === "cleared" || row.einvoice_status === "reported")) {
+      const { error: sentError } = await g.supabase.from("invoices").update({ status: "sent" }).eq("id", id).eq("tenant_id", g.tenantId);
+      if (!sentError) {
+        await logChange(g.supabase, {
+          tenantId: g.tenantId, objectType: "invoices", objectId: id, objectLabel: row.ref, action: "update",
+          actorId: user?.id, actorEmail: user?.email, changes: [{ field: "status", from: "draft", to: "sent" }],
+        });
+        await emitInvoiceSent(g.tenantId, { invoiceId: id, ref: row.ref, total: row.total, accountId: row.account_id, contactId: row.contact_id, actorId: user?.id });
+      }
+    }
     return readiness(g, id);
   }
 
