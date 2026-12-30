@@ -18,6 +18,10 @@ export type FeatureDependency = {
 
 export const FEATURE_DEPENDENCIES: FeatureDependency[] = [
   {
+    key: "einvoicing_ksa", needs: "integration_middleware", strength: "partial",
+    why: "Readiness, notes and the bilingual print work alone; connecting a seller to ZATCA, the queue and every call live on the Integration middleware page.",
+  },
+  {
     key: "wfm", needs: "business_roles", strength: "hard",
     why: "The employee master, Business Users and the automatic Workforce roles hang off Business Roles (tenant provisioning runbook section 0; the Tenant Studio turns it on for you).",
   },

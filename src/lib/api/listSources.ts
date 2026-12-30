@@ -429,6 +429,7 @@ const INVOICE_FIELDS: QueryableField[] = [
   // Saudi e-invoicing (0219): present on the rows only for a workspace with einvoicing_ksa on; null/absent for everyone else.
   { path: "einvoice_doc_type", type: "string" },
   { path: "einvoice_ready", type: "boolean" },
+  { path: "einvoice_status", type: "string" },
 ];
 
 const PO_FIELDS: QueryableField[] = [
