@@ -136,7 +136,10 @@ export default function EinvoicePanel(p: EinvoicePanelProps) {
       >
         <summary style={{ cursor: "pointer", padding: "12px 14px", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", listStyle: "none", minHeight: 44 }}>
           <span style={{ fontSize: 11, fontWeight: 700, color: c.hint, textTransform: "uppercase", letterSpacing: 0.5 }}>Saudi e-invoice</span>
-          <StatusPill label={p.ready ? "Ready" : `Not ready · ${n}`} tone={p.ready ? "green" : "amber"} />
+          {/* Once the invoice went to ZATCA, the closed header says where it stands there, not the readiness it had before. */}
+          {p.zatca?.status
+            ? <StatusPill label={`ZATCA · ${ZATCA_WORD[p.zatca.status].text}`} tone={ZATCA_WORD[p.zatca.status].tone} />
+            : <StatusPill label={p.ready ? "Ready" : `Not ready · ${n}`} tone={p.ready ? "green" : "amber"} />}
           <StatusPill label={DOC_CHIP[p.docType]} tone={p.docType === "credit_note" || p.docType === "debit_note" ? "purple" : "blue"} />
           <InfoTip label="Saudi e-invoice">{EINVOICE_TIPS.panel}</InfoTip>
         </summary>
