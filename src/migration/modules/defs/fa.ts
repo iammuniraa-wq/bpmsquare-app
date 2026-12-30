@@ -21,6 +21,8 @@ const accountRefs = [{ field: ACC, item: "gl:mach", match: "MainAccountId" }, { 
 const accountFields = [t(ACC, "Main account"), t(OFFSET, "Offset account")];
 // UNVERIFIED: the money and run-state fields of an asset and its books. An asset brought without values starts as D365 starts a new one: not yet acquired.
 const NO_VALUES = ["Price", "Amount", "Value$", "^Status$", "^LastDepreciation"];
+// Brazil-only tax fields. D365 refuses an asset sent with their empty values (PCBC, 2026-12-30: ExceptionTaxationRateDenominator 0); left out, it fills its own.
+const BRAZIL = ["^ExceptionTaxation", "^TaxationCodeFor", "^FiscalEstablishment", "ICMS"];
 
 /** An item on this floor: per company unless said, switched by the gate question unless said, recognised in a file by its name. */
 const item = (part: string, o: Omit<EntitySpec, "group" | "part">): StepDef =>
@@ -80,7 +82,7 @@ const steps: StepDef[] = [
   item(LISTS, { id: "loc", label: "Fixed asset locations", entity: "FixedAssetLocation", alt: ["AssetLocation", "AssetLocationEntity"], on: "assets" }),
   item(LISTS, { id: "cond", label: "Fixed asset conditions", entity: "FixedAssetCondition", alt: ["AssetCondition", "AssetConditionEntity"], on: "assets" }),
   item(ASSETS, {
-    id: "asset", label: "Fixed assets", entity: "FixedAsset", alt: ["AssetFixedAssetV2"], set: "FixedAssets", on: "assets", after: ["fa:grp", "fa:gbs", "fa:loc", "fa:cond"], notCopied: NO_VALUES,
+    id: "asset", label: "Fixed assets", entity: "FixedAsset", alt: ["AssetFixedAssetV2"], set: "FixedAssets", on: "assets", after: ["fa:grp", "fa:gbs", "fa:loc", "fa:cond"], notCopied: [...NO_VALUES, ...BRAZIL],
     refs: [{ field: "AssetLocationId", item: "fa:loc" }, { field: "AssetConditionId", item: "fa:cond" }],
   }),
   item(ASSETS, {
