@@ -43,18 +43,18 @@ describe("number and text helpers", () => {
     expect(cleanText(" a\u0001b\r\nc ")).toBe("ab\nc");
   });
 
-  it("UNVERIFIED until S0: issue time is Saudi time without a zone suffix", () => {
+  it("issue time is Saudi time without a zone suffix (accepted by the sandbox, recheck on Simulation)", () => {
     expect(ZATCA_UNVERIFIED.issueTimeZone).toBe("riyadh-no-suffix");
     expect(issueDateTime("2026-12-30T22:15:09Z")).toEqual({ date: "2026-12-31", time: "01:15:09" });
   });
 
-  it("UNVERIFIED until S0: payment means 10 for simplified, 30 for standard, unless the invoice names one", () => {
+  it("payment means 10 for simplified, 30 for standard, unless the invoice names one (accepted by the sandbox)", () => {
     expect(paymentMeansCode("simplified")).toBe("10");
     expect(paymentMeansCode("standard")).toBe("30");
     expect(paymentMeansCode("standard", "42")).toBe("42");
   });
 
-  it("UNVERIFIED until S0: line VAT is on the line net before the document discount; rounding amount = net + VAT", () => {
+  it("line VAT is on the line net before the document discount; rounding amount = net + VAT (accepted by the sandbox)", () => {
     expect(ZATCA_UNVERIFIED.lineVatBasis).toBe("line-net-before-document-discount");
     expect(lineTaxTotal(9900, 1485)).toEqual({ tax: 1485, rounding: 11385 });
   });

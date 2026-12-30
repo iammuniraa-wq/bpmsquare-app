@@ -31,7 +31,7 @@ describe("invoice hash on ZATCA's own signed samples (Integration Sandbox OpenAP
 });
 
 describe("first previous hash", () => {
-  it("UNVERIFIED until S0: is base64 of the hex SHA-256 of \"0\" (and ZATCA's samples carry it as PIH)", () => {
+  it("is base64 of the hex SHA-256 of \"0\" (and ZATCA's samples carry it as PIH)", () => {
     const derived = Buffer.from(createHash("sha256").update("0").digest("hex"), "utf8").toString("base64");
     expect(FIRST_PREVIOUS_HASH).toBe(derived);
     expect(ZATCA_UNVERIFIED.firstPreviousHash).toBe(derived);
@@ -71,5 +71,17 @@ describe("c14nLite", () => {
     expect(() => parseXml(`<a:r/>`)).toThrow(XmlError);
     expect(() => parseXml(`<r><a></b></r>`)).toThrow(XmlError);
     expect(() => parseXml(`<r/><s/>`)).toThrow(XmlError);
+  });
+});
+
+describe("ZATCA's cleared XML from the live sandbox (S0)", () => {
+  it("parses, and hashes to the hash of the document we sent; its stamped QR carries our hash and issue time", () => {
+    const sent = fixture("sandbox-sent-standard.xml");
+    const cleared = fixture("sandbox-cleared-standard.xml");
+    expect(invoiceHash(cleared)).toBe(invoiceHash(sent));
+    const qr = Buffer.from(cleared.match(/<cbc:ID>QR<\/cbc:ID>[\s\S]*?mimeCode="text\/plain">([^<]*)</)![1], "base64");
+    expect(qr.includes(Buffer.from(invoiceHash(sent)))).toBe(true);
+    const issue = `${sent.match(/<cbc:IssueDate>([^<]*)/)![1]}T${sent.match(/<cbc:IssueTime>([^<]*)/)![1]}`;
+    expect(qr.includes(Buffer.from(issue))).toBe(true);
   });
 });

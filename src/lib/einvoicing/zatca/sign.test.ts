@@ -77,7 +77,7 @@ describe("ZATCA's signed simplified sample, recomputed", () => {
     expect(Object.keys(qr).map(Number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   });
 
-  it("UNVERIFIED until S0: signing time is written in Saudi time without a suffix, like the sample", () => {
+  it("signing time is written in Saudi time without a suffix, like the sample (accepted by the sandbox)", () => {
     expect(ZATCA_UNVERIFIED.signingTimeZone).toBe("riyadh-no-suffix");
     expect(signingTimeText(new Date("2026-12-30T21:30:05.123Z"))).toBe("2026-12-31T00:30:05");
     expect(props.signingTime).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
