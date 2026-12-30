@@ -338,6 +338,13 @@ the only thing that happens by itself. Every migration is pasted into the
 Supabase SQL editor by hand, staging first (when the feature lands on
 `develop`), production at promotion time. Don't mistake the automatic code
 deploy for an automatic schema change.
+- **0296_logistics_masters.sql, 0297_logistics_stock_ledger.sql, 0298_logistics_internal_docs.sql — PENDING on both DBs and on
+  every instance database** (written 2026-12-30, Logistics L1, design `docs/design/logistics.md`; 0295 is left for ZATCA). Run
+  in that order. Warehouses, bins, units, the append-only stock ledger with service-role `lg_*` functions, adjustments,
+  transfers, counts; RLS is select-only everywhere. Nothing changes for a workspace without `features.logistics` (default
+  off). The app degrades cleanly while pending (empty lists, "needs an update"). Then optionally run
+  `scripts/seed-warehouse-demo.sql` (**run AFTER 0298**, demo workspaces only, switches the flag on for them) and check with
+  `scripts/logistics-sql-check.sql` (always ends in an error on purpose; "LOGISTICS CHECK PASSED" means good).
 - **0295_zatca_direct.sql — PENDING on both DBs** (written 2026-12-30, Saudi e-invoicing direct to ZATCA, design
   `docs/design/zatca-direct.md` §6, §7, §9). Run AFTER 0219. Tables `einvoice_units` (sealed private key and CSID secrets; RLS on
   with deliberately NO policy, service role only) and `einvoice_documents` (tenant SELECT policy only; writes through the
