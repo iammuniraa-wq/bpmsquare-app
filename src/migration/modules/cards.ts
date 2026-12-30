@@ -2,14 +2,16 @@ import type { Scalar } from "../contract";
 import { ACCOUNT_MAP_ITEM, accountMapOf, type AccountMap } from "./accountMap";
 import { LEAVE_ITEM, MONEY_ITEMS, projectsNamed } from "./leaveOut";
 import type { Card, CardRule, Decision, DecisionDetail, Effect, Option, Start } from "./cardTypes";
-import { confirmText, decideText, differsText, disagreeText, fixText, flowText, gapText, handText, label, rereadText, sameText, setupText, sharedText, splitText, finishedText, sub } from "./cardText";
+import { confirmText, contextText, decideText, differsText, disagreeText, fixText, flowText, gapText, handText, label, rereadText, sameText, setupText, sharedText, splitText, finishedText, sub } from "./cardText";
 import { compareToTarget, type Compared } from "./compare";
 import { scopeOf } from "./copy";
 import { compareOne, keyText, type OneCompared, type Row } from "./compare";
 import { fieldsOf } from "./entity";
 import { FLOOR_BY_ID, floorAvailable, floorOf, floorRank, FLOORS, type FloorId } from "./floors";
 import { howOf, pacedSeconds, type How } from "./how";
-import { compareFields, cutAtWord, emptyEvidence, keepOf, keysOfStep, planOf, type EntityStep, type ItemEvidence, type Plan, type PlanProblem } from "./plan";
+import { activeRules, compareFields, cutAtWord, emptyEvidence, keepOf, keysOfStep, planOf, type EntityStep, type ItemEvidence, type Plan, type PlanProblem } from "./plan";
+import { contextMark, contextState, type ContextFacts } from "./context";
+import { isMasked, maskValue } from "./mask";
 import { refusalCard, type RefusalKind } from "./refusals";
 import { itemState, type ItemState } from "./state";
 import type { Answer, AnswerSource, EntityField, Infer, ModuleDef, ModuleId, Question, Scope, SourceKind, StepDef } from "./types";
@@ -60,6 +62,8 @@ export type CardsInput = {
     compared?: boolean;
     signed?: boolean;
   };
+  /** Who the connection writes as and in which company, read before numbered records go (modules/context.ts). null: not read. */
+  context?: ContextFacts | null;
 };
 
 export type ItemView = {
@@ -232,6 +236,11 @@ export function buildPicture(inp: CardsInput): Picture {
   const views: ItemView[] = [];
   const openQ = (it: Item, company: string): number => (it.step.kind === "entity" ? 1 : company ? 1 : 1);
   void openQ;
+  // An item that was not read names nobody yet: a rule that keeps only the records it names waits for it, rather than keeping none.
+  const named = (company: string) => (item: string, field: string | null): Set<string> | null => {
+    const e = ev(item);
+    return e.source !== null || e.file.length || e.doc.length || Object.keys(e.there).length ? known(company)(item, field) : null;
+  };
   const known = (company: string) => (item: string, field: string | null): Set<string> | null => {
     const it = itemById.get(item);
     if (!it || it.step.kind !== "entity") return null;
@@ -268,7 +277,8 @@ export function buildPicture(inp: CardsInput): Picture {
     if (seen.has(it.id)) return;
     seen.add(it.id);
     if (it.step.kind === "entity") {
-      for (const up of [it.step.entity.follows?.item, ...(it.step.entity.refs ?? []).map((r) => r.item), it.step.entity.accounts ? ACCOUNT_MAP_ITEM : undefined]) {
+      const named = (it.step.entity.rules ?? []).flatMap((r) => (r.onlyNamedBy ?? []).map((x) => x.item));
+      for (const up of [it.step.entity.follows?.item, ...(it.step.entity.refs ?? []).map((r) => r.item), ...named, it.step.entity.accounts ? ACCOUNT_MAP_ITEM : undefined]) {
         const found = up ? itemById.get(up) : undefined;
         if (found) place(found);
       }
@@ -304,8 +314,12 @@ export function buildPicture(inp: CardsInput): Picture {
         const step = it.step as EntityStep;
         fields = fieldsOf(step, e.model);
         scope = scopeOf(step.entity, e.model, e.hasDataAreaId);
-        plan = off ? null : planOf({ item: it.id, step, fields, scope, company: t.code, sourceCompany: sourceCode, evidence: e, effects, known: known(t.code), chain: chainOf(step), money, ...(step.entity.accounts ? { accountMap: mapFor(t.code) } : {}) });
+        const answer = (k: string): string | null => answerOf(it.module, k);
+        const chain = chainOf(step);
+        const chainFiltered = chain.some((id) => { const up = itemById.get(id); return up?.step.kind === "entity" && activeRules(up.step, (k) => answerOf(up.module, k)).some((r) => !!r.onlyNamedBy?.length); });
+        plan = off ? null : planOf({ item: it.id, step, fields, scope, company: t.code, sourceCompany: sourceCode, evidence: e, effects, known: known(t.code), named: named(t.code), chain, money, answer, chainFiltered, ...(step.entity.accounts ? { accountMap: mapFor(t.code) } : {}) });
         how = howOf(step, { listFound: e.listFound, planned: plan?.rows.length ?? 0, writable: e.proof });
+        if (activeRules(step, answer).some((r) => r.hand)) how = "hand";
         // A list held in the cockpit is its own record: its rows show as they are.
         const there = step.entity.held ? plan?.rows ?? null : e.there[t.code];
         if (plan?.source && there && how !== "hand") {
@@ -357,6 +371,7 @@ export function buildPicture(inp: CardsInput): Picture {
   const add = (sort: [number, number, number], card: Card, itemIds: string[] = []): void => {
     made.push({ sort: [sort[0], sort[1], sort[2], seq.n++], card, items: itemIds });
   };
+  const addCard = add;
   const opt = (id: string, lab: string, effectsList: Effect[], words: string[], o: { sub?: string; source?: SourceKind } = {}): Option => ({ id, label: label(lab), sub: o.sub ? sub(o.sub) : undefined, source: o.source, effects: effectsList, words: words.map(lc) });
   const countsOf = (ids: readonly string[]): Partial<Record<FloorId, number>> => {
     const c: Partial<Record<FloorId, number>> = {};
@@ -490,7 +505,7 @@ export function buildPicture(inp: CardsInput): Picture {
 
   // questions
   const affectedOf = (def: ModuleDef, q: Question): { steps: StepDef[]; hand: boolean } => {
-    const steps = def.steps.filter((st) => st.on === q.key || (st.kind === "entity" && (st.entity.prefill ?? []).some((r) => r.when?.key === q.key || Object.values(r.values).some((v) => v.includes(`\${${q.key}}`)))) || (st.kind === "manual" && st.items.some((i) => i.on === q.key)));
+    const steps = def.steps.filter((st) => st.on === q.key || (st.kind === "entity" && (st.entity.rules ?? []).some((r) => r.question === q.key)) || (st.kind === "entity" && (st.entity.prefill ?? []).some((r) => r.when?.key === q.key || Object.values(r.values).some((v) => v.includes(`\${${q.key}}`)))) || (st.kind === "manual" && st.items.some((i) => i.on === q.key)));
     return { steps, hand: steps.length > 0 && steps.every((st) => st.kind === "manual") };
   };
   const settled = (def: ModuleDef, st: StepDef): boolean => {
@@ -548,7 +563,7 @@ export function buildPicture(inp: CardsInput): Picture {
       add(sortKey, {
         id: `decide:${def.id}:${q.key}`, rule: "decide", module: def.id, floor: fl, company: null, ...w,
         options: ordered.slice(0, 3).map((v) => opt(v, v, [{ do: "answer", module: def.id, key: q.key, value: v }], [v], { sub: q.subs?.[v], source: rec === v ? (start === "copy" && by0(e, "d365", v) ? "d365" : "standard") : undefined })),
-        counts: countsOf(affItems.length ? affItems : []), records: 0, blocks: true, later: true, info: "decide", recommended: rec !== null && q.options.includes(rec),
+        counts: countsOf(affItems.length ? affItems : []), records: 0, blocks: true, later: true, info: q.tip ?? "decide", recommended: rec !== null && q.options.includes(rec),
       }, affItems);
       void k;
     }
@@ -674,10 +689,17 @@ export function buildPicture(inp: CardsInput): Picture {
         const skip = opt("skip", `Leave these ${n} out`, [{ do: "skip", item: it.id, keys }], ["skip", "leave", "out", "no"]);
         const base = { id, rule: "fix" as CardRule, module: it.module, floor: it.floor, company: p0.kind === "per_company" ? t.code : null, counts: countsOf([it.id]), records: n, blocks: true, later: true, info: "fix" };
         const at: [number, number, number] = [floorSort(it.floor), it.order, 4];
+        // A masked field's values never reach a card: no typed-in value, no option named after a value, the look inside shows the last characters.
+        const add = (sort: [number, number, number], card: Card, itemIds: string[] = []): void => addCard(sort, !isMasked(step, p0.field) ? card : {
+          ...card, edit: undefined, options: card.options.filter((o) => !o.id.startsWith("v:") && !o.id.startsWith("u:") && o.id !== "use"), ...(card.look ? { look: card.look.map((l) => ({ ...l, value: maskValue(l.value) })) } : {}),
+        }, itemIds);
         // A field the new company may leave empty, with the fields that go with it (no number sequence: no automatic numbers).
         const also = step.entity.mayBeEmpty?.[p0.field];
         const none = also ? opt("empty", fixText.leaveEmpty, [p0.field, ...Object.keys(also)].map((f): Effect => ({ do: "set", item: it.id, keys, field: f, value: f === p0.field ? "" : also[f] })), ["empty", "none", "no"]) : null;
-        if (p0.kind === "long") {
+        if (p0.kind === "waits") {
+          const by = p0.item ? itemById.get(p0.item)?.step.label ?? p0.item : "another item";
+          add(at, { ...base, ...fixText.waits(itemName, by), options: [opt("read", "Yes, read D365 now", [{ do: "read" }], ["yes", "read", "go"]), opt("hand", "I set it up in D365", [{ do: "hand", item: it.id }], ["hand", "myself"])] }, [it.id]);
+        } else if (p0.kind === "long") {
           const max = field?.max ?? 0;
           const w = fixText.long(n, fname, max);
           if (n === 1) add(at, { ...base, ...w, edit: { item: it.id, key: p0.key, field: p0.field, label: fname, value: cutAtWord(p0.value, max), max }, options: [opt("use", "Use this short version", [{ do: "set", item: it.id, keys: [p0.key], field: p0.field, value: cutAtWord(p0.value, max) }], ["use", "yes", "ok"]), opt("skip", "Leave it out", [{ do: "skip", item: it.id, keys }], ["skip", "leave", "out"])] }, [it.id]);
@@ -723,7 +745,8 @@ export function buildPicture(inp: CardsInput): Picture {
       const keptAlready = effects.some((x) => x.do === "keep" && x.item === it.id && x.company === t.code);
       if (nd > 0 && !keptAlready && !decided.has(dId)) {
         const w = differsText.item(t.code, nd, step.label);
-        const look = (v.compared?.rows ?? []).filter((r) => r.state === "differs").slice(0, 20).flatMap((r) => r.differs.map((f) => ({ label: `${r.key} · ${f}`, value: text(ev(it.id).there[t.code]?.find((x) => keyText(x, keysOfStep(step, fieldsOf(step, ev(it.id).model))) === r.key)?.[f]), note: text(r.row[f]) })));
+        const shown = (f: string, v: string): string => (isMasked(step, f) ? maskValue(v) : v);
+        const look = (v.compared?.rows ?? []).filter((r) => r.state === "differs").slice(0, 20).flatMap((r) => r.differs.map((f) => ({ label: `${r.key} · ${f}`, value: shown(f, text(ev(it.id).there[t.code]?.find((x) => keyText(x, keysOfStep(step, fieldsOf(step, ev(it.id).model))) === r.key)?.[f])), note: shown(f, text(r.row[f])) })));
         add([floorSort(it.floor), it.order, 5], {
           id: dId, rule: "differs", module: it.module, floor: it.floor, company: t.code, ...w, why: v.scope === "shared" ? "This changes it for every company in D365. Nothing changes unless you choose the source." : w.why,
           options: [opt("d365", differsText.keep(t.code), [{ do: "keep", item: it.id, company: t.code, side: "d365" }], ["keep", "there", "yes", "d365"]), opt("plan", differsText.use(sourceName), [{ do: "keep", item: it.id, company: t.code, side: "plan" }], ["use", "source", "plan", "change"], { source: "d365" })],
@@ -749,6 +772,40 @@ export function buildPicture(inp: CardsInput): Picture {
       look: sharedNew.map((i) => ({ label: i.step.label, value: String(viewOf(i.id, first)?.compared?.counts.new ?? 0), item: i.id })),
       counts: countsOf(sharedNew.map((i) => i.id)), records: n, blocks: true, later: true, info: "shared",
     }, sharedNew.map((i) => i.id));
+  }
+
+  // context: before the first numbered record goes to a company, who the connection writes as and in which company it works is shown and confirmed.
+  // D365 takes a new number from the sequence of the company the session works in, not of the company in the record; nothing here goes on silently.
+  if (s.read) {
+    const f = inp.context ?? null;
+    for (const t of targets) {
+      const numbered = items.filter((it) => it.step.kind === "entity" && !!it.step.entity.numbered && !offReason(it)).filter((it) => {
+        const v = viewOf(it.id, t.code);
+        return !!v && v.records > 0 && v.how !== "hand" && v.how !== "checked" && !["loaded", "off", "na", "shared"].includes(v.state);
+      });
+      if (!numbered.length) continue;
+      const seqs = [...new Map(numbered.map((it) => { const n = (it.step as EntityStep).entity.numbered!; return [n.sequence, n.label] as const; })).entries()];
+      const state = contextState(f, t.code);
+      const yes = opt("yes", contextText.yes, [{ do: "ack" }], ["yes", "go", "on", "ok"]);
+      const again = opt("again", contextText.again, [{ do: "recheck" }], ["again", "read", "check"]);
+      const w = state === "same" ? contextText.same(t.code)
+        : state === "differs" ? contextText.differs(f!.company!, t.code)
+        : contextText.unknown(t.code, f ? `It could not be read: ${f.message ?? "D365 did not say why."}` : "It is not read yet.");
+      const options = state === "same" ? [yes, again]
+        : state === "differs" ? [again, opt("accept", contextText.accept, [{ do: "ack" }], ["anyway", "accept", "know"])]
+        : [again, opt("checked", contextText.checked, [{ do: "ack" }], ["checked", "hand", "myself"])];
+      const look = [
+        { label: contextText.user, value: f?.user ?? contextText.notRead },
+        { label: contextText.works, value: f?.company ?? contextText.notRead },
+        { label: contextText.target, value: t.code },
+        ...seqs.map(([code, name]) => { const x = f?.sequences[t.code.toUpperCase()]?.[code]; return { label: contextText.sequence(name), value: x?.code ?? (f ? "none" : contextText.notRead), note: contextText.manual(x?.manual ?? null) }; }),
+        ...numbered.map((it) => ({ label: it.step.label, value: String(viewOf(it.id, t.code)?.records ?? 0), item: it.id })),
+      ];
+      add([floorSort(numbered[0].floor), 9999, 0], {
+        id: `context:build:${t.code}:${contextMark(f, t.code, seqs.map(([code]) => code))}`, rule: "context", module: "build", floor: null, company: t.code, ...w,
+        options, look, counts: countsOf(numbered.map((i) => i.id)), records: 0, blocks: true, later: false, info: "context", ...(state === "same" || state === "differs" ? {} : { recommended: false }),
+      }, numbered.map((i) => i.id));
+    }
   }
 
   // after the load: by hand, next company, sign-off, done

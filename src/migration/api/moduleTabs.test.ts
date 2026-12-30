@@ -60,7 +60,7 @@ beforeEach(async () => {
   d = deps();
   gets.length = 0;
   there = [];
-  facts = { companies: { PCBC: { exists: true, currency: "SAR", country: "SAU", chart: "PCBS", calendar: true, sequences: ["Customer account", "Customer invoice", "Customer payment voucher"], probes: { coa: 1, dim: 1, jrn: 1, taxc: 1, taxg: 1, itg: 1 } } }, dimensions: { ledger: ["MainAccount"], fallback: ["Department"] } };
+  facts = { companies: { PCBC: { exists: true, currency: "SAR", country: "SAU", chart: "PCBS", calendar: true, sequences: ["Customer account", "Customer invoice", "Customer payment voucher", "Vendor account"], probes: { coa: 1, dim: 1, jrn: 1, taxc: 1, taxg: 1, itg: 1 } } }, dimensions: { ledger: ["MainAccount"], fallback: ["Department"] } };
   id = (await call("POST", "projects", { name: "PCBS", kind: "full", source_type: "fo", target_type: "fo", access: "files" })).body.id;
   await d.store.saveCompanies(id, [{ old_code: "MAIN", old_name: "Main", old_currency: "SAR", mode: "as_is", new_code: "PCBC", new_name: "PCBC", new_currency: "SAR", key_prefix: "", restart_numbers: false }]);
 });
@@ -187,7 +187,7 @@ describe("push", () => {
   });
 
   it("does not know a module that is not built or a project of another workspace", async () => {
-    expect((await call("GET", `projects/${id}/modules/ap/push`)).status).toBe(404);
+    expect((await call("GET", `projects/${id}/modules/cash/push`)).status).toBe(404);
     d = { ...deps(), store: memoryStore("tenant-b", { world, now: () => clock }) } as ApiDeps;
     d.modules = memoryModuleStore(d.store);
     expect((await call("GET", `projects/${id}/modules/ar/corrections`)).status).toBe(404);

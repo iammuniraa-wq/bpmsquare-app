@@ -31,6 +31,7 @@ export function needsOf(step: StepDef): string[] {
   const keys = new Set<string>();
   if (step.on) keys.add(step.on);
   if (step.kind === "entity") {
+    for (const r of step.entity.rules ?? []) keys.add(r.question);
     for (const r of step.entity.prefill ?? []) {
       if (r.when) keys.add(r.when.key);
       for (const v of Object.values(r.values)) for (const m of v.matchAll(/\$\{(\w+)\}/g)) keys.add(m[1]);

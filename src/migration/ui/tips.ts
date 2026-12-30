@@ -76,6 +76,11 @@ export const TIPS = {
   whyWbs: "D365 has no switch that forces a work breakdown structure, so each project is checked.",
   whyActivate: "Activating a workflow changes who approves what in the new company. Only the owner decides it, in D365.",
   whyYearEnd: "Needed at the first year end, so it does not hold up sign-off.",
+  apWhich: "Only the vendors the new company's own records name, such as the insurers of its fixed assets. The others can follow later.",
+  apTax: "The client has not decided the tax groups yet. Left empty, the vendors go without them and a tick under Set by hand stays open.",
+  apPosting: "Held: no posting profile and no payment account is copied. They follow once the client decides the accounts.",
+  apBank: "Bank details are not even read until you answer Copy them, and only after the client confirms it. They are shown with the last four characters only.",
+  context: "D365 numbers a new record from the company the connection works in. This shows it before the first numbered record is written.",
 } as const;
 
 export type TipId = keyof typeof TIPS;

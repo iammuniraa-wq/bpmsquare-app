@@ -113,12 +113,12 @@ describe("the modules list", () => {
     expect(r.status).toBe(200);
     const ar = r.body.modules.find((m: any) => m.id === "ar");
     expect(ar).toMatchObject({ available: true, state: "not_started", open_questions: 18 });
-    expect(r.body.modules.filter((m: any) => !m.available).map((m: any) => m.id).sort()).toEqual(["ap", "budget", "cash"]);
+    expect(r.body.modules.filter((m: any) => !m.available).map((m: any) => m.id).sort()).toEqual(["budget", "cash"]);
     expect(ai).not.toHaveBeenCalled();
   });
 
   it("does not know a module that is not built, nor a project of another workspace", async () => {
-    expect((await call("GET", `projects/${id}/modules/ap`)).status).toBe(404);
+    expect((await call("GET", `projects/${id}/modules/cash`)).status).toBe(404);
     expect((await call("GET", `projects/${id}/modules/nope`)).status).toBe(404);
     d = { ...deps(), store: memoryStore("tenant-b", { world, now: () => clock }) } as ApiDeps;
     d.modules = memoryModuleStore(d.store);

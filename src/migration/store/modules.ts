@@ -158,6 +158,10 @@ export function supabaseModuleStore(db: SupabaseClient, tenantId: string, opts: 
       there[key] = { at, count: rows.length, rows: rows.length > THERE_ROW_CAP ? null : rows };
       await run(db.from(T.steps).upsert(own({ module, step, there_sealed: opts.seal(JSON.stringify(there)), there_at: at, updated_at: iso() }, projectId), { onConflict: "project_id,module,step" }));
     },
+    async clearEvidence(projectId, module, step) {
+      await owned(projectId);
+      await run(db.from(T.steps).update({ source_sealed: null, source_at: null, source_count: null, there_sealed: null, there_at: null, updated_at: iso() }).eq("tenant_id", tenantId).eq("project_id", projectId).eq("module", module).eq("step", step));
+    },
     async decisions(projectId) {
       await owned(projectId);
       const rows = list(await run(scope(T.answers, projectId, `module,key,value,answered_by,answered_at,${NEW_ANSWER_COLS}`).order("answered_at").order("key") as never));

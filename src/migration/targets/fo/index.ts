@@ -3,6 +3,7 @@ import { follow, encodeTicket, journalNumbers, send } from "./dmf";
 import { setting, SPECS, type Ctx } from "./entities";
 import * as read from "./read";
 import { entityFields, entityFieldsByName, PUBLIC_ENTITY } from "./model";
+import { context as connectionContext } from "./context";
 import { count, facts, pushEntity, records } from "./facts";
 import { insert, readKeys, update } from "./write";
 
@@ -51,6 +52,7 @@ export const foTarget: TargetAdapter = {
   facts,
   count,
   records,
+  context: connectionContext,
   writer: { insert, update, keys: readKeys },
   pushEntity,
   entityOf: (object) => PUBLIC_ENTITY[object] ?? null,

@@ -19,7 +19,7 @@ const ALL_YES = AR.questions.map((q) => user(q.key, q.options[0]));
 describe("module definitions", () => {
   it("lists every module id once, with AR and Projects built", () => {
     expect(MODULES.map((m) => m.id).sort()).toEqual([...MODULE_IDS].sort());
-    expect(MODULES.filter((m) => m.available).map((m) => m.id)).toEqual(["gl", "inv", "hr", "fa", "ar", "pma", "wf"]);
+    expect(MODULES.filter((m) => m.available).map((m) => m.id)).toEqual(["gl", "inv", "hr", "fa", "ap", "ar", "pma", "wf"]);
     expect(isModuleId("ar")).toBe(true);
     expect(isModuleId("nope")).toBe(false);
   });
@@ -181,7 +181,7 @@ describe("evidence never comes without a citation", () => {
 
   it("ignores a question or a module that does not exist, and keeps the first answer of a question", () => {
     expect(docAnswers(MODULES, raw({ key: "zzz" }), "f", text).answers).toHaveLength(0);
-    expect(docAnswers(MODULES, raw({ module: "ap" }), "f", text).answers).toHaveLength(0);
+    expect(docAnswers(MODULES, raw({ module: "cash" }), "f", text).answers).toHaveLength(0);
     const two = { answers: [...raw().answers, ...raw({ value: "Warn only" }).answers] };
     expect(docAnswers(MODULES, two, "f", text).answers).toHaveLength(1);
     expect(docAnswers(MODULES, "garbage", "f", text).answers).toEqual([]);

@@ -22,7 +22,8 @@ async function hasRecord(client: OnlineClient, set: string, company: string | nu
 }
 
 /** D365 names a sequence by its data type. Names read from PCBS UAT, 2026-12-21; the text is what the module asks for. */
-const SEQUENCE_NAMES: Record<string, string> = { CustAccount: "Customer account", CustInvoiceId: "Customer invoice", CustPaymVoucher: "Customer payment voucher" };
+// UNVERIFIED: VendAccount, by analogy with CustAccount.
+const SEQUENCE_NAMES: Record<string, string> = { CustAccount: "Customer account", CustInvoiceId: "Customer invoice", CustPaymVoucher: "Customer payment voucher", VendAccount: "Vendor account" };
 
 export async function facts(client: OnlineClient, query: FactsQuery): Promise<TargetFacts> {
   const entities = await read.soft(() => read.list(client, read.path("LegalEntities")), [] as Row[]);

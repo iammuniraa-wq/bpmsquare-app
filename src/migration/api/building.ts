@@ -10,7 +10,9 @@ import { holdsFloors, mayLoad } from "../modules/loadPlan";
 import { say } from "../modules/say";
 import { floorCounts } from "../modules/state";
 import type { StoredDecision } from "../modules/store";
-import { planReading } from "../runner/evidence";
+import { planContextRead, planReading } from "../runner/evidence";
+import { closeGates } from "../modules/gate";
+import { isMasked, maskRow, maskValue } from "../modules/mask";
 import { understand } from "../modules/buildingAi";
 import { signoffCompared } from "./signoff";
 import { rereadFile } from "./modules";
@@ -207,6 +209,14 @@ async function signBuilding(deps: ApiDeps, p: ProjectRow, b: Built): Promise<voi
   await deps.audit({ id: p.id, label: label(p), action: "update", note: "Signed off" });
 }
 
+async function closeRead(deps: ApiDeps, p: ProjectRow, b: Built): Promise<void> {
+  for (const id of await closeGates(modulesOf(deps), p.id, b.defs)) {
+    const [m, st] = id.split(":");
+    const lbl = b.defs.find((d) => d.id === m)?.steps.find((x) => x.id === st)?.label ?? id;
+    await deps.audit({ id: p.id, label: label(p), action: "update", note: `Deleted what was read of ${lbl}` });
+  }
+}
+
 async function apply(deps: ApiDeps, p: ProjectRow, b: Built, card: Card, option: string, detail: { value?: string; except?: string[]; notThese?: string[]; map?: Record<string, string[]> }, company: string | null): Promise<void> {
   const modules = modulesOf(deps);
   const effects = resolveEffects(card, option, detail);
@@ -222,10 +232,12 @@ async function apply(deps: ApiDeps, p: ProjectRow, b: Built, card: Card, option:
     return;
   }
   const o = card.options.find((x) => x.id === option);
-  const touchesRecords = effects.some((e) => e.do !== "open" && e.do !== "read" && e.do !== "sign" && e.do !== "company" && e.do !== "retry" && e.do !== "later");
+  const touchesRecords = effects.some((e) => e.do !== "open" && e.do !== "read" && e.do !== "sign" && e.do !== "company" && e.do !== "retry" && e.do !== "later" && e.do !== "ack" && e.do !== "recheck");
   const later = effects.some((e) => e.do === "later");
-  if (touchesRecords || later || card.rule === "decide") {
-    if (!later) await backToTesting(deps, p);
+  // "Go on" is kept with the person and the time: it is what the company check was answered with. It changes no record, so a sign-off stands.
+  const acked = effects.some((e) => e.do === "ack");
+  if (touchesRecords || later || acked || card.rule === "decide") {
+    if (!later && (touchesRecords || card.rule === "decide")) await backToTesting(deps, p);
     const stored: DecisionDetail = { effects, label: o?.label, title: card.title, floor: card.floor, ...detail };
     let key = keyOf(card);
     if (isRefusalCard(card)) {
@@ -237,6 +249,7 @@ async function apply(deps: ApiDeps, p: ProjectRow, b: Built, card: Card, option:
   await deps.audit({ id: p.id, label: label(p), action: "update", note: `Answered: ${card.title.slice(0, 80)}` });
   for (const e of effects) {
     if (e.do === "read") await planReading(deps.store, modules, p, { at: deps.now().toISOString() });
+    if (e.do === "recheck") await planContextRead(deps.store, modules, p, deps.now().toISOString());
     if (e.do === "sign") await signBuilding(deps, p, b);
     if (e.do === "retry") {
       const o = { company: company ?? card.company ?? companyOf(b, null) ?? "", system: b.system, retry: true };
@@ -249,6 +262,8 @@ async function apply(deps: ApiDeps, p: ProjectRow, b: Built, card: Card, option:
       }
     }
   }
+  // An answer that switches a gated list off takes away what was read of it.
+  if (effects.some((e) => e.do === "answer")) await closeRead(deps, p, b);
 }
 
 export async function answer(deps: ApiDeps, id: string, request: Request): Promise<BuildingView> {
@@ -297,6 +312,7 @@ async function undoNow(deps: ApiDeps, p: ProjectRow): Promise<void> {
   if (!last) throw new ApiError(409, "There is nothing to take back");
   await backToTesting(deps, p);
   await modulesOf(deps).deleteAnswer(p.id, last.module, last.key);
+  await closeRead(deps, p, b);
   await deps.audit({ id: p.id, label: label(p), action: "update", note: `Took back: ${(last.detail?.title ?? last.key).slice(0, 80)}` });
 }
 
@@ -427,7 +443,8 @@ export async function getItem(deps: ApiDeps, id: string, module: string | undefi
     const keys = keysOfStep(def, fields);
     const filled = fields.filter((f) => !keys.includes(f.name) && item.plan?.rows.some((r) => r[f.name] !== null && r[f.name] !== undefined && String(r[f.name]).trim() !== "")).slice(0, 5);
     columns = [...keys, ...filled.map((f) => f.name)].map((n) => ({ name: n, label: fields.find((f) => f.name === n)?.label ?? n }));
-    const show = (row: Record<string, unknown>): Record<string, string> => Object.fromEntries(columns.map((c) => [c.name, row[c.name] === null || row[c.name] === undefined ? "" : String(row[c.name])]));
+    // A masked value leaves the server only as its last characters; whether it differs was decided on the real values.
+    const show = (row: Record<string, unknown>): Record<string, string> => maskRow(def, Object.fromEntries(columns.map((c) => [c.name, row[c.name] === null || row[c.name] === undefined ? "" : String(row[c.name])])));
     const refusedRows = new Map((b.input.load?.refusals ?? []).filter((r) => `${r.module}:${r.step}` === item.id && r.company === company).flatMap((r) => r.records.map((x) => [x.key.toLowerCase(), x.message] as const)));
     if (def.entity.shape === "one" && item.one && item.plan.rows[0]) {
       // A one-record list (parameters) is shown field by field: what the plan brings beside what the target holds now.
@@ -445,7 +462,8 @@ export async function getItem(deps: ApiDeps, id: string, module: string | undefi
         counts[state] += 1;
         const key = seen.has(f.label) ? `${f.label} (${f.name})` : f.label;
         seen.add(key);
-        out.push({ key, state, values: { Value: String(want), Now: now && now[f.name] !== null && now[f.name] !== undefined ? String(now[f.name]) : "" }, message: null });
+        const shown = (v: string): string => (isMasked(def, f.name) ? maskValue(v) : v);
+        out.push({ key, state, values: { Value: shown(String(want)), Now: shown(now && now[f.name] !== null && now[f.name] !== undefined ? String(now[f.name]) : "") }, message: null });
       }
     }
     for (const r of item.compared?.rows ?? []) {

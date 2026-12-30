@@ -11,8 +11,9 @@ const words: T.Words[] = [
   T.decideText.asked("Bring ledger history, or only the balances?"), T.decideText.per("Fill the empty fields?", "NEW1"),
   T.gapText.item("Customer groups"), T.splitText.item("Customers"),
   T.fixText.long(1, "Description", 60), T.fixText.long(7, "Description", 60), T.fixText.empty(3, "Customers", "Group"), T.fixText.duplicate(2, "Terms"), T.fixText.type(2, "Amount", "number"),
-  T.fixText.per_company("Series", "NEW1"), T.fixText.per_company_empty("Number sequence code", "NEW1"), T.fixText.account(84, "Posting profile accounts", "Main account"), T.fixText.ref(4, "Journal names", "Number sequences"),
+  T.fixText.per_company("Series", "NEW1"), T.fixText.per_company_empty("Number sequence code", "NEW1"), T.fixText.account(84, "Posting profile accounts", "Main account"), T.fixText.ref(4, "Journal names", "Number sequences"), T.fixText.waits("Vendors", "Fixed assets"),
   T.differsText.item("NEW1", 3, "Customer groups"), T.sharedText.all(5), T.handText.list(4),
+  T.contextText.same("NEW1"), T.contextText.differs("SRC", "NEW1"), T.contextText.unknown("NEW1", "It could not be read: D365 does not give the list of users."),
   T.flowText.next("NEW1", "NEW2"), T.flowText.signoff(2), T.flowText.signoff(0), T.flowText.done(),
   ...(["missing_ref", "sequence", "rights", "closed", "not_writable", "unknown"] as const).map((k) => T.refusalText(k, { label: "Journal names", n: 3, company: "NEW1", source: "SRC", ref: "Number sequences", line: "No." })),
 ];

@@ -294,6 +294,8 @@ export async function loadBuilding(deps: BuildDeps, p: ProjectRow, o: { compared
     excluded: objects.filter((x) => !x.included).map((x) => x.object),
     defs, start, source, targets, sameSystem, questionsNow, documents: documents.map((f) => ({ id: f.id, name: f.name, questions: f.summary.questions ?? null })), setup: setupFlags, evidence: evidences, answers, docAnswers, decisions,
     load: { loaded, running, refusals, companies: o.companiesLoaded ? [...o.companiesLoaded] : [], handOpen: 0, compared: o.compared ?? false, signed: p.stage === "signed_off" || p.stage === "live" },
+    // What was read on the other system says nothing about this one.
+    context: check?.extra.context?.system === system ? check.extra.context : null,
   };
   let picture = buildPicture(input);
   const handItems = new Set(picture.items.filter((i) => i.state === "hand").map((i) => i.id));

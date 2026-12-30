@@ -51,6 +51,8 @@ export type Question = {
   infer?: Infer;
   /** The answer of a fresh set-up when the document says nothing (still shown as the recommendation, never taken silently). */
   standard?: string;
+  /** The id of the explanation in ui/tips.ts shown behind the card's "i". */
+  tip?: string;
 };
 
 export type Infer =
@@ -108,6 +110,15 @@ export type EntityDef = {
   updateOnly?: true;
   /** Records a person may leave out: those whose `field` says they are finished. `values` are the usual words for that. */
   leaveOut?: { field: string; values: string[] };
+  /** What changes while one answer of the module holds (a field left out while the client holds a decision, only the records another item names). */
+  rules?: EntityRule[];
+  /** Fields shown only as their last four characters, as patterns of their names: on screens, cards and in the API. The real values stay in the plan. */
+  masked?: string[];
+  /** Not read from D365 until its `on` question is answered with a value that switches it on. Switched off again, what was read is deleted. */
+  readWhenOn?: true;
+  /** D365 gives the record a number from a number sequence. Before the first write of such an item to a company, the company the connection works in is
+   *  shown and confirmed (modules/context.ts). `sequence` is the data type D365 names the sequence by; `label` is how a person calls it. */
+  numbered?: { sequence: string; label: string };
   /** A date field that ends the record (an employment's end date). Only source rows still open on the day of the reading are kept: the field is empty, today
    *  or later, or D365's never-ending date (2154, 9999). */
   openOnly?: string;
@@ -124,6 +135,10 @@ export type EntityDef = {
   fields: EntityField[];
   prefill?: PrefillRow[];
 };
+
+/** Applies while the module's answer to `question` is one of `is`, and while it is still open when `unanswered`. `notCopied`: more fields left out.
+ *  `onlyNamedBy`: only the records whose key a field of another item names, in the plan of the same company. `hand`: the item is set by hand. */
+export type EntityRule = { question: string; is: string[]; unanswered?: true; notCopied?: string[]; onlyNamedBy?: { item: string; field: string }[]; hand?: true };
 
 /** Which uploaded files belong to a step: a part of the file name, or headings that only this step's file has. Score: name 3, each heading 1 (at most 6), 3 needed. */
 export type Signals = { names: string[]; headings: string[] };
@@ -267,6 +282,8 @@ export type StepExtra = {
   /** Scope as read from D365 (dataAreaId or a company field). */
   scope?: Scope | null;
   accepted?: { reason: string; by: string | null; at: string; difference: number } | null;
+  /** The building's company check (module "build", step "check"): who the connection writes as and in which company, read before numbered records go. */
+  context?: import("./context").ContextFacts | null;
   /** Customer posting profiles: the receivables account was proposed, and whether the user confirmed it. `why` is the AI's one line per group. */
   posting?: { mode: "one" | "group"; confirmed: boolean; why: Record<string, string>; missing: string[] } | null;
 };

@@ -3,7 +3,8 @@ import { fieldIn } from "./leaveOut";
 import type { ModelField, Scalar } from "../contract";
 import type { Effect } from "./cardTypes";
 import { keyText, type Row } from "./compare";
-import type { EntityField, Scope, SourceKind, StepDef } from "./types";
+import { maskValue, isMasked } from "./mask";
+import type { EntityField, EntityRule, Scope, SourceKind, StepDef } from "./types";
 
 // The plan of an item: the records it will have in one target company, after sources and decisions (section 5.5 of docs/design/migration-2050.md).
 // Pure and recomputed on every request. Undoing a decision is deleting it; there is no reverse logic.
@@ -44,7 +45,8 @@ export type ItemEvidence = {
 
 export const emptyEvidence = (): ItemEvidence => ({ source: null, sourceCount: null, doc: [], file: [], fileByUser: false, standard: [], there: {}, listFound: null, proof: null, model: null, hasDataAreaId: null });
 
-export type ProblemKind = "empty" | "type" | "long" | "duplicate" | "per_company" | "ref" | "unmapped" | "account";
+/** `waits`: the records an answer keeps depend on another item that is not read yet. */
+export type ProblemKind = "empty" | "type" | "long" | "duplicate" | "per_company" | "ref" | "unmapped" | "account" | "waits";
 export type PlanProblem = { key: string; field: string; label: string; kind: ProblemKind; message: string; value: string; item?: string };
 export type Plan = {
   rows: Row[];
@@ -75,13 +77,28 @@ export type PlanInput = {
   effects: readonly Effect[];
   /** Values that exist in another item ("module:step"), by the field that holds them: for the `refs` check. null = not known (not read, or an object). */
   known?: (item: string, field: string | null) => Set<string> | null;
+  /** The keys another item names, for a rule that keeps only those: null while that item is not read (its records are not known yet). */
+  named?: (item: string, field: string | null) => Set<string> | null;
   /** The item this one follows and every item that one follows in turn ("module:step"): a decision on any of them reaches these records. */
   chain?: readonly string[];
   /** Ids (lower case) that still carry money. */
   money?: ReadonlySet<string>;
   /** The project's account map; null: account fields are copied as they are. A map with no usable line translates nothing, so every account asks. */
   accountMap?: AccountMap | null;
+  /** The module's answers, as `offReason` takes them. Absent: every answer is still open. */
+  answer?: (key: string) => string | null;
+  /** An item this one follows keeps only some of its records by an answer: the follows filter runs as after a skip there. */
+  chainFiltered?: boolean;
 };
+
+/** The rules of an item that apply to the module's answers now. A rule marked `unanswered` applies while its question is still open, so a held field is
+ *  never sent before somebody answered. */
+export function activeRules(step: EntityStep, answer: ((key: string) => string | null) | undefined): EntityRule[] {
+  return (step.entity.rules ?? []).filter((r) => {
+    const v = answer?.(r.question) ?? null;
+    return v === null ? !!r.unanswered : r.is.includes(v);
+  });
+}
 
 const text = (v: Scalar | undefined): string => (v === null || v === undefined ? "" : String(v).trim());
 const lower = (v: Scalar | undefined): string => text(v).toLowerCase();
@@ -205,7 +222,8 @@ export function planOf(i: PlanInput): Plan {
   const picked = pickSource(i, keys);
   if (!picked.source) return { rows: [], source: null, sources: picked.sources, disagree: picked.disagree, problems: [] };
 
-  const notCopied = (i.step.entity.notCopied ?? []).map((p) => new RegExp(p));
+  const rules = activeRules(i.step, i.answer);
+  const notCopied = [...(i.step.entity.notCopied ?? []), ...rules.flatMap((r) => r.notCopied ?? [])].map((p) => new RegExp(p));
   const dropped = (k: string): boolean => !keys.includes(k) && notCopied.some((re) => re.test(k));
   let rows: Row[] = picked.rows.map((r) => toTarget(r, i, writable, dropped));
   let lastBy: { field: string; map: Record<string, string[]> } | null = null;
@@ -262,22 +280,39 @@ export function planOf(i: PlanInput): Plan {
     });
   }
 
+  const problems: PlanProblem[] = [];
+  // Only the records another item names. Not read yet means not known: no record goes, never all of them.
+  const named = rules.flatMap((r) => r.onlyNamedBy ?? []);
+  if (named.length) {
+    const sets = named.map((n) => ({ n, values: (i.named ?? i.known)?.(n.item, n.field) ?? null }));
+    const waiting = sets.filter((x) => !x.values);
+    const before = rows.length;
+    if (waiting.length) {
+      rows = [];
+      for (const w of waiting) problems.push({ key: "", field: w.n.field, label: w.n.field, kind: "waits", message: `Waits for ${w.n.item} to be read`, value: "", item: w.n.item });
+    } else {
+      const keep = new Set(sets.flatMap((x) => [...(x.values ?? [])].map((v) => v.toLowerCase())));
+      const last = keys[keys.length - 1];
+      rows = rows.filter((r) => keep.has(last ? lower(r[last]) : keyOf(r)));
+    }
+    leftOut += before - rows.length;
+  }
+
   // Only after a decision about the item they belong to: without one, a record whose owner is missing is a fault to show, not one to leave out.
   const follows = i.step.entity.follows;
   const chain = new Set(i.chain ?? (follows ? [follows.item] : []));
   const ownerLeftOut = !!follows && i.effects.some((e) => e.do === "leaveOut" && chain.has(e.item));
-  if (follows && (ownerLeftOut || i.effects.some((e) => (e.do === "assign" && chain.has(e.item) && e.by !== "all") || (e.do === "skip" && chain.has(e.item) && !e.later)))) {
+  if (follows && (ownerLeftOut || i.chainFiltered || i.effects.some((e) => (e.do === "assign" && chain.has(e.item) && e.by !== "all") || (e.do === "skip" && chain.has(e.item) && !e.later)))) {
     const owners = i.known?.(follows.item, null);
     if (owners) {
       const here = new Set([...owners].map((v) => v.toLowerCase()));
       // A record that names no owner belongs to none of them, so it goes to every company.
       const before = rows.length;
       rows = rows.filter((r) => { const v = lower(r[follows.field]); return v === "" || here.has(v); });
-      if (ownerLeftOut) leftOut += before - rows.length;
+      if (ownerLeftOut || i.chainFiltered) leftOut += before - rows.length;
     }
   }
 
-  const problems: PlanProblem[] = [];
   const accounts = i.step.entity.accounts;
   if (accounts && i.accountMap) {
     const t = translateAccounts(rows, accounts, i.accountMap, (r, field) => given.has(`${keyOf(r)}|${field}`));
@@ -327,7 +362,13 @@ export function planOf(i: PlanInput): Plan {
       if (v && !lowerKnown.has(v.toLowerCase())) problems.push({ key: keyText(r, keys), field: ref.field, label: ref.field, kind: "ref", message: `${ref.field} "${v}" is not in the plan`, value: v, item: ref.item });
     }
   }
-  return { rows, source: picked.source, sources: picked.sources, disagree: null, problems, ...(leftOut ? { leftOut } : {}), ...(keptForBalance ? { keptForBalance } : {}) };
+  // A masked value leaves the plan only as its last characters, in the value and in the words that name it.
+  const shown = problems.map((p) => {
+    if (!p.value || !isMasked(i.step, p.field)) return p;
+    const m = maskValue(p.value);
+    return { ...p, value: m, message: p.message.split(p.value).join(m) };
+  });
+  return { rows, source: picked.source, sources: picked.sources, disagree: null, problems: shown, ...(leftOut ? { leftOut } : {}), ...(keptForBalance ? { keptForBalance } : {}) };
 }
 
 /** The fields compared against the target: every field the plan fills, except the per-company ones and the company itself. */
