@@ -27,6 +27,10 @@ import type { RecordAction } from "@/components/page/recordActions";
 import RecordPaymentPanel from "./RecordPaymentPanel";
 import EmailInvoicePanel from "./EmailInvoicePanel";
 import EinvoicePanel from "./EinvoicePanel";
+import { pickEntity } from "@/lib/einvoicing/parties";
+import { readinessOption, zatcaForSeller, zatcaStatusOf, type InvoiceZatcaStatus } from "@/lib/einvoicing/zatca/server";
+import { isLockedStatus } from "@/lib/einvoicing/zatca/types";
+import { VATEX_CODES } from "@/lib/einvoicing/zatca/xml";
 
 const STATUS_TONE: Record<InvoiceStatus, PillarKey> = {
   draft: "blue", sent: "amber", partial: "purple", paid: "green", overdue: "red", cancelled: "red",
@@ -71,8 +75,17 @@ export default async function InvoiceDetailPage({
   // Saudi e-invoicing (flag einvoicing_ksa + scheme): readiness, the type chip and the "Saudi e-invoice" section. Shown only
   // when migration 0219 has put the columns on the row (until then there is nothing to show and nothing is computed).
   const einvActive = !!tenant && einvoicingOn(tenant.features, tenant.config) && "einvoice_doc_type" in invoice;
+  // ZATCA direct: whether the seller submits, and where this invoice stands with ZATCA (service-role reads, tenant-scoped).
+  let zatcaStatus: InvoiceZatcaStatus | null = null;
+  let zatcaOpt: { unitConnected: boolean } | null = null;
+  if (einvActive && tenant) {
+    const admin = createAdminSupabase();
+    const sellerKey = pickEntity(tenant.config?.entities, invoice.entity_id ?? null)?.id ?? "";
+    [zatcaStatus, zatcaOpt] = await Promise.all([zatcaStatusOf(admin, tenant.id, invoice.id), zatcaForSeller(admin, tenant.id, sellerKey).then(readinessOption)]);
+  }
+  const zatcaLocked = isLockedStatus(invoice.einvoice_status ?? null);
   const einv = einvActive && tenant
-    ? evaluateInvoice({ invoice, lines, account, entities: tenant.config?.entities, config: tenant.config, currency: (await getTenantCurrency()).code })
+    ? evaluateInvoice({ invoice, lines, account, entities: tenant.config?.entities, config: tenant.config, currency: (await getTenantCurrency()).code, zatca: zatcaOpt })
     : null;
   const money2 = moneyFormatter(await getTenantCurrency(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   let originalInvoice: { ref: string; id: string } | null = null;
@@ -164,7 +177,7 @@ export default async function InvoiceDetailPage({
                   <EinvoicePanel
                     invoiceId={invoice.id}
                     basePath={basePath}
-                    editable={isDraft}
+                    editable={isDraft && !zatcaLocked}
                     docType={einv.docType}
                     typeLocked={isNote(einv.docType) || invoice.einvoice_seq != null}
                     ready={einv.ready}
@@ -174,10 +187,14 @@ export default async function InvoiceDetailPage({
                     seq={invoice.einvoice_seq ?? null}
                     original={originalInvoice ? { ref: originalInvoice.ref, href: ROUTES.invoice(originalInvoice.id) } : null}
                     creditNotes={creditNotes}
-                    canCreditNote={!isNote(einv.docType) && !isDraft && invoice.status !== "cancelled" && creditNotes.length === 0}
+                    canCreditNote={!isNote(einv.docType) && (!isDraft || zatcaLocked) && invoice.status !== "cancelled" && creditNotes.length === 0}
+                    canDebitNote={!isNote(einv.docType) && (!isDraft || zatcaLocked) && invoice.status !== "cancelled" && !!zatcaStatus?.submits}
+                    zatca={zatcaStatus}
+                    locked={zatcaLocked}
+                    vatexOptions={zatcaStatus?.submits ? Object.entries(VATEX_CODES).map(([code, v]) => ({ code, category: v.category, label: `${code} ${v.reason}` })) : []}
                     lines={lines.map((l, i) => ({
                       id: l.id, label: l.sl_no ?? String(i + 1), description: l.description,
-                      vat_category: l.vat_category ?? null, vat_rate: l.vat_rate ?? null, vat_exemption_reason: l.vat_exemption_reason ?? null,
+                      vat_category: l.vat_category ?? null, vat_rate: l.vat_rate ?? null, vat_exemption_reason: l.vat_exemption_reason ?? null, vat_exemption_code: l.vat_exemption_code ?? null,
                     }))}
                     groups={einv.totals.groups.map((g) => ({
                       label: g.category ? VAT_CATEGORY_LABEL[g.category].en : "Not set",
