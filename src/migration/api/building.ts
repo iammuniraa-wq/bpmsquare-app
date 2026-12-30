@@ -180,7 +180,9 @@ export async function read(deps: ApiDeps, id: string, request: Request): Promise
   const systems = await deps.store.systems(p.id);
   const need = systems.find((s) => s.role === (p.stage === "signed_off" || p.stage === "live" ? "target_live" : "target_test"));
   if (!need || need.status !== "ok") throw new ApiError(422, "Connect and test the new system first");
-  await planReading(deps.store, modules, p, { again: body.again === true, at: deps.now().toISOString() });
+  // A floor given reads only its lists: one new list need not wait for the whole company to be read again.
+  const floors = floorsOf(body.floors);
+  await planReading(deps.store, modules, p, { again: body.again === true, at: deps.now().toISOString(), ...(floors ? { floors } : {}) });
   return viewOf(deps, p);
 }
 

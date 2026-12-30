@@ -282,29 +282,29 @@ export function openRows(rows: readonly Row[], field: string, today: string): Ro
   });
 }
 
-export function readingItems(defs: readonly ModuleDef[] = MODULES): { module: ModuleDef["id"]; step: string; item?: string }[] {
+export function readingItems(defs: readonly ModuleDef[] = MODULES, floors?: readonly string[]): { module: ModuleDef["id"]; step: string; item?: string }[] {
   const out: { module: ModuleDef["id"]; step: string; item?: string; rank: number; order: number }[] = [];
   for (const d of defs.filter((x) => x.available)) {
     d.steps.forEach((s, order) => {
       // With neither a list nor a name D365 would know, there is nothing to ask for: the item is by hand.
       if (s.kind !== "entity" || (!s.entity.set && !ENTITY_NAME.test(s.entity.public ?? ""))) return;
       const floor = floorOf(s, d.id);
-      if (!floorAvailable(FLOOR_BY_ID[floor], defs)) return;
+      if (!floorAvailable(FLOOR_BY_ID[floor], defs) || (floors && !floors.includes(floor))) return;
       out.push({ module: d.id, step: s.id, rank: floorRank(floor), order });
     });
     for (const a of assistItems(d)) {
       const floor = floorOf(a.step, d.id);
-      if (a.assist.read && floorAvailable(FLOOR_BY_ID[floor], defs)) out.push({ module: d.id, step: a.step.id, item: a.item, rank: floorRank(floor), order: d.steps.indexOf(a.step) });
+      if (a.assist.read && floorAvailable(FLOOR_BY_ID[floor], defs) && (!floors || floors.includes(floor))) out.push({ module: d.id, step: a.step.id, item: a.item, rank: floorRank(floor), order: d.steps.indexOf(a.step) });
     }
   }
   return out.sort((a, b) => a.rank - b.rank || a.order - b.order).map(({ module, step, item }) => ({ module, step, ...(item ? { item } : {}) }));
 }
 
 /** Plans the jobs of a reading: every list, bottom floor first. Whatever is still waiting of an earlier reading stops. `again` also reads the field lists once more. */
-export async function planReading(store: Store, modules: ModuleStore, project: ProjectRow, o: { again?: boolean; at: string; defs?: readonly ModuleDef[] }): Promise<number> {
+export async function planReading(store: Store, modules: ModuleStore, project: ProjectRow, o: { again?: boolean; at: string; defs?: readonly ModuleDef[]; floors?: readonly string[] }): Promise<number> {
   const open = (await store.jobs(project.id, { status: ["queued", "leased"] })).filter((j) => j.kind === "evidence");
   for (const j of open) await store.finishJob(j.id, { status: "stopped" });
-  const items = readingItems(o.defs ?? defsFor(project));
+  const items = readingItems(o.defs ?? defsFor(project), o.floors);
   const jobs: NewJob[] = items.map((i) => ({ project_id: project.id, kind: "evidence", worker: "server", state: { module: i.module, step: i.step, ...(i.item ? { item: i.item } : {}), phase: "fields", ...(o.again ? { reset: true } : {}) } as RState }));
   await touchReading(modules, project.id, () => ({ at: o.at, lists: jobs.length, done: 0, waiting_until: null, failed: 0, message: null }), o.at);
   if (jobs.length) await store.addJobs(jobs);

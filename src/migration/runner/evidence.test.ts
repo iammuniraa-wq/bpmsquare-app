@@ -4,7 +4,7 @@ import { loadBuilding } from "../modules/buildInput";
 import { MODULES } from "../modules/defs";
 import type { StepDef } from "../modules/types";
 import { buildingWorld, type BuildingWorld } from "./buildingHarness";
-import { openRows, planReading } from "./evidence";
+import { openRows, planReading, readingItems } from "./evidence";
 import { tick } from "./tick";
 
 const SRC_ROWS = [{ Name: "CASH", dataAreaId: "SRC" }, { Name: "BANK", dataAreaId: "SRC" }];
@@ -209,5 +209,16 @@ describe("an HR copy reads only current employments", () => {
   it("is declared on the employment step only", () => {
     const steps = MODULES.flatMap((m) => m.steps.filter((s): s is Extract<StepDef, { kind: "entity" }> => s.kind === "entity" && !!s.entity.openOnly).map((s) => `${m.id}:${s.id}:${s.entity.openOnly}`));
     expect(steps).toEqual(["hr:emp:EmploymentEndDate"]);
+  });
+});
+
+describe("reading one floor", () => {
+  it("plans only the lists of the floors asked for, the fixed asset locations among them", () => {
+    const all = readingItems();
+    const fa = readingItems(undefined, ["fa"]);
+    expect(fa.length).toBeGreaterThan(0);
+    expect(fa.length).toBeLessThan(all.length);
+    expect(fa.every((i) => i.module === "fa")).toBe(true);
+    expect(fa.map((i) => i.step)).toEqual(expect.arrayContaining(["loc", "cond", "asset"]));
   });
 });
