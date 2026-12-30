@@ -6,6 +6,6 @@ export const EINVOICE_TIPS = {
   docType: "A buyer with a VAT number gets a Standard invoice, anyone else a Simplified one. You can switch while it is a draft.",
   vatCategory: "Standard is the usual 15%. Zero rated, Exempt and Out of scope lines are always 0% and need a reason.",
   byRate: "VAT is worked out once for each rate on the taxable amount, after any discount. Amounts are in whole halalas.",
-  identity: "The UUID is fixed when the invoice is created. The counter number is taken when it is sent, one sequence per seller unit.",
+  identity: "The number ZATCA counts this invoice by. It is taken when the invoice is sent, one sequence per seller unit, with no gaps.",
   creditNote: "An invoice sent to ZATCA is locked and corrected only by a note. The note copies its lines, links back and needs a reason.",
 } as const;
