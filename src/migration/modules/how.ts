@@ -22,6 +22,7 @@ export function howOf(step: StepDef, facts: HowFacts): How {
   if (step.kind === "manual" || step.kind === "questions") return "hand";
   const e = step.entity;
   if (e.journal) return "hand";
+  if (e.held) return "checked";
   const hasList = facts.listFound === true || (!!e.set && facts.listFound !== false);
   if (!hasList) return "hand";
   if (e.write === "never" || facts.writable === false) return "checked";

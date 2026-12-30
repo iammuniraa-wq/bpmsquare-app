@@ -50,6 +50,9 @@ export function loadJobs(b: Built, o: { project: ProjectRow; run: RunRow; compan
   }
   for (const i of mine) {
     if (i.state !== "checked") continue;
+    const def = b.defs.find((d) => d.id === i.module)?.steps.find((s) => s.id === i.step);
+    // A list held in the cockpit has nothing in D365 to read back.
+    if (def?.kind === "entity" && def.entity.held) continue;
     jobs.push({ ...base, kind: "evidence", state: { module: i.module, step: i.step, phase: "target", company: o.company, done: 0 } as RState });
   }
   if (objects > 0) jobs.push({ ...base, kind: "totals" });

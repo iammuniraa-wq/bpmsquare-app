@@ -89,7 +89,8 @@ function floorCard(b: Built, id: FloorId, company: string | null): FloorCard {
   const f = FLOOR_BY_ID[id];
   const available = floorAvailable(f, b.defs);
   const mine = b.picture.items.filter((i) => i.floor === id && i.company === (company ?? i.company));
-  const n = floorCounts(mine.map((i) => ({ state: i.state, there: false })));
+  const held = (i: { module: string; step: string }): boolean => { const s = b.defs.find((d) => d.id === i.module)?.steps.find((x) => x.id === i.step); return s?.kind === "entity" && !!s.entity.held; };
+  const n = floorCounts(mine.map((i) => ({ state: i.state, there: held(i) })));
   const open = b.picture.cards.filter((c) => c.floor === id).length;
   const states = mine.map((i) => i.state);
   const state: FloorCard["state"] = !available ? "na"

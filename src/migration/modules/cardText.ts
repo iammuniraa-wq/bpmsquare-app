@@ -83,9 +83,13 @@ export const fixText = {
   duplicate: (n: number, item: string): Words => W(`${n} ${item.toLowerCase()} have the same code twice. Keep the first of each?`, "D365 takes one record per code. The later ones are left out."),
   type: (n: number, field: string, type: string): Words => W(`${n} ${field.toLowerCase()} values are not a ${type}. Leave these records out?`, "D365 would refuse them. You can also fix them in the file."),
   per_company: (field: string, company: string): Words => W(`${field} must be different in ${company}. Use these?`, `The old value names the company it comes from. Each new value replaces that code with ${company}.`),
+  per_company_empty: (field: string, company: string): Words => W(`${company} has no such ${field.toLowerCase()}. Leave it empty?`, `Nothing is made in ${company} for it. It can be filled in D365 later.`),
+  account: (n: number, item: string, field: string): Words => W(`${n} ${item.toLowerCase()}: ${field.toLowerCase()} not in the account map. Add them to it?`, "An old account is never sent. Look inside for each line and its group."),
   ref: (n: number, item: string, ref: string): Words => W(`${n} ${item.toLowerCase()} use ${ref.toLowerCase()} that are not in the plan. Bring those too?`, `D365 refuses a record whose ${ref.toLowerCase()} does not exist yet.`),
   unmapped: (n: number, item: string): Words => W(`${n} ${item.toLowerCase()} belong to no company. Put them in every company?`, "Their value was not matched to a company. Nothing is left out unless you choose it."),
   cut: (max: number): string => label(`Cut at ${max} characters`),
+  leaveEmpty: label("Leave it empty"),
+  addToMap: label("Add them to the account map"),
 };
 
 export const differsText = {

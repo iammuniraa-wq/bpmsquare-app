@@ -1,5 +1,6 @@
 import type { FloorId } from "../floors";
 import type { CoverageItem, ModuleDef, StepDef } from "../types";
+import { MAP_FIELDS } from "../accountMap";
 import { cov, entityStep, line, manualStep, WORKFLOW, type EntitySpec } from "./kit";
 
 // General ledger on Finance & Operations: three floors (foundation, general ledger, tax). Section 10.1 of docs/design/migration-2050.md.
@@ -28,6 +29,13 @@ const steps: StepDef[] = [
   { id: "ma", kind: "object", object: "main_accounts", label: "Main accounts", group: FND, floor: "fnd", after: ["gl:coa", "gl:mac"] },
   // The main accounts read as an item, so another item's account field can be checked against them. Never written: the object step above loads them.
   e("fnd", FND, { id: "mach", label: "Main accounts in the chart (check)", entity: "MainAccount", set: "MainAccounts", keys: ["ChartOfAccounts", "MainAccountId"], scope: "shared", write: "never", verified: true, after: ["gl:coa"] }),
+  // A copy into another chart: the old account and the new one, from a file placed on it. Kept in the cockpit only; the items that name accounts take the
+  // new ones from it. Not an entity name on purpose: it is never read and never sent.
+  e("fnd", FND, {
+    id: "amap", label: "Account map (old to new)", entity: "Account map", held: true, tip: "accountMap", after: ["gl:mach"],
+    keys: [MAP_FIELDS.old, MAP_FIELDS.group], optionalKeys: [MAP_FIELDS.group], required: [MAP_FIELDS.to],
+    signals: { names: ["account.?map"], headings: ["oldaccount", "newaccount", "group", "assetgroup"] },
+  }),
   e("fnd", FND, { id: "male", label: "Main accounts per company", entity: "MainAccountLegalEntity", set: "MainAccountLegalEntities", keys: ["MainAccountId", "ChartOfAccounts", "LegalEntityId"], scope: CF("LegalEntityId"), verified: true, after: ["gl:ma"] }),
   e("fnd", FND, { id: "dim", label: "Financial dimensions", entity: "DimensionAttribute", set: "DimensionAttributes", keys: ["DimensionName"], required: ["UseValuesFrom"], scope: "shared", verified: true }),
   { id: "dimv", kind: "object", object: "dimension_values", label: "Dimension values", group: FND, floor: "fnd", after: ["gl:dim"] },
@@ -119,6 +127,7 @@ const coverage: CoverageItem[] = [
   L("mac", "Main account categories", GLP, { state: "load", step: "mac" }),
   L("ma", "Main accounts", GLP, { state: "load", step: "ma" }),
   L("mach", "Main accounts in the chart (check)", GLP, { state: "load", step: "mach" }),
+  L("amap", "Account map (old to new)", GLP, { state: "load", step: "amap" }),
   L("male", "Main accounts per company", GLP, { state: "load", step: "male" }),
   L("dim", "Financial dimensions", "General ledger > Chart of accounts > Dimensions", { state: "load", step: "dim" }),
   L("dimv", "Dimension values", "General ledger > Chart of accounts > Dimensions", { state: "load", step: "dimv" }),
