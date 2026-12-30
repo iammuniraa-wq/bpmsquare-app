@@ -10,7 +10,8 @@ import s from "./middleware.module.css";
 import { getConnections, getCustomConnections, getDocuments, getHealth, getMessages, getRules, getSync, setActiveConnector } from "./api";
 import ConnectionsView from "./ConnectionsView";
 import { MiddlewareProvider, type MiddlewareCtx } from "./context";
-import { hasOutbound, middlewareConnectors } from "./connectors";
+import { hasOutbound, middlewareConnectors, ZATCA_CHIP, type MiddlewareConnector } from "./connectors";
+import ZatcaView, { useZatcaUnits } from "./ZatcaView";
 import { expiryChip, healthBanner } from "./connectionLogic";
 import { documentsConfirmed } from "./documentsLogic";
 import { filtersToQuery } from "./monitorLogic";
@@ -45,9 +46,35 @@ function useConnectorParam(ids: readonly string[]): [string, (id: string) => voi
   return [ids.includes(id) ? id : ids[0], set];
 }
 
-export default function MiddlewareClient() {
-  const connectors = useMemo(() => middlewareConnectors(), []);
+/**
+ * ZATCA (Saudi e-invoicing) is a chip of its own when the workspace has e-invoicing: it is not an ERP, so it gets its own
+ * view (Units, Queue, Monitor) and none of the ERP calls below are made for it.
+ */
+export default function MiddlewareClient({ zatcaOn = false }: { zatcaOn?: boolean }) {
+  const connectors = useMemo(() => [...middlewareConnectors(), ...(zatcaOn ? [ZATCA_CHIP] : [])], [zatcaOn]);
   const [connectorId, setConnector] = useConnectorParam(connectors.map((c) => c.id));
+  const zatcaUnits = useZatcaUnits(zatcaOn);
+  const zatcaConnected = (zatcaUnits.data?.units ?? []).some((u) => u.is_current && u.step === "done" && u.status === "active");
+  if (connectorId === ZATCA_CHIP.id) {
+    setActiveConnector(ZATCA_CHIP.id);
+    const erp = connectors.find((c) => c.id !== ZATCA_CHIP.id);
+    return (
+      <div className={s.shell}>
+        <ConnectorSwitcher
+          connectors={connectors} value={connectorId} connected={{ [ZATCA_CHIP.id]: zatcaConnected }} expiry={null}
+          onChange={setConnector} onManage={() => undefined}
+          connectionsOpen={false} connectionsCount={0} onConnections={() => { if (erp) setConnector(erp.id); }}
+        />
+        <ZatcaView connector={ZATCA_CHIP} units={zatcaUnits} />
+      </div>
+    );
+  }
+  return <ErpMiddleware connectors={connectors} connectorId={connectorId} setConnector={setConnector} extraConnected={zatcaOn ? { [ZATCA_CHIP.id]: zatcaConnected } : {}} />;
+}
+
+function ErpMiddleware({ connectors, connectorId, setConnector, extraConnected }: {
+  connectors: MiddlewareConnector[]; connectorId: string; setConnector: (id: string) => void; extraConnected: Record<string, boolean>;
+}) {
   const [tab, setTab] = useUrlTab(TAB_IDS);
   const connector = connectors.find((c) => c.id === connectorId) ?? connectors[0];
   // Every call below names this connector (api.ts); set before the first one is made.
@@ -104,7 +131,7 @@ export default function MiddlewareClient() {
     reloadAll,
   };
 
-  const connectedBy: Record<string, boolean | undefined> = {};
+  const connectedBy: Record<string, boolean | undefined> = { ...extraConnected };
   for (const c of connections.data ?? []) connectedBy[c.id] = c.state.status === "connected";
 
   const openTarget = (t: SetupTarget) => { if (t === "connection") setPanelOpen(true); else setTab(t); };

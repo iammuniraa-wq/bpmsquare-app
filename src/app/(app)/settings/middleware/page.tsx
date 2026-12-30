@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { requireTenantUser } from "@/lib/supabase-server";
-import { requireFeature } from "@/lib/tenant";
+import { getTenant, requireFeature } from "@/lib/tenant";
+import { einvoicingOn } from "@/lib/einvoicing/gate";
 import { ROUTES } from "@/lib/constants";
 import SettingsPageHeader from "@/components/settings/SettingsPageHeader";
 import MiddlewareClient from "./MiddlewareClient";
@@ -21,12 +22,14 @@ export default async function IntegrationMiddlewarePage() {
   }
   if (role !== "admin") redirect(ROUTES.settings);
   await requireFeature("integration_middleware");
+  const tenant = await getTenant();
+  const zatcaOn = !!tenant && einvoicingOn(tenant.features, tenant.config);
 
   return (
     <>
       <SettingsPageHeader title="Integration middleware" info={MIDDLEWARE_TIPS.page} />
       <Suspense fallback={null}>
-        <MiddlewareClient />
+        <MiddlewareClient zatcaOn={zatcaOn} />
       </Suspense>
     </>
   );

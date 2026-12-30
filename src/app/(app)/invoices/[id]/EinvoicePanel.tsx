@@ -14,6 +14,8 @@ import { fixTarget, lineAnchor } from "@/lib/einvoicing/fixLinks";
 import { DOC_CHIP, VAT_CATEGORY_LABEL } from "@/lib/einvoicing/labels";
 import { ROUTES } from "@/lib/constants";
 import type { EinvoiceDocType, ReadinessIssue, VatCategory } from "@/lib/einvoicing/rules";
+import { ZATCA_TIPS } from "@/lib/einvoicing/zatca/tips";
+import type { InvoiceZatcaStatus } from "@/lib/einvoicing/zatca/server";
 
 export type PanelLine = {
   id: string;
@@ -22,6 +24,7 @@ export type PanelLine = {
   vat_category: VatCategory | null;
   vat_rate: number | null;
   vat_exemption_reason: string | null;
+  vat_exemption_code?: string | null;
 };
 
 export type PanelGroup = { label: string; rate: string; taxable: string; vat: string };
@@ -42,6 +45,14 @@ export type EinvoicePanelProps = {
   original: { ref: string; href: string } | null;
   creditNotes: { id: string; ref: string }[];
   canCreditNote: boolean;
+  /** ZATCA direct: a debit note (type 383) for an issued invoice. */
+  canDebitNote?: boolean;
+  /** Where the invoice stands with ZATCA; null when the workspace does not submit directly. */
+  zatca?: InvoiceZatcaStatus | null;
+  /** Sent to ZATCA: corrected only by a credit or debit note. */
+  locked?: boolean;
+  /** VATEX codes a Z, E or O line picks from (ZATCA direct only). */
+  vatexOptions?: { code: string; category: VatCategory; label: string }[];
   lines: PanelLine[];
   groups: PanelGroup[];
   totals: { subtotal: string; discount: string | null; taxable: string; vat: string; grand: string };
@@ -69,6 +80,7 @@ export default function EinvoicePanel(p: EinvoicePanelProps) {
   const [error, setError] = useState("");
   const [reason, setReason] = useState("");
   const [creditOpen, setCreditOpen] = useState(false);
+  const [noteKind, setNoteKind] = useState<"credit_note" | "debit_note">("credit_note");
 
   useEffect(() => {
     try {
@@ -96,12 +108,20 @@ export default function EinvoicePanel(p: EinvoicePanelProps) {
   async function createCredit() {
     setBusy(true); setError("");
     const res = await fetch(`/api/invoices/${p.invoiceId}/credit-note`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason }),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason, kind: noteKind }),
     }).catch(() => null);
     const json = res ? ((await res.json().catch(() => ({}))) as { id?: string; error?: string }) : {};
     setBusy(false);
     if (res?.ok && json.id) router.push(ROUTES.invoice(json.id));
-    else setError(json.error ?? "Could not create the credit note");
+    else setError(json.error ?? "Could not create the note");
+  }
+  async function zatcaSend() {
+    setBusy(true); setError("");
+    const res = await fetch(`/api/invoices/${p.invoiceId}/einvoice`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "zatca_send" }) }).catch(() => null);
+    const json = res ? ((await res.json().catch(() => ({}))) as { error?: string; issues?: ReadinessIssue[] }) : {};
+    setBusy(false);
+    if (res?.ok) router.refresh();
+    else setError([json.error ?? "ZATCA did not answer. Try again.", ...(json.issues ?? []).map((i) => i.message)].join(" "));
   }
 
   const missingCategory = p.lines.some((l) => !l.vat_category);
@@ -123,6 +143,9 @@ export default function EinvoicePanel(p: EinvoicePanelProps) {
 
         <div style={{ padding: "0 14px 14px", display: "grid", gap: 14 }}>
           {error && <div role="alert" style={{ color: "var(--err-ink)", fontSize: 12.5 }}>{error}</div>}
+
+          {/* ZATCA */}
+          {p.zatca && <ZatcaRow z={p.zatca} invoiceId={p.invoiceId} locked={!!p.locked} busy={busy} onSend={zatcaSend} />}
 
           {/* What is missing */}
           {n > 0 && (
@@ -186,6 +209,16 @@ export default function EinvoicePanel(p: EinvoicePanelProps) {
                         onBlur={(e) => { if (e.target.value !== String(l.vat_rate ?? "")) patchLine(l.id, { vat_rate: e.target.value }); }}
                       />
                     )}
+                    {l.vat_category && l.vat_category !== "S" && (p.vatexOptions?.length ?? 0) > 0 && (
+                      <Select
+                        aria-label={`Exemption code, line ${l.label}`} value={l.vat_exemption_code ?? ""} disabled={busy}
+                        onChange={(e) => patchLine(l.id, { vat_exemption_code: e.target.value || null })}
+                        style={{ flex: "1 1 220px", minHeight: 44, minWidth: 0 }} data-guide="invoice.einvoice.vatex"
+                      >
+                        <option value="">Exemption code…</option>
+                        {p.vatexOptions!.filter((o) => o.category === l.vat_category).map((o) => <option key={o.code} value={o.code}>{o.label}</option>)}
+                      </Select>
+                    )}
                     {l.vat_category && l.vat_category !== "S" && (
                       <Input
                         key={`${l.id}-${l.vat_exemption_reason}`} aria-label={`Reason, line ${l.label}`} placeholder="Reason" maxLength={300}
@@ -196,7 +229,7 @@ export default function EinvoicePanel(p: EinvoicePanelProps) {
                   </div>
                 ) : (
                   <div style={{ fontSize: 12.5, color: c.muted }}>
-                    {l.vat_category ? `${VAT_CATEGORY_LABEL[l.vat_category].en} · ${l.vat_rate ?? 0}%${l.vat_exemption_reason ? ` · ${l.vat_exemption_reason}` : ""}` : "Not set"}
+                    {l.vat_category ? `${VAT_CATEGORY_LABEL[l.vat_category].en} · ${l.vat_rate ?? 0}%${l.vat_exemption_code ? ` · ${l.vat_exemption_code}` : ""}${l.vat_exemption_reason ? ` · ${l.vat_exemption_reason}` : ""}` : "Not set"}
                   </div>
                 )}
               </div>
@@ -226,16 +259,17 @@ export default function EinvoicePanel(p: EinvoicePanelProps) {
           </div>
 
           {/* Credit note */}
-          {p.canCreditNote && (
+          {(p.canCreditNote || p.canDebitNote) && (
             <div style={{ display: "grid", gap: 8 }}>
               {!creditOpen ? (
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <Button variant="secondary" onClick={() => setCreditOpen(true)} data-guide="invoice.einvoice.credit_note">Create credit note</Button>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  {p.canCreditNote && <Button variant="secondary" onClick={() => { setNoteKind("credit_note"); setCreditOpen(true); }} data-guide="invoice.einvoice.credit_note">Create credit note</Button>}
+                  {p.canDebitNote && <Button variant="secondary" onClick={() => { setNoteKind("debit_note"); setCreditOpen(true); }} data-guide="invoice.einvoice.debit_note">Create debit note</Button>}
                   <InfoTip label="Credit note">{EINVOICE_TIPS.creditNote}</InfoTip>
                 </div>
               ) : (
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                  <Input aria-label="Reason for the credit note" placeholder="Reason" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} style={{ flex: "1 1 220px", minHeight: 44 }} />
+                  <Input aria-label={noteKind === "debit_note" ? "Reason for the debit note" : "Reason for the credit note"} placeholder="Reason" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} style={{ flex: "1 1 220px", minHeight: 44 }} />
                   <Button variant="primary" loading={busy} disabled={reason.trim() === ""} onClick={createCredit}>Create</Button>
                   <Button variant="quiet" onClick={() => { setCreditOpen(false); setReason(""); }}>Cancel</Button>
                 </div>
@@ -245,5 +279,41 @@ export default function EinvoicePanel(p: EinvoicePanelProps) {
         </div>
       </details>
     </Card>
+  );
+}
+
+const ZATCA_WORD: Record<string, { text: string; tone: "green" | "amber" | "red" | "blue" }> = {
+  prepared: { text: "Waiting for ZATCA", tone: "amber" },
+  submitted: { text: "Waiting for ZATCA", tone: "amber" },
+  cleared: { text: "Cleared", tone: "green" },
+  reported: { text: "Reported", tone: "green" },
+  rejected: { text: "Rejected", tone: "red" },
+  failed: { text: "Needs attention", tone: "red" },
+};
+
+/** The status row of design 8.3: one chip, one line, and what to do next. */
+function ZatcaRow({ z, invoiceId, locked, busy, onSend }: { z: InvoiceZatcaStatus; invoiceId: string; locked: boolean; busy: boolean; onSend: () => void }) {
+  const w = z.status ? ZATCA_WORD[z.status] : { text: "Not sent to ZATCA", tone: "blue" as const };
+  const accepted = z.status === "cleared" || z.status === "reported";
+  const label = `${accepted && z.warnings.length ? "Accepted with warnings" : w.text}${accepted && z.acceptedAt ? ` ${new Date(z.acceptedAt).toLocaleString(undefined, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}${z.environment && z.environment !== "production" ? " · Test" : ""}`;
+  const canResend = z.status === "rejected" || z.status === "prepared" || z.status === "failed";
+  return (
+    <div style={{ display: "grid", gap: 8 }} data-guide="invoice.einvoice.zatca">
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <span className="bpm-label-row"><span className="bpm-t-label">ZATCA</span><InfoTip label="ZATCA">{ZATCA_TIPS.status}</InfoTip></span>
+        <StatusPill label={label} tone={accepted && z.warnings.length ? "amber" : w.tone} />
+        {z.icv != null && <span style={{ fontSize: 12, color: c.muted }}>Counter {z.icv}</span>}
+      </div>
+      {z.status === "rejected" && z.reasons.length > 0 && (
+        <ul style={{ margin: 0, paddingInlineStart: 18, fontSize: 13, color: c.ink, display: "grid", gap: 4 }}>
+          {z.reasons.map((r, i) => <li key={i} title={r.original}>{r.text}</li>)}
+        </ul>
+      )}
+      {locked && <div style={{ fontSize: 12.5, color: c.muted }}>Locked: corrected only by a credit or debit note.</div>}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {canResend && <Button size="sm" variant="primary" loading={busy} onClick={onSend} data-guide="invoice.einvoice.zatca_send">Send again to ZATCA</Button>}
+        {z.status && <Button size="sm" variant="quiet" href={`/api/invoices/${invoiceId}/einvoice/xml`} data-guide="invoice.einvoice.xml">Download XML</Button>}
+      </div>
+    </div>
   );
 }

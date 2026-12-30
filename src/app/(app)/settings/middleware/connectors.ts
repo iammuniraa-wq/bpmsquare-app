@@ -8,6 +8,9 @@ import { ROUTES } from "@/lib/constants";
 
 export type MiddlewareConnector = { id: string; name: string; shortName: string };
 
+/** Saudi e-invoicing (ZATCA): a chip on this page for a workspace with e-invoicing, not a registry connector (it has no links, mapping or resync). */
+export const ZATCA_CHIP: MiddlewareConnector = { id: "zatca", name: "ZATCA e-invoicing", shortName: "ZATCA" };
+
 /** "Microsoft Dynamics 365" reads "Dynamics 365" in a chip or a status ("Sent to Dynamics 365"). */
 export const shortName = (name: string): string => name.replace(/^Microsoft\s+/i, "").trim();
 
