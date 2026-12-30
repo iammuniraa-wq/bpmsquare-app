@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 // Stock may only be written by the service role (design D6): every Logistics table has RLS on with a read policy at most,
 // and no member can execute an lg_ function through /rest/v1/rpc.
 
-const sql = ["0296_logistics_masters", "0297_logistics_stock_ledger", "0298_logistics_internal_docs"]
+const sql = ["0296_logistics_masters", "0297_logistics_stock_ledger", "0298_logistics_internal_docs", "0299_logistics_inbound"]
   .map((f) => readFileSync(join(process.cwd(), `supabase/migrations/${f}.sql`), "utf8"))
   .join("\n")
   .replace(/--.*$/gm, "");
@@ -30,7 +30,9 @@ describe("Logistics database security", () => {
   it("withdraws execute on every function from members", () => {
     for (const f of functions) expect(sql, f).toMatch(new RegExp(`revoke all on function ${f}\\([^)]*\\) from public, anon, authenticated;`));
   });
-  it("keeps the availability view under the caller's own policies", () => {
-    expect(sql).toContain("view stock_availability with (security_invoker = true)");
+  it("keeps every view under the caller's own policies", () => {
+    const views = [...sql.matchAll(/create or replace view (\w+)(.*)/g)];
+    expect(views.length).toBeGreaterThan(0);
+    for (const [, name, rest] of views) expect(rest, name).toContain("security_invoker = true");
   });
 });

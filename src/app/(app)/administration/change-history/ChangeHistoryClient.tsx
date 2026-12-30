@@ -50,6 +50,7 @@ export const OBJECT_TYPES: { value: string; label: string }[] = [
   { value: "stock_journals", label: "Stock Adjustments" },
   { value: "stock_transfers", label: "Stock Transfers" },
   { value: "stock_counts", label: "Stock Counts" },
+  { value: "goods_receipts", label: "Goods Receipts" },
   { value: "logistics_settings", label: "Logistics Settings" },
   { value: "rfqs", label: "RFQs" },
   { value: "estimates", label: "Estimates" },
@@ -111,7 +112,7 @@ export default function ChangeHistoryClient() {
   const hasCrew = useTenantFeature("crew");
   const hasMigration = useTenantFeature("data_migration");
   const hasLogistics = useTenantFeature("logistics");
-  const objectTypes = OBJECT_TYPES.filter((o) => (!["warehouses", "carriers", "stock_journals", "stock_transfers", "stock_counts", "logistics_settings"].includes(o.value) || hasLogistics) && (o.value !== "contract_projects" || hasContractProjects) && (o.value !== "migration" || hasMigration) && (!o.value.startsWith("crew_") || hasCrew) && (!["inbound_emails", "inbox_channels"].includes(o.value) || hasInbox) && (!["opportunity_tenders", "opportunity_competitors"].includes(o.value) || hasTender) && (o.value !== "deal_rooms" || (hasTender && hasDealRoom)) &&(!o.value.startsWith("whatsapp_") || hasWhatsapp) && (!["marketing_events", "event_registrations"].includes(o.value) || hasEvents) && (o.value !== "newsletters" || hasNewsletters) && (!["leads", "marketing_settings"].includes(o.value) || hasLeadScoring) && (!["signal_topics", "account_intent"].includes(o.value) || hasSignals) && (o.value !== "forms" || hasForms) && (!o.value.startsWith("abm_") || hasAbm) && (o.value !== "journeys" || hasJourneys) && (o.value !== "webhooks" || hasWebhooks) && (!["integration_mapping", "value_list", "integration_connection", "integration_endpoint"].includes(o.value) || hasMiddleware));
+  const objectTypes = OBJECT_TYPES.filter((o) => (!["warehouses", "carriers", "stock_journals", "stock_transfers", "stock_counts", "goods_receipts", "logistics_settings"].includes(o.value) || hasLogistics) && (o.value !== "contract_projects" || hasContractProjects) && (o.value !== "migration" || hasMigration) && (!o.value.startsWith("crew_") || hasCrew) && (!["inbound_emails", "inbox_channels"].includes(o.value) || hasInbox) && (!["opportunity_tenders", "opportunity_competitors"].includes(o.value) || hasTender) && (o.value !== "deal_rooms" || (hasTender && hasDealRoom)) &&(!o.value.startsWith("whatsapp_") || hasWhatsapp) && (!["marketing_events", "event_registrations"].includes(o.value) || hasEvents) && (o.value !== "newsletters" || hasNewsletters) && (!["leads", "marketing_settings"].includes(o.value) || hasLeadScoring) && (!["signal_topics", "account_intent"].includes(o.value) || hasSignals) && (o.value !== "forms" || hasForms) && (!o.value.startsWith("abm_") || hasAbm) && (o.value !== "journeys" || hasJourneys) && (o.value !== "webhooks" || hasWebhooks) && (!["integration_mapping", "value_list", "integration_connection", "integration_endpoint"].includes(o.value) || hasMiddleware));
   const [objectType, setObjectType] = useState(OBJECT_TYPES[0].value);
   const [objectId, setObjectId] = useState("");
   const [rows, setRows] = useState<ChangeLogRow[] | null>(null);

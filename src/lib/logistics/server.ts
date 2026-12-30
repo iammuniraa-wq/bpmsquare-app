@@ -11,7 +11,7 @@ import { isStockController, readLogisticsSettings, type LogisticsSettings } from
 // Shared plumbing of /api/logistics/*. Reads use the session client (RLS is the backstop); every write uses the service
 // role with an explicit tenant filter, because members have no write policy on any logistics table.
 
-export const LOGISTICS_SQL = "supabase/migrations/0296, 0297 and 0298";
+export const LOGISTICS_SQL = "supabase/migrations/0296 to 0301";
 
 export type LgCtx = {
   supabase: SupabaseClient;

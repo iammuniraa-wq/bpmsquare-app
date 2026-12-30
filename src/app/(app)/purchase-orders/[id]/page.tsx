@@ -23,6 +23,7 @@ import RecordActivity from "@/components/page/RecordActivity";
 import RelatedList from "@/components/page/RelatedList";
 import RecordActionButton, { type RecordAction } from "@/components/page/recordActions";
 import ReceivePanel from "./ReceivePanel";
+import PoReceipts from "@/components/logistics/PoReceipts";
 
 const STATUS_TONE: Record<PurchaseOrderStatus, PillarKey> = {
   draft: "blue", sent: "amber", partially_received: "teal", received: "green", cancelled: "red",
@@ -156,7 +157,9 @@ export default async function PurchaseOrderDetailPage({
           count: lines.length,
           content: (
             <>
-              {canReceive && <ReceivePanel poId={po.id} lines={lines} />}
+              {tenant?.features.logistics
+                ? <PoReceipts poId={po.id} canReceive={canReceive} />
+                : canReceive && <ReceivePanel poId={po.id} lines={lines} />}
               <RelatedList
                 title="Line items"
                 emptyText="No line items."

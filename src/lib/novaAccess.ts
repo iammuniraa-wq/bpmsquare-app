@@ -21,6 +21,8 @@ export const NOVA_OBJECTS: Record<string, { table: string; feature: string; work
   accounts: { table: "accounts", feature: "accounts", workcenters: ["accounts"] },
   contacts: { table: "contacts", feature: "contacts", workcenters: ["contacts"] },
   quotes: { table: "quotes", feature: "quotes", workcenters: ["quotations"] },
+  goods_receipts: { table: "goods_receipts", feature: "goods_receipts", workcenters: ["logistics_inbound"] },
+  deliveries: { table: "deliveries", feature: "deliveries", workcenters: ["logistics_outbound"] },
   standard_quotes: { table: "standard_quotes", feature: "standard_quotes", workcenters: ["standard_quotes"] },
   sales_orders: { table: "sales_orders", feature: "sales_orders", workcenters: ["sales_orders"] },
   cases: { table: "service_cases", feature: "cases", workcenters: ["cases"] },

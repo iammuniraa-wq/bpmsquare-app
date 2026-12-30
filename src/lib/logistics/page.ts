@@ -9,3 +9,17 @@ export async function stockPage() {
   await requireWorkcenterView("logistics_stock");
   return requireTenantUser();
 }
+
+/** The gate of the inbound screens. */
+export async function inboundPage() {
+  await requireFeature("logistics");
+  await requireWorkcenterView("logistics_inbound");
+  return requireTenantUser();
+}
+
+/** The gate of the outbound screens. */
+export async function outboundPage() {
+  await requireFeature("logistics");
+  await requireWorkcenterView("logistics_outbound");
+  return requireTenantUser();
+}
