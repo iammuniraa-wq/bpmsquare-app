@@ -65,6 +65,12 @@ export function placeholderFor(card: Pick<Card, "options"> | null): string {
 const LOCAL: ReadonlySet<Effect["do"]> = new Set(["open", "read", "sign", "company"]);
 /** An option that only opens a panel, starts a reading, signs or switches company stores no decision: the screen does it and the server is not asked. */
 export const isLocalOption = (o: Pick<Option, "effects">): boolean => o.effects.length > 0 && o.effects.every((e) => LOCAL.has(e.do));
+/**
+ * A card that has just come in takes no answer for this long. It slides in and the column re-centres, so the options move for a moment: a click or a
+ * key meant for the card before would land on an option of this one. Longer than the slide (0.35 s).
+ */
+export const SETTLE_MS = 450;
+export const settled = (shownAt: number, now: number): boolean => now - shownAt >= SETTLE_MS;
 export const hasEffect = <K extends Effect["do"]>(o: Pick<Option, "effects">, kind: K): Extract<Effect, { do: K }> | undefined =>
   o.effects.find((e): e is Extract<Effect, { do: K }> => e.do === kind);
 

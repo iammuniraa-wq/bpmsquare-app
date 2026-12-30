@@ -8,12 +8,17 @@ import DropZone from "./DropZone";
 import { Title } from "./QuestionCard";
 import s from "./building.module.css";
 
-export default function FilesCard({ id, onContinue, onUpdate, busy }: { id: string; onContinue: () => void; onUpdate: () => void; busy: boolean }) {
+function useFiles(id: string): { data: ModulesView | null; load: () => Promise<void> } {
   const [data, setData] = useState<ModulesView | null>(null);
   const load = useCallback(async () => {
     try { setData(await modulesApi.list(id)); } catch { /* the drop zone says what went wrong when a file is sent */ }
   }, [id]);
   useEffect(() => { void load(); }, [load]);
+  return { data, load };
+}
+
+export default function FilesCard({ id, onContinue, onUpdate, busy }: { id: string; onContinue: () => void; onUpdate: () => void; busy: boolean }) {
+  const { data, load } = useFiles(id);
   const has = (data?.files.length ?? 0) > 0;
   return (
     <section className={`${s.card} ${s.in}`} aria-live="polite" data-face="files">
@@ -24,4 +29,10 @@ export default function FilesCard({ id, onContinue, onUpdate, busy }: { id: stri
       </div>
     </section>
   );
+}
+
+/** The project's files in the Files panel: the same drop zone, so a file can be added at any time, and each file with where it went. */
+export function FilesList({ id, onUpdate }: { id: string; onUpdate: () => void }) {
+  const { data, load } = useFiles(id);
+  return <div data-face="files"><DropZone id={id} data={data} onChanged={load} onUpdate={onUpdate} bare /></div>;
 }

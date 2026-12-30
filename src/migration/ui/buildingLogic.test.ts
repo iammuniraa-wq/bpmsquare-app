@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ITEM_PILL, announce, countOf, dotsOf, faceOf, floorSummary, floorWithHand, hasEffect, isLocalOption, itemCounts, lookShare, notGivenLine, pinsOf, leaveOutId, leaveOutKind, leftOutLine, needsFiles, placeholderFor, skeletonFloors, splitComplete, sourceChip, waitLine } from "./buildingLogic";
+import { ITEM_PILL, SETTLE_MS, settled, announce, countOf, dotsOf, faceOf, floorSummary, floorWithHand, hasEffect, isLocalOption, itemCounts, lookShare, notGivenLine, pinsOf, leaveOutId, leaveOutKind, leftOutLine, needsFiles, placeholderFor, skeletonFloors, splitComplete, sourceChip, waitLine } from "./buildingLogic";
 import { ITEM_STATES, card, floorCards, option, view } from "./building.fixture";
 
 const reading = (state: "none" | "reading" | "waiting" | "done" | "old" | "failed", over = {}) => ({ state, done: 3, lists: 61, at: null, wait_s: null, message: null, ...over });
@@ -88,6 +88,13 @@ describe("what the screen says in words", () => {
 });
 
 describe("options", () => {
+  it("takes no answer while a card that just came in settles", () => {
+    expect(settled(1000, 1000)).toBe(false);
+    expect(settled(1000, 1000 + SETTLE_MS - 1)).toBe(false);
+    expect(settled(1000, 1000 + SETTLE_MS)).toBe(true);
+    expect(SETTLE_MS).toBeGreaterThan(350);
+  });
+
   it("treats an option that only opens, reads, signs or switches company as local, and one that stores an answer as not", () => {
     expect(isLocalOption(option("c", "Open the connection", { effects: [{ do: "open", panel: "connection" }] }))).toBe(true);
     expect(isLocalOption(option("r", "Read", { effects: [{ do: "read" }] }))).toBe(true);

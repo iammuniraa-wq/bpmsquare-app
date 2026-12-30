@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Card } from "../modules/cardTypes";
 import type { BuildingView } from "../modules/buildingView";
 import { InfoTip } from "../host/ui";
-import { dotsOf, leaveOutId, leaveOutKind, leftOutLine, lookShare, sourceChip, splitComplete, splitProposal, type SplitMap } from "./buildingLogic";
+import { dotsOf, settled, leaveOutId, leaveOutKind, leftOutLine, lookShare, sourceChip, splitComplete, splitProposal, type SplitMap } from "./buildingLogic";
 import { TIPS, type TipId } from "./tips";
 import { num } from "./words";
 import s from "./building.module.css";
@@ -45,7 +45,8 @@ export default function QuestionCard({ card, recommended, dots, undo, sourceCode
   busy: boolean;
   /** Move focus to the first option: after the user has answered something, not on the first paint. */
   focus: boolean;
-  onChoose: (option: string, value?: string, detail?: { except?: string[]; notThese?: string[]; map?: SplitMap }) => void;
+  /** `card` is the id of this card, the one the person saw: the screen ignores an answer whose card is no longer in front. */
+  onChoose: (card: string, option: string, value?: string, detail?: { except?: string[]; notThese?: string[]; map?: SplitMap }) => void;
   onLater: () => void;
   onUndo: () => void;
   onOpenItem?: (item: string) => void;
@@ -57,6 +58,10 @@ export default function QuestionCard({ card, recommended, dots, undo, sourceCode
   const [out, setOut] = useState<ReadonlySet<string>>(new Set());
   const [mapping, setMapping] = useState<{ option: string; map: SplitMap } | null>(null);
   const first = useRef<HTMLButtonElement>(null);
+  const shownAt = useRef(0);
+  const shape = `${card.id}|${card.options.map((o) => o.id).join(",")}`;
+  useEffect(() => { shownAt.current = Date.now(); }, [shape]);
+  const ready = () => settled(shownAt.current, Date.now());
   const len = value.length;
   const bad = !!edit && (len === 0 || len > edit.max);
 
@@ -66,15 +71,16 @@ export default function QuestionCard({ card, recommended, dots, undo, sourceCode
 
   const kind = leaveOutKind(card);
   const choose = (id: string) => {
+    if (busy || !ready()) return;
     const o = card.options.find((x) => x.id === id);
     const proposal = o && card.rule === "split" ? splitProposal(o) : null;
     if (proposal) {
-      if (mapping?.option === id) onChoose(id, undefined, { map: mapping.map });
-      else if (splitComplete(proposal.map, companies)) onChoose(id, undefined, { map: proposal.map });
+      if (mapping?.option === id) onChoose(card.id, id, undefined, { map: mapping.map });
+      else if (splitComplete(proposal.map, companies)) onChoose(card.id, id, undefined, { map: proposal.map });
       else setMapping({ option: id, map: proposal.map });
       return;
     }
-    onChoose(id, edit ? value : undefined, kind && out.size ? { [kind]: [...out] } : undefined);
+    onChoose(card.id, id, edit ? value : undefined, kind && out.size ? { [kind]: [...out] } : undefined);
   };
   const chooseRef = useRef(choose);
   chooseRef.current = choose;
@@ -162,7 +168,7 @@ export default function QuestionCard({ card, recommended, dots, undo, sourceCode
         {mapping ? <button type="button" className={s.lnk} onClick={() => setMapping(null)}>Back</button> : null}
         {mapping ? <InfoTip label="the mapping">{TIPS.splitMap}</InfoTip> : null}
         {tickable && rows.length && look ? <InfoTip label="leaving rows out">{TIPS.leaveOut}</InfoTip> : null}
-        {card.later ? <button type="button" className={s.lnk} disabled={busy} onClick={onLater}>Ask me later</button> : null}
+        {card.later ? <button type="button" className={s.lnk} disabled={busy} onClick={() => { if (ready()) onLater(); }}>Ask me later</button> : null}
         {undo ? <button type="button" className={s.lnk} disabled={busy} onClick={onUndo}>Undo: {undo.label}</button> : null}
       </div>
       {look && rows.length ? (

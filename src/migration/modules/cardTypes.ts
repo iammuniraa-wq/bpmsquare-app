@@ -26,6 +26,8 @@ export type Effect =
   /** The stored requirements document is read again. */
   | { do: "reread"; file: string }
   | { do: "open"; panel: "connection" | "companies" | "files" | "day" | "hand" }
+  /** The panel of one item ("module:step"), where its own File button places a file on it without guessing. */
+  | { do: "open"; panel: "item"; item: string }
   /** "I do these later": the card is answered, nothing else changes. */
   | { do: "later" }
   | { do: "read" } | { do: "sign" } | { do: "company"; code: string };

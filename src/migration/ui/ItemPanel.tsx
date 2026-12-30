@@ -73,12 +73,12 @@ export function ItemBody({ detail, state, sourceCode, projectId, onState, onChan
 }
 
 export default function ItemPanel({ projectId, module, step, company, sourceCode, title, onClose }: {
-  projectId: string; module: ModuleId; step: string; company: string | null; sourceCode: string | null; title: string; onClose: () => void;
+  projectId: string; module: ModuleId; step: string; company: string | null; sourceCode: string | null; /** Absent: the item's own name, once it is read. */ title?: string; onClose: () => void;
 }) {
   const [state, setState] = useState<RecordState | null>(null);
   const load = useLoad(() => buildingApi.item(projectId, module, step, company, state), `${module}:${step}:${company ?? ""}:${state ?? ""}`);
   return (
-    <SidePanel title={title} subtitle={load.data?.label && load.data.label !== title ? load.data.label : undefined} onClose={onClose}>
+    <SidePanel title={title ?? load.data?.label ?? "Item"} subtitle={title && load.data?.label && load.data.label !== title ? load.data.label : undefined} onClose={onClose}>
       <div className={s.panelRoot}>
         <Loadable state={load} rows={6}>
           {(d) => <ItemBody detail={d} state={state} sourceCode={sourceCode} projectId={projectId} onState={setState} onChanged={load.retry} />}

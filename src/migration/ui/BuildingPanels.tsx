@@ -7,6 +7,7 @@ import type { SystemRole } from "../contract";
 import { Button, SidePanel } from "../host/ui";
 import { api, errorText, paths, type ProjectState, type TabProps } from "./api";
 import BridgePanel from "./BridgePanel";
+import { FilesList } from "./BuildingFiles";
 import Companies from "./Companies";
 import ConnectPanel from "./ConnectPanel";
 import DataTab from "./DataTab";
@@ -64,6 +65,8 @@ export function useBuildingPanels(id: string, project: ProjectState, onChanged: 
   if (!view || !panel) return { panel, open, close, node: null };
   const tabProps: TabProps = { id, view, act: () => undefined, reload: project.reload, setView: project.setView };
   const stage = view.project.stage;
+  // A copy reads D365 itself: the old data table (one row per kind of data, each "Not read") says nothing there.
+  const copy = (view.project.options.start ?? (view.project.kind === "copy" ? "copy" : "move")) === "copy";
   const idle = !view.activity;
   const sign = stage === "signed_off" ? { label: "Start final load", action: "final" } : { label: "Sign off", action: "sign" };
   const confirm = async (kind: "clear" | "delete") => {
@@ -86,7 +89,8 @@ export function useBuildingPanels(id: string, project: ProjectState, onChanged: 
       <SidePanel title={TITLE[panel.kind]} subtitle={view.project.name} onClose={close}>
         {panel.kind === "status" ? <Overview {...tabProps} /> : null}
         {panel.kind === "companies" ? <Companies {...tabProps} /> : null}
-        {panel.kind === "data" ? <DataTab {...tabProps} /> : null}
+        {panel.kind === "data" ? <FilesList id={id} onUpdate={() => void project.reload()} /> : null}
+        {panel.kind === "data" && !copy ? <DataTab {...tabProps} /> : null}
       </SidePanel>
     );
   } else if (panel.kind === "history") {
