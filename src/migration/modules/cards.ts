@@ -681,7 +681,7 @@ export function buildPicture(inp: CardsInput): Picture {
           const every = by ? opt("every", "Put them in every company", [{ do: "assign", item: it.id, by: { field: by.field, map: { ...by.map, ...Object.fromEntries([...new Set(ps.map((p) => p.value))].map((val) => [val, targets.map((x) => x.code)])) } } }], ["every", "all", "yes"]) : null;
           add(at, { ...base, ...fixText.unmapped(n, itemName), options: [...(every ? [every] : []), skip], look: ps.slice(0, 20).map((p) => ({ label: p.key, value: p.value })) }, [it.id]);
         } else if (p0.kind === "account") {
-          const toMap = itemById.has(ACCOUNT_MAP_ITEM) ? [opt("map", fixText.addToMap, [{ do: "open", panel: "files" }], ["map", "add", "file"])] : [];
+          const toMap = itemById.has(ACCOUNT_MAP_ITEM) ? [opt("map", fixText.addToMap, [{ do: "open", panel: "item", item: ACCOUNT_MAP_ITEM }], ["map", "add", "file"])] : [];
           add(at, { ...base, ...fixText.account(n, itemName, fname), options: [...toMap, skip, opt("hand", "I set it up in D365", [{ do: "hand", item: it.id }], ["hand", "myself"])].slice(0, 3), look: ps.slice(0, 20).map((p) => ({ label: p.key, value: p.value })), recommended: false }, [it.id]);
         } else if (p0.kind === "per_company") {
           const proposal = ps.map((p) => ({ key: p.key, value: `${t.code}-${p.value}`.slice(0, field?.max ?? 20) }));

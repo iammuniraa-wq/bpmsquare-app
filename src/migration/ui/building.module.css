@@ -44,7 +44,7 @@
 .rt { fill: var(--r-t); } .rl { fill: var(--r-l); } .rr { fill: var(--r-r); }
 .dt { fill: var(--d-t); } .dl { fill: var(--d-l); } .dr { fill: var(--d-r); }
 .edge { stroke: var(--edge); stroke-width: 1; stroke-linejoin: round; }
-.floor:hover .edge, .floor:focus-visible .edge, .selected .edge { stroke: var(--acc); stroke-width: 2.6; }
+.floor:hover .edge, .hot .edge, .selected .edge { stroke: var(--acc); stroke-width: 2.6; }
 .active .edge { stroke: var(--acc); stroke-width: 2.6; animation: b-glow 1.2s ease-in-out infinite alternate; }
 .refused .edge { stroke: var(--redink); stroke-width: 2.6; }
 .na .edge { stroke-dasharray: 5 4; }
@@ -54,7 +54,8 @@
 .pin { pointer-events: none; }
 .pin circle { fill: var(--amberbg); stroke: var(--amberink); stroke-width: 1.6; }
 .pin text { fill: var(--amberink); font-size: 14px; font-weight: 700; font-family: inherit; text-anchor: middle; }
-.skeleton .floor { pointer-events: none; }
+.hit { fill: transparent; stroke: none; pointer-events: visible; cursor: pointer; outline: none; }
+.skeleton .floor, .skeleton .hit { pointer-events: none; }
 .skeleton .o { animation: b-pulse 1.4s ease-in-out infinite alternate; }
 .skeleton .name { fill: var(--muted); }
 @keyframes b-pulse { from { opacity: 0.55; } to { opacity: 1; } }

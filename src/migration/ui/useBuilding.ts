@@ -124,8 +124,10 @@ export function useBuilding(id: string): BuildingState {
   }, [refresh]);
 
   const choose: BuildingState["choose"] = useCallback((card, option, value, detail) => act("answer", async () => {
+    // The answer belongs to the card the person saw. One that is no longer in front was replaced under the pointer: nothing is sent.
+    if (viewRef.current?.card?.id !== card) { setLine(CHANGED_LINE); return false; }
     frontRef.current = null;
-    const label = viewRef.current?.card?.id === card ? viewRef.current.card.options.find((o) => o.id === option)?.label ?? "" : "";
+    const label = viewRef.current.card.options.find((o) => o.id === option)?.label ?? "";
     const v = await buildingApi.answer(id, { card, option, ...(value !== undefined ? { value } : {}), ...(detail ? { detail } : {}) });
     setConfirm(null);
     setFloor(null);

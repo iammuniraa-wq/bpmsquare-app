@@ -195,6 +195,7 @@ describe("accounts translated by asset group", () => {
     expect(card.blocks).toBe(true);
     expect(card.recommended).toBe(false);
     expect(card.options.map((o) => o.label)).toEqual(["Add them to the account map", "Leave these 2 out", "I set it up in D365"]);
+    expect(card.options[0].effects).toEqual([{ do: "open", panel: "item", item: "gl:amap" }]);
     expect(stateOf({ ...input, answers: COPY }, "ppl").state).toBe("asks");
   });
 

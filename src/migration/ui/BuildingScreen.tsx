@@ -27,7 +27,7 @@ export default function BuildingScreen({ id, onNeedsUpdate }: { id: string; /** 
   const project = useProject(id);
   const b = useBuilding(id);
   const panels = useBuildingPanels(id, project, () => { void b.refresh(); });
-  const [item, setItem] = useState<{ module: FloorView["items"][number]["module"]; step: string; title: string } | null>(null);
+  const [item, setItem] = useState<{ module: FloorView["items"][number]["module"]; step: string; title?: string } | null>(null);
   const [acted, setActed] = useState(false);
   const [skipFiles, setSkipFiles] = useState(false);
   const [handFloor, setHandFloor] = useState<FloorId | null>(null);
@@ -77,12 +77,13 @@ export default function BuildingScreen({ id, onNeedsUpdate }: { id: string; /** 
   const floors = view ? view.floors : skeletonFloors();
   const count = view && !skeleton ? countOf(view) : null;
 
+  const openItem = (itemId: string) => { const [module, step] = itemId.split(":"); if (module && step) setItem({ module: module as FloorView["items"][number]["module"], step }); };
   const openFloor = (fid: FloorId) => { setActed(true); setHandFloor(null); void b.openFloor(fid); };
   const afterRun = () => { void project.reload(); };
 
-  const choose = async (opt: Option, value?: string, detail?: { except?: string[]; notThese?: string[]; map?: Record<string, string[]> }) => {
+  const choose = async (shown: string, opt: Option, value?: string, detail?: { except?: string[]; notThese?: string[]; map?: Record<string, string[]> }) => {
     const card = view?.card;
-    if (!card) return;
+    if (!card || card.id !== shown) return;
     setActed(true);
     if (isLocalOption(opt)) {
       for (const e of opt.effects) {
@@ -91,6 +92,7 @@ export default function BuildingScreen({ id, onNeedsUpdate }: { id: string; /** 
           else if (e.panel === "companies") panels.open({ kind: "companies" });
           else if (e.panel === "files") panels.open({ kind: "data" });
           else if (e.panel === "day") panels.open({ kind: "details" });
+          else if (e.panel === "item") openItem(e.item);
           else if (view) { const f = floorWithHand(view); if (f) { setHandFloor(f); void b.openFloor(f); } }
         } else if (e.do === "read") { await b.read(false); afterRun(); }
         else if (e.do === "sign") { if (await project.act("sign")) void b.refresh(); }
@@ -161,10 +163,10 @@ export default function BuildingScreen({ id, onNeedsUpdate }: { id: string; /** 
       <QuestionCard
         key={view.card.id} card={view.card} recommended={view.card.recommended} dots={view.dots} undo={view.undo}
         sourceCode={view.source?.code ?? null} companies={view.companies.map((c) => c.code)} confirm={b.confirm && b.confirm.card === view.card.id ? b.confirm : null} busy={busy} focus={acted}
-        onChoose={(oid, value, detail) => { const o = view.card?.options.find((x) => x.id === oid); if (o) void choose(o, value, detail); }}
+        onChoose={(cid, oid, value, detail) => { const o = view.card?.id === cid ? view.card.options.find((x) => x.id === oid) : undefined; if (o) void choose(cid, o, value, detail); }}
         onLater={() => view.card && void b.later(view.card.id)}
         onUndo={() => void b.undo()}
-        onOpenItem={(itemId) => { const [module, step] = itemId.split(":"); if (module && step) setItem({ module: module as FloorView["items"][number]["module"], step, title: "Item" }); }}
+        onOpenItem={openItem}
       />
     );
   } else right = <HoldCard view={view} address={address} busy={busy} onHold={() => void hold()} onUndo={() => void b.undo()} />;

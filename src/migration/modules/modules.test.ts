@@ -147,6 +147,13 @@ describe("classifying files", () => {
     expect(placeData(MODULES, "x.xlsx", ["PostingProfile", "SummaryAccount", "AccountRelation"]).best).toMatchObject({ step: "pp" });
   });
 
+  it("places an account map dropped in the Files panel on the account map, by its name or by its headings", () => {
+    const cols = ["OldAccount", "Group", "NewAccount"];
+    expect(placeData(MODULES, "PCBS account map.xlsx", cols).best).toMatchObject({ module: "gl", step: "amap" });
+    expect(placeData(MODULES, "Accounts map.xlsx", ["Old", "New"]).best).toMatchObject({ module: "gl", step: "amap" });
+    expect(placeData(MODULES, "mapping.xlsx", cols).best).toMatchObject({ module: "gl", step: "amap" });
+  });
+
   it("does not place a file that matches nothing, or two steps equally", () => {
     expect(placeData(MODULES, "notes.xlsx", ["A", "B"]).best).toBeNull();
     expect(placeData(MODULES, "x.xlsx", ["Name"]).best).toBeNull();

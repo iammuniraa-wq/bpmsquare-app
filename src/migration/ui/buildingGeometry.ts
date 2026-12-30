@@ -65,6 +65,13 @@ export function faces(box: Box, h: number): { left: string; right: string; top: 
   };
 }
 
+/**
+ * Where a floor is pressed: its front face. No other floor ever covers it (every other floor stands behind that plane or above it), so the
+ * middle of the button is always this floor, also for a click that aims at the middle of the button's box. The top and right faces of a lower
+ * floor are partly under the floor above.
+ */
+export const hitFace = (box: Box): string => faces(box, box.h).left;
+
 /** Share of a floor that is filled: 0 to 1, never more, nothing when there is nothing to fill. */
 export const fraction = (part: number, total: number): number => (total > 0 && part > 0 ? Math.min(1, part / total) : 0);
 

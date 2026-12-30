@@ -34,7 +34,7 @@ const steps: StepDef[] = [
   e("fnd", FND, {
     id: "amap", label: "Account map (old to new)", entity: "Account map", held: true, tip: "accountMap", after: ["gl:mach"],
     keys: [MAP_FIELDS.old, MAP_FIELDS.group], optionalKeys: [MAP_FIELDS.group], required: [MAP_FIELDS.to],
-    signals: { names: ["account.?map"], headings: ["oldaccount", "newaccount", "group", "assetgroup"] },
+    signals: { names: ["accounts?.?map"], headings: ["oldaccount", "newaccount", "group", "assetgroup"] },
   }),
   e("fnd", FND, { id: "male", label: "Main accounts per company", entity: "MainAccountLegalEntity", set: "MainAccountLegalEntities", keys: ["MainAccountId", "ChartOfAccounts", "LegalEntityId"], scope: CF("LegalEntityId"), verified: true, after: ["gl:ma"] }),
   e("fnd", FND, { id: "dim", label: "Financial dimensions", entity: "DimensionAttribute", set: "DimensionAttributes", keys: ["DimensionName"], required: ["UseValuesFrom"], scope: "shared", verified: true }),

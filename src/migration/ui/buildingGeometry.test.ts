@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { VIEW, faces, fillHeights, floorLabel, fraction, labelAt, layoutFloors, pinAt, project, solidLabel } from "./buildingGeometry";
+import { VIEW, faces, fillHeights, floorLabel, fraction, hitFace, labelAt, layoutFloors, pinAt, project, solidLabel } from "./buildingGeometry";
 import { floorCards } from "./building.fixture";
 
 describe("the building's geometry", () => {
@@ -101,6 +101,24 @@ describe("the building's geometry", () => {
     expect(solidLabel({ loaded: 5, total: 10 })).toBe(true);
     expect(solidLabel({ loaded: 4, total: 10 })).toBe(false);
     expect(solidLabel({ loaded: 0, total: 0 })).toBe(false);
+  });
+
+  it("gives every floor a button whose middle is that floor and no other, so a press aimed at the button opens its own floor", () => {
+    const pts = (f: string) => f.split(" ").map((p) => p.split(",").map(Number) as [number, number]);
+    const inside = ([x, y]: [number, number], poly: [number, number][]) => {
+      let c = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [xi, yi] = poly[i], [xj, yj] = poly[j];
+        if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+      }
+      return c;
+    };
+    const hits = placed.map((p) => ({ id: p.floor.id, poly: pts(hitFace(p.box)) }));
+    for (const h of hits) {
+      const xs = h.poly.map((p) => p[0]), ys = h.poly.map((p) => p[1]);
+      const mid: [number, number] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+      expect(hits.filter((o) => inside(mid, o.poly)).map((o) => o.id)).toEqual([h.id]);
+    }
   });
 
   it("puts the name and the pin on the front face", () => {
