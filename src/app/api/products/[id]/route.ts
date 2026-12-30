@@ -6,6 +6,9 @@ import { validateQtyBreaks } from "@/lib/products/qtyBreaks";
 import { writeHeaderTolerant } from "@/lib/pricing/quoteLineFlags";
 import { whereUsed } from "@/lib/products/bomServer";
 import { checkItemTypeWrite } from "@/lib/products/itemTypesServer";
+import { tenantHasFeature } from "@/lib/tenant";
+import { cleanStockFields, STOCK_FIELDS } from "@/lib/logistics/productFields";
+import { parseLgError } from "@/lib/logistics/errors";
 import { parseSupplierInput, supplierNamesById, verifySupplier, withSupplierNames } from "@/lib/products/supplier";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -110,6 +113,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     patch.supplier_id = supplier.id;
   }
 
+  // Stock fields (0296): only while Logistics is on, so a workspace without it is never asked for the columns.
+  if (STOCK_FIELDS.some((f) => f in body) && await tenantHasFeature(supabase, tenantId, "logistics")) {
+    const stock = await cleanStockFields(supabase, tenantId, body);
+    if (!stock.ok) return NextResponse.json({ error: stock.error }, { status: stock.status });
+    Object.assign(patch, stock.value);
+  }
+
   // available_segment_ids (Coverage) are foreign ids from the request body --
   // verify each belongs to this tenant before writing (MULTI_TENANT_GUARDRAILS.md).
   if (Array.isArray(patch.available_segment_ids)) {
@@ -129,7 +139,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return { data: r.data as Record<string, unknown> | null, error: r.error as { code?: string; message: string } | null };
   });
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    const lg = parseLgError(error);
+    return NextResponse.json({ error: lg?.message ?? error.message }, { status: lg?.status ?? 500 });
+  }
   for (const col of strippedColumns) delete patch[col];
 
   const user = await getAuthUser();

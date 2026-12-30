@@ -15,6 +15,7 @@ import { SALES_ORDER_LINES_SPEC } from "./salesOrderLinesSchema";
 import { TENDER_BOQ_LINES_SPEC } from "./tenderBoqLinesSchema";
 import { TENDER_WBS_ITEMS_SPEC } from "./tenderWbsItemsSchema";
 import { EMPLOYEES_SPEC } from "./employeesSchema";
+import { STOCK_MOVEMENTS_SPEC, STOCK_ON_HAND_SPEC, STOCK_OPENING_SPEC, WAREHOUSE_BINS_SPEC } from "./logisticsSchema";
 import type { ImportObjectId, ObjectSpec } from "./types";
 
 // The guard behind the Data Workbench picker (docs/design/data-workbench-redesign.md 3c): a new object that is
@@ -22,7 +23,7 @@ import type { ImportObjectId, ObjectSpec } from "./types";
 
 const API = join(__dirname, "..", "..", "app", "api");
 const ids = DW_OBJECT_IDS;
-const STATIC: ObjectSpec[] = [USERS_SPEC, QUOTE_LINES_SPEC, EMPLOYEES_SPEC, PRODUCT_BOM_LINES_SPEC, CONSENTS_SPEC, STANDARD_QUOTE_LINES_SPEC, SALES_ORDER_LINES_SPEC, TENDER_BOQ_LINES_SPEC, TENDER_WBS_ITEMS_SPEC];
+const STATIC: ObjectSpec[] = [USERS_SPEC, QUOTE_LINES_SPEC, EMPLOYEES_SPEC, PRODUCT_BOM_LINES_SPEC, CONSENTS_SPEC, STANDARD_QUOTE_LINES_SPEC, SALES_ORDER_LINES_SPEC, TENDER_BOQ_LINES_SPEC, TENDER_WBS_ITEMS_SPEC, WAREHOUSE_BINS_SPEC, STOCK_OPENING_SPEC, STOCK_ON_HAND_SPEC, STOCK_MOVEMENTS_SPEC];
 const staticById = new Map(STATIC.map((s) => [s.id, s]));
 
 describe("the catalog covers every object once, in a real group", () => {
@@ -155,6 +156,7 @@ const LEGACY_ORDER: ImportObjectId[] = [
   "accounts", "contacts", "assets", "suppliers", "products", "product_bom_lines", "wfm_projects", "opportunities", "rfqs", "estimates", "abm_programs", "abm_targets", "abm_members", "quotes", "quote_lines", "standard_quotes", "standard_quote_lines", "sales_orders", "sales_order_lines", "tender_boq_lines", "tender_wbs_items",
   "cases", "work_orders", "invoices", "purchase_orders", "inventory",
   "users", "employees", "consents",
+  "warehouses", "warehouse_bins", "stock_opening", "stock_on_hand", "stock_movements",
 ];
 function legacyOwned(features: Partial<Record<string, boolean>>): ImportObjectId[] {
   return LEGACY_ORDER.filter((id) => {
@@ -186,9 +188,9 @@ describe("the list a workspace sees is the one it saw before the catalog", () =>
     expect(new Set(ownedObjectIds(features, featureForObject))).toEqual(want);
   });
 
-  it("lists the same 29 objects the page listed, no more", () => {
+  it("lists the same 34 objects the page listed, no more", () => {
     expect([...ids].sort()).toEqual([...LEGACY_ORDER].sort());
-    expect(ids).toHaveLength(29);
+    expect(ids).toHaveLength(34);
   });
 
   it("tender BOQ lines and WBS items need the Pipeline as well as the tender edition, consents need Marketing as well as their own flag", () => {

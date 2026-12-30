@@ -7,13 +7,14 @@ import type { ImportObjectId, ObjectSpec } from "./types";
 // the module resolver in). Label, icon, description and dependsOn stay with the specs; the module that owns an object
 // stays in OBJECT_FEATURE. Adding an object is one entry here and no screen code (bpmsquarecore 3b, point 4).
 
-export type DwGroupId = "master" | "sales" | "service" | "marketing" | "workforce" | "people";
+export type DwGroupId = "master" | "sales" | "service" | "marketing" | "workforce" | "people" | "logistics";
 
 /** Picker order. A group with no owned object is not drawn. */
 export const DW_GROUPS: { id: DwGroupId; label: string }[] = [
   { id: "master", label: "Master data" },
   { id: "sales", label: "Sales" },
   { id: "service", label: "Service" },
+  { id: "logistics", label: "Logistics" },
   { id: "marketing", label: "Marketing" },
   { id: "workforce", label: "Workforce" },
   { id: "people", label: "People" },
@@ -110,6 +111,23 @@ export const DW_CATALOG: Record<ImportObjectId, DwCatalogEntry> = {
   // ── Service ──
   cases: { label: "Cases", group: "service", modes: ALL, keywords: ["tickets", "repairs", "service cases"] },
   work_orders: { label: "Work Orders", group: "service", modes: ALL, keywords: ["jobs", "field", "workshop"] },
+
+  // ── Logistics ──
+  warehouses: { label: "Warehouses", group: "logistics", modes: ALL, keywords: ["stores", "depots", "godown"], note: "Only a workspace admin can load warehouses." },
+  warehouse_bins: { label: "Warehouse bins", group: "logistics", parent: "warehouses", modes: ALL, keywords: ["bins", "locations", "racks", "shelves"] },
+  stock_opening: {
+    label: "Opening stock", group: "logistics", modes: ["import"], keywords: ["opening balance", "initial stock"],
+    note: "Makes draft adjustments. Open each in Logistics and post it.",
+    modeNote: { export: "What is on hand is exported with Stock on hand.", update: "A draft is edited on its own screen." },
+  },
+  stock_on_hand: {
+    label: "Stock on hand", group: "logistics", modes: ["export"], keywords: ["balances", "inventory report"],
+    modeNote: { import: "Quantities come from postings. Use Opening stock to start.", update: "Quantities change only by posting a document." },
+  },
+  stock_movements: {
+    label: "Stock movements", group: "logistics", modes: ["export"], keywords: ["ledger", "history"],
+    modeNote: { import: "Movements are written by posting documents.", update: "The ledger is never edited. A mistake is reversed." },
+  },
 
   // ── Marketing ──
   abm_programs: {

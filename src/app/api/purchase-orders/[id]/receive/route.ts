@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireTenantUser, getAuthUser } from "@/lib/supabase-server";
 import { logChange } from "@/lib/changeLog";
+import { tenantHasFeature } from "@/lib/tenant";
 
 // The only place qty_on_hand is ever incremented from a purchase order -- one qty_received
 // update per line, plus an adjust_inventory_qty RPC call (ledgered) for any line that's
@@ -30,6 +31,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const { data: allLines } = await supabase.from("purchase_order_lines").select("*").eq("po_id", id);
   const lineById = new Map((allLines ?? []).map((l) => [l.id, l]));
+  // Checked before any line is written: the old stock counter refuses changes while Logistics keeps the stock (LG008).
+  if (receiveLines.some((rl) => lineById.get(rl.line_id)?.inventory_item_id) && await tenantHasFeature(supabase, tenantId, "logistics")) {
+    return NextResponse.json({ error: "Stock is kept in Logistics. Goods receipts against purchase orders come in the next release; book the quantity as an adjustment there." }, { status: 409 });
+  }
   const receivedEntries: { field: string; from: unknown; to: unknown }[] = [];
 
   for (const rl of receiveLines) {

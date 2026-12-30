@@ -1100,6 +1100,18 @@ export type Product = {
   /** Item type key (0133), validated against the tenant's list in config.item_types
    *  (src/lib/products/itemTypes.ts). Null / absent = unclassified. */
   item_type?: string | null;
+  /** Stock fields (0296). Absent while the migration is pending; edited on the product's Stock tab only. */
+  stock_managed?: boolean;
+  barcode?: string | null;
+  track_batch?: boolean;
+  track_serial?: boolean;
+  track_expiry?: boolean;
+  shelf_life_days?: number | null;
+  inspect_on_receipt?: boolean;
+  weight_kg?: number | null;
+  volume_m3?: number | null;
+  reorder_level?: number | null;
+  default_warehouse_id?: string | null;
 };
 
 // ── Coverage (0101) ──────────────────────────────────────────────────────────

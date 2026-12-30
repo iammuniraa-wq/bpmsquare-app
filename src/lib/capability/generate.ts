@@ -63,7 +63,7 @@ type Key = keyof TenantFeatures;
 /** Display names for every module flag. Record<Key,...> makes a new flag a compile error until named. */
 export const MODULE_LABEL: Record<Key, string> = {
   leads: "Leads", pipeline: "Pipeline", amc: "AMC contracts", dispatch: "Dispatch", invoices: "Invoices",
-  partners: "Partners", ai_assistant: "AI assistant", ai_assistant_web: "Assistant web research", db_export: "Data export", purchasing: "Purchase orders and inventory",
+  partners: "Partners", ai_assistant: "AI assistant", ai_assistant_web: "Assistant web research", db_export: "Data export", purchasing: "Purchase orders and inventory", logistics: "Logistics (warehouses and stock)",
   marketing: "Marketing campaigns", change_history: "Change history", outbound_email: "Outbound email",
   business_roles: "Business roles and employees", standard_quotes: "Standard Quotes", gmail_reply_threading: "Gmail reply threading",
   quote_lines_dw: "Quote lines in the Data Workbench", wfm: "Workforce", wfm_projects: "Workforce project costing",
@@ -82,7 +82,7 @@ export const OBJECT_MODULE: Record<PilotObjectType, Key> = {
   account: "accounts", contact: "contacts", asset: "assets", supplier: "suppliers",
   case: "cases", work_order: "work_orders", quote: "quotations", invoice: "invoices",
   purchase_order: "purchasing", inventory: "purchasing", employee: "business_roles", product: "products",
-  project: "wfm_projects", opportunity: "pipeline", rfq: "rfq", estimate: "estimator", process_study: "process_studio", newsletter: "newsletter_studio", abm_program: "abm", abm_target: "abm", abm_member: "abm", standard_quote: "standard_quotes", sales_order: "sales_orders",
+  project: "wfm_projects", opportunity: "pipeline", rfq: "rfq", estimate: "estimator", process_study: "process_studio", newsletter: "newsletter_studio", abm_program: "abm", abm_target: "abm", abm_member: "abm", standard_quote: "standard_quotes", sales_order: "sales_orders", warehouse: "logistics",
 };
 
 /** Limitations that must travel with a connector. The D365 one is the owner's: it stays visible as it is. */

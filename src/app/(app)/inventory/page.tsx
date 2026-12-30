@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { requireFeature } from "@/lib/tenant";
+import { redirect } from "next/navigation";
+import { getTenant, requireFeature } from "@/lib/tenant";
 import { requireTenantUser } from "@/lib/supabase-server";
 import { requireWorkcenterView } from "@/lib/permissions";
 import type { InventoryItem, Supplier } from "@/lib/types";
@@ -18,6 +19,8 @@ export default async function InventoryPage({
 }: {
   searchParams: Promise<{ q?: string; low_stock?: string; sort?: string; dir?: string; page?: string; af?: string } & Record<string, string | undefined>>;
 }) {
+  // Logistics replaces this screen; the permission checks of that one apply there.
+  if ((await getTenant())?.features?.logistics === true) redirect(ROUTES.logisticsStock);
   await requireWorkcenterView("inventory");
   await requireFeature("purchasing");
   const { supabase, tenantId } = await requireTenantUser();

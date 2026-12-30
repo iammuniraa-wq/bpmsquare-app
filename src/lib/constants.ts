@@ -220,6 +220,17 @@ export const ROUTES = {
   fenceProjects: "/fence-projects",
   fenceProjectNew: "/fence-projects/new",
   fenceProject: (id: string) => `/fence-projects/${id}`,
+  logistics: "/logistics",
+  logisticsStock: "/logistics/stock",
+  logisticsJournalNew: "/logistics/stock/adjustments/new",
+  logisticsJournal: (id: string) => `/logistics/stock/adjustments/${id}`,
+  logisticsTransfers: "/logistics/transfers",
+  logisticsTransferNew: "/logistics/transfers/new",
+  logisticsTransfer: (id: string) => `/logistics/transfers/${id}`,
+  logisticsCounts: "/logistics/counts",
+  logisticsCountNew: "/logistics/counts/new",
+  logisticsCount: (id: string) => `/logistics/counts/${id}`,
+  settingsLogistics: "/settings/logistics",
   inventory: "/inventory",
   inventoryNew: "/inventory/new",
   inventoryItem: (id: string) => `/inventory/${id}`,
@@ -278,6 +289,8 @@ export type NavItem = {
   pillar: PillarKey;
   /** If set, item is hidden unless the tenant has this feature enabled. */
   featureKey?: string;
+  /** Hidden when this tenant feature is ON: the screen is replaced by another (Inventory -> Logistics > Stock). */
+  hiddenWhenFeature?: string;
   /** Matches a WorkcenterKey (src/lib/permissions.ts) -- absent on pure
    * expand/collapse toggle rows (Sales/Service/Marketing/Master data), which
    * have no access of their own and are hidden only when every child is. */
@@ -348,6 +361,20 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    group: "LOGISTICS",
+    items: [
+      {
+        label: "Logistics", href: ROUTES.logistics, icon: "▥", pillar: "green",
+        children: [
+          { label: "Overview", href: ROUTES.logistics, icon: "◈", pillar: "green", featureKey: "logistics", workcenterAnyOf: ["logistics_stock", "logistics_inbound", "logistics_outbound"] },
+          { label: "Stock", href: ROUTES.logisticsStock, icon: "▨", pillar: "green", featureKey: "logistics", workcenterKey: "logistics_stock" },
+          { label: "Transfers", href: ROUTES.logisticsTransfers, icon: "⇄", pillar: "green", featureKey: "logistics", workcenterKey: "logistics_stock" },
+          { label: "Counts", href: ROUTES.logisticsCounts, icon: "✓", pillar: "green", featureKey: "logistics", workcenterKey: "logistics_stock" },
+        ],
+      },
+    ],
+  },
+  {
     group: "SERVICE",
     items: [
       {
@@ -412,7 +439,7 @@ export const NAV: NavGroup[] = [
           { label: "Partners",        href: ROUTES.partners,       icon: "⌂", pillar: "green", featureKey: "partners", workcenterKey: "partners" },
           { label: "Suppliers",       href: ROUTES.suppliers,      icon: "◫", pillar: "green", featureKey: "suppliers", workcenterKey: "suppliers" },
           { label: "Products",        href: ROUTES.products,       icon: "▩", pillar: "green", featureKey: "products", workcenterKey: "products" },
-          { label: "Inventory",       href: ROUTES.inventory,      icon: "▨", pillar: "green", featureKey: "purchasing", workcenterKey: "inventory" },
+          { label: "Inventory",       href: ROUTES.inventory,      icon: "▨", pillar: "green", featureKey: "purchasing", workcenterKey: "inventory", hiddenWhenFeature: "logistics" },
           { label: "Assets",          href: ROUTES.assets,         icon: "▧", pillar: "green", featureKey: "assets", workcenterKey: "assets" },
           // Employees ships as part of the Business Roles/Business Users
           // bundle, so it shares that bundle's rollout flag rather than
@@ -621,6 +648,9 @@ export type TenantFeatures = {
   ai_assistant: boolean;
   db_export: boolean;
   purchasing: boolean;
+  // Logistics (0296-0298, docs/design/logistics.md): warehouses, stock ledger, adjustments, transfers, counts. A missing key
+  // reads false, and with it false the old Inventory screens work exactly as before.
+  logistics: boolean;
   marketing: boolean;
   // Rolled out to the demo tenant only for now -- off by default everywhere
   // else (including existing clients) until explicitly turned on per tenant
@@ -1346,6 +1376,15 @@ export type PaymentTermTemplate = { id: string; name: string; milestones: Paymen
 
 // TenantConfig — full shape of tenants.config JSONB column.
 export type TenantConfig = {
+  // Logistics settings (Settings > Logistics). Read through readLogisticsSettings() in src/lib/logistics/settings.ts.
+  logistics?: {
+    stock_owner?: "bpmsquare" | "erp";
+    erp_connector?: "dynamics365" | "sap_s4" | null;
+    default_warehouse_id?: string | null;
+    controller_user_ids?: string[];
+    scrap_approval_value?: number | null;
+    go_live_date?: string | null;
+  };
   entities: TenantEntity[];
   tax: TenantTaxConfig;
   // GCC tender deals (slice 1b): who may approve a bid / no-bid proposal. `approvers` are user ids chosen in Settings ->

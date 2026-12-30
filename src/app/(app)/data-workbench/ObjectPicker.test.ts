@@ -25,7 +25,7 @@ const real = (ids: ImportObjectId[]): PickerEntry[] =>
   ids.map((id) => ({ id, label: id.replace(/_/g, " "), icon: "▣", group: DW_CATALOG[id].group, parent: DW_CATALOG[id].parent, modes: DW_CATALOG[id].modes, keywords: DW_CATALOG[id].keywords }));
 const labelled = (id: ImportObjectId, label: string, e: PickerEntry[]) => e.map((x) => (x.id === id ? { ...x, label } : x));
 
-// An 80-object workspace: today's 28 plus 52 invented ones spread over the six groups, a quarter of them lines.
+// An 80-object workspace: today's 28 plus 52 invented ones spread over the groups, a quarter of them lines.
 function fake80(): PickerEntry[] {
   const out = real(DW_OBJECT_IDS);
   const groups = DW_GROUPS.map((g) => g.id);
@@ -43,11 +43,11 @@ const kinds = (it: PickerItem[], kind: PickerItem["kind"]) => it.filter((x) => x
 describe("the picker at 80 objects", () => {
   const entries = fake80();
 
-  it("has 80 objects and nothing selected shows only the six group headers and the recents", () => {
+  it("has 80 objects and nothing selected shows only the seven group headers and the recents", () => {
     expect(entries).toHaveLength(80);
     const recents = ["accounts", "contacts", "cases", "quotes", "invoices", "users", "assets"];
     const it = items({ entries, recents });
-    expect(kinds(it, "group")).toHaveLength(6);
+    expect(kinds(it, "group")).toHaveLength(7);
     // Five recents at most, and no object row beyond them: every group is closed.
     expect(kinds(it, "object")).toHaveLength(5);
     expect(kinds(it, "group").every((g) => g.kind === "group" && !g.open)).toBe(true);

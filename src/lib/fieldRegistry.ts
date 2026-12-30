@@ -99,7 +99,7 @@ export type PilotObjectType =
   | "account" | "contact" | "asset" | "supplier"
   | "case" | "work_order" | "quote" | "invoice" | "purchase_order" | "inventory"
   | "employee" | "product" | "project" | "opportunity" | "rfq" | "estimate" | "process_study" | "newsletter" | "abm_program" | "abm_target" | "abm_member"
-  | "standard_quote" | "sales_order";
+  | "standard_quote" | "sales_order" | "warehouse";
 
 // ISO 639-1 codes the Newsletter Studio can write in (src/lib/newsletter/types.ts LANGUAGES); duplicated as data
 // here because this registry is imported by client code and must not pull the studio in.
@@ -306,6 +306,20 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
       { key: "address", defaultLabel: "Address", widget: "textarea", defaultSection: "Contact" },
 
       { key: "notes",  defaultLabel: "Notes",  widget: "textarea", defaultSection: "Notes" },
+    ],
+  },
+
+  warehouse: {
+    sections: ["Identity", "Address", "Rules"],
+    fields: [
+      { key: "code", defaultLabel: "Code", widget: "text", defaultSection: "Identity", locked: true },
+      { key: "name", defaultLabel: "Name", widget: "text", defaultSection: "Identity", locked: true },
+      { key: "status", defaultLabel: "Status", widget: "enum", defaultSection: "Identity", enumOptions: [{ value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }] },
+      { key: "address", defaultLabel: "Address", widget: "textarea", defaultSection: "Address" },
+      { key: "city", defaultLabel: "City", widget: "text", defaultSection: "Address" },
+      { key: "country", defaultLabel: "Country", widget: "text", defaultSection: "Address" },
+      { key: "bins_enabled", defaultLabel: "Bins", widget: "checkbox", defaultSection: "Rules" },
+      { key: "allow_negative", defaultLabel: "Negative stock", widget: "checkbox", defaultSection: "Rules" },
     ],
   },
 
@@ -833,7 +847,7 @@ const PILOT_OBJECT_TYPES: readonly PilotObjectType[] = [
   "account", "contact", "asset", "supplier",
   "case", "work_order", "quote", "invoice", "purchase_order", "inventory",
   "employee", "product", "project", "opportunity", "rfq", "estimate", "process_study", "newsletter", "abm_program", "abm_target", "abm_member",
-  "standard_quote", "sales_order",
+  "standard_quote", "sales_order", "warehouse",
 ];
 
 export function isPilotObjectType(objectType: string): objectType is PilotObjectType {

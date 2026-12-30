@@ -15,6 +15,7 @@ import type { ViewableWorkcenters, WorkcenterKey } from "@/lib/workcenters";
 // restricted by a Business Role must not see it.
 /** A row is switched on by its one flag, or (an Overview) by any of several. */
 export function navFeatureOn(item: NavItem, features: Record<string, boolean> | undefined): boolean {
+  if (item.hiddenWhenFeature && features?.[item.hiddenWhenFeature] === true) return false;
   if (item.featureAnyOf?.length) return item.featureAnyOf.some((k) => features?.[k] === true);
   return !item.featureKey || features?.[item.featureKey] === true;
 }
@@ -38,6 +39,7 @@ export function leafAllowed(item: NavItem, features: Record<string, boolean> | u
 export const NAV_GROUP_LABELS: Record<string, string> = {
   "WORKSPACE": "Home",
   "SALES & PROCUREMENT": "Sales",
+  "LOGISTICS": "Logistics",
   "SERVICE": "Service",
   "MARKETING": "Marketing",
   "INTELLIGENCE": "Intelligence",

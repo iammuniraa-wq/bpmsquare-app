@@ -18,6 +18,7 @@ import { requireWorkcenterView } from "@/lib/permissions";
 import { featureForObject } from "@/lib/objectFeatures";
 import { supplierColumnAvailable, withoutSupplierFields } from "@/lib/products/supplier";
 import { DW_CATALOG, DW_OBJECT_IDS, ownedObjectIds, type DwObject } from "@/lib/import/catalog";
+import { STOCK_MOVEMENTS_SPEC, STOCK_ON_HAND_SPEC, STOCK_OPENING_SPEC, WAREHOUSE_BINS_SPEC } from "@/lib/import/logisticsSchema";
 import { recentsKey } from "./recents";
 import { DW_TIPS } from "./tips";
 import type { ImportObjectId, ObjectSpec } from "@/lib/import/types";
@@ -34,6 +35,10 @@ const STATIC_SPECS: Partial<Record<ImportObjectId, ObjectSpec>> = {
   sales_order_lines: SALES_ORDER_LINES_SPEC,
   tender_boq_lines: TENDER_BOQ_LINES_SPEC,
   tender_wbs_items: TENDER_WBS_ITEMS_SPEC,
+  warehouse_bins: WAREHOUSE_BINS_SPEC,
+  stock_opening: STOCK_OPENING_SPEC,
+  stock_on_hand: STOCK_ON_HAND_SPEC,
+  stock_movements: STOCK_MOVEMENTS_SPEC,
 };
 
 export default async function DataWorkbenchPage() {

@@ -37,6 +37,10 @@
       "comment": ""
     },
     {
+      "key": "logistics",
+      "comment": "Logistics (0296-0298, docs/design/logistics.md): warehouses, stock ledger, adjustments, transfers, counts."
+    },
+    {
       "key": "marketing",
       "comment": ""
     },
@@ -808,6 +812,11 @@
     "leads": {
       "status": "live",
       "plain": "Enquiries before they become a customer or a deal, including those that arrive from marketing campaigns.",
+      "rules": []
+    },
+    "logistics": {
+      "status": "live",
+      "plain": "Warehouses and bins, a stock record that is only added to, adjustments, transfers between warehouses and stock counts, with the average cost of each item.",
       "rules": []
     },
     "marketing": {

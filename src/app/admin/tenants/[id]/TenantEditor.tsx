@@ -52,6 +52,7 @@ const FEATURE_LABELS: { key: keyof TenantFeatures; label: string; premium?: bool
   { key: "partners",     label: "Partners",               group: "Sales & Service add-ons" },
   { key: "marketing",    label: "Marketing campaigns",    group: "Sales & Service add-ons" },
   { key: "purchasing",   label: "Inventory & Purchasing", group: "Sales & Service add-ons" },
+  { key: "logistics",    label: "Logistics (warehouse & stock)", group: "Sales & Service add-ons" },
   { key: "rfq",          label: "RFQ (supplier quotations)", group: "Sales & Service add-ons" },
   { key: "estimator",    label: "Project Estimator (templates, bill of materials, work breakdown)", group: "Sales & Service add-ons" },
   { key: "standard_quotes", label: "Standard Quotes",     group: "Sales & Service add-ons" },

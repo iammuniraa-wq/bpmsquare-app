@@ -6,7 +6,7 @@ export type WorkcenterKey =
   | "dashboard" | "accounts" | "contacts" | "quotations" | "standard_quotes" | "sales_orders" | "pipeline" | "contract_projects" | "invoices"
   | "cases" | "amc" | "work_orders" | "dispatch" | "technicians"
   | "marketing" | "marketing_segments" | "leads" | "partners"
-  | "assets" | "suppliers" | "inventory" | "purchase_orders" | "employees"
+  | "assets" | "suppliers" | "inventory" | "logistics_stock" | "logistics_inbound" | "logistics_outbound" | "purchase_orders" | "employees"
   | "reports" | "data_workbench" | "administration" | "wfm" | "products" | "pricing" | "fence_projects" | "rfqs" | "estimates" | "process_studio" | "marketing_newsletters" | "signals" | "marketing_forms" | "abm" | "marketing_journeys" | "marketing_whatsapp" | "marketing_attribution" | "marketing_events" | "inbox" | "crew" | "migration";
 
 export const WORKCENTERS: { key: WorkcenterKey; label: string }[] = [
@@ -40,6 +40,9 @@ export const WORKCENTERS: { key: WorkcenterKey; label: string }[] = [
   { key: "assets", label: "Assets" },
   { key: "suppliers", label: "Suppliers" },
   { key: "inventory", label: "Inventory" },
+  { key: "logistics_stock", label: "Warehouse stock" },
+  { key: "logistics_inbound", label: "Goods receipts" },
+  { key: "logistics_outbound", label: "Deliveries" },
   { key: "products", label: "Products" },
   { key: "purchase_orders", label: "Purchase Orders" },
   { key: "employees", label: "Employees" },

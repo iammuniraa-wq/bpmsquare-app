@@ -12,6 +12,7 @@ import RecordMoreMenu from "@/components/page/RecordMoreMenu";
 import RecordActivity from "@/components/page/RecordActivity";
 import ObjectSections from "@/components/fields/ObjectSections";
 import ProductAvailabilityCard from "./ProductAvailabilityCard";
+import ProductStockCard from "./ProductStockCard";
 import ProductCostSheetCard from "./ProductCostSheetCard";
 import ProductQtyBreaksCard from "./ProductQtyBreaksCard";
 import ProductSupplierPanel from "./ProductSupplierPanel";
@@ -78,6 +79,8 @@ export default async function ProductDetailPage({
   const isKit = canHaveComponents(tenant?.config, product.item_type);
   const bom = await loadBomPageData(supabase, tenantId, product.id, tenant?.config, isKit);
   const canEditBom = canEditWorkcenter(await resolvePermissions(supabase, tenantId, userId, role), "products");
+  // Stock tab: Logistics on, and 0296 applied (the column is on the row).
+  const stockOn = tenant?.features?.logistics === true && "stock_managed" in product;
   // Preferred supplier (0132): no supplier_id key on the row = migration
   // pending, so the picker is not offered at all.
   const supplierOptions = "supplier_id" in product ? await supplierPickerOptions(supabase, tenantId, product.supplier_id) : null;
@@ -171,6 +174,7 @@ export default async function ProductDetailPage({
           ),
         }] : []),
         ...(hasPricingTab ? [{ id: "pricing", label: "Pricing", content: pricingCards }] : []),
+        ...(stockOn ? [{ id: "stock", label: "Stock", content: <ProductStockCard product={product} canEdit={canEditBom} /> }] : []),
         { id: "used-in", label: "Used in", count: bom.used.length, content: <ProductUsedInCard rows={bom.used} /> },
         {
           id: "activity",

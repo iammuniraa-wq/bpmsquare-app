@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireTenantUser } from "@/lib/supabase-server";
+import { tenantHasFeature } from "@/lib/tenant";
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   let supabase, tenantId, userId;
@@ -8,6 +9,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   } catch (e: unknown) {
     const err = e as { status: number; message: string };
     return NextResponse.json({ error: err.message }, { status: err.status });
+  }
+
+  if (await tenantHasFeature(supabase, tenantId, "logistics")) {
+    return NextResponse.json({ error: "Stock is kept in Logistics. Use Logistics > Stock > Adjustments." }, { status: 409 });
   }
 
   const { id } = await params;

@@ -80,6 +80,7 @@ export function explainNav(args: {
   const judge = (item: NavItem, group: string, parent: string | null) => {
     const hiddenBy: HidingLayer[] = [];
     if (item.featureAnyOf?.length ? !item.featureAnyOf.some((k) => features[k as keyof TenantFeatures] === true) : (item.featureKey && features[item.featureKey as keyof TenantFeatures] !== true)) hiddenBy.push("module");
+    if (item.hiddenWhenFeature && features[item.hiddenWhenFeature as keyof TenantFeatures] === true && !hiddenBy.includes("module")) hiddenBy.push("module");
     if (!leafViewable(item, access.viewable)) hiddenBy.push("role");
     if (hiddenHrefs.includes(item.href)) hiddenBy.push("navigation");
     if (item.supervisorOnly && !access.isWfmSupervisor) hiddenBy.push("supervisor");

@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireTenantUser, getAuthUser } from "@/lib/supabase-server";
+import { tenantHasFeature } from "@/lib/tenant";
+import { itemTypeByKey } from "@/lib/products/itemTypes";
 import { insertWithMasterRef } from "@/lib/masterRef";
 import { diffForLog, logChange } from "@/lib/changeLog";
 import { writeHeaderTolerant } from "@/lib/pricing/quoteLineFlags";
@@ -68,6 +70,10 @@ export async function POST(request: NextRequest) {
   const itemType = await checkItemTypeWrite(supabase, tenantId, body.item_type);
   if (!itemType.ok) return NextResponse.json({ error: itemType.message }, { status: 400 });
 
+  // In a Logistics workspace a new item of a stocked type is kept in stock from the start.
+  const stocked = !!itemType.key && await tenantHasFeature(supabase, tenantId, "logistics")
+    && itemTypeByKey((await supabase.from("tenants").select("config").eq("id", tenantId).maybeSingle()).data?.config, itemType.key)?.stocked === true;
+
   const record: Record<string, unknown> = {
     tenant_id: tenantId,
     name: name.trim(),
@@ -83,6 +89,7 @@ export async function POST(request: NextRequest) {
     // Only named when set, so a database without 0132 is never asked for it.
     ...(supplierId ? { supplier_id: supplierId } : {}),
     ...(itemType.key ? { item_type: itemType.key } : {}),
+    ...(stocked ? { stock_managed: true } : {}),
   };
 
   // A pending 0132 drops supplier_id and retries instead of failing the create.

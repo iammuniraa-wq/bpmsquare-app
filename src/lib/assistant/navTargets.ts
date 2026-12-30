@@ -93,6 +93,7 @@ export function screenCatalog(): CatalogEntry[] {
 
   const navGate = (item: NavItem) => (ctx: NavGateCtx): MissingReason | null =>
     item.featureKey && ctx.features[item.featureKey] !== true ? "not_enabled"
+    : item.hiddenWhenFeature && ctx.features[item.hiddenWhenFeature] === true ? "not_enabled"
     : item.adminOnly && !ctx.isAdmin ? "admin_only"
     : item.workcenterKey && !ctx.canView(item.workcenterKey as WorkcenterKey) ? "no_access"
     : item.supervisorOnly && !ctx.isWfmSupervisor ? "no_access"

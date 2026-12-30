@@ -82,6 +82,19 @@ export const OBJECT_FEATURE: Record<string, keyof TenantFeatures | null> = {
   // Inventory is the stock side of Purchasing; it has never had a key of
   // its own, and the nav gates it on `purchasing` too.
   inventory: "purchasing",
+  // Logistics (0296-0298). The stock ledger, its documents and set-up; L1 has no v1 endpoint or list source for them.
+  warehouses: "logistics",
+  warehouse_bins: "logistics",
+  carriers: "logistics",
+  logistics_document_types: "logistics",
+  stock: "logistics",
+  stock_movements: "logistics",
+  "stock-movements": "logistics",
+  stock_journals: "logistics",
+  stock_transfers: "logistics",
+  stock_counts: "logistics",
+  stock_opening: "logistics",
+  stock_on_hand: "logistics",
   invoices: "invoices",
   // Reachable through /api/v1/ask rather than an endpoint of its own, but
   // it is a LIST_SOURCES object, so it needs a module behind it like any

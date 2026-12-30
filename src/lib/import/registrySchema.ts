@@ -58,6 +58,12 @@ export const REGISTRY_OBJECT_TYPE: Record<ImportObjectId, string | null> = {
   tender_boq_lines: null,
   // Static spec (tenderWbsItemsSchema.ts), like tender_boq_lines.
   tender_wbs_items: null,
+  warehouses: "warehouse",
+  // Static specs (logisticsSchema.ts).
+  warehouse_bins: null,
+  stock_opening: null,
+  stock_on_hand: null,
+  stock_movements: null,
 };
 
 export type ReferenceFieldDef = {
@@ -176,6 +182,7 @@ const REQUIRED_KEYS: Partial<Record<ImportObjectId, string[]>> = {
   rfqs: ["title"],
   estimates: ["name"],
   abm_programs: ["name"],
+  warehouses: ["code", "name"],
 };
 
 /** Quote line items — fixed shape, one row per line, never tenant-customizable. */
@@ -255,6 +262,12 @@ const OBJECT_META: Record<ImportObjectId, { label: string; icon: string; descrip
   product_bom_lines: { label: "BOM components", icon: "⊞", description: "", dependsOn: ["products"] },
   // Never read -- static spec (consentsSchema.ts), null in REGISTRY_OBJECT_TYPE.
   consents: { label: "Consents", icon: "✓", description: "", dependsOn: ["contacts"] },
+  warehouses: { label: "Warehouses", icon: "▥", description: "Places stock is kept.", dependsOn: [] },
+  // Never read -- static specs (logisticsSchema.ts).
+  warehouse_bins: { label: "Warehouse bins", icon: "▦", description: "", dependsOn: ["warehouses"] },
+  stock_opening: { label: "Opening stock", icon: "▨", description: "", dependsOn: ["warehouses", "products"] },
+  stock_on_hand: { label: "Stock on hand", icon: "▤", description: "", dependsOn: [] },
+  stock_movements: { label: "Stock movements", icon: "⇅", description: "", dependsOn: [] },
 };
 
 /** The label and description an object has before any spec is built: the picker names objects a workspace does not have, and the catalog test checks labels for clashes. */
