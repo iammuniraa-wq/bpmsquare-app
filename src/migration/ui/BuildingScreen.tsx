@@ -102,7 +102,7 @@ export default function BuildingScreen({ id, onNeedsUpdate }: { id: string; /** 
     }
     const ok = await b.choose(card.id, opt.id, value, detail);
     if (ok) {
-      if (hasEffect(opt, "retry")) afterRun();
+      if (hasEffect(opt, "retry") || hasEffect(opt, "recheck")) afterRun();
       const panel = hasEffect(opt, "open")?.panel;
       if (panel === "connection") panels.open({ kind: "connect", role: connectionRole(pv) });
     }

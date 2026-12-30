@@ -288,6 +288,8 @@ export interface TargetAdapter {
   /** How many records a list holds, without reading them. Some D365 lists (views) answer a count at once but take minutes to give their rows. */
   count?(client: OnlineClient, q: { set: string; company: string | null; filter?: string }): Promise<number | null>;
   records?(client: OnlineClient, q: { set: string; company: string | null; select: string[]; /** An OData filter added to the company one (a list that is per company through its own field). */ filter?: string; /** Filled with D365's own short line when it refuses the list for good. Never holds an address or a secret. */ why?: { message: string | null } }): Promise<Record<string, string>[] | null>;
+  /** Who the connection writes as, which company its session works in, and each company's number sequence for these data types. Read only. */
+  context?(client: OnlineClient, q: { clientId: string | null; companies: string[]; sequences: string[]; sets: string[] }): Promise<ConnectionContext>;
   /** Writes one record of a set-up list at a time through OData. A refusal of D365 comes back as a result; anything else is thrown. */
   writer?: RecordWriter;
   /** Sends the rows of one module step as a Data management package; follow it with `poll`. Only for a step whose data entity is known. */
@@ -295,6 +297,20 @@ export interface TargetAdapter {
   /** The order of the default dimensions in a display value, as the new system writes it. Null when it cannot be read. */
   dimensionOrder?(client: OnlineClient): Promise<DimOrder | null>;
 }
+
+/** What the company check of the building shows (modules/context.ts). */
+export type ConnectionContext = {
+  /** The D365 user the connection writes as; null when it could not be read. */
+  user: string | null;
+  /** The company the connection's session works in; null when it could not be told. */
+  company: string | null;
+  /** How the company was told: the session's own records, or the user's default company. */
+  how: "session" | "user" | null;
+  /** Why the user or the company could not be read, in plain words. */
+  message: string | null;
+  /** By company (upper case), by sequence data type: the sequence code, and whether it takes typed numbers (null: not read). */
+  sequences: Record<string, Record<string, { code: string | null; manual: boolean | null }>>;
+};
 
 export type WriteScope = "co" | "shared" | { companyField: string };
 export type WriteTarget = { set: string; keys: readonly string[]; scope: WriteScope };

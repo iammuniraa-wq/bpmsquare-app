@@ -8,6 +8,7 @@ import { dataEvidence, docAnswers, mayReplace, sourceChip } from "../modules/evi
 import { questionsPrint, READ_SCHEMA, READ_SYSTEM, readPrompt, sectionsOf } from "../modules/ai";
 import { isShared } from "../modules/copy";
 import { exactMapping, fieldsOf, mergeRules } from "../modules/entity";
+import { closeGates, mayRead } from "../modules/gate";
 import { unzip, ZipError } from "../modules/unzip";
 import type { FileRow, ModuleStore } from "../modules/store";
 import type { Answer, ModuleDef, StepDef, StepRow } from "../modules/types";
@@ -236,7 +237,9 @@ async function readData(deps: ApiDeps, p: ProjectRow, store: ModuleStore, name: 
       await files.upload(deps, p.id, step.object, new Request("http://migration.local/upload", { method: "POST", body: form }));
     }
   } else if (step.kind === "entity") {
-    await putEntityRows(store, p.id, def.id, step, name, parsed);
+    // A gated list takes no rows before a person switched it on: the file is listed, its values are not kept.
+    if (await mayRead(store, p.id, def, step)) await putEntityRows(store, p.id, def.id, step, name, parsed);
+    else note = "Not kept: answer the question that switches this item on first.";
   }
   let taken = 0;
   for (const a of dataEvidence(def, step.id, name, parsed.columns, parsed.rows)) if (await keepAnswer(store, p.id, def.id, a, existing, deps.userId)) taken += 1;
@@ -456,6 +459,8 @@ export async function putAnswer(deps: ApiDeps, id: string, moduleText: string | 
   if (b.value === null) await store.deleteAnswer(p.id, def.id, key);
   else await store.saveAnswer(p.id, def.id, { key, value: oneOf(b.value, q.label, q.options as [string, ...string[]]), source: { kind: "user" } }, deps.userId);
   await deps.audit({ id: p.id, label: p.name, action: "update", note: `${def.label}: answered "${q.label}"` });
+  // An answer that switches a gated list off takes away what was read of it.
+  for (const gone of await closeGates(store, p.id, [def])) await deps.audit({ id: p.id, label: p.name, action: "update", note: `${def.label}: deleted what was read of ${def.steps.find((s) => `${def.id}:${s.id}` === gone)?.label ?? gone}` });
   return getModule(deps, p.id, def.id);
 }
 

@@ -64,6 +64,8 @@ export interface ModuleStore {
   putSource(projectId: string, module: string, step: string, p: { rows: EvidenceRow[] | null; count: number }): Promise<void>;
   /** What one target company holds, under `key` ("test:NEW1"). Above THERE_ROW_CAP only the count is kept. */
   putThere(projectId: string, module: string, step: string, key: string, rows: EvidenceRow[]): Promise<void>;
+  /** Everything read of an item goes away: the source company's records and what each target company held. */
+  clearEvidence(projectId: string, module: string, step: string): Promise<void>;
   /** The card decisions and the cards put off, oldest first. */
   decisions(projectId: string): Promise<StoredDecision[]>;
   /** Replaces the row of this key; clears "later". */
@@ -191,6 +193,11 @@ export function memoryModuleStore(base: Store, now: () => Date = () => new Date(
       const old = evidence.get(k(projectId, module, step)) ?? blankEvidence();
       const at = now().toISOString();
       evidence.set(k(projectId, module, step), { ...old, there: { ...old.there, [key]: { at, count: rows.length, rows: rows.length > THERE_ROW_CAP ? null : clone(rows) } }, there_at: at });
+    },
+    async clearEvidence(projectId, module, step) {
+      await owned(projectId);
+      needs0287();
+      evidence.delete(k(projectId, module, step));
     },
     async decisions(projectId) {
       await owned(projectId);

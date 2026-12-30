@@ -36,6 +36,10 @@ export type RState = JobState & {
   module?: string; step?: string; phase?: string; company?: string;
   /** evidence jobs of a by-hand item: its id. */
   item?: string;
+  /** The evidence job that reads who the connection writes as and in which company (modules/context.ts). */
+  context?: true;
+  /** The context job: what D365 answered so far, by request, so the next step goes on from there. `{ s }` is a refusal's status. */
+  answers?: Record<string, unknown | { s: number }>;
   /** evidence jobs: which of the entity's names is tried now. */
   alt?: number;
   /** item jobs: the keys still to send, in order, and how many are done. */

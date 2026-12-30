@@ -87,6 +87,47 @@ describe("records that belong to a record of another item", () => {
   });
 });
 
+describe("rules that hang on an answer", () => {
+  const rows = ["A", "B", "C", "D", "E"].map((Code) => ({ Code, Name: `N${Code}`, Series: "S" }));
+  const answers = (a: Record<string, string>) => (k: string): string | null => a[k] ?? null;
+  it("leaves a field out only for the answers it names, and while the question is open when it says so", () => {
+    const rule = step({ rules: [{ question: "tax", is: ["Hold"], unanswered: true, notCopied: ["^Series$"] }] });
+    expect(planOf(base({ step: rule, answer: answers({ tax: "Hold" }) }, { source: rows })).rows[0].Series).toBeUndefined();
+    expect(planOf(base({ step: rule, answer: answers({}) }, { source: rows })).rows[0].Series).toBeUndefined();
+    expect(planOf(base({ step: rule, answer: answers({ tax: "Keep" }) }, { source: rows })).rows[0].Series).toBe("S");
+    const open = step({ rules: [{ question: "tax", is: ["Hold"], notCopied: ["^Series$"] }] });
+    expect(planOf(base({ step: open, answer: answers({}) }, { source: rows })).rows[0].Series).toBe("S");
+  });
+  it("keeps only the records another item names: 2 of 5", () => {
+    const rule = step({ rules: [{ question: "which", is: ["Named"], onlyNamedBy: [{ item: "o:a", field: "Vendor" }] }] });
+    const known = (item: string, field: string | null) => (item === "o:a" && field === "Vendor" ? new Set(["b", "D"]) : null);
+    const p = planOf(base({ step: rule, answer: answers({ which: "Named" }), known }, { source: rows }));
+    expect(p.rows.map((r) => r.Code)).toEqual(["B", "D"]);
+    expect(p.leftOut).toBe(3);
+    expect(planOf(base({ step: rule, answer: answers({ which: "All" }), known }, { source: rows })).rows).toHaveLength(5);
+  });
+  it("plans no record when the item that names them is not read, and says so", () => {
+    const rule = step({ rules: [{ question: "which", is: ["Named"], onlyNamedBy: [{ item: "o:a", field: "Vendor" }] }] });
+    const p = planOf(base({ step: rule, answer: answers({ which: "Named" }), known: () => null }, { source: rows }));
+    expect(p.rows).toEqual([]);
+    expect(p.problems.map((x) => x.kind)).toEqual(["waits"]);
+  });
+  it("sends a follower only with an owner that is kept", () => {
+    const follower = step({ follows: { field: "Code", item: "o:owner" } });
+    const known = (item: string) => (item === "o:owner" ? new Set(["A", "C"]) : null);
+    expect(planOf(base({ step: follower, known }, { source: rows })).rows).toHaveLength(5);
+    const p = planOf(base({ step: follower, known, chainFiltered: true }, { source: rows }));
+    expect(p.rows.map((r) => r.Code)).toEqual(["A", "C"]);
+  });
+  it("shows a masked value of a problem only by its last characters", () => {
+    const masked = step({ masked: ["^Name$"] });
+    const p = planOf(base({ step: masked }, { source: [{ Code: "A", Name: "GB29NWBK60161331926819", Series: "" }] }));
+    const long = p.problems.find((x) => x.kind === "long")!;
+    expect(long.value).toBe("•••• 6819");
+    expect(long.message).not.toContain("GB29");
+  });
+});
+
 describe("helpers", () => {
   it("cuts at a whole word", () => expect(cutAtWord("alpha beta gamma", 12)).toBe("alpha beta"));
   it("retargets a prefix or a whole word", () => {

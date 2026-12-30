@@ -23,6 +23,7 @@ export type EntitySpec = {
   prefill?: PrefillRow[]; tip?: string; journal?: true; splits?: true; cutover?: boolean; keyMax?: number; updateOnly?: true; leaveOut?: EntityDef["leaveOut"]; openOnly?: string;
   personal?: true;
   mayBeEmpty?: EntityDef["mayBeEmpty"]; accounts?: EntityDef["accounts"]; notCopied?: string[]; held?: true;
+  rules?: EntityDef["rules"]; masked?: string[]; readWhenOn?: true; numbered?: EntityDef["numbered"];
 };
 
 /** One entity step. Key and required fields are the ones the facts file names; the full list is read from D365 by the reading job. */
@@ -40,6 +41,7 @@ export function entityStep(s: EntitySpec): StepDef {
     ...(s.refs ? { refs: s.refs } : {}), ...(s.follows ? { follows: s.follows } : {}), ...(s.lines ? { lines: s.lines } : {}), ...(s.prefill ? { prefill: s.prefill } : {}), ...(s.journal ? { journal: true as const } : {}), ...(s.splits ? { splits: true as const } : {}), ...(s.updateOnly ? { updateOnly: true as const } : {}), ...(s.leaveOut ? { leaveOut: s.leaveOut } : {}), ...(s.openOnly ? { openOnly: s.openOnly } : {}),
     ...(s.personal ? { personal: true as const } : {}),
     ...(s.mayBeEmpty ? { mayBeEmpty: s.mayBeEmpty } : {}), ...(s.accounts ? { accounts: s.accounts } : {}), ...(s.notCopied ? { notCopied: s.notCopied } : {}), ...(s.held ? { held: true as const } : {}),
+    ...(s.rules ? { rules: s.rules } : {}), ...(s.masked ? { masked: s.masked } : {}), ...(s.readWhenOn ? { readWhenOn: true as const } : {}), ...(s.numbered ? { numbered: s.numbered } : {}),
   };
   return {
     id: s.id, kind: "entity", label: s.label, group: s.group, part: s.part, on: s.on, section: s.section, floor: s.floor, after: s.after, signals: s.signals, ...(s.tip ? { tip: s.tip } : {}), ...(s.cutover ? { cutover: true } : {}), entity,

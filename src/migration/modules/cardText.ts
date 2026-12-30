@@ -86,6 +86,7 @@ export const fixText = {
   per_company_empty: (field: string, company: string): Words => W(`${company} has no such ${field.toLowerCase()}. Leave it empty?`, `Nothing is made in ${company} for it. It can be filled in D365 later.`),
   account: (n: number, item: string, field: string): Words => W(`${n} ${item.toLowerCase()}: ${field.toLowerCase()} not in the account map. Add them to it?`, "An old account is never sent. Look inside for each line and its group."),
   ref: (n: number, item: string, ref: string): Words => W(`${n} ${item.toLowerCase()} use ${ref.toLowerCase()} that are not in the plan. Bring those too?`, `D365 refuses a record whose ${ref.toLowerCase()} does not exist yet.`),
+  waits: (item: string, by: string): Words => W(`${item} wait for ${by.toLowerCase()} to be read. Read D365 now?`, `Only the records that ${by.toLowerCase()} name go. Until they are read, none goes.`),
   unmapped: (n: number, item: string): Words => W(`${n} ${item.toLowerCase()} belong to no company. Put them in every company?`, "Their value was not matched to a company. Nothing is left out unless you choose it."),
   cut: (max: number): string => label(`Cut at ${max} characters`),
   leaveEmpty: label("Leave it empty"),
@@ -104,6 +105,23 @@ export const sharedText = {
 
 export const handText = {
   list: (n: number): Words => W(`${many(n, "thing")} to set by hand in D365.`, "D365 has no list the cockpit can write for these. Tick each one when it is done."),
+};
+
+export const contextText = {
+  same: (company: string): Words => W(`D365 numbers what goes to ${company} from ${company}. Go on?`, "The connection works in the company it writes to. Look inside for the user and the number sequences."),
+  differs: (at: string, company: string): Words =>
+    W(`The connection works in ${at}, not ${company}. Numbers could come from ${at}.`, `D365 takes a new number from the sequence of the company it works in. Ask an admin to make ${company} the user's default company, then read again.`),
+  unknown: (company: string, reason: string): Words => W(`Check in D365 which company the connection works in before ${company}.`, `${reason} Look in System administration > Users, at the user of the connection.`),
+  yes: label("Yes, go on"),
+  again: label("Read it again"),
+  accept: label("Go on anyway: I know why"),
+  checked: label("I checked it in D365"),
+  user: "D365 user",
+  works: "Works in company",
+  target: "Writes to",
+  notRead: "not read",
+  sequence: (what: string): string => `Number sequence: ${what}`,
+  manual: (m: boolean | null): string => (m === null ? "not read" : m ? "manual numbers allowed" : "no manual numbers"),
 };
 
 export const flowText = {

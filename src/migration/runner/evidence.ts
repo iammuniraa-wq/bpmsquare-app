@@ -6,6 +6,8 @@ import { MODULES } from "../modules/defs";
 import { defsFor } from "../modules/copyDefs";
 import { fieldsOf } from "../modules/entity";
 import { assistItems, evaluate, type CompanyRows } from "../modules/assist";
+import { numberedItems, type ContextFacts } from "../modules/context";
+import { gated, mayRead } from "../modules/gate";
 import { plainError } from "../modules/refusals";
 import { floorAvailable, floorOf, floorRank, FLOOR_BY_ID } from "../modules/floors";
 import type { ModuleStore } from "../modules/store";
@@ -64,6 +66,7 @@ export async function evidenceStep(t: Tick, job: JobRow): Promise<StepResult> {
 async function readStep(t: Tick, job: JobRow): Promise<StepResult> {
   const store = modulesOf(t);
   const state: RState = job.state ?? {};
+  if (state.context) return contextStep(t, store, state);
   const def = defsFor(t.project).find((m) => m.id === state.module);
   const step = def?.steps.find((s) => s.id === state.step);
   if (def && step?.kind === "manual" && state.item) return assistStep(t, store, def, step, state);
@@ -76,6 +79,11 @@ async function readStep(t: Tick, job: JobRow): Promise<StepResult> {
     return { done: true };
   };
   const next = (to: (typeof PHASES)[number]): StepResult => ({ done: false, state: { ...state, phase: to } });
+  // A list a person has not switched on is not even read: nothing of it reaches the store, and what an earlier answer let in goes.
+  if (gated(step) && !(await mayRead(store, t.project.id, def, step))) {
+    await store.clearEvidence(t.project.id, def.id, step.id);
+    return finish(true, null);
+  }
   if ((state.cut ?? 0) >= MAX_CUTS) {
     await markList(store, t.project.id, def.id, step.id, { found: false, message: CUT_LINE, at: now });
     return finish(false, CUT_LINE);
@@ -250,6 +258,79 @@ async function assistStep(t: Tick, store: ModuleStore, def: ModuleDef, step: Ext
   return { done: true };
 }
 
+// Lists that every company has records in, to tell which company the session works in when no numbered list has a record there.
+const COMPANY_LISTS = ["PaymentTerms", "CustomerPaymentMethods", "VendorPaymentMethods"];
+
+/** Reads who the connection writes as, the company its session works in, and each target company's sequences for the numbered items. Never writes. */
+const ASKED = new Error("asked");
+const MAX_CONTEXT_ASKS = 80;
+
+/**
+ * A client that sends one request per step and answers the rest from what earlier steps were told: the context read is replayed from the start each
+ * step, so no step waits on the pacer and none runs long. It only reads: anything other than a GET is refused before it leaves.
+ */
+function oneAsk(real: OnlineClient, answers: Record<string, unknown>): OnlineClient {
+  let asked = false;
+  const refuse = (): never => { throw new StepError("The company check only reads", "plan"); };
+  return {
+    product: real.product, base: real.base,
+    get: async <T>(path: string): Promise<T> => {
+      if (path in answers) {
+        const a = answers[path] as { s?: number } | null;
+        if (a && typeof a === "object" && typeof a.s === "number" && Object.keys(a).length === 1) throw new OnlineError("D365 did not give this list.", a.s);
+        return a as T;
+      }
+      if (asked) throw ASKED;
+      asked = true;
+      try {
+        const got = await real.get<T>(path);
+        answers[path] = got;
+        return got;
+      } catch (e) {
+        if (e instanceof OnlineError && !e.retryable && e.status !== 429) answers[path] = { s: e.status };
+        throw e;
+      }
+    },
+    post: async () => refuse(), patch: async () => refuse(), putBytes: async () => refuse(), getBytes: async () => refuse(),
+  };
+}
+
+async function contextStep(t: Tick, store: ModuleStore, state: RState): Promise<StepResult> {
+  const p = t.project;
+  const adapter = t.deps.targets[p.target_type];
+  const now = t.deps.now().toISOString();
+  const role: SystemRole = systemOf(p) === "live" ? "target_live" : "target_test";
+  const numbered = numberedItems(defsFor(p));
+  const codes = p.options.copy_targets?.length ? p.options.copy_targets.map((c) => c.code) : (await t.store.companies(p.id)).filter((c) => c.mode !== "skip").map((c) => c.new_code);
+  const system = (await t.store.systems(p.id)).find((s) => s.role === role);
+  const save = async (facts: ContextFacts): Promise<StepResult> => {
+    const row = (await store.steps(p.id, BUILD)).find((r) => r.step === CHECK);
+    await store.saveStep(p.id, BUILD, CHECK, { extra: { ...(row?.extra ?? {}), context: facts } });
+    await touchReading(store, p.id, (r) => ({ ...r, done: r.done + 1 }), now);
+    return { done: true };
+  };
+  const blank = (message: string): ContextFacts => ({ at: now, system: systemOf(p), user: null, company: null, how: null, message, sequences: {} });
+  if (!adapter.context) return save(blank("This new system cannot tell it."));
+  const answers = { ...(state.answers ?? {}) };
+  if (Object.keys(answers).length >= MAX_CONTEXT_ASKS) return save(blank(CUT_LINE));
+  try {
+    // The small set-up lists come first: one of them has a record in nearly every company, so the session's company is found in a request or two.
+    const sets = [...new Set([...COMPANY_LISTS, ...numbered.flatMap((n) => (n.set ? [n.set] : []))])];
+    const client = oneAsk(await clientOf(t, role), answers);
+    const read = await adapter.context(client, { clientId: system?.config.client_id ?? null, companies: codes, sequences: [...new Set(numbered.map((n) => n.sequence))], sets });
+    return save({ at: now, system: systemOf(p), ...read });
+  } catch (e) {
+    if (e === ASKED) return { done: false, state: { ...state, answers } };
+    if (e instanceof OnlineError && e.status === 429) {
+      const wait = e.retryAfter ?? DEFAULT_WAIT_S;
+      await touchReading(store, p.id, (r) => ({ ...r, waiting_until: new Date(t.deps.now().getTime() + wait * 1000).toISOString() }), now);
+      return { done: false, state, waitMs: wait * 1000 };
+    }
+    if (!unreadable(e)) throw e;
+    return save(blank(refusedLine(e.message.slice(0, 200))));
+  }
+}
+
 /** The list of the item a "refs" check points at, and the field that holds its key. */
 function refItem(p: ProjectRow, id: string): { list: { set: string; scope: ReturnType<typeof scopeOf>; select: string[] }; key: string } | null {
   const [module, step] = id.split(":");
@@ -300,12 +381,29 @@ export function readingItems(defs: readonly ModuleDef[] = MODULES, floors?: read
   return out.sort((a, b) => a.rank - b.rank || a.order - b.order).map(({ module, step, item }) => ({ module, step, ...(item ? { item } : {}) }));
 }
 
+const contextJob = (project: ProjectRow): NewJob => ({ project_id: project.id, kind: "evidence", worker: "server", state: { module: BUILD, step: "context", context: true } as RState });
+
+/** A reading of these floors holds an item D365 numbers: who the connection writes as is read with it. */
+function readsContext(defs: readonly ModuleDef[], floors?: readonly string[]): boolean {
+  return defs.filter((d) => d.available).some((d) => d.steps.some((s) => s.kind === "entity" && !!s.entity.numbered && floorAvailable(FLOOR_BY_ID[floorOf(s, d.id)], defs) && (!floors || floors.includes(floorOf(s, d.id)))));
+}
+
+/** Reads only who the connection writes as and in which company: the "read again" of the company check. */
+export async function planContextRead(store: Store, modules: ModuleStore, project: ProjectRow, at: string): Promise<void> {
+  const open = (await store.jobs(project.id, { status: ["queued", "leased"] })).filter((j) => j.kind === "evidence" && (j.state as RState | null)?.context);
+  for (const j of open) await store.finishJob(j.id, { status: "stopped" });
+  await touchReading(modules, project.id, (r) => ({ ...r, lists: r.lists + 1 }), at);
+  await store.addJobs([contextJob(project)]);
+}
+
 /** Plans the jobs of a reading: every list, bottom floor first. Whatever is still waiting of an earlier reading stops. `again` also reads the field lists once more. */
 export async function planReading(store: Store, modules: ModuleStore, project: ProjectRow, o: { again?: boolean; at: string; defs?: readonly ModuleDef[]; floors?: readonly string[] }): Promise<number> {
   const open = (await store.jobs(project.id, { status: ["queued", "leased"] })).filter((j) => j.kind === "evidence");
   for (const j of open) await store.finishJob(j.id, { status: "stopped" });
-  const items = readingItems(o.defs ?? defsFor(project), o.floors);
+  const defs = o.defs ?? defsFor(project);
+  const items = readingItems(defs, o.floors);
   const jobs: NewJob[] = items.map((i) => ({ project_id: project.id, kind: "evidence", worker: "server", state: { module: i.module, step: i.step, ...(i.item ? { item: i.item } : {}), phase: "fields", ...(o.again ? { reset: true } : {}) } as RState }));
+  if (readsContext(defs, o.floors)) jobs.push(contextJob(project));
   await touchReading(modules, project.id, () => ({ at: o.at, lists: jobs.length, done: 0, waiting_until: null, failed: 0, message: null }), o.at);
   if (jobs.length) await store.addJobs(jobs);
   return jobs.length;

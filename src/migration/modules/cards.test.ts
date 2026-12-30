@@ -64,7 +64,7 @@ describe("cardsOf", () => {
 
   it("asks exactly the cards of the split", () => {
     const ids = cardsOf(fixture()).map((c) => c.id).filter((i) => !i.startsWith("same:") || i === "same:build:all");
-    expect(ids.sort()).toEqual(["decide:ar:openonly", "decide:ar:pp", "decide:gl:history", "decide:gl:interco", "decide:fa:scope", "decide:gl:ledger:NEW2", "decide:hr:scope", "decide:inv:scope", "decide:pma:opening", "decide:pma:posting", "decide:pma:revrec", "decide:wf:scope", "same:build:all", "split:ar:cust"].sort());
+    expect(ids.sort()).toEqual(["decide:ap:posting", "decide:ap:tax", "decide:ap:vendors", "decide:ar:openonly", "decide:ar:pp", "decide:gl:history", "decide:gl:interco", "decide:fa:scope", "decide:gl:ledger:NEW2", "decide:hr:scope", "decide:inv:scope", "decide:pma:opening", "decide:pma:posting", "decide:pma:revrec", "decide:wf:scope", "same:build:all", "split:ar:cust"].sort());
   });
   it("never writes the 11 journal names only the target has", () => {
     const v = buildPicture(fixture()).items.find((i) => i.id === "gl:jn" && i.company === "NEW1")!;

@@ -84,6 +84,8 @@ const steps: StepDef[] = [
   item(ASSETS, {
     id: "asset", label: "Fixed assets", entity: "FixedAsset", alt: ["AssetFixedAssetV2"], set: "FixedAssets", on: "assets", after: ["fa:grp", "fa:gbs", "fa:loc", "fa:cond"], notCopied: [...NO_VALUES, ...BRAZIL],
     refs: [{ field: "AssetLocationId", item: "fa:loc" }, { field: "AssetConditionId", item: "fa:cond" }],
+    // UNVERIFIED: the data type name of the fixed asset number sequence.
+    numbered: { sequence: "AssetId", label: "Fixed asset number" },
   }),
   item(ASSETS, {
     id: "abook", label: "Books of each asset", entity: "FixedAssetBookV2", set: "FixedAssetBooksV2", keys: ["FixedAssetNumber", "BookId"], verified: FA_READ, on: "assets",

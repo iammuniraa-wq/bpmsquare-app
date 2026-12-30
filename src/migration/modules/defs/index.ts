@@ -1,4 +1,5 @@
 import { MODULE_IDS, type ModuleDef, type ModuleId } from "../types";
+import { AP_MODULE } from "./ap";
 import { AR_MODULE } from "./ar";
 import { FA_MODULE } from "./fa";
 import { GL_MODULE } from "./gl";
@@ -16,7 +17,7 @@ export const MODULES: readonly ModuleDef[] = [
   INV_MODULE,
   HR_MODULE,
   FA_MODULE,
-  planned("ap", "Accounts payable", "5", "accounts payable, vendors, vendor invoices, payments"),
+  AP_MODULE,
   AR_MODULE,
   PMA_MODULE,
   planned("cash", "Cash and bank", "7", "cash and bank, bank accounts, reconciliation, cheques"),

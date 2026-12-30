@@ -6,7 +6,8 @@ import type { ModuleId, SourceKind } from "./types";
 export type Start = "copy" | "fresh" | "move";
 
 export type CardRule =
-  | "setup" | "same" | "confirm" | "disagree" | "decide" | "gap" | "split" | "fix" | "differs" | "shared" | "refusal" | "hand" | "signoff" | "next" | "done" | "reread" | "finished";
+  | "setup" | "same" | "confirm" | "disagree" | "decide" | "gap" | "split" | "fix" | "differs" | "shared" | "refusal" | "hand" | "signoff" | "next" | "done" | "reread" | "finished"
+  | "context";
 
 export type Effect =
   | { do: "answer"; module: ModuleId; key: string; value: string }
@@ -30,7 +31,11 @@ export type Effect =
   | { do: "open"; panel: "item"; item: string }
   /** "I do these later": the card is answered, nothing else changes. */
   | { do: "later" }
-  | { do: "read" } | { do: "sign" } | { do: "company"; code: string };
+  | { do: "read" } | { do: "sign" } | { do: "company"; code: string }
+  /** A person saw what the card showed and goes on. Changes no record. */
+  | { do: "ack" }
+  /** Reads again who the connection writes as and in which company. Read only; stores no answer. */
+  | { do: "recheck" };
 
 export type Option = {
   /** Stable inside the card: "yes", "doc", "d365", "o1". For a `decide` card it is the answer itself. */

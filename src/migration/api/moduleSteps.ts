@@ -1,6 +1,8 @@
 import type { Canonical, FieldRule, ObjectId, ProjectRow, RecordRow, Scalar } from "../contract";
 import { OBJECT_BY_ID } from "../model/objects";
 import { profileColumns } from "../ai/profile";
+import { mayRead } from "../modules/gate";
+import { hasMasked, maskRow } from "../modules/mask";
 import { buildPrompt, SCHEMA, SYSTEM } from "../ai/prompt";
 import { rulesFrom, toProposal } from "../ai/proposal";
 import { toCsv } from "../targets/fo/files";
@@ -18,6 +20,9 @@ import { ApiError, list, readJson, str } from "./http";
 import { assertChangeable, changed } from "./guard";
 import * as files from "./files";
 import { contextOf, moduleOf, putEntityRows, stepOf } from "./modules";
+
+const NOT_EXPORTED = "Bank details are not exported";
+const CLOSED = "Answer the question that switches this item on first";
 
 // The steps of a module. A step that has an object of its own (customers, customer groups, open invoices) works through that object's screens;
 // every other step is an "entity step": its template, mapping and check are made from the entity's field list.
@@ -145,7 +150,7 @@ export async function getStep(deps: ApiDeps, id: string, moduleText: string | un
     detail.prefill = prefillRows(step, ctx).length;
     detail.file = row?.file_name ? { name: row.file_name, rows: row.row_count, columns: row.columns } : null;
     detail.proposal = row?.proposal ? { items: row.proposal.items.filter((i) => i.kind !== "keep"), note: row.proposal.note } : null;
-    if (row?.file_name && row.mapping.length) detail.preview = mapAndCheck(fields, row.mapping, (await store.rows(p.id, def.id, step.id)).slice(0, 5)).out.slice(0, 5) as Record<string, Scalar>[];
+    if (row?.file_name && row.mapping.length) detail.preview = (mapAndCheck(fields, row.mapping, (await store.rows(p.id, def.id, step.id)).slice(0, 5)).out.slice(0, 5) as Record<string, Scalar>[]).map((r) => maskRow(step, r));
     const confirmed = step.propose ? !!row?.extra.posting?.confirmed || !row?.extra.posting : true;
     detail.can_approve = !!row?.file_name && !!row.mapping.length && !!row.checked && row.checked.problems === 0 && row.checked.ready > 0 && confirmed && row.status !== "done";
     detail.why_not = detail.can_approve || row?.status === "done" ? null : status.blocked ?? (!row?.file_name ? "Add a file first" : !row.mapping.length ? "Map the columns first" : !row.checked ? "Check the file first" : row.checked.problems ? "Fix the rows with problems and upload again" : !confirmed ? "Confirm the proposal first" : null);
@@ -187,6 +192,7 @@ export async function template(deps: ApiDeps, id: string, moduleText: string | u
   const { p, def, store, step } = await base(deps, id, moduleText, stepText);
   if (step.kind === "object") return files.template(deps, p.id, step.object);
   const e = entityStep(step);
+  if (hasMasked(e)) throw new ApiError(422, NOT_EXPORTED);
   const ctx = await contextOf(deps, p, def, store);
   const bytes = await entityTemplate(e, fieldsOf(e, ctx.rows.get(step.id)?.model ?? null), prefillRows(e, ctx));
   return new Response(bytes as BodyInit, { headers: { "content-type": XLSX, "content-disposition": `attachment; filename="${def.id}-${step.id}-template.xlsx"`, "cache-control": "no-store" } });
@@ -196,6 +202,7 @@ export async function stepFile(deps: ApiDeps, id: string, moduleText: string | u
   const { p, def, store, step } = await base(deps, id, moduleText, stepText);
   const e = entityStep(step);
   await assertChangeable(deps.store, p);
+  if (!(await mayRead(store, p.id, def, step))) throw new ApiError(422, CLOSED);
   let form: FormData;
   try {
     form = await request.formData();
@@ -261,7 +268,10 @@ export async function propose(deps: ApiDeps, id: string, moduleText: string | un
   if (!row || !rows.length) throw new ApiError(422, "Add a file first: there are no columns yet");
   const fields = fieldsOf(e, row.model);
   const odef = entityDef(e, fields);
-  const { profiles, empty } = profileColumns(row.columns, rows.slice(0, 500));
+  const profiled = profileColumns(row.columns, rows.slice(0, 500));
+  const empty = profiled.empty;
+  // A personal item gives the AI its column names and counts only, never a value.
+  const profiles = e.entity.personal ? profiled.profiles.map((x) => ({ ...x, samples: [], values: null, shapes: [] })) : profiled.profiles;
   const answer = await deps.ai({
     system: SYSTEM,
     prompt: buildPrompt({ def: odef, targetName: (f) => f, entity: e.entity.name, model: null, profiles, rows: rows.length, current: row.mapping.filter((r) => r.source).map((r) => ({ field: r.field, source: r.source as string })) }),
@@ -347,6 +357,7 @@ export async function tick(deps: ApiDeps, id: string, moduleText: string | undef
 export async function dataFile(deps: ApiDeps, id: string, moduleText: string | undefined, stepText: string | undefined): Promise<Response> {
   const { p, def, store, step } = await base(deps, id, moduleText, stepText);
   const e = entityStep(step);
+  if (hasMasked(e)) throw new ApiError(422, NOT_EXPORTED);
   const row = await store.step(p.id, def.id, step.id);
   if (!row?.file_name || !row.mapping.length) throw new ApiError(422, "Map the columns first");
   const r = mapAndCheck(fieldsOf(e, row.model), row.mapping, await store.rows(p.id, def.id, step.id));
