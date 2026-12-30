@@ -12,8 +12,9 @@ export type ZatcaEnvironmentInfo = {
   isTest: boolean;
 };
 
-// UNVERIFIED until S0 (design 3.1, 14 #2 and #3): base URLs and template names come from third-party sources that agree
-// with each other; the official PDFs show them only in screenshots. Change them here and nowhere else.
+// Sandbox: base URL from ZATCA's OpenAPI files, template name accepted live (S0 issued a compliance CSID for it).
+// Simulation and production are still UNVERIFIED (third-party sources that agree with each other; the official PDFs show
+// them only in screenshots) and are settled at the first Simulation onboarding. Change them here and nowhere else.
 export const ZATCA_ENV: Record<ZatcaEnvironment, ZatcaEnvironmentInfo> = {
   sandbox: {
     baseUrl: "https://gw-fatoora.zatca.gov.sa/e-invoicing/developer-portal",

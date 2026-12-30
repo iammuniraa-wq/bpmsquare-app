@@ -11,7 +11,7 @@ describe("UNVERIFIED register", () => {
     }
   });
 
-  it("UNVERIFIED until S0: environment base URLs and CSR template names", () => {
+  it("environment base URLs and CSR template names (sandbox settled by S0; simulation and production UNVERIFIED until onboarding)", () => {
     expect(ZATCA_ENV.sandbox.baseUrl).toBe("https://gw-fatoora.zatca.gov.sa/e-invoicing/developer-portal");
     expect(ZATCA_ENV.simulation.baseUrl).toBe("https://gw-fatoora.zatca.gov.sa/e-invoicing/simulation");
     expect(ZATCA_ENV.production.baseUrl).toBe("https://gw-fatoora.zatca.gov.sa/e-invoicing/core");
