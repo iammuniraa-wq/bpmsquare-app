@@ -423,8 +423,9 @@ async function sendProduct(c: Ctx, pl: ProductPlan): Promise<boolean> {
   if (runUpdate) {
     const upd = { ...pl.item.update! };
     delete upd.dataAreaId;
+    // Without cross-company F&O looks for the key in the user's default company only, so an item made in another one is "not found".
     try {
-      await c.client.requestRaw("PATCH", keyPath(E.item_update.entity_set, { dataAreaId: area, ItemNumber: pl.itemNumber }), { body: upd, headers: { "If-Match": "*" } });
+      await c.client.requestRaw("PATCH", keyPath(E.item_update.entity_set, { dataAreaId: area, ItemNumber: pl.itemNumber }), { query: { "cross-company": "true" }, body: upd, headers: { "If-Match": "*" } });
     } catch (e) { return failStep("item_update", pl.itemNumber, e); }
     note(c, pl, "item_update", pl.itemNumber, "created");
   }
