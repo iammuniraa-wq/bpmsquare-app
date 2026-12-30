@@ -232,8 +232,8 @@ export default function InvoicePrintKsa({ invoice, lines, payments, companyInfo 
         )}
         <div style={{ fontSize: 10.5, color: muted, lineHeight: 1.5, minWidth: 0 }}>
           {ksa.testDocument && <div style={{ fontWeight: 700, color: "#b45309" }}>TEST / <span dir="rtl" lang="ar">تجريبي</span></div>}
-          <div>{PRINT_LABELS.qrNotice.en}</div>
-          <div dir="rtl" lang="ar">{PRINT_LABELS.qrNotice.ar}</div>
+          {!ksa.qrSvg && <div>{PRINT_LABELS.qrNotice.en}</div>}
+          {!ksa.qrSvg && <div dir="rtl" lang="ar">{PRINT_LABELS.qrNotice.ar}</div>}
           {ksa.uuid && <div style={{ marginTop: 4 }}>{PRINT_LABELS.uuid.en}: <span style={{ fontFamily: "monospace", wordBreak: "break-all" }}>{ksa.uuid}</span></div>}
           {ksa.seq != null && <div>{PRINT_LABELS.counter.en} / <span dir="rtl" lang="ar">{PRINT_LABELS.counter.ar}</span>: <span style={{ fontFamily: "monospace" }}>{ksa.seq}</span></div>}
         </div>
