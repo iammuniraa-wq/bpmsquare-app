@@ -16,7 +16,7 @@ export async function loadEinvoiceSummaries(
   supabase: SupabaseClient,
   tenantId: string,
   invoices: (Record<string, unknown> & { id: string; account_id: string })[],
-): Promise<Map<string, { einvoice_doc_type: string; einvoice_ready: boolean }> | null> {
+): Promise<Map<string, { einvoice_doc_type: string; einvoice_ready: boolean; einvoice_status: string | null }> | null> {
   if (invoices.length === 0) return null;
   const tenant = await loadEinvoiceTenant(supabase, tenantId);
   if (!tenant.on || !("einvoice_doc_type" in invoices[0])) return null;
@@ -34,7 +34,7 @@ export async function loadEinvoiceSummaries(
     linesByInvoice.set(l.invoice_id, list);
   }
 
-  const out = new Map<string, { einvoice_doc_type: string; einvoice_ready: boolean }>();
+  const out = new Map<string, { einvoice_doc_type: string; einvoice_ready: boolean; einvoice_status: string | null }>();
   for (const inv of invoices) {
     const ev = evaluateInvoice({
       invoice: inv as unknown as EinvoiceInvoiceInput & { entity_id?: string | null; status?: string | null },
@@ -44,7 +44,8 @@ export async function loadEinvoiceSummaries(
       config: tenant.config,
       currency: tenant.currency,
     });
-    out.set(inv.id, { einvoice_doc_type: ev.docType, einvoice_ready: ev.ready });
+    // ZATCA direct (0295): where the invoice stands with ZATCA; null before it is sent or while 0295 is pending.
+    out.set(inv.id, { einvoice_doc_type: ev.docType, einvoice_ready: ev.ready, einvoice_status: (inv.einvoice_status as string | null | undefined) ?? null });
   }
   return out;
 }

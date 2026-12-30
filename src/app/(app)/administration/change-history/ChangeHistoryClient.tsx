@@ -18,6 +18,7 @@ export const OBJECT_TYPES: { value: string; label: string }[] = [
   { value: "integration_mapping", label: "Integration mappings" },
   { value: "integration_connection", label: "Connections" },
   { value: "integration_endpoint", label: "Endpoints" },
+  { value: "einvoice_unit", label: "ZATCA units" },
   { value: "value_list", label: "Value lists" },
   { value: "contacts", label: "Contacts" },
   { value: "assets", label: "Assets" },
