@@ -122,7 +122,7 @@ create table if not exists stock_counts (
   status text not null default 'draft' check (status in ('draft','counting','review','posted','cancelled')),
   warehouse_id uuid not null,
   scope jsonb not null default '{}'::jsonb,
-  freeze boolean not null default false,
+  freeze_stock boolean not null default false,  -- not "freeze": FREEZE is a reserved word in PostgreSQL
   blind boolean not null default true,
   started_at timestamptz,
   posted_at timestamptz,

@@ -260,7 +260,7 @@ begin
     if v_source <> 'stock_count' and to_regclass('public.stock_counts') is not null then
       select exists (
         select 1 from stock_counts c join stock_count_lines cl on cl.count_id = c.id
-         where c.tenant_id = p_tenant and c.warehouse_id = v_wid and c.freeze and c.status in ('counting','review')
+         where c.tenant_id = p_tenant and c.warehouse_id = v_wid and c.freeze_stock and c.status in ('counting','review')
            and cl.product_id = v_pid and cl.bin_id is not distinct from v_bin) into v_frozen;
       if v_frozen then
         raise exception using errcode = 'P0001', message = 'LG005: ' || v_prod.name || ' is frozen by a running count';

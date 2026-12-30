@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
   if (ctx instanceof NextResponse) return ctx;
   const url = new URL(req.url);
   const { page, size, from, to } = paging(url);
-  let q = ctx.supabase.from("stock_counts").select("id, ref, status, freeze, blind, created_at, posted_at, warehouses(code)", { count: "exact" }).eq("tenant_id", ctx.tenantId);
+  let q = ctx.supabase.from("stock_counts").select("id, ref, status, freeze:freeze_stock, blind, created_at, posted_at, warehouses(code)", { count: "exact" }).eq("tenant_id", ctx.tenantId);
   const status = url.searchParams.get("status");
   if (status) q = q.eq("status", status);
   const { data, error, count } = await q.order("created_at", { ascending: false }).order("id").range(from, to);
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
     if (v) scope[key] = v;
   }
 
-  const header = { warehouse_id: body.warehouse_id, scope, freeze: body.freeze === true, blind: body.blind !== false, note: String(body.note ?? "").trim().slice(0, 500) || null };
+  const header = { warehouse_id: body.warehouse_id, scope, freeze_stock: body.freeze === true, blind: body.blind !== false, note: String(body.note ?? "").trim().slice(0, 500) || null };
   const ref = await nextDocRef(admin, tenantId, "stock_counts", "SC");
   const { data, error } = await admin.from("stock_counts").insert({ ...header, ref, tenant_id: tenantId, created_by: userId }).select("*").single();
   if (error) return dbFailure(error, "That number was just taken, save again");

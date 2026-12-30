@@ -15,7 +15,7 @@ import ItemPicker from "./ItemPicker";
 import { DataList, ErrorLine, qty, send, useLoad } from "./kit";
 
 type Line = { id: string; product_id: string; book_qty: number | null; counted_qty: number | null; recount: boolean; avg_cost: number | null; bin_code: string | null; batch: string | null; product: { name: string; sku: string | null; uom: string | null } | null };
-type Count = { ref: string; status: CountStatus; freeze: boolean; blind: boolean; lines: Line[]; controller: boolean };
+type Count = { ref: string; status: CountStatus; freeze_stock: boolean; blind: boolean; lines: Line[]; controller: boolean };
 
 const TABS = ["count", "differences"] as const;
 const diff = (l: Line) => (l.counted_qty == null || l.book_qty == null ? null : Number(l.counted_qty) - Number(l.book_qty));
@@ -69,7 +69,7 @@ export default function CountDetail({ id }: { id: string }) {
   return (
     <div>
       <PageHeader title={d.ref} badge={<StatusPill label={DOC_STATUS_LABEL[d.status]} tone={DOC_STATUS_TONE[d.status]} />}
-        info={d.freeze ? LG_TIPS.freeze : d.blind ? LG_TIPS.blind : undefined}
+        info={d.freeze_stock ? LG_TIPS.freeze : d.blind ? LG_TIPS.blind : undefined}
         action={<Button variant="quiet" href={ROUTES.logisticsCounts}>All counts</Button>} />
       <div style={{ height: 8, borderRadius: 4, background: "var(--line)", overflow: "hidden" }} role="progressbar" aria-valuenow={done} aria-valuemax={d.lines.length} aria-label="Lines counted">
         <div style={{ height: "100%", width: `${d.lines.length ? (done / d.lines.length) * 100 : 0}%`, background: "var(--accent)" }} />

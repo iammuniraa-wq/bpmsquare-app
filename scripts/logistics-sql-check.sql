@@ -78,7 +78,7 @@ begin
   insert into stock_journals (tenant_id, ref, kind, warehouse_id) values (t, 'ZZ-J5', 'opening', wa) returning id into j;
   insert into stock_journal_lines (tenant_id, journal_id, line_no, product_id, qty, qty_base, unit_cost) values (t, j, 1, q, 10, 10, 2);
   perform lg_post_journal(t, j, null);
-  insert into stock_counts (tenant_id, ref, warehouse_id, freeze) values (t, 'ZZ-C1', wa, true) returning id into c;
+  insert into stock_counts (tenant_id, ref, warehouse_id, freeze_stock) values (t, 'ZZ-C1', wa, true) returning id into c;
   perform lg_start_count(t, c, null);
   insert into stock_journals (tenant_id, ref, kind, warehouse_id) values (t, 'ZZ-J6', 'scrap', wa) returning id into j;
   insert into stock_journal_lines (tenant_id, journal_id, line_no, product_id, qty, qty_base) values (t, j, 1, p, 1, 1);
