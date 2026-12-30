@@ -5,10 +5,10 @@ import { UNITS, UNIT_PUBLIC_COLUMNS } from "@/lib/einvoicing/zatca/supabaseStore
 import { sellerFromEntity } from "@/lib/einvoicing/parties";
 import { sellerIssues, unitView } from "@/lib/einvoicing/zatca/units";
 import type { UnitRow } from "@/lib/einvoicing/zatca/types";
-import type { ZatcaEnvironment } from "@/lib/einvoicing/zatca/env";
+import { sandboxVatProblem, type ZatcaEnvironment } from "@/lib/einvoicing/zatca/env";
 
 // ZATCA units of the workspace (design 8.1).
-//   GET  -> { units: UnitView[], sellers: [{ key, name, issues }] }   never a key, token, CSR or certificate body
+//   GET  -> { units: UnitView[], sellers: [{ key, name, issues, sandboxProblem }] }   never a key, token, CSR or certificate body
 //   POST { seller_key, environment?, invoice_types?, location?, industry? } -> a draft unit, then onboard it
 // Admin only; 404 without e-invoicing; 503 with needsDatabaseUpdate while 0295 is pending.
 
@@ -23,7 +23,7 @@ export async function GET(): Promise<NextResponse> {
   const { data, error } = await g.admin.from(UNITS).select(UNIT_PUBLIC_COLUMNS).eq("tenant_id", g.tenantId).order("created_at", { ascending: false });
   const sellers = g.tenant.entities.map((e) => {
     const s = sellerFromEntity(e);
-    return { key: e.id, name: s.name ?? e.short_name ?? e.id, issues: sellerIssues(s) };
+    return { key: e.id, name: s.name ?? e.short_name ?? e.id, issues: sellerIssues(s), sandboxProblem: sandboxVatProblem("sandbox", s.vat_number) };
   });
   if (error) {
     if (isSchemaPending(error)) return NextResponse.json({ units: [], sellers, needsDatabaseUpdate: true });
@@ -40,6 +40,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const seller = sellerOf(g.tenant, sellerKey);
   if (!seller) return NextResponse.json({ error: "Pick one of your company entities." }, { status: 422 });
   const environment = (ENVIRONMENTS as string[]).includes(String(body.environment)) ? (body.environment as ZatcaEnvironment) : "sandbox";
+  const vatProblem = sandboxVatProblem(environment, seller.vat_number);
+  if (vatProblem) return NextResponse.json({ error: vatProblem }, { status: 422 });
   const invoiceTypes = (TYPES as readonly string[]).includes(String(body.invoice_types)) ? String(body.invoice_types) : "1100";
   const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
 

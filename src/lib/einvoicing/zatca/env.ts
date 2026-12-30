@@ -33,6 +33,20 @@ export const ZATCA_ENV: Record<ZatcaEnvironment, ZatcaEnvironmentInfo> = {
   },
 };
 
+/**
+ * ZATCA's developer-portal sandbox issues every unit the same fixed test certificate, which carries this VAT number, and
+ * refuses ("certificate-permissions") any invoice whose seller VAT is different. Found live on 2026-12-30: a seller with its
+ * real VAT passed the six compliance samples and was then rejected on its first real invoice. Simulation and production
+ * issue a certificate for the seller's own VAT number.
+ */
+export const ZATCA_SANDBOX_VAT = "399999999900003";
+
+/** Why this seller cannot be connected on this environment, or null. */
+export function sandboxVatProblem(env: ZatcaEnvironment, vat: string | null | undefined): string | null {
+  if (env !== "sandbox" || (vat ?? "").trim() === ZATCA_SANDBOX_VAT) return null;
+  return `On Sandbox the seller's VAT number must be ZATCA's test number ${ZATCA_SANDBOX_VAT}. Use a separate test entity for it; your real VAT number is used on Simulation and Production.`;
+}
+
 export function isZatcaEnvironment(v: unknown): v is ZatcaEnvironment {
   return typeof v === "string" && (ZATCA_ENVIRONMENTS as readonly string[]).includes(v);
 }

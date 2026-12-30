@@ -28,7 +28,7 @@ export const ZATCA_CODE_TEXT: Record<string, Mapped> = {
   "invoiceHash_QRCODE_INVALID": { text: "The QR code did not match the document. Send it again; if it repeats, contact support.", area: "zatca" },
   "INVOICE_SIGNATURE_VALUE_QRCODE_INVALID": { text: "The signature in the QR code did not match. Send it again; if it repeats, contact support.", area: "zatca" },
   "certificate-issuer-name": { text: "ZATCA did not recognise the signing certificate for this VAT number. Expected on Sandbox only.", area: "zatca" },
-  "certificate-permissions": { text: "The unit is not allowed to issue this kind of document. Connect it for both B2B and B2C.", area: "zatca" },
+  "certificate-permissions": { text: "The seller's VAT number is not the one in the unit's certificate. On Sandbox use ZATCA's test number 399999999900003; otherwise connect the unit again.", area: "zatca" },
 };
 
 export type PlainReason = { code: string | null; text: string; area: ReadinessArea | "zatca"; original: string };
