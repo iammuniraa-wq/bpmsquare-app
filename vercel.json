@@ -67,6 +67,14 @@
       "schedule": "25 * * * *"
     },
     {
+      "path": "/api/connectors/cron/zatca",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/connectors/cron/zatca-daily",
+      "schedule": "35 4 * * *"
+    },
+    {
       "path": "/api/marketing/cron/journeys",
       "schedule": "*/5 * * * *"
     },
