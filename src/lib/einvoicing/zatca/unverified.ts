@@ -79,7 +79,7 @@ export const UNVERIFIED_POINTS: Record<keyof typeof ZATCA_UNVERIFIED | "envBaseU
   issueTimeZone: { where: "xml.ts issueDateTime()", status: "accepted", by: "live S0, no warning; recheck on Simulation" },
   qrTimestamp: { where: "qr.ts qrTimestamp()", status: "settled", by: "OAS signed samples and ZATCA's stamped QR (S0)" },
   qrHashAndSignature: { where: "qr.ts buildZatcaQr()", status: "settled", by: "OAS signed samples; live S0 cross-checks tags 6 and 7" },
-  firstPreviousHash: { where: "hash.ts FIRST_PREVIOUS_HASH", status: "settled", by: "BR-KSA-26 and OAS samples (chain start above 1: S5)" },
+  firstPreviousHash: { where: "hash.ts FIRST_PREVIOUS_HASH", status: "settled", by: "BR-KSA-26 and OAS samples; a chain starting at counter 42 cleared live in the S5 sandbox run" },
   paymentMeansDefault: { where: "xml.ts paymentMeansCode()", status: "accepted", by: "live S0, no warning" },
   lineVatBasis: { where: "xml.ts lineTaxTotal()", status: "accepted", by: "live S0 with discount and a one-halala difference" },
 };

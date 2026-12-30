@@ -81,9 +81,10 @@ describe("seller rules", () => {
 });
 
 describe("buyer rules by document path", () => {
-  it("a standard invoice needs the buyer's name, Arabic name, VAT number and structured address", () => {
+  it("a standard invoice needs the buyer's name, VAT number and structured address (the Arabic name is not a blocker, design 5.2)", () => {
     const issues = run(invoice(), [line()], seller(), buyer({ name: null, name_ar: null, vat_number: null, address: { building_number: null, street: null, district: null, city: null, postal_code: null, country: null } }));
-    for (const f of ["buyer.name", "buyer.name_ar", "buyer.vat_number", "buyer.building_number", "buyer.street", "buyer.district", "buyer.city", "buyer.postal_code", "buyer.country"]) expect(fields(issues)).toContain(f);
+    expect(fields(issues)).not.toContain("buyer.name_ar");
+    for (const f of ["buyer.name", "buyer.vat_number", "buyer.building_number", "buyer.street", "buyer.district", "buyer.city", "buyer.postal_code", "buyer.country"]) expect(fields(issues)).toContain(f);
     expect(issues.filter((i) => i.area === "buyer").every((i) => i.message.startsWith("Buyer"))).toBe(true);
   });
   it("a malformed buyer VAT number is reported on a standard invoice", () => {
@@ -256,5 +257,24 @@ describe("evaluateInvoice ties it together", () => {
     const ev = evaluateInvoice({ invoice: { ...invoice(), einvoice_doc_type: "simplified", status: "draft" }, lines: [line()], account, entities: [entity], config: undefined, currency: "SAR" });
     expect(ev.docType).toBe("simplified");
     expect(ev.docTypeResolved).toBe(false);
+  });
+});
+
+describe("ZATCA direct readiness (design 5.2)", () => {
+  const zero = (over: Partial<EinvoiceLineInput> = {}) => line({ vat_category: "Z", vat_rate: 0, amount: 100, ...over });
+  it("a Z, E or O line needs a VATEX code of its own category once the workspace submits to ZATCA", () => {
+    const z = { zatca: { unitConnected: true } };
+    expect(fields(run(invoice(), [zero({ vat_exemption_reason: "Export" })], seller(), buyer(), z))).toContain("lines.vat_exemption_code");
+    expect(run(invoice(), [zero({ vat_exemption_code: "VATEX-SA-NOPE" })], seller(), buyer(), z)[0].message).toMatch(/not a VATEX/);
+    expect(run(invoice(), [zero({ vat_exemption_code: "VATEX-SA-29" })], seller(), buyer(), z)[0].message).toMatch(/category E/);
+    expect(run(invoice(), [zero({ vat_exemption_code: "VATEX-SA-32" })], seller(), buyer(), z)).toEqual([]);
+  });
+  it("without ZATCA direct, E1's free-text reason still applies and no code is asked", () => {
+    expect(fields(run(invoice(), [zero()]))).toContain("lines.vat_exemption_reason");
+    expect(fields(run(invoice(), [zero({ vat_exemption_reason: "Export" })]))).toEqual([]);
+  });
+  it("a workspace that submits needs the seller's unit connected", () => {
+    expect(fields(run(invoice(), [line()], seller(), buyer(), { zatca: { unitConnected: false } }))).toEqual(["seller.zatca_unit"]);
+    expect(run(invoice(), [line()], seller(), buyer(), { zatca: { unitConnected: true } })).toEqual([]);
   });
 });

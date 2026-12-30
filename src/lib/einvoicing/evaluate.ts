@@ -29,6 +29,8 @@ export function evaluateInvoice(a: {
   currency: string | null | undefined;
   /** Treat the issue/supply date as not-yet-required (the invoice is still a draft). Defaults to status === "draft". */
   draft?: boolean;
+  /** The workspace submits to ZATCA directly (validate.ts ValidateOptions.zatca). */
+  zatca?: { unitConnected: boolean } | null;
 }): EinvoiceEvaluation {
   const seller = sellerFromEntity(pickEntity(a.entities, a.invoice.entity_id ?? null));
   const buyer = buyerFromAccount(a.account);
@@ -40,6 +42,7 @@ export function evaluateInvoice(a: {
     defaultDocType,
     currency: a.currency ?? null,
     draft: a.draft ?? a.invoice.status === "draft",
+    zatca: a.zatca ?? null,
   });
   return {
     docType,

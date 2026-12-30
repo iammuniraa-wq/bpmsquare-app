@@ -106,6 +106,8 @@ export type EinvoiceLineInput = {
   vat_category?: VatCategory | null;
   vat_rate?: number | null;
   vat_exemption_reason?: string | null;
+  /** VATEX-SA-... reason code (0295); required on a Z, E or O line once the workspace submits to ZATCA. */
+  vat_exemption_code?: string | null;
 };
 
 /** Where a missing item is fixed; the panel turns this into a link or an anchor. */

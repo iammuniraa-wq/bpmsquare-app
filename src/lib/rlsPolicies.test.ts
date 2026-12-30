@@ -49,6 +49,16 @@ describe("credential tables are not member-writable (audit 2026-10-21)", () => {
     expect([...(policies.get("webhooks")?.values() ?? [])].map((p) => p.name)).toEqual([]);
   });
 
+  it("einvoice_units (ZATCA, 0295) has no policy at all: it holds the unit's private key and CSID secrets", () => {
+    expect([...(policies.get("einvoice_units")?.values() ?? [])].map((p) => p.name)).toEqual([]);
+  });
+
+  it("einvoice_documents (ZATCA, 0295): members may only read; cleared/reported is written by the server", () => {
+    const list = [...(policies.get("einvoice_documents")?.values() ?? [])];
+    expect(list.filter(writes).map((p) => p.name)).toEqual([]);
+    expect(list.some((p) => p.cmd === "select")).toBe(true);
+  });
+
   it("integration_messages has no policy at all: the app reads and writes it only through the service role", () => {
     expect([...(policies.get("integration_messages")?.values() ?? [])].map((p) => p.name)).toEqual([]);
   });

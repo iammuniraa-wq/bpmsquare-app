@@ -338,6 +338,14 @@ the only thing that happens by itself. Every migration is pasted into the
 Supabase SQL editor by hand, staging first (when the feature lands on
 `develop`), production at promotion time. Don't mistake the automatic code
 deploy for an automatic schema change.
+- **0295_zatca_direct.sql — PENDING on both DBs** (written 2026-12-30, Saudi e-invoicing direct to ZATCA, design
+  `docs/design/zatca-direct.md` §6, §7, §9). Run AFTER 0219. Tables `einvoice_units` (sealed private key and CSID secrets; RLS on
+  with deliberately NO policy, service role only) and `einvoice_documents` (tenant SELECT policy only; writes through the
+  service-role functions). Columns `invoices.einvoice_status / einvoice_document_id / einvoice_env`, `invoice_lines.vat_exemption_code`.
+  Functions `einvoice_append_document` (compare-and-append on the chain), `einvoice_set_status`, `einvoice_release_test_documents`
+  (execute: service_role only). Replaces `invoices_einvoice_guard` (adds the ZATCA lock) and adds lock triggers on invoice delete and on
+  `invoice_lines`. No change to `tenants`. Behind the platform-admin flag `einvoicing_ksa`; while pending, ZATCA shows "not set up" and E1
+  behaves as before. No demo seed (a unit is onboarded live from Integration middleware, ZATCA).
 - **0294_wfm_employee_photos.sql — PENDING on both DBs and on every instance database** (written 2026-12-27, WFM optional
   profile photo, design `docs/design/bim-wfm-paging-photo-timesheets.md` §3). Table `wfm_employee_photos`, RLS on with deliberately
   NO policy (service role only); files in the private `wfm` bucket under `{tenant_id}/profile-photo/{employee_id}/`, no
