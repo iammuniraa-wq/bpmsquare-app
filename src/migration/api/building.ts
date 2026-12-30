@@ -396,7 +396,8 @@ export async function getFloor(deps: ApiDeps, id: string, floorId: string | unde
   const refused = (item: string): number => (b.input.load?.refusals ?? []).filter((r) => `${r.module}:${r.step}` === item && r.company === company).reduce((n, r) => n + r.records.length, 0);
   const answeredHere = b.stored.filter((d) => d.value !== null && d.detail?.floor === floorId && !/@\d+$/.test(d.key));
   const cards = [
-    ...b.picture.cards.filter((c) => c.floor === floorId).map((c) => ({ id: c.id, title: c.title, answered: null as string | null, may_change: false })),
+    // A card over several floors (the company check) has no floor of its own; it is listed on every floor it holds, or a card on another floor hides it.
+    ...b.picture.cards.filter((c) => c.floor === floorId || (c.floor === null && c.blocks && holdsFloors(c, [floorId]))).map((c) => ({ id: c.id, title: c.title, answered: null as string | null, may_change: false })),
     ...answeredHere.map((d) => ({ id: d.key.startsWith("c:") ? d.key.slice(2) : `decide:${d.module}:${d.key}`, title: d.detail?.title ?? d.key, answered: d.detail?.label ?? d.value, may_change: !b.run && !inD365(b, d) })),
   ];
   return {
