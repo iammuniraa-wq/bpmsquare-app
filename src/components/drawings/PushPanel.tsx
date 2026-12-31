@@ -116,7 +116,9 @@ export default function PushPanel({ drawingId, revisions, extractHref, extractLa
   if (!mine) return <EmptyState title="Nothing to push yet" text="Read the drawing and check its lines first." action={<Button href={extractHref} variant="primary">Go to {extractLabel}</Button>} />;
 
   const row = flow.foRow;
-  const sentNow = !!flow.sent || !!flow.state?.sent;
+  // A push that stopped after the item (its BOM failed) is half sent: it keeps Push to D365, which finishes it, instead of waiting for an approval of nothing.
+  const sentRow = flow.sent ?? flow.state?.sent ?? null;
+  const sentNow = !!sentRow && (!!(sentRow.bom_id ?? row?.bom_id) || tickedLines(mine).length === 0);
   const approved = row?.bom_approved === true && row.bom_active === true;
   const final = listStatus(row) === "final" || flow.locked || !!answer.locked;
   const stages = [!!flow.check || sentNow, sentNow, approved, final];
