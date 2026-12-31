@@ -154,4 +154,12 @@ describe("cast-in items of a Jarir sheet (CJ-IPN-2024)", () => {
     const got = Object.fromEntries(p.lines.filter((l) => l.kind === "accessory").map((l) => [l.id, `${l.sku} ${l.bom_qty} ${l.bom_uom}`]));
     expect(got).toEqual({ "acc-1": "0105000027 4 Pcs", "acc-3": "0105000004 4 Pcs", "acc-4": "0105000002 2 Pcs" });
   });
+  it("cut pipe goes to the BOM as its share of a 4 m length (CJ-IPN-3024, as on PCBS-048264)", () => {
+    const r2 = { ...main, pages: main.pages.map((pg, i) => i === 0 ? { ...pg, catalogue: [line("1", "HA-2.5T 2 HOLE ANCHOR", 2), line("2", "Ø70mm CORRUGATED PIPE, L=550mm", 2)] } : pg) };
+    const q = buildProposal({ cfg: PCBS_CAD_MAPPING, base: "V2C-IPL-1001", typeCode: "IPL", main: { ref: ref("V2C-IPL-1001", "C"), read: r2 }, sheets: [], rebar: null })!;
+    const pipe = q.lines.find((l) => l.id === "acc-2")!;
+    expect(pipe).toMatchObject({ qty: 1.1, unit: "m", sku: "0105000023", bom_qty: 0.275, bom_uom: "Pcs", status: "mapped" });
+    expect(pipe.source).toBe("2 pcs × 0.55 m = 1.1 m; one item is 4 m, so 0.275 Pcs");
+    expect(q.lines.find((l) => l.id === "acc-1")).toMatchObject({ sku: "0105000026", bom_qty: 2, bom_uom: "Pcs" });
+  });
 });

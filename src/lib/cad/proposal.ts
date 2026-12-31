@@ -1,5 +1,5 @@
 import type { ConversionKind } from "@/lib/connectors/d365/itemPush/types";
-import type { CadMappingConfig, ItemMap } from "./config";
+import type { AccessoryRule, CadMappingConfig, ItemMap } from "./config";
 import type { Confidence } from "./types";
 import type { CatalogueLine, Cited, Evidence, Origin, PageRead, RebarRow, SheetRead, Spec, SpecNumberField, Title } from "./sheetTypes";
 
@@ -220,11 +220,28 @@ function barLine(r: CatalogueLine, i: number, cfg: CadMappingConfig, origin: Ori
   }, cfg.rebarByDia[String(dia)], { status: "code_needed", confidence: "low" });
 }
 
+// A cut piece of an item held in stock lengths ("2 Ø70mm CORRUGATED PIPE, L=550mm  2 PCS", pipe sold in 4 m lengths) goes to the BOM as its share
+// of a stock length; two pieces would otherwise order two whole lengths.
+const CUT = /\bL\s*=\s*(\d{2,5})\s*MM\b/i;
+
+function cutLine(r: CatalogueLine, i: number, rule: AccessoryRule, origin: Origin): BomProposalLine | null {
+  const m = CUT.exec(r.text);
+  if (!rule.stockLengthMm || !m || !(r.qty > 0) || !/^(pcs?|nos?\.?|no\.?)$/i.test(r.unit.trim())) return null;
+  const piece = Number(m[1]) / 1000, stock = rule.stockLengthMm / 1000;
+  const metres = round(r.qty * piece, 3), share = round(metres / stock, 4);
+  return mapped({
+    id: `acc-${r.no ?? i + 1}`, kind: "accessory", label: r.text, source: `${r.qty} pcs × ${piece} m = ${metres} m; one item is ${stock} m, so ${share} ${rule.uom}`, qty: metres, unit: "m",
+    origin: r.evidence.origin === "text" ? origin : r.evidence.origin, evidence: [r.evidence], read_from: "main", qtyForBom: share,
+  }, rule, { status: "code_needed", confidence: "low" });
+}
+
 function accessoryLines(rows: CatalogueLine[], cfg: CadMappingConfig, origin: Origin): BomProposalLine[] {
   return rows.map((r, i) => {
     const rule = cfg.accessories.find((a) => { try { return new RegExp(a.match, "i").test(r.text); } catch { return false; } });
     const bar = rule ? null : barLine(r, i, cfg, origin);
     if (bar) return bar;
+    const cut = rule ? cutLine(r, i, rule, origin) : null;
+    if (cut) return cut;
     return mapped({
       id: `acc-${r.no ?? i + 1}`, kind: "accessory", label: r.text, source: r.evidence.quote, qty: r.qty, unit: r.unit, origin: r.evidence.origin === "text" ? origin : r.evidence.origin,
       evidence: [r.evidence], read_from: "main", qtyForBom: r.qty > 0 ? r.qty : null,

@@ -20,6 +20,8 @@ export type AccessoryRule = ItemMap & {
   id: string;
   /** A regular expression (case-insensitive) run on the catalogue text. The first rule that matches wins. */
   match: string;
+  /** The item is a stock length of this many mm: a line "L=550mm  2 PCS" goes to the BOM as 2 x 0.55 m over this length, not as 2 pieces. */
+  stockLengthMm?: number;
 };
 
 export type CadMappingConfig = {

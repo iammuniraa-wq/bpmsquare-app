@@ -15,8 +15,8 @@ import type { AccessoryRule, CadMappingConfig, ItemMap } from "@/lib/cad/config"
 const rebar = (sku: string): ItemMap => ({ sku, uom: "t", factor: 0.001, confidence: "high", note: "Item from PCBS's component map, 12 m bars counted in tonnes" });
 const loop = (n: number, sku: string): AccessoryRule => ({ id: `loop-${n}`, match: `\\bPVL[- ]?${n}\\b`, sku, label: `Connecting loop PVL ${n}`, uom: "Pcs", factor: 1, confidence: "high" });
 const pipe = (n: number, sku: string): AccessoryRule => ({
-  id: `pipe-${n}`, match: `\\b${n}\\s*mm\\s+CORRUGATED\\s+PIPE`, sku, label: `Corrugated pipe ${n} mm`, uom: "Pcs", factor: 1, confidence: "medium",
-  note: "The sheet counts pieces of a stated length; PCBS to confirm whether the item is counted in pieces or metres",
+  id: `pipe-${n}`, match: `\\b${n}\\s*mm\\s+CORRUGATED\\s+PIPE`, sku, label: `Corrugated pipe ${n} mm`, uom: "Pcs", factor: 1, confidence: "medium", stockLengthMm: 4000,
+  note: "One item is a 4 m length, as PCBS's own BOMs count it (2 x 550 mm = 0.275 on PCBS-048264); PCBS to confirm the length",
 });
 const fixing = (id: string, match: string, sku: string, label: string): AccessoryRule => ({ id, match, sku, label, uom: "Pcs", factor: 1, confidence: "high" });
 const mesh = (sku: string, label: string): ItemMap => ({ sku, label, uom: "Sheet", factor: 1, confidence: "medium", note: "Sheets of 2.5 x 5.6 m; the drawing gives the mesh size, not the number of sheets" });
