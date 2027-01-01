@@ -168,6 +168,10 @@ export const DW_CATALOG: Record<ImportObjectId, DwCatalogEntry> = {
     note: "Makes drafts with expense lines. Bills against a purchase order are made from the order.",
     modeNote: { update: "A posted bill is corrected by reversal or a supplier credit; a draft is edited on its own screen." },
   },
+  fin_exchange_rates: {
+    label: "Exchange rates", group: "finance", modes: ["import", "export"], keywords: ["fx rates", "currency rates", "conversion rates"],
+    modeNote: { update: "Import the same currency and date again to replace a rate." },
+  },
 
   // ── Marketing ──
   abm_programs: {

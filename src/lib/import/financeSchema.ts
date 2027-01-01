@@ -111,3 +111,17 @@ export const FIN_PAYMENTS_SPEC: ObjectSpec = {
   ],
   sampleRows: [],
 };
+
+export const FIN_EXCHANGE_RATES_SPEC: ObjectSpec = {
+  id: "fin_exchange_rates",
+  label: "Exchange rates",
+  icon: "¤",
+  description: "Base currency for one unit of a foreign currency, per date.",
+  dependsOn: [],
+  fields: [
+    { key: "currency", label: "Currency", type: "text", required: true, hint: "Three-letter code, not the base currency", aliases: ["ccy", "currency code"] },
+    { key: "rate_date", label: "Date", type: "date", required: true, hint: "The day the rate applies from", aliases: ["date", "effective date"] },
+    { key: "rate", label: "Rate", type: "number", required: true, hint: "Base currency for one unit", aliases: ["exchange rate", "fx rate"] },
+  ],
+  sampleRows: [{ currency: "USD", rate_date: "2027-01-01", rate: "3.75" }],
+};

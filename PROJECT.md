@@ -364,6 +364,11 @@ deploy for an automatic schema change.
   posting in workspaces whose books are kept here; four nullable contract-billing columns on `invoices` (`billing_kind`,
   `retention_held`, `advance_recovered`, `contract_project_id`; the e-invoice columns are untouched); the service-role
   functions `fin_takeon_stock` (opening stock, once) and `fin_stock_gap`. A database without the Logistics tables applies it cleanly.
+- **0324_finance_bank_vat_fx.sql — PENDING on both DBs and every instance database** (written 2027-01-01, Finance F6). Run
+  **after 0323**. Bank statements, statement lines and matches (service role only, no member policy), `fin_bank_accounts.import_map`,
+  exchange rates (members read), filed VAT returns and the reminder log, with the service-role functions `fin_bank_match`,
+  `fin_bank_set` and `fin_file_vat_return`. Adds nothing else to an existing table. Then optionally
+  `scripts/seed-finance-demo-2.sql` (**run AFTER 0324 and after seed-finance-demo.sql**, demo workspace only: rates and a sample statement).
 - **0299_logistics_inbound.sql, 0300_logistics_outbound.sql, 0301_logistics_invoice_links.sql — PENDING on both DBs and every
   instance database** (written 2026-12-30, Logistics L2 and L3). Run after 0298, in number order. 0301 alters `invoices` and
   `invoice_lines` (links only, no e-invoice column). Then `scripts/seed-warehouse-demo.sql` (demo workspaces) and

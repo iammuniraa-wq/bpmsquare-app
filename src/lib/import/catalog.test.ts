@@ -157,7 +157,7 @@ const LEGACY_ORDER: ImportObjectId[] = [
   "cases", "work_orders", "invoices", "purchase_orders", "inventory",
   "users", "employees", "consents",
   "warehouses", "warehouse_bins", "stock_opening", "stock_on_hand", "stock_movements", "goods_receipts", "deliveries",
-  "fin_accounts", "fin_cost_centres", "fin_opening_balances", "fin_open_items_import", "fin_payments", "fin_journals", "supplier_bills",
+  "fin_accounts", "fin_cost_centres", "fin_opening_balances", "fin_open_items_import", "fin_payments", "fin_journals", "supplier_bills", "fin_exchange_rates",
 ];
 function legacyOwned(features: Partial<Record<string, boolean>>): ImportObjectId[] {
   return LEGACY_ORDER.filter((id) => {
@@ -189,9 +189,9 @@ describe("the list a workspace sees is the one it saw before the catalog", () =>
     expect(new Set(ownedObjectIds(features, featureForObject))).toEqual(want);
   });
 
-  it("lists the 43 objects the catalog is meant to hold, no more", () => {
+  it("lists the 44 objects the catalog is meant to hold, no more", () => {
     expect([...ids].sort()).toEqual([...LEGACY_ORDER].sort());
-    expect(ids).toHaveLength(43);
+    expect(ids).toHaveLength(44);
   });
 
   it("tender BOQ lines and WBS items need the Pipeline as well as the tender edition, consents need Marketing as well as their own flag", () => {

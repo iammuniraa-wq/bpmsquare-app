@@ -9,6 +9,7 @@ import { ROUTES } from "@/lib/constants";
 import { FIN_TIPS } from "@/lib/finance/tips";
 import { c } from "@/lib/theme";
 import GlDetail from "./GlDetail";
+import VatReturn from "./VatReturn";
 import { CsvButton, DataList, ErrorLine, RangeBar, money, monthStart, today, useLoad } from "./kit";
 import Button from "@/components/ui/Button";
 import InfoTip from "@/components/ui/InfoTip";
@@ -21,6 +22,7 @@ const REPORTS = [
   { id: "ar-ageing", label: "Receivables ageing", info: FIN_TIPS.arAgeing },
   { id: "ap-ageing", label: "Payables ageing", info: FIN_TIPS.apAgeing },
   { id: "grni", label: "Not invoiced", info: FIN_TIPS.grni },
+  { id: "vat", label: "VAT return", info: FIN_TIPS.vatReturn },
 ];
 
 type Tb = { rows: { account_id: string; code: string; name: string; opening: number; debit: number; credit: number; closing: number }[] };
@@ -39,6 +41,7 @@ export default function FinanceReports({ currency }: { currency: string }) {
         {tab === "ar-ageing" && <ArAgeing currency={currency} />}
         {tab === "ap-ageing" && <ArAgeing currency={currency} payables />}
         {tab === "grni" && <Grni currency={currency} />}
+        {tab === "vat" && <VatReturn currency={currency} />}
       </div>
     </>
   );

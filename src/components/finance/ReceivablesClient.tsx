@@ -1,5 +1,6 @@
 "use client";
 
+import Reminders from "./Reminders";
 import { useState } from "react";
 import Link from "next/link";
 import Tabs from "@/components/ui/Tabs";
@@ -14,7 +15,7 @@ import { FIN_TIPS } from "@/lib/finance/tips";
 import { c } from "@/lib/theme";
 import { DataList, ErrorLine, FinPending, Pager, STATUS_TONE, day, label, money, send, today, useLoad } from "./kit";
 
-const TABS = ["open", "receipts"] as const;
+const TABS = ["open", "receipts", "reminders"] as const;
 const BUCKETS = ["Not due", "1-30", "31-60", "61-90", "Over 90"];
 
 export default function ReceivablesClient({ currency, controller }: { currency: string; controller: boolean }) {
@@ -25,12 +26,14 @@ export default function ReceivablesClient({ currency, controller }: { currency: 
         <Tabs value={tab} onChange={setTab} tabs={[
           { id: "open", label: "Open items", info: FIN_TIPS.ageing },
           { id: "receipts", label: "Receipts", info: FIN_TIPS.receipt },
+          { id: "reminders", label: "Reminders", info: FIN_TIPS.reminders },
         ]} />
         <Button variant="primary" href={`${ROUTES.finance}/payments/new`} data-guide="finance.receivables.record">Record receipt</Button>
       </div>
       <div style={{ marginTop: 14 }}>
         {tab === "open" && <OpenItems currency={currency} controller={controller} />}
         {tab === "receipts" && <Receipts currency={currency} />}
+        {tab === "reminders" && <Reminders currency={currency} />}
       </div>
     </>
   );

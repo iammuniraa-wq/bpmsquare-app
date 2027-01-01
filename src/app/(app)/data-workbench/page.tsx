@@ -18,7 +18,7 @@ import { requireWorkcenterView } from "@/lib/permissions";
 import { featureForObject } from "@/lib/objectFeatures";
 import { supplierColumnAvailable, withoutSupplierFields } from "@/lib/products/supplier";
 import { DW_CATALOG, DW_OBJECT_IDS, ownedObjectIds, type DwObject } from "@/lib/import/catalog";
-import { FIN_COST_CENTRES_SPEC, FIN_JOURNALS_SPEC, FIN_OPEN_ITEMS_IMPORT_SPEC, FIN_OPENING_BALANCES_SPEC, FIN_PAYMENTS_SPEC, SUPPLIER_BILLS_SPEC } from "@/lib/import/financeSchema";
+import { FIN_COST_CENTRES_SPEC, FIN_JOURNALS_SPEC, FIN_OPEN_ITEMS_IMPORT_SPEC, FIN_OPENING_BALANCES_SPEC, FIN_PAYMENTS_SPEC, SUPPLIER_BILLS_SPEC, FIN_EXCHANGE_RATES_SPEC } from "@/lib/import/financeSchema";
 import { STOCK_MOVEMENTS_SPEC, STOCK_ON_HAND_SPEC, STOCK_OPENING_SPEC, WAREHOUSE_BINS_SPEC } from "@/lib/import/logisticsSchema";
 import { recentsKey } from "./recents";
 import { DW_TIPS } from "./tips";
@@ -46,6 +46,7 @@ const STATIC_SPECS: Partial<Record<ImportObjectId, ObjectSpec>> = {
   fin_payments: FIN_PAYMENTS_SPEC,
   fin_journals: FIN_JOURNALS_SPEC,
   supplier_bills: SUPPLIER_BILLS_SPEC,
+  fin_exchange_rates: FIN_EXCHANGE_RATES_SPEC,
 };
 
 export default async function DataWorkbenchPage() {

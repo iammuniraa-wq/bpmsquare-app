@@ -52,6 +52,8 @@ const SCOPE_FOR_TYPE: Record<string, string> = {
   fin_accounts: "ledger-accounts", fin_cost_centres: "ledger-accounts", fin_periods: "ledger-accounts", fin_posting_rules: "ledger-accounts",
   finance_settings: "ledger-accounts", fin_journals: "journal-entries", fin_entries: "journal-entries",
   fin_payments: "payments", fin_allocations: "payments", fin_bank_accounts: "payments", supplier_bills: "supplier-bills",
+  // F6: rates and filed VAT returns go with the ledger; a statement import is logged on its bank account (payments).
+  fin_exchange_rates: "ledger-accounts", fin_vat_returns: "ledger-accounts",
 };
 
 /** Columns that are internal by design and are kept out of every API select; the feed must not

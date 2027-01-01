@@ -47,6 +47,8 @@ const STEPS: { id: Step; label: string }[] = [
 // Open customer and supplier items are import only for the same reason; receipts and payments are export only, because a
 // payment is posted together with its allocations on its own screen and a posted one is reversed, never edited. Supplier bills
 // have no Update: a draft is edited on its own screen (lines, match) and a posted bill is reversed or credited.
+// Exchange rates have no Update: importing the same currency and date again replaces the rate. Bank statements are not a
+// Data Workbench object: the Bank screen maps the bank's own columns once per account and skips lines already imported.
 
 // Synthetic column prepended to a spec's fields when in Update mode — matches
 // the "id" key every /api/export/[object] route always includes.
