@@ -12,6 +12,7 @@ import { money } from "./format";
 import { resolveMilestoneTax, taxNote, type MilestoneTax } from "./milestoneTax";
 import { toMilestoneInput } from "./paymentTerms";
 import { loadWinningTerms, workspaceTemplates } from "./paymentTermsServer";
+import { projectBilling, readBillingChoice, type BillingChoice, type ProjectBilling } from "@/lib/finance/projectBilling";
 import {
   INVOICE_MILESTONE_KEY, INVOICE_PROJECT_KEY, MILESTONE_LIMITS, amountEditable, effectiveStatus, invoiceBody, invoiceProblem, isRemovable, milestoneAmount, milestoneTotals,
   statusChangeProblem, type MilestoneInput, type MilestoneRow, type MilestoneStatus, type MilestoneTotals,
@@ -57,6 +58,8 @@ export type MilestonesData = {
   termsOffer: { name: string; count: number } | null;
   /** The workspace's payment-term templates, offered on an empty schedule when the tender chose none (or the project has no tender). */
   termTemplates?: { id: string; name: string; count: number }[];
+  /** Contract billing, only when the workspace keeps its books here (Finance); absent otherwise. */
+  billing?: ProjectBilling | null;
 };
 
 export async function loadMilestones(admin: SupabaseClient, tenantId: string, projectId: string): Promise<{ rows: MilestoneRow[]; pending: boolean }> {
@@ -92,7 +95,7 @@ export async function buildMilestonesData(req: ProjectCtx, project: ProjectRow):
   const { admin, supabase, tenantId } = req;
   const invoicesOn = await tenantHasFeature(supabase, tenantId, "invoices");
   const { rows, pending } = await loadMilestones(admin, tenantId, project.id);
-  const base = { currency: project.currency, canEdit: req.canEdit, invoicesOn, hasCustomer: !!project.account_id, tax: await workspaceMilestoneTax() };
+  const base = { currency: project.currency, canEdit: req.canEdit, invoicesOn, hasCustomer: !!project.account_id, tax: await workspaceMilestoneTax(), billing: invoicesOn ? await projectBilling(admin, tenantId, project.id) : null };
   if (pending) return { milestones: [], totals: milestoneTotals([], project.contract_value), pending: true, termsOffer: null, ...base };
   // Offered only on an empty schedule of a project that came from a tender whose winning bid carries a template.
   const winning = rows.length === 0 && isTenderProject(project) && project.source_opportunity_id && project.status !== "closed" ? await loadWinningTerms(admin, tenantId, project.source_opportunity_id) : null;
@@ -216,10 +219,18 @@ export async function removeMilestone(req: ProjectCtx, project: ProjectRow, curr
  * double click or two people at once cannot make two invoices; the invoice is then made by the existing invoices route, the milestone is
  * linked to it, the invoice is linked back (custom_data), and a failure in between puts the milestone back.
  */
-export async function createMilestoneInvoice(req: ProjectCtx, project: ProjectRow, current: MilestoneRow): Promise<Result<{ invoice_id: string; invoice_ref: string | null; amount: number }>> {
+export async function createMilestoneInvoice(req: ProjectCtx, project: ProjectRow, current: MilestoneRow, billingBody: Record<string, unknown> | null = null): Promise<Result<{ invoice_id: string; invoice_ref: string | null; amount: number }>> {
   const { admin, supabase, tenantId } = req;
   if (!(await tenantHasFeature(supabase, tenantId, "invoices"))) return { ok: false, status: 403, error: "Invoices is not enabled for this workspace" };
   const amount = milestoneAmount(current, project.contract_value);
+  // Contract billing (Finance F5) is read before anything is written, so a wrong choice leaves no invoice behind.
+  const billing = billingBody ? await projectBilling(admin, tenantId, project.id) : null;
+  let choice: BillingChoice | null = null;
+  if (billing && billingBody) {
+    const read = readBillingChoice(billingBody, amount ?? 0, billing.einvoicing);
+    if (!read.ok) return { ok: false, status: 422, error: read.error };
+    choice = read.choice;
+  }
   const invoiceStatus = current.invoice_id ? (await invoicesOf(admin, tenantId, [current.invoice_id])).get(current.invoice_id)?.status ?? null : null;
   const problem = invoiceProblem({ milestone: current, invoiceStatus, amount, accountId: project.account_id, projectClosed: project.status === "closed" });
   if (problem) return { ok: false, status: 409, error: problem };
@@ -261,6 +272,15 @@ export async function createMilestoneInvoice(req: ProjectCtx, project: ProjectRo
   const existing = await admin.from("invoices").select("custom_data").eq("id", invoice.id).eq("tenant_id", tenantId).maybeSingle();
   const custom = ((existing.data as { custom_data?: Record<string, unknown> | null } | null)?.custom_data ?? {}) as Record<string, unknown>;
   await admin.from("invoices").update({ custom_data: { ...custom, [INVOICE_PROJECT_KEY]: project.id, [INVOICE_MILESTONE_KEY]: current.id } }).eq("id", invoice.id).eq("tenant_id", tenantId);
+  if (choice) {
+    // The draft carries how it posts; amounts are fixed now and posted when the invoice is issued.
+    const { error: bErr } = await admin.from("invoices").update({
+      billing_kind: choice.billing_kind, contract_project_id: project.id,
+      retention_held: choice.retention_pct > 0 ? Math.round((amount ?? 0) * choice.retention_pct) / 100 : null,
+      advance_recovered: choice.advance_recovered > 0 ? choice.advance_recovered : null,
+    }).eq("id", invoice.id).eq("tenant_id", tenantId).eq("status", "draft");
+    if (bErr) console.error("[finance] milestone billing", bErr.message);
+  }
 
   await logMilestone(req, project, [{ field: `Milestone "${current.title}" invoiced`, from: null, to: `${invoice.ref ?? "invoice"} · ${amount}` }]);
   return { ok: true, invoice_id: invoice.id, invoice_ref: invoice.ref, amount };

@@ -20,6 +20,7 @@ const REPORTS = [
   { id: "gl", label: "General ledger", info: FIN_TIPS.gl },
   { id: "ar-ageing", label: "Receivables ageing", info: FIN_TIPS.arAgeing },
   { id: "ap-ageing", label: "Payables ageing", info: FIN_TIPS.apAgeing },
+  { id: "grni", label: "Not invoiced", info: FIN_TIPS.grni },
 ];
 
 type Tb = { rows: { account_id: string; code: string; name: string; opening: number; debit: number; credit: number; closing: number }[] };
@@ -37,6 +38,7 @@ export default function FinanceReports({ currency }: { currency: string }) {
         {tab === "gl" && <GlPicker currency={currency} />}
         {tab === "ar-ageing" && <ArAgeing currency={currency} />}
         {tab === "ap-ageing" && <ArAgeing currency={currency} payables />}
+        {tab === "grni" && <Grni currency={currency} />}
       </div>
     </>
   );
@@ -101,7 +103,11 @@ function Statement({ kind, currency }: { kind: "pnl" | "balance-sheet"; currency
   const [from, setFrom] = useState(monthStart());
   const [to, setTo] = useState(today());
   const [compare, setCompare] = useState(false);
-  const qs = `${isPnl ? `from=${from}&` : ""}to=${to}${compare ? "&compare=1" : ""}`;
+  const [project, setProject] = useState("");
+  // Project profit (design F5): the P&L filtered by the project dimension. The list comes from Contract projects and is not
+  // offered when that module is off or the person cannot open it.
+  const projects = useLoad<{ rows?: { id: string; ref: string; name: string }[] }>(isPnl ? "/api/contract-projects?page_size=200&sort=ref" : null);
+  const qs = `${isPnl ? `from=${from}&` : ""}to=${to}${compare ? "&compare=1" : ""}${isPnl && project ? `&project=${project}` : ""}`;
   const st = useLoad<StatementData>(`/api/finance/reports/${kind}?${qs}`);
   const d = st.data;
   const glFrom = d?.from ?? from;
@@ -124,6 +130,12 @@ function Statement({ kind, currency }: { kind: "pnl" | "balance-sheet"; currency
     <>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
         {dateBar}
+        {isPnl && (projects.data?.rows ?? []).length > 0 && (
+          <Select aria-label="Project" data-guide="finance.pnl.project" value={project} onChange={(e) => setProject(e.target.value)} style={{ maxWidth: 240 }}>
+            <option value="">All projects</option>
+            {(projects.data?.rows ?? []).map((p) => <option key={p.id} value={p.id}>{p.ref} {p.name}</option>)}
+          </Select>
+        )}
         {!isPnl && (
           <label style={{ fontSize: 12, color: c.hint }}>At <input data-guide="finance.bs.date" type="date" value={to} onChange={(e) => setTo(e.target.value)}
             style={{ height: 34, border: "1px solid var(--line)", borderRadius: 8, padding: "0 8px", background: "var(--panel)", color: "var(--ink)", fontSize: 13 }} /></label>
@@ -180,6 +192,34 @@ function ArAgeing({ currency, payables }: { currency: string; payables?: boolean
         { label: payables ? "Supplier" : "Customer", cell: (x) => x.name },
         ...BUCKETS.map((b, i) => ({ label: b, right: true, cell: (x: Ageing["rows"][number]) => money(x.buckets[i] ?? 0, currency) })),
         { label: "Total", right: true, cell: (x) => money(x.total, currency) },
+      ]} />
+    </>
+  );
+}
+
+type GrniData = { rows: { purchase_order_line_id: string; po_id: string; po_ref: string; supplier_name: string; description: string; received: number; billed: number; open: number }[]; total: number; ledger: number };
+
+function Grni({ currency }: { currency: string }) {
+  const r = useLoad<GrniData>("/api/finance/reports/grni");
+  const d = r.data;
+  const off = d ? Math.abs(d.total - d.ledger) > 0.005 : false;
+  return (
+    <>
+      <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center", marginBottom: 12, fontSize: 13 }}>
+        {d && <span>Not invoiced <b>{money(d.total, currency)}</b></span>}
+        {d && <span style={{ color: off ? "var(--err-ink)" : c.muted }}>Account {money(d.ledger, currency)}</span>}
+        <span style={{ flex: 1 }} />
+        <CsvButton href="/api/finance/reports/grni?format=csv" />
+        <PdfButton href="/api/finance/reports/grni?format=pdf" />
+      </div>
+      <ErrorLine text={r.error} />
+      <DataList rows={d?.rows ?? []} rowKey={(x) => x.purchase_order_line_id} href={(x) => ROUTES.purchaseOrder(x.po_id)} empty="Every receipt is billed." cols={[
+        { label: "Order", cell: (x) => x.po_ref },
+        { label: "Supplier", cell: (x) => x.supplier_name },
+        { label: "Line", cell: (x) => x.description },
+        { label: "Received", right: true, cell: (x) => money(x.received, currency) },
+        { label: "Billed", right: true, cell: (x) => money(x.billed, currency) },
+        { label: "Not invoiced", right: true, cell: (x) => <b>{money(x.open, currency)}</b> },
       ]} />
     </>
   );

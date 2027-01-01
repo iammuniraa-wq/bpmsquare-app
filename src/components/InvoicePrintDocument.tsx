@@ -23,7 +23,7 @@ export type InvoicePrintDocumentProps = {
   /** Saudi e-invoicing workspaces only: when present the bilingual Arabic/English layout is printed instead of this one. */
   ksa?: KsaPrintData;
   /** A Finance workspace whose books charge VAT: the totals the ledger posted (invoiceAmounts), so paper and books agree. */
-  financeTotals?: { net: number; discount: number; vat: number; gross: number; rateLabel: string };
+  financeTotals?: { net: number; discount: number; vat: number; gross: number; rateLabel: string; retention?: number; advanceRecovered?: number };
 };
 
 const fmtDate = (s: string | null) =>
@@ -69,7 +69,9 @@ export default function InvoicePrintDocument({
   const afterDiscount = subtotal - discountAmt;
   const tax = financeTotals ? financeTotals.vat : Math.round(afterDiscount * co.tax_rate / 100);
   const grandTotal = financeTotals ? financeTotals.gross : afterDiscount + tax;
-  const balanceDue = grandTotal - (invoice.paid_amount ?? 0);
+  const retention = financeTotals?.retention ?? 0;
+  const advanceRecovered = financeTotals?.advanceRecovered ?? 0;
+  const balanceDue = grandTotal - retention - advanceRecovered - (invoice.paid_amount ?? 0);
 
   const logoIni = initials(co.name || "?");
 
@@ -191,6 +193,8 @@ export default function InvoicePrintDocument({
                 </div>
               </td>
             </tr>
+            {retention > 0 && <TotalRow label="Retention held" value={`− ${inr(retention)}`} muted />}
+            {advanceRecovered > 0 && <TotalRow label="Advance recovered" value={`− ${inr(advanceRecovered)}`} muted />}
             {invoice.paid_amount > 0 && <TotalRow label="Paid to date" value={`− ${inr(invoice.paid_amount)}`} muted />}
             <tr>
               <td colSpan={2} style={{ paddingTop: 6 }}>

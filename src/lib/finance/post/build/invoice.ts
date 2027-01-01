@@ -12,6 +12,7 @@ export type InvoiceSnapshot = {
     discount_type?: string | null; discount_pct?: number | null; discount_fixed?: number | null;
     issued_at: string | null; created_at: string; due_date: string | null;
     einvoice_doc_type?: string | null; original_invoice_id?: string | null; currency?: string | null;
+    billing_kind?: string | null; retention_held?: number | null; advance_recovered?: number | null;
   };
   lines: (AmountsLine & { description?: string | null })[];
   vat: boolean;
@@ -31,6 +32,13 @@ export type BuiltEntry = {
 /** Up to this many invoice lines keep a revenue line each (drill-down); above it like lines are summed. */
 export const OWN_LINE_LIMIT = 50;
 
+export type BillingKind = "standard" | "advance" | "progress" | "retention_release";
+export const BILLING_EVENT: Record<BillingKind, string> = {
+  standard: "invoice.issue", advance: "invoice.issue.advance", progress: "invoice.issue.progress", retention_release: "invoice.issue.retention",
+};
+export const billingKind = (v: string | null | undefined): BillingKind =>
+  v === "advance" || v === "progress" || v === "retention_release" ? v : "standard";
+
 export const invoiceKind = (docType: string | null | undefined): "invoice" | "credit_note" | "debit_note" =>
   docType === "credit_note" ? "credit_note" : docType === "debit_note" ? "debit_note" : "invoice";
 
@@ -42,29 +50,43 @@ export function buildInvoice(s: InvoiceSnapshot, set: Ruleset): BuiltEntry | { s
   if (date < s.books.go_live_date) return { skip: "Issued before the books started: bring it in with the open invoices" };
 
   const kind = invoiceKind(inv.einvoice_doc_type);
-  const event = kind === "credit_note" ? "credit_note.issue" : "invoice.issue";
-  const a = invoiceAmounts(inv, s.lines, { vat: s.vat });
+  // Contract billing (design 6.2) applies to invoices only; a credit or debit note posts as before whatever it carries.
+  const billing = kind === "invoice" ? billingKind(inv.billing_kind) : "standard";
+  const event = kind === "credit_note" ? "credit_note.issue" : BILLING_EVENT[billing];
+  const a = invoiceAmounts(billing === "progress" ? inv : { ...inv, retention_held: 0, advance_recovered: 0 }, s.lines, { vat: s.vat });
   const d = s.decimals;
   const receivable = roundTo(a.receivable, d);
   if (receivable === 0) return { skip: "Nothing to post: the invoice is zero" };
+  if (receivable < 0) return { error: "The deductions are more than the invoice" };
   const party = { type: "account" as const, id: inv.account_id };
-  const facts = { entity_id: inv.entity_id };
+  const facts = { entity_id: inv.entity_id, billing_kind: billing };
 
   const amounts: Amount[] = [{ key: "receivable", value: receivable, party, facts }];
+  if (billing === "retention_release") {
+    // Releasing retention is not a new supply: no revenue and no VAT, only the retention moves to what the customer owes.
+    if (roundTo(a.vat, d) !== 0) return { error: "A retention release carries no VAT: set its lines to out of scope" };
+    amounts.push({ key: "released", value: receivable, facts });
+  }
+  if (billing === "progress") {
+    amounts.push({ key: "retention", value: roundTo(a.retention, d), facts }, { key: "advance_recovered", value: roundTo(a.advanceRecovered, d), facts });
+  }
+  const revenueKey = billing === "progress" ? "work_value" : "taxable";
   const lineSum = roundTo(a.perLine.reduce((x, y) => x + y, 0), d);
   const own = s.lines.length <= OWN_LINE_LIMIT;
-  if (s.lines.length > 0 && (s.vat || Math.abs(lineSum - roundTo(a.taxable, d)) < 0.005)) {
+  if (billing === "retention_release") {
+    // nothing more: the release line above balances the receivable
+  } else if (s.lines.length > 0 && (s.vat || Math.abs(lineSum - roundTo(a.taxable, d)) < 0.005)) {
     s.lines.forEach((l, i) => {
       amounts.push({
-        key: "taxable", value: a.perLine[i] ?? 0, ownLine: own, description: l.description ? l.description.slice(0, 200) : null,
+        key: revenueKey, value: a.perLine[i] ?? 0, ownLine: own, description: l.description ? l.description.slice(0, 200) : null,
         facts: { ...facts, vat_category: s.vat ? (l.vat_category ?? null) : null },
       });
     });
   } else {
     // A document whose stored total is not the sum of its lines (an invoice made with a total only): one revenue line.
-    amounts.push({ key: "taxable", value: a.taxable, facts });
+    amounts.push({ key: revenueKey, value: a.taxable, facts });
   }
-  if (s.vat) for (const g of a.groups) if (g.vat !== 0) amounts.push({ key: "vat", value: g.vat, facts: { ...facts, vat_category: g.category } });
+  if (s.vat && billing !== "retention_release") for (const g of a.groups) if (g.vat !== 0) amounts.push({ key: "vat", value: g.vat, facts: { ...facts, vat_category: g.category } });
 
   const built = linesFor(event, amounts, set, d);
   if ("error" in built) return built;
@@ -74,7 +96,7 @@ export function buildInvoice(s: InvoiceSnapshot, set: Ruleset): BuiltEntry | { s
     control: "ar", party_type: "account", party_id: inv.account_id, doc_type: kind, doc_id: inv.id, doc_ref: inv.ref, doc_date: date,
     due_date: (inv.due_date ?? date).slice(0, 10), currency: s.books.base_currency, amount: sign * receivable, amount_base: sign * receivable,
   }];
-  const tax = s.vat ? a.groups.filter((g) => g.category).map((g) => ({
+  const tax = s.vat && billing !== "retention_release" ? a.groups.filter((g) => g.category).map((g) => ({
     direction: "output", category: g.category, rate: g.rate ?? 0, treatment: "domestic",
     taxable_base: sign * roundTo(g.taxable, d), vat_base: sign * roundTo(g.vat, d),
     doc_type: kind, doc_id: inv.id, doc_ref: inv.ref, party_type: "account", party_id: inv.account_id, entity_id: inv.entity_id,

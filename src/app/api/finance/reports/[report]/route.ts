@@ -6,11 +6,12 @@ import { sheetPdf } from "@/lib/finance/send";
 import { decimalsOf } from "@/lib/finance/money";
 import { BUCKET_LABELS, ageing } from "@/lib/finance/openItems";
 import { csvCell } from "@/lib/import/template";
+import { grniReport } from "@/lib/finance/grni";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-// GET trial-balance | pnl | balance-sheet | gl | ar-ageing | ap-ageing (?as_of). ?from&to&cost_centre&project&entity&account&compare=1
+// GET trial-balance | pnl | balance-sheet | gl | ar-ageing | ap-ageing (?as_of) | grni. ?from&to&cost_centre&project&entity&account&compare=1
 // &format=csv|pdf. Every CSV cell goes through csvCell. The balance sheet is at `to`, from the start of its fiscal year.
 export async function GET(req: NextRequest, { params }: { params: Promise<{ report: string }> }) {
   const { report } = await params;
@@ -95,6 +96,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ repo
     if (csv) return csvResponse(`${name}-${asOf}`, head, body);
     if (pdf) return paper(ap ? "Payables ageing" : "Receivables ageing", `at ${asOf}`, head, body);
     return NextResponse.json({ as_of: asOf, rows: r.rows, totals: r.totals, currency: books!.base_currency });
+  }
+  if (report === "grni") {
+    const g = await grniReport(admin, tenantId, decimals);
+    const head = ["Order", "Supplier", "Line", "Received", "Billed", "Not invoiced"];
+    const body = g.rows.map((r) => [r.po_ref, r.supplier_name, r.description, r.received, r.billed, r.open]);
+    if (csv) return csvResponse(`goods-not-invoiced-${today}`, head, body);
+    if (pdf) return paper("Goods received not invoiced", `at ${today}`, head, body);
+    return NextResponse.json({ ...g, currency: books!.base_currency });
   }
   return bad("Not found", 404);
 }

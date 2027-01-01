@@ -3,7 +3,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { logChange } from "@/lib/changeLog";
 import { decimalsOf, roundTo } from "./money";
 import { billMatch, matchLine, type LineMatch, type MatchTolerance } from "./match";
-import { billTotals, buildBill, type BillIn, type BillLineIn } from "./post/build/bill";
+import { billTotals, buildBill, receivedCosts, type BillIn, type BillLineIn } from "./post/build/bill";
+import { clearedFromGrni, receivedOnGrni } from "./grni";
+import { drainQuietly } from "./post/queue";
 import { loadRuleset } from "./post/load/ruleset";
 import { invoiceFinance } from "./invoiceLink";
 import { parseFnError } from "./errors";
@@ -175,12 +177,19 @@ export async function postBill(admin: SupabaseClient, tenantId: string, books: F
 
   const fin = await invoiceFinance(admin, tenantId);
   const set = await loadRuleset(admin, tenantId);
-  const built = buildBill(bill, lines.map((l) => ({ ...l, amount: Number(l.amount), vat_rate: Number(l.vat_rate) })), set, { vatOn: fin.vat, currency: books.base_currency, decimals: d, dueDays: books.settings.default_terms_days });
+  // Receipts waiting in the queue post first, so the value they put on GRNI is there to clear.
+  const poLines = [...new Set(lines.map((l) => l.purchase_order_line_id).filter((x): x is string => !!x))];
+  if (poLines.length && bill.kind === "bill") await drainQuietly(admin, tenantId);
+  const [onGrni, offGrni] = poLines.length && bill.kind === "bill"
+    ? await Promise.all([receivedOnGrni(admin, tenantId, poLines), clearedFromGrni(admin, tenantId, poLines)])
+    : [new Map(), new Map()];
+  const rcs = receivedCosts(lines, bill.kind, onGrni, offGrni, d);
+  const built = buildBill(bill, lines.map((l, i) => ({ ...l, amount: Number(l.amount), vat_rate: Number(l.vat_rate), received_cost: rcs[i] })), set, { vatOn: fin.vat, currency: books.base_currency, decimals: d, dueDays: books.settings.default_terms_days });
   if ("error" in built) return fail(built.error);
   const { data: entryId, error } = await admin.rpc("fin_post_bill", {
     p_tenant: tenantId, p_bill_id: id,
     p_entry: { lines: built.lines, items: built.items, tax: built.tax, event: built.event, entry_date: bill.bill_date, description: `${bill.kind === "credit" ? "Supplier credit" : "Supplier bill"} ${bill.ref}${bill.supplier_ref ? ` (${bill.supplier_ref})` : ""}` },
-    p_snapshot: [], p_user: userId, p_override: status === "mismatch", p_note: override.note,
+    p_snapshot: lines.map((l, i) => ({ line_id: l.id, received_cost: rcs[i] })).filter((x) => x.received_cost !== null), p_user: userId, p_override: status === "mismatch", p_note: override.note,
   });
   if (error) { const fn = parseFnError(error); return fail(fn?.message ?? error.message ?? "Could not post the bill", fn?.status ?? 500); }
   await logChange(admin, {

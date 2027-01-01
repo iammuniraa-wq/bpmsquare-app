@@ -119,9 +119,12 @@ export default async function InvoiceDetailPage({
 
   // With Saudi e-invoicing the stored total is before VAT; what the customer owes is the e-invoice's total with VAT,
   // the same figure the printed tax invoice and the payments route use.
-  const payable = einv ? fromHalalas(einv.totals.grandTotal)
-    : fin?.vat ? invoiceAmounts(invoice, lines as AmountsLine[], { vat: true }).receivable
-    : invoice.total;
+  // A progress invoice in a Finance workspace: the retention and advance recovered are not owed now (design F5).
+  const billing = invoice as typeof invoice & { billing_kind?: string | null; retention_held?: number | null; advance_recovered?: number | null };
+  const deductions = fin && billing.billing_kind === "progress" ? Number(billing.retention_held ?? 0) + Number(billing.advance_recovered ?? 0) : 0;
+  const payable = (einv ? fromHalalas(einv.totals.grandTotal)
+    : fin?.vat ? invoiceAmounts({ ...invoice, retention_held: 0, advance_recovered: 0 }, lines as AmountsLine[], { vat: true }).receivable
+    : invoice.total) - deductions;
   const balanceDue = Math.max(0, payable - invoice.paid_amount);
   const isOverdue = invoice.due_date != null
     && new Date(invoice.due_date) < new Date()

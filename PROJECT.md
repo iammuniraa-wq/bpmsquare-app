@@ -359,6 +359,11 @@ deploy for an automatic schema change.
   **after 0321** (and after 0299, whose goods receipts the bill match reads). Supplier bills and credits (`supplier_bills`,
   `supplier_bill_lines`, members read only), the view `purchase_order_line_bills`, and the service-role functions
   `fin_post_bill` / `fin_reverse_bill`. Supplier payments reuse 0321's `fin_post_payment`. Adds nothing to any existing table.
+- **0323_finance_stock_projects.sql — PENDING on both DBs and every instance database** (written 2027-01-01, Finance F5). Run
+  **after 0322**. A trigger on `stock_documents` (created only where Logistics 0297 exists) queues each stock document for
+  posting in workspaces whose books are kept here; four nullable contract-billing columns on `invoices` (`billing_kind`,
+  `retention_held`, `advance_recovered`, `contract_project_id`; the e-invoice columns are untouched); the service-role
+  functions `fin_takeon_stock` (opening stock, once) and `fin_stock_gap`. A database without the Logistics tables applies it cleanly.
 - **0299_logistics_inbound.sql, 0300_logistics_outbound.sql, 0301_logistics_invoice_links.sql — PENDING on both DBs and every
   instance database** (written 2026-12-30, Logistics L2 and L3). Run after 0298, in number order. 0301 alters `invoices` and
   `invoice_lines` (links only, no e-invoice column). Then `scripts/seed-warehouse-demo.sql` (demo workspaces) and

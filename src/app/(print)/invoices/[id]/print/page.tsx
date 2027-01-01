@@ -45,10 +45,16 @@ export default async function InvoicePrintPage({ params }: { params: Promise<{ i
   let financeTotals;
   if (!ksa && tenant?.features?.finance) {
     const fin = await invoiceFinance(createAdminSupabase(), tenant.id);
-    if (fin.on && fin.vat) {
-      const a = invoiceAmounts(invoice, lines as AmountsLine[], { vat: true });
+    // A progress invoice prints its retention and advance recovery under the total (design F5); other invoices carry none.
+    const inv = invoice as typeof invoice & { billing_kind?: string | null; retention_held?: number | null; advance_recovered?: number | null };
+    const progress = inv.billing_kind === "progress" && (Number(inv.retention_held ?? 0) > 0 || Number(inv.advance_recovered ?? 0) > 0);
+    if (fin.on && (fin.vat || progress)) {
+      const a = invoiceAmounts(progress ? inv : { ...inv, retention_held: 0, advance_recovered: 0 }, lines as AmountsLine[], { vat: fin.vat });
       const rates = [...new Set(a.groups.filter((g) => g.rate != null).map((g) => g.rate))];
-      financeTotals = { net: a.net, discount: a.discount, vat: a.vat, gross: a.gross, rateLabel: rates.length === 1 ? `VAT @ ${rates[0]}%` : "VAT" };
+      financeTotals = {
+        net: a.net, discount: a.discount, vat: a.vat, gross: a.gross, rateLabel: rates.length === 1 ? `VAT @ ${rates[0]}%` : "VAT",
+        retention: a.retention, advanceRecovered: a.advanceRecovered,
+      };
     }
   }
 

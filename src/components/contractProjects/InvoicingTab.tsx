@@ -11,7 +11,8 @@ import StatusPill from "@/components/ui/StatusPill";
 import { ROUTES } from "@/lib/constants";
 import { day, money } from "@/lib/contractProjects/format";
 import { MILESTONE_STATUS_LABEL, MILESTONE_TONE, hasDraftInvoice } from "@/lib/contractProjects/milestones";
-import { Select } from "@/components/ui/Input";
+import { Input, Select } from "@/components/ui/Input";
+import { FIN_TIPS } from "@/lib/finance/tips";
 import type { MilestonesData, MilestoneView } from "@/lib/contractProjects/milestonesServer";
 import { PROJECT_TIPS } from "@/lib/contractProjects/tips";
 import InfoTip from "@/components/ui/InfoTip";
@@ -48,6 +49,8 @@ export default function InvoicingTab({ projectId, data: fromServer, projectClose
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [templateId, setTemplateId] = useState("");
+  const [billFor, setBillFor] = useState<MilestoneView | null>(null);
+  const [bill, setBill] = useState({ billing_kind: "standard", retention_pct: "", advance_recovered: "" });
   const cur = data.currency;
   const t = data.totals;
 
@@ -60,11 +63,15 @@ export default function InvoicingTab({ projectId, data: fromServer, projectClose
   const changed = () => { setPanel(null); void reload(); };
 
   async function createInvoice(m: MilestoneView) {
+    // With the books kept here, the first press asks how the invoice posts (advance, progress with retention, retention release).
+    if (data.billing && billFor?.id !== m.id) { setBillFor(m); setBill({ billing_kind: "standard", retention_pct: "", advance_recovered: "" }); return; }
     setError(""); setNotice(""); setBusyId(m.id);
     try {
-      const res = await fetch(`/api/contract-projects/${projectId}/milestones/${m.id}/invoice`, { method: "POST" });
+      const body = data.billing ? JSON.stringify({ billing_kind: bill.billing_kind, retention_pct: Number(bill.retention_pct || 0), advance_recovered: Number(bill.advance_recovered || 0) }) : undefined;
+      const res = await fetch(`/api/contract-projects/${projectId}/milestones/${m.id}/invoice`, { method: "POST", ...(body ? { headers: { "Content-Type": "application/json" }, body } : {}) });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) { setError(j.error ?? "Could not create the invoice"); await reload(); return; }
+      setBillFor(null);
       setNotice(`Draft invoice ${j.invoice_ref ?? ""} created for ${m.title}.`.replace("  ", " "));
       await reload();
     } finally { setBusyId(""); }
@@ -107,7 +114,32 @@ export default function InvoicingTab({ projectId, data: fromServer, projectClose
         <StatTile tone="info" label="Contracted" info={PROJECT_TIPS.milestones} value={money(t.contracted, cur)} sub={t.scheduled > 0 ? `${money(t.scheduled, cur)} scheduled` : "nothing scheduled"} />
         <StatTile tone="good" label="Invoiced" value={money(t.invoiced, cur)} sub={<>{t.paid > 0 ? `${money(t.paid, cur)} paid` : "none paid yet"}{drafts && <span data-guide="cp.invoicing.drafts" style={{ display: "block" }}>{drafts}</span>}</>} />
         <StatTile tone={t.toInvoice > 0 ? "warn" : "neutral"} label="Still to invoice" info={PROJECT_TIPS.stillToInvoice} value={money(t.toInvoice, cur)} sub={t.contracted > 0 ? `${Math.round((t.toInvoice / t.contracted) * 100)}% of the contract` : "no contract value"} />
+        {data.billing && (data.billing.retentionHeld > 0 || data.billing.retentionReleased > 0) && (
+          <StatTile tone="neutral" label="Retention held" info={FIN_TIPS.retention} value={money(data.billing.retentionHeld - data.billing.retentionReleased, cur)} sub={data.billing.retentionReleased > 0 ? `${money(data.billing.retentionReleased, cur)} released` : "none released yet"} />
+        )}
       </StatStrip>
+
+      {billFor && data.billing && (
+        <Card title={`Invoice for ${billFor.title}`} info={FIN_TIPS.billingKind}>
+          <div data-guide="cp.invoicing.billing" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <Select aria-label="Billing kind" data-guide="cp.invoicing.billing_kind" value={bill.billing_kind} style={{ minHeight: 44, width: "auto", minWidth: 180 }} onChange={(e) => setBill({ billing_kind: e.target.value, retention_pct: "", advance_recovered: "" })}>
+              <option value="standard">Standard</option>
+              <option value="advance">Advance</option>
+              <option value="progress">Progress</option>
+              {!data.billing.einvoicing && <option value="retention_release">Retention release</option>}
+            </Select>
+            {bill.billing_kind === "progress" && (
+              <Input aria-label="Retention %" data-guide="cp.invoicing.retention_pct" type="number" min={0} max={100} placeholder="Retention %" value={bill.retention_pct} onChange={(e) => setBill({ ...bill, retention_pct: e.target.value })} style={{ maxWidth: 140, minHeight: 44 }} />
+            )}
+            {bill.billing_kind === "progress" && !data.billing.einvoicing && (
+              <Input aria-label="Advance recovered" data-guide="cp.invoicing.advance_recovered" type="number" min={0} placeholder="Advance recovered" value={bill.advance_recovered} onChange={(e) => setBill({ ...bill, advance_recovered: e.target.value })} style={{ maxWidth: 180, minHeight: 44 }} />
+            )}
+            <span style={{ flex: 1 }} />
+            <Button variant="quiet" size="sm" data-guide="cp.invoicing.billing_cancel" style={{ minHeight: 44 }} onClick={() => setBillFor(null)}>Cancel</Button>
+            <Button variant="primary" size="sm" loading={busyId === billFor.id} data-guide="cp.invoicing.billing_create" style={{ minHeight: 44 }} onClick={() => createInvoice(billFor)}>Create invoice</Button>
+          </div>
+        </Card>
+      )}
 
       <span className="bpm-label-row"><h2 className="bpm-t-section">Billing to the client</h2><InfoTip label="Client billing">{PROJECT_TIPS.billing}</InfoTip></span>
 
