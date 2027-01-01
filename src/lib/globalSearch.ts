@@ -8,7 +8,7 @@ import type { WorkcenterKey, ViewableWorkcenters } from "./workcenters";
 export type SearchObjectType =
   | "account" | "contact" | "asset" | "case" | "quote"
   | "work_order" | "purchase_order" | "invoice" | "inventory_item"
-  | "supplier" | "lead" | "employee" | "product" | "project" | "opportunity" | "rfq" | "estimate" | "abm_program" | "standard_quote" | "sales_order" | "delivery" | "goods_receipt" | "inbox_email" | "contract_project" | "buyout_package";
+  | "supplier" | "lead" | "employee" | "product" | "project" | "opportunity" | "rfq" | "estimate" | "abm_program" | "standard_quote" | "sales_order" | "delivery" | "goods_receipt" | "inbox_email" | "contract_project" | "buyout_package" | "fin_payment" | "fin_journal" | "fin_account";
 
 export type SearchObjectDef = {
   type: SearchObjectType;
@@ -41,6 +41,10 @@ export const SEARCH_OBJECTS: SearchObjectDef[] = [
   { type: "sales_order", label: "Sales Orders", icon: "▣", featureKeys: ["sales_orders"], workcenters: ["sales_orders"] },
   { type: "delivery", label: "Deliveries", icon: "↑", featureKeys: ["logistics"], workcenters: ["logistics_outbound"] },
   { type: "goods_receipt", label: "Goods receipts", icon: "↓", featureKeys: ["logistics"], workcenters: ["logistics_inbound"] },
+  // Finance: money documents and the chart of accounts, each behind its own finance workcenter.
+  { type: "fin_payment", label: "Receipts and payments", icon: "↘", featureKeys: ["finance"], workcenters: ["finance_receivables", "finance_payables"] },
+  { type: "fin_journal", label: "Journals", icon: "☰", featureKeys: ["finance"], workcenters: ["finance_ledger"] },
+  { type: "fin_account", label: "Ledger accounts", icon: "▤", featureKeys: ["finance"], workcenters: ["finance_ledger"] },
   { type: "work_order", label: "Work Orders", icon: "▦", featureKeys: ["work_orders"], workcenters: ["work_orders"] },
   { type: "invoice", label: "Invoices", icon: "▥", featureKeys: ["invoices"], workcenters: ["invoices"] },
   { type: "purchase_order", label: "Purchase Orders", icon: "▤", featureKeys: ["purchasing"], workcenters: ["purchase_orders"] },

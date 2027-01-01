@@ -54,6 +54,7 @@ export type CandidateKind =
   | "abm_step" | "task_due" | "invoice_overdue" | "mention"
   | "wfm_leave" | "wfm_correction" | "wfm_overtime"
   | "sync_failed"
+  | "finance_not_posted" | "finance_overdue"
   | "inbox_new";
 
 export type Candidate = {

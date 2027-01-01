@@ -47,6 +47,11 @@ const SCOPE_FOR_TYPE: Record<string, string> = {
   sales_orders: "sales_orders", sales_order: "sales_orders",
   // Logistics: the same scopes as the list endpoints.
   warehouses: "warehouses", deliveries: "deliveries", goods_receipts: "goods-receipts",
+  // Finance: financial data, so every finance change type maps to an explicit-only scope and the wildcard never reads it.
+  // Ledger set-up (accounts, cost centres, periods, rules, settings) goes with the chart of accounts.
+  fin_accounts: "ledger-accounts", fin_cost_centres: "ledger-accounts", fin_periods: "ledger-accounts", fin_posting_rules: "ledger-accounts",
+  finance_settings: "ledger-accounts", fin_journals: "journal-entries", fin_entries: "journal-entries",
+  fin_payments: "payments", fin_allocations: "payments", fin_bank_accounts: "payments", supplier_bills: "supplier-bills",
 };
 
 /** Columns that are internal by design and are kept out of every API select; the feed must not

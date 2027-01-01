@@ -393,6 +393,13 @@ export const DEFERRED_VERBS: Record<string, { route: string; why: string }> = {
   post_goods_receipt: { route: "logistics/receipts/[id]/[action]", why: "brings stock in at a cost after the quantities are checked by hand; posting stays on the receipt screen" },
   check_order_with_erp: { route: "sales-orders/[id]/erp-check", why: "a read-only check of one named order against the ERP; the ERP tab already shows the answer" },
   send_order_to_erp: { route: "sales-orders/[id]/erp-send", why: "creates a document in the customer's ERP and locks the order; needs a verb confirm card that lists the checks that are not a pass" },
+  // Finance (docs/design/finance.md 14.5): each moves money or changes the books, so a person does it on the Finance screens.
+  // The assistant reads the books through Talk to data (ledger_accounts, journal_entries, ledger_lines, open_items, payments).
+  create_journal: { route: "finance/journals", why: "a journal changes the books; a journal draft card comes with the draft-only rules of the approval flow, later" },
+  post_journal: { route: "finance/journals/[id]/[action]", why: "submits, approves, posts or reverses a journal: moves money or changes the books; needs a person" },
+  record_receipt: { route: "finance/payments", why: "records money received and allocates it to invoices: moves money; needs a person" },
+  allocate_open_items: { route: "finance/allocations", why: "settles invoices against receipts or credit notes: changes the books; needs a person" },
+  reverse_payment: { route: "finance/payments/[id]/[action]", why: "reverses a receipt and undoes its allocations: moves money; needs a person" },
   revise_bid: { route: "opportunities/[id]/tender/bids", why: "a deal that is already Submitted is first moved back to Estimating by a second write, then the new version is posted; the assistant submits only from Estimating or Clarifications and sends a revision to the Bid tab" },
 };
 

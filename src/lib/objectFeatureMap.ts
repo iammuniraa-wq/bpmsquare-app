@@ -117,6 +117,11 @@ export const OBJECT_FEATURE: Record<string, keyof TenantFeatures | null> = {
   "supplier-bills": "finance",
   payments: "finance",
   "open-items": "finance",
+  // Talk to data sources (LIST_SOURCES keys) of Finance.
+  ledger_accounts: "finance",
+  journal_entries: "finance",
+  ledger_lines: "finance",
+  open_items: "finance",
   invoices: "invoices",
   // Reachable through /api/v1/ask rather than an endpoint of its own, but
   // it is a LIST_SOURCES object, so it needs a module behind it like any

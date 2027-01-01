@@ -296,7 +296,7 @@
     }
   ],
   "mcp": {
-    "version": "1.22.0",
+    "version": "1.23.0",
     "tools": [
       {
         "name": "list_accounts",
@@ -397,6 +397,30 @@
       {
         "name": "get_goods_receipt",
         "description": "One goods receipt with its lines."
+      },
+      {
+        "name": "list_ledger_accounts",
+        "description": "The chart of accounts with each account's balance today (Finance)."
+      },
+      {
+        "name": "list_journal_entries",
+        "description": "Posted ledger entries, newest first (Finance)."
+      },
+      {
+        "name": "get_journal_entry",
+        "description": "One ledger entry with its lines: account, debit, credit, cost centre, project, party (Finance)."
+      },
+      {
+        "name": "list_open_items",
+        "description": "What customers owe (control ar) and what is owed to suppliers (control ap), per document with days overdue (Finance)."
+      },
+      {
+        "name": "list_payments",
+        "description": "Receipts from customers (direction in) and payments to suppliers (direction out) (Finance)."
+      },
+      {
+        "name": "get_payment",
+        "description": "One receipt or payment with the documents it is allocated to (Finance)."
       },
       {
         "name": "list_sales_orders",
@@ -728,7 +752,7 @@
     },
     "finance": {
       "status": "live",
-      "plain": "A light general ledger for workspaces without an ERP: chart of accounts from a Gulf template, periods and fiscal years, journals with a second approver, entries that are only added to and corrected by reversal, cost centres, opening balances, trial balance and general ledger reports. Receivables: invoices and credit notes post when issued, receipts allocated to one or more invoices, money on account, ageing, customer statements and receipt vouchers, and unpaid invoices from before go-live brought in once. Switched off when an ERP owns the books.",
+      "plain": "A light general ledger for workspaces without an ERP: chart of accounts from a Gulf template, periods and fiscal years, journals with a second approver, entries that are only added to and corrected by reversal, cost centres, opening balances, trial balance and general ledger reports. Receivables: invoices and credit notes post when issued, receipts allocated to one or more invoices, money on account, ageing, customer statements and receipt vouchers, and unpaid invoices from before go-live brought in once. Profit and loss and balance sheet with a comparison year, every line opening its ledger, CSV and PDF on every report, a month-end close checklist, headline figures on the overview and the dashboard, and read-only access for Talk to data and API keys that name the ledger. Switched off when an ERP owns the books.",
       "rules": []
     },
     "gcc_tender": {

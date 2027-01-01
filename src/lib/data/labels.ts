@@ -168,6 +168,8 @@ export type AnalyticsData = {
   inbox: { newThisWeek: number; unhandled: number; medianFirstReplyMinutes: number | null };
   // The tender edition's dashboard blocks (only populated when the tenant has features.gcc_tender on; null otherwise or when the read failed).
   tender: TenderDeskData | null;
+  /** Finance headline figures (features.finance, and only for a person with ledger access). */
+  finance?: import("@/lib/finance/facts").FinanceFacts | null;
 };
 
 // ── Display label maps ────────────────────────────────────────────────────────

@@ -1269,6 +1269,8 @@ export type AnalyticsMetricId =
   | "inbox_open"
   | "sales_orders_open"
   | "logistics_open"
+  // Finance (docs/design/finance.md 14.6): six figures, read from AnalyticsData.finance (null without ledger access).
+  | "finance_cash" | "finance_receivables" | "finance_receivables_overdue" | "finance_payables" | "finance_profit_month" | "finance_not_posted"
   | "sq_pipeline" | "sq_by_status"
   | "abm_targets_engaged"
   | "wfm_attendance_today" | "wfm_night_shift_cost"

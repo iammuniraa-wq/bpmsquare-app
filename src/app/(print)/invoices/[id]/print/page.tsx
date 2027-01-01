@@ -7,6 +7,8 @@ import { einvoicingOn } from "@/lib/einvoicing/gate";
 import { evaluateInvoice } from "@/lib/einvoicing/evaluate";
 import { buildKsaPrintData } from "@/lib/einvoicing/printData";
 import { renderZatcaQrSvg } from "@/lib/einvoicing/zatca/qr";
+import { invoiceFinance } from "@/lib/finance/invoiceLink";
+import { invoiceAmounts, type AmountsLine } from "@/lib/invoices/amounts";
 
 export default async function InvoicePrintPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -39,6 +41,17 @@ export default async function InvoicePrintPage({ params }: { params: Promise<{ i
     }
   }
 
+  // Finance workspaces whose books charge VAT print the totals that were posted (docs/design/finance.md 8.1).
+  let financeTotals;
+  if (!ksa && tenant?.features?.finance) {
+    const fin = await invoiceFinance(createAdminSupabase(), tenant.id);
+    if (fin.on && fin.vat) {
+      const a = invoiceAmounts(invoice, lines as AmountsLine[], { vat: true });
+      const rates = [...new Set(a.groups.filter((g) => g.rate != null).map((g) => g.rate))];
+      financeTotals = { net: a.net, discount: a.discount, vat: a.vat, gross: a.gross, rateLabel: rates.length === 1 ? `VAT @ ${rates[0]}%` : "VAT" };
+    }
+  }
+
   return (
     <InvoicePrint
       invoice={invoice}
@@ -52,6 +65,7 @@ export default async function InvoicePrintPage({ params }: { params: Promise<{ i
       tenantTax={tenant?.config?.tax ?? { label: "GST", rate: 18, inclusive: false }}
       currency={currency.code}
       ksa={ksa}
+      financeTotals={financeTotals}
     />
   );
 }

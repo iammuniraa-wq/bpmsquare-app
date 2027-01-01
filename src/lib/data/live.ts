@@ -39,6 +39,7 @@ import type { TenderDeskData } from "@/lib/tenderDesk/types";
 
 import { readAllPages } from "@/lib/pagedRead";
 import { notInList, reportExcludedIds } from "@/lib/wfm/reportExclusion";
+import { financeFactsForViewer, type FinanceFacts } from "@/lib/finance/facts";
 /**
  * Every read helper below scopes to this tenant explicitly (service-role client
  * + .eq("tenant_id", ...)) rather than relying on RLS/the session JWT's baked-in
@@ -1612,6 +1613,8 @@ export type AnalyticsData = {
   inbox: InboxAnalytics;
   /** The tender edition's dashboard blocks: only with features.gcc_tender, and null when the read failed (the blocks then say so). */
   tender: TenderDeskData | null;
+  /** Finance headline figures: only with features.finance and for a person with ledger access; null otherwise. */
+  finance?: FinanceFacts | null;
 };
 
 const CASE_STATUS_LABEL_MAP: Record<string, string> = {
@@ -2143,7 +2146,11 @@ export async function getAnalyticsDataLive(opts: { tender?: boolean } = {}): Pro
     try { tender = await getTenderDeskData(tenantId, { modules: { rfq: f.rfq === true, contract_projects: f.contract_projects === true } }); } catch (e) { console.error("[analytics] tender data could not be read", e); }
   }
 
+  // Finance: money figures only for a person who may see the ledger (financeFactsForViewer checks it); a missing table reads as null.
+  const finance = tenant?.features?.finance ? await financeFactsForViewer(tenantId) : null;
+
   return {
+    finance,
     totals, accountsByType, leadFunnel, assetsByKind, loanerStock,
     quotesByStatus, standardQuotes, quoteTrend, quoteOutcomeTotals, quoteOutcomeCounts, quoteOverdueCount, quoteSource,
     casesByStatus, workOrdersByStatus,
@@ -2407,6 +2414,26 @@ const SEARCH_SPECS: SearchSpec[] = [
     textCols: ["ref", "supplier_delivery_note"],
     toResult: (r) => ({ id: r.id, title: r.ref, subtitle: r.status, href: ROUTES.logisticsReceipt(r.id), matched: "ref" }),
     featureKeys: ["logistics"],
+  },
+  // Finance (service role, tenant filter; the types are gated on the finance workcenters in SEARCH_OBJECTS). A missing table
+  // (migrations pending) simply returns nothing.
+  {
+    type: "fin_payment", table: "fin_payments", columns: "id, ref, direction, reference, status",
+    textCols: ["ref", "reference"],
+    toResult: (r) => ({ id: r.id, title: r.ref, subtitle: [r.direction === "in" ? "Receipt" : "Payment", r.reference, r.status].filter(Boolean).join(" · "), href: ROUTES.financePayment(r.id), matched: "ref" }),
+    featureKeys: ["finance"],
+  },
+  {
+    type: "fin_journal", table: "fin_journals", columns: "id, ref, description, status",
+    textCols: ["ref", "description"],
+    toResult: (r) => ({ id: r.id, title: r.ref, subtitle: r.description || r.status, href: ROUTES.financeJournal(r.id), matched: "ref" }),
+    featureKeys: ["finance"],
+  },
+  {
+    type: "fin_account", table: "fin_accounts", columns: "id, code, name, type",
+    textCols: ["code", "name"],
+    toResult: (r) => ({ id: r.id, title: `${r.code} ${r.name}`, subtitle: r.type, href: ROUTES.financeAccount(r.id), matched: "code" }),
+    featureKeys: ["finance"],
   },
   {
     type: "work_order", table: "work_orders", columns: "id, ref, description, status",

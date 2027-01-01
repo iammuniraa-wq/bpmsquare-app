@@ -36,6 +36,11 @@ const SCOPABLE_OBJECTS = [
   { key: "abm_targets", label: "ABM target accounts (buying-group roles)" },
   // Bids, bond amounts and the rates we bid (no costs): explicit scope only, like employees.
   { key: "tenders", label: "Tenders (bids and BOQ rates, no costs)" },
+  // Financial data (Finance module): explicit scope only, like employees.
+  { key: "ledger-accounts", label: "Ledger accounts and balances" },
+  { key: "journal-entries", label: "Journal entries (ledger)" },
+  { key: "open-items", label: "Open items (what customers and suppliers owe)" },
+  { key: "payments", label: "Receipts and payments" },
   // Staff personal data: a key reaches it ONLY by naming it here, never via
   // the all-objects wildcard (see EXPLICIT_SCOPE_ONLY in api/v1/_auth.ts).
   { key: "employees", label: "Employees (staff data)" },

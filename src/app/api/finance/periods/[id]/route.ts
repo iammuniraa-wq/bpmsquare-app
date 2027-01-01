@@ -1,6 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { logChange } from "@/lib/changeLog";
 import { bad, booksBlock, dbFailure, financeGuard, isUuid, readJson } from "@/lib/finance/server";
+import { closeChecklist } from "@/lib/finance/closeChecklist";
+
+// GET: the close checklist of one period.
+export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const ctx = await financeGuard("ledger", "fin_periods");
+  if (ctx instanceof NextResponse) return ctx;
+  const blocked = booksBlock(ctx);
+  if (blocked) return blocked;
+  const { admin, tenantId } = ctx;
+  const { id } = await params;
+  if (!isUuid(id)) return bad("Not found", 404);
+  const { data: period } = await admin.from("fin_periods").select("id, name, status, start_date, end_date").eq("tenant_id", tenantId).eq("id", id).maybeSingle();
+  if (!period) return bad("Not found", 404);
+  return NextResponse.json({ period, items: await closeChecklist(admin, tenantId, period) });
+}
 
 // PATCH { status }: open <-> closed <-> locked. Controllers only; only a workspace admin may unlock.
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

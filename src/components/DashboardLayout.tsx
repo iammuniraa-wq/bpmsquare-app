@@ -684,6 +684,19 @@ export function renderWidget(id: AnalyticsMetricId, a: AnalyticsData, size: "com
     case "sq_by_status": return <AnalyticsCard title="Standard quotes by status" href={ROUTES.standardQuotes}><MiniHBar rows={a.standardQuotes.byStatus.map((x) => ({ label: x.label, value: x.value, valueLabel: `${x.count} · ${inr(x.value)}` }))} colorFn={(i) => COLORS[i % COLORS.length]} /></AnalyticsCard>;
     case "logistics_open": return <AnalyticsCard fill={fill} title="Logistics" href={ROUTES.logistics}><div style={{ display: "flex" }}><StatTile tone={tone} value={a.totals.openDeliveries} label="Open deliveries" icon={<Clipboard size={14} color={iconColor} />} href={ROUTES.logisticsDeliveries} /><StatTile tone={tone} value={a.totals.lateDeliveries} label="Late" icon={<Clipboard size={14} color={iconColor} />} href={ROUTES.logisticsDeliveries} /><StatTile tone={tone} value={a.totals.receiptsDue} label="Receipts due" icon={<Clipboard size={14} color={iconColor} />} href={ROUTES.logisticsReceipts} /></div></AnalyticsCard>;
     case "sales_orders_open": return <AnalyticsCard fill={fill} title="Sales orders" href={ROUTES.salesOrders}><div style={{ display: "flex" }}><StatTile tone={tone} value={a.totals.draftOrders} label="To confirm" icon={<Clipboard size={14} color={iconColor} />} href={`${ROUTES.salesOrders}?status=draft`} /><StatTile tone={tone} value={a.totals.openOrders} label="Confirmed" icon={<Clipboard size={14} color={iconColor} />} href={`${ROUTES.salesOrders}?status=confirmed`} /><StatTile tone={tone} value={inr(a.totals.openOrderValue)} label="Confirmed value" icon={<Clipboard size={14} color={iconColor} />} href={`${ROUTES.salesOrders}?status=confirmed`} /></div></AnalyticsCard>;
+    case "finance_cash": case "finance_receivables": case "finance_receivables_overdue": case "finance_payables": case "finance_profit_month": case "finance_not_posted": {
+      // Null without ledger access or before the books are set up: the tile says so rather than showing a zero.
+      const f = a.finance ?? null;
+      const spec = {
+        finance_cash: { title: "Cash and bank", href: ROUTES.finance, value: f ? inr(f.cash) : "—" },
+        finance_receivables: { title: "Customers owe", href: ROUTES.financeReceivables, value: f ? inr(f.receivables) : "—" },
+        finance_receivables_overdue: { title: "Overdue receivables", href: ROUTES.financeReceivables, value: f ? inr(f.receivablesOverdue) : "—" },
+        finance_payables: { title: "We owe suppliers", href: ROUTES.finance, value: f ? inr(f.payables) : "—" },
+        finance_profit_month: { title: "Profit this month", href: `${ROUTES.financeReports}?tab=pnl`, value: f ? inr(f.profitMonth) : "—" },
+        finance_not_posted: { title: "Documents not posted", href: ROUTES.finance, value: f ? f.notPosted : "—" },
+      }[id];
+      return <AnalyticsCard fill={fill} title={spec.title} href={spec.href}><StatTile tone={tone} value={spec.value} label={f ? spec.title : "No access or books not set up"} icon={<FileText size={14} color={iconColor} />} href={spec.href} /></AnalyticsCard>;
+    }
     case "products":        return <AnalyticsCard fill={fill} title="Products" href={ROUTES.products}><StatTile tone={tone} value={a.totals.products} label="Active products" icon={<Package size={14} color={iconColor} />} href={ROUTES.products} /></AnalyticsCard>;
     case "technicians":     return <AnalyticsCard fill={fill} title="Technicians" href={ROUTES.technicians}><StatTile tone={tone} value={a.totals.technicians} label="Total technicians" icon={<Clipboard size={14} color={iconColor} />} href={ROUTES.technicians} /></AnalyticsCard>;
     case "accounts_by_type": {

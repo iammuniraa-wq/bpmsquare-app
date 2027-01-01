@@ -20,6 +20,8 @@ export const FIN_TIPS = {
   rules: "Which default account an amount goes to. The rule with the most matching conditions wins.",
   trialBalance: "Opening, movement and closing of every account for the range. Debits always equal credits.",
   gl: "Every posted line of the account, oldest first, with the running balance.",
+  compare: "Adds the same dates a year earlier beside each line.",
+  arAgeing: "What each customer owes at the date, split by how long it is past due.",
   entries: "Every posted entry. An entry is never edited; a mistake is reversed.",
   costCentre: "Tag lines with a cost centre to filter reports by it.",
   erpPage: "The books of this workspace are kept in the ERP. Sync is set up on the Integration middleware page.",

@@ -37,4 +37,8 @@ export const UNDOCUMENTED_ENDPOINTS = [
   "/api/v1/stock-movements",
   "/api/v1/deliveries",
   "/api/v1/goods-receipts",
+  "/api/v1/ledger-accounts",
+  "/api/v1/journal-entries",
+  "/api/v1/open-items",
+  "/api/v1/payments",
 ] as const;

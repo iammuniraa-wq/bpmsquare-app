@@ -109,6 +109,16 @@ export const RULES: Record<CandidateKind, Rule> = {
     reason: (c) => `${c.count ?? 1} failed in the last 24 hours`,
     group: (n) => `${plural(n, "failed sync")}`, list: ROUTES.settingsMiddleware, order: 15,
   },
+  finance_not_posted: {
+    urgency: (c) => 58 + extra(c, 2, 8),
+    reason: (c) => (c.days <= 0 ? "waiting since today" : `oldest waiting ${plural(c.days, "day")}`),
+    group: (n) => `${plural(n, "document")} not posted to the books`, list: ROUTES.finance, order: 15.5,
+  },
+  finance_overdue: {
+    urgency: (c) => 50 + clamp(c.days, 0, 60) / 3,
+    reason: (c) => `oldest ${lateBy(c.days)}`,
+    group: (n) => `${plural(n, "customer item")} overdue`, list: ROUTES.financeReceivables, order: 5.2,
+  },
   inbox_new: {
     urgency: (c) => 55 + clamp(c.days, 0, 10) * 2 + extra(c, 1, 10),
     reason: (c) => (c.days <= 0 ? "oldest arrived today" : `oldest ${plural(c.days, "day")} ago`),

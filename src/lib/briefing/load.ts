@@ -8,7 +8,7 @@ import { objectDef } from "@/lib/assistant/objects";
 import { daysFromToday, type DayWindow } from "./day";
 import {
   abmCandidates, dealCandidates, inboxCandidates, invoiceCandidates, leadCandidates, mentionCandidates, orderCandidates, quoteCandidates,
-  syncCandidates, taskCandidates, wfmCandidates, type QueueSummary,
+  syncCandidates, taskCandidates, wfmCandidates, financeCandidates, type QueueSummary,
 } from "./rules";
 import { inboxBriefingRows } from "@/lib/inbox/analytics";
 import type { ChangeRow, CommentRow } from "./yesterday";
@@ -190,6 +190,25 @@ export async function loadOpen(admin: SupabaseClient, ctx: BriefingCtx, win: Day
     jobs.push(safe(async () => inboxCandidates(
       await inboxBriefingRows(admin, { tenantId: ctx.tenantId, userId: ctx.userId, isAdmin: ctx.isAdmin }), today, tz,
     ), []));
+  }
+
+  // Finance (0320/0321 may be pending: an error reads as nothing waiting). Counts and age only, never an amount.
+  if (ctx.features.finance === true && (canViewWorkcenter(ctx.perms, "finance_ledger") || canViewWorkcenter(ctx.perms, "finance_receivables"))) {
+    jobs.push(safe(async () => {
+      const oldest = (v: unknown) => { const left = daysFromToday(today, v, tz); return left === null ? 0 : Math.max(0, -left); };
+      const [queue, overdue] = await Promise.all([
+        canViewWorkcenter(ctx.perms, "finance_ledger")
+          ? admin.from("fin_queue").select("created_at", { count: "exact" }).eq("tenant_id", ctx.tenantId).in("status", ["pending", "failed"]).order("created_at", { ascending: true }).limit(1)
+          : Promise.resolve({ data: [], count: 0, error: null }),
+        canViewWorkcenter(ctx.perms, "finance_receivables")
+          ? admin.from("fin_open_items").select("due_date", { count: "exact" }).eq("tenant_id", ctx.tenantId).eq("control", "ar").eq("status", "open").gt("open_amount", 0).lt("due_date", today).order("due_date", { ascending: true }).limit(1)
+          : Promise.resolve({ data: [], count: 0, error: null }),
+      ]);
+      return financeCandidates({
+        notPosted: queue.error || !queue.count ? undefined : { count: queue.count, oldestDays: oldest((queue.data?.[0] as Record<string, unknown> | undefined)?.created_at) },
+        overdue: overdue.error || !overdue.count ? undefined : { count: overdue.count, oldestDays: oldest((overdue.data?.[0] as Record<string, unknown> | undefined)?.due_date) },
+      });
+    }, []));
   }
 
   if (ctx.isAdmin && ctx.features.integration_middleware === true) {

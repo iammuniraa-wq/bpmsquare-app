@@ -194,6 +194,14 @@ export function inboxCandidates(rows: readonly { channelId: string; channelName:
   return out;
 }
 
+/** Finance: documents waiting to post (ledger access) and overdue customer items (receivables access). Counts and age only. */
+export function financeCandidates(q: { notPosted?: QueueSummary; overdue?: QueueSummary }): Candidate[] {
+  const out: Candidate[] = [];
+  if (q.notPosted && q.notPosted.count > 0) out.push({ id: "finance:not_posted", kind: "finance_not_posted", objectType: "fin_entries", label: RULES.finance_not_posted.group(q.notPosted.count), href: ROUTES.finance, days: Math.max(0, q.notPosted.oldestDays), count: q.notPosted.count, ownership: "approver" });
+  if (q.overdue && q.overdue.count > 0) out.push({ id: "finance:overdue", kind: "finance_overdue", objectType: "fin_open_items", label: RULES.finance_overdue.group(q.overdue.count), href: ROUTES.financeReceivables, days: Math.max(0, q.overdue.oldestDays), count: q.overdue.count, ownership: "approver" });
+  return out;
+}
+
 /** Failed integration messages of the last 24 hours, for workspace admins. */
 export function syncCandidates(s: QueueSummary | undefined): Candidate[] {
   if (!s || s.count <= 0) return [];

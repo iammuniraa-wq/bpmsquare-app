@@ -15,6 +15,10 @@ import {
   loadDeliveriesForApi, loadGoodsReceiptsForApi, loadStockForApi, loadStockMovementsForApi, loadWarehousesForApi,
 } from "@/lib/api/logisticsRows";
 import { loadEinvoiceSummaries } from "@/lib/einvoicing/listRows";
+import {
+  JOURNAL_ENTRY_FIELDS, LEDGER_ACCOUNT_FIELDS, LEDGER_LINE_FIELDS, OPEN_ITEM_FIELDS, PAYMENT_FIELDS,
+  loadJournalEntriesForApi, loadLedgerAccountsForApi, loadLedgerLinesForApi, loadOpenItemsForApi, loadPaymentsForApi,
+} from "@/lib/api/financeRows";
 
 // One place that defines, per list object, both its queryable-field
 // whitelist and how to load its tenant-scoped, PII-decrypted rows. The v1
@@ -676,6 +680,27 @@ export const LIST_SOURCES: Record<string, ListSource> = {
   goods_receipts: {
     label: "Goods receipts", description: "Goods received, mostly from purchase orders: status, put-away and quality state (Logistics).", relatedWorkcenter: "logistics_inbound",
     fields: GOODS_RECEIPT_FIELDS, load: loadGoodsReceiptsForApi,
+  },
+  // Finance (docs/design/finance.md 14.5). Every key reaching these names the object (EXPLICIT_SCOPE_ONLY in api/v1/_auth.ts).
+  ledger_accounts: {
+    label: "Ledger accounts", description: "The chart of accounts with each account's balance today (Finance): code, name, type, control.", relatedWorkcenter: "finance_ledger",
+    fields: LEDGER_ACCOUNT_FIELDS, load: loadLedgerAccountsForApi,
+  },
+  journal_entries: {
+    label: "Journal entries", description: "Every posted ledger entry (Finance): date, source document, total, reversed or not. Lines are on /api/v1/journal-entries/:id.", relatedWorkcenter: "finance_ledger",
+    fields: JOURNAL_ENTRY_FIELDS, load: loadJournalEntriesForApi,
+  },
+  ledger_lines: {
+    label: "Ledger lines", description: "Posted debit and credit lines per account, cost centre, project and party (Finance): the source of revenue, cost and balance questions.", relatedWorkcenter: "finance_ledger",
+    fields: LEDGER_LINE_FIELDS, load: loadLedgerLinesForApi,
+  },
+  open_items: {
+    label: "Open items", description: "What customers owe us (control ar) and what we owe suppliers (control ap), per document, with due date and days overdue (Finance).", relatedWorkcenter: "finance_receivables",
+    fields: OPEN_ITEM_FIELDS, load: loadOpenItemsForApi,
+  },
+  payments: {
+    label: "Receipts and payments", description: "Money received from customers (direction in) and paid to suppliers (direction out): date, party, bank account, amount, status (Finance).", relatedWorkcenter: "finance_receivables",
+    fields: PAYMENT_FIELDS, load: loadPaymentsForApi,
   },
   abm_programs: {
     label: "ABM programs (account-based marketing)",

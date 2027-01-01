@@ -22,6 +22,8 @@ export type InvoicePrintDocumentProps = {
   currency?: CurrencyCode;
   /** Saudi e-invoicing workspaces only: when present the bilingual Arabic/English layout is printed instead of this one. */
   ksa?: KsaPrintData;
+  /** A Finance workspace whose books charge VAT: the totals the ledger posted (invoiceAmounts), so paper and books agree. */
+  financeTotals?: { net: number; discount: number; vat: number; gross: number; rateLabel: string };
 };
 
 const fmtDate = (s: string | null) =>
@@ -37,13 +39,13 @@ function initials(name: string): string {
 // server-rendered PDF route (api/invoices/[id]/pdf) -- mirrors QuotePrintDocument.tsx.
 export default function InvoicePrintDocument({
   invoice, lines, payments, account, contact,
-  companyInfo = {}, logoUrl, tenantEntities = [], tenantTax, currency = "INR", ksa,
+  companyInfo = {}, logoUrl, tenantEntities = [], tenantTax, currency = "INR", ksa, financeTotals,
 }: InvoicePrintDocumentProps) {
   if (ksa) {
     return <InvoicePrintKsa invoice={invoice} lines={lines} payments={payments} account={account} contact={contact} companyInfo={companyInfo} logoUrl={logoUrl} currency={currency} ksa={ksa} />;
   }
   const cur = CURRENCIES[currency];
-  const inr = moneyFormatter(cur, { maximumFractionDigits: 0 });
+  const inr = moneyFormatter(cur, financeTotals ? { minimumFractionDigits: cur.decimals, maximumFractionDigits: cur.decimals } : { maximumFractionDigits: 0 });
   const entity = tenantEntities.find((e) => e.id === invoice.entity_id) ?? null;
 
   const co = {
@@ -60,13 +62,13 @@ export default function InvoicePrintDocument({
     email2: companyInfo.email2 ?? "",
   };
 
-  const subtotal = lines.reduce((s, l) => s + l.amount, 0);
-  const discountAmt =
+  const subtotal = financeTotals ? financeTotals.net : lines.reduce((s, l) => s + l.amount, 0);
+  const discountAmt = financeTotals ? financeTotals.discount :
     invoice.discount_type === "pct"   ? Math.round(subtotal * (invoice.discount_pct ?? 0) / 100) :
     invoice.discount_type === "fixed" ? (invoice.discount_fixed ?? 0) : 0;
   const afterDiscount = subtotal - discountAmt;
-  const tax = Math.round(afterDiscount * co.tax_rate / 100);
-  const grandTotal = afterDiscount + tax;
+  const tax = financeTotals ? financeTotals.vat : Math.round(afterDiscount * co.tax_rate / 100);
+  const grandTotal = financeTotals ? financeTotals.gross : afterDiscount + tax;
   const balanceDue = grandTotal - (invoice.paid_amount ?? 0);
 
   const logoIni = initials(co.name || "?");
@@ -180,7 +182,7 @@ export default function InvoicePrintDocument({
                 value={`− ${inr(discountAmt)}`} muted
               />
             )}
-            <TotalRow label={`${co.tax_label} @ ${co.tax_rate}%`} value={inr(tax)} muted />
+            <TotalRow label={financeTotals ? financeTotals.rateLabel : `${co.tax_label} @ ${co.tax_rate}%`} value={inr(tax)} muted />
             <tr>
               <td colSpan={2} style={{ paddingTop: 6 }}>
                 <div style={{ background: brand.dark, color: "#fff", borderRadius: 6, padding: "8px 14px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>

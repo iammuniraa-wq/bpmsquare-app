@@ -162,16 +162,39 @@ type Period = { id: string; year_id: string; name: string; start_date: string; e
 function Periods({ controller, admin }: { controller: boolean; admin: boolean }) {
   const list = useLoad<{ years: { id: string; name: string }[]; rows: Period[]; needsDatabaseUpdate?: boolean }>("/api/finance/periods");
   const [error, setError] = useState("");
+  const [closing, setClosing] = useState<{ period: Period; items: CloseItem[] } | null>(null);
   if (list.data?.needsDatabaseUpdate) return <FinPending />;
   const act = async (p: Period, status: string) => {
     setError("");
     const r = await send(`/api/finance/periods/${p.id}`, "PATCH", { status });
-    if (!r.ok) setError(r.error); else list.reload();
+    if (!r.ok) setError(r.error); else { setClosing(null); list.reload(); }
+  };
+  const check = async (p: Period) => {
+    setError("");
+    const r = await fetch(`/api/finance/periods/${p.id}`);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) setError(j.error ?? "Could not check the month"); else setClosing({ period: p, items: j.items ?? [] });
   };
   const addYear = async () => { const r = await send("/api/finance/fiscal-years", "POST"); if (!r.ok) setError(r.error); else list.reload(); };
   return (
     <>
       <ErrorLine text={error || list.error} />
+      {closing && (
+        <div data-guide="finance.period.checklist" style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 12, marginBottom: 14, background: "var(--panel)" }}>
+          <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>Close {closing.period.name}</div>
+          {closing.items.map((i) => (
+            <div key={i.key} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13, padding: "5px 0", borderTop: "1px solid var(--line)" }}>
+              <Link href={i.href} style={{ color: i.count && i.blocking ? "var(--err-ink)" : "inherit" }}>{i.label}</Link>
+              <span style={{ fontWeight: 700, color: i.count === 0 ? "var(--greenink)" : i.blocking ? "var(--err-ink)" : "var(--ink)" }}>{i.count === 0 ? "✓" : i.count}</span>
+            </div>
+          ))}
+          {closing.items.some((i) => i.blocking && i.count > 0) && <div style={{ fontSize: 12.5, color: "var(--err-ink)", margin: "6px 0" }}>Post or fix the waiting documents first.</div>}
+          <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+            <Button size="sm" variant="primary" data-guide="finance.period.close_confirm" disabled={closing.items.some((i) => i.blocking && i.count > 0)} onClick={() => act(closing.period, "closed")}>Close the month</Button>
+            <Button size="sm" data-guide="finance.period.close_cancel" onClick={() => setClosing(null)}>Cancel</Button>
+          </div>
+        </div>
+      )}
       {(list.data?.years ?? []).map((y) => (
         <div key={y.id} style={{ marginBottom: 16 }}>
           <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 6 }}>{y.name}</div>
@@ -179,7 +202,7 @@ function Periods({ controller, admin }: { controller: boolean; admin: boolean })
             { label: "Period", cell: (r) => r.name },
             { label: "Status", cell: (r) => <StatusPill label={label(r.status)} tone={STATUS_TONE[r.status]} /> },
             { label: "", right: true, cell: (r) => !controller ? null
-              : r.status === "open" ? <Button size="sm" data-guide="finance.period.close" onClick={() => act(r, "closed")}>Close</Button>
+              : r.status === "open" ? <Button size="sm" data-guide="finance.period.close" onClick={() => check(r)}>Close</Button>
               : r.status === "closed" ? <span style={{ display: "inline-flex", gap: 6 }}><Button size="sm" data-guide="finance.period.reopen" onClick={() => act(r, "open")}>Reopen</Button><Button size="sm" data-guide="finance.period.lock" onClick={() => act(r, "locked")}>Lock</Button></span>
               : admin ? <Button size="sm" data-guide="finance.period.unlock" onClick={() => act(r, "closed")}>Unlock</Button> : null },
           ]} />
@@ -189,5 +212,7 @@ function Periods({ controller, admin }: { controller: boolean; admin: boolean })
     </>
   );
 }
+
+type CloseItem = { key: string; label: string; count: number; blocking: boolean; href: string };
 
 export type { Json };
