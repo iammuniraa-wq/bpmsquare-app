@@ -4,6 +4,7 @@ import { requireTenantUser } from "@/lib/supabase-server";
 import { resolvePermissions, canViewWorkcenter } from "@/lib/permissions";
 import { tenantHasFeature } from "@/lib/tenant";
 import { LIST_SOURCES } from "@/lib/api/listSources";
+import { assertObjectFeature } from "@/lib/objectFeatures";
 import { compileAndRun } from "@/lib/ai/reportCompile";
 
 /**
@@ -52,6 +53,9 @@ export async function POST(req: Request) {
   if (!(await tenantHasFeature(supabase, tenantId, "ai_reports"))) {
     return NextResponse.json({ error: "AI Report Builder isn't enabled for this workspace." }, { status: 403 });
   }
+  // The quotations module must be on too: a switched-off module's data is never answerable (as /api/reports/ask).
+  const quoteGate = await assertObjectFeature(tenantId, "quotations");
+  if (quoteGate) return quoteGate as NextResponse;
 
   const body = await req.json().catch(() => null);
   const question = typeof body?.question === "string" ? body.question.trim() : "";

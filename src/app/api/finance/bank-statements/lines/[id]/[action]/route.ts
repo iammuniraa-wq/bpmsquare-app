@@ -27,7 +27,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   } else return bad("Not found", 404);
   if (error) {
     const fn = parseFnError(error);
-    return bad(fn?.message ?? error.message ?? "Could not change the line", fn?.status ?? 500);
+    if (!fn) console.error("[finance] bank line", error.message);
+    return bad(fn?.message ?? "Could not change the line", fn?.status ?? 500);
   }
   await logChange(admin, { tenantId, objectType: "fin_bank_accounts", objectId: l.bank_account_id, objectLabel: `Statement line ${l.line_date} ${l.amount}`, action: "update", actorId: userId, actorEmail: email, changes: [{ field: "reconciliation", from: null, to: action }] });
   return NextResponse.json({ ok: true });

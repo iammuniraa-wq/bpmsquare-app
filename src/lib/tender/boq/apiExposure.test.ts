@@ -85,7 +85,8 @@ describe("part 2: the v1 routes, Talk to data, the keys panel and the change fee
     expect(block).toContain("loadBoqRowsForApi(");
     expect(block).not.toMatch(/\.from\("tender_boq_lines"\)|unit_cost|markup_pct|price_source_ref/);
     expect(src.indexOf("  tender_boq_lines: {")).toBeGreaterThan(src.indexOf("  estimates: {"));
-    expect(read("src/app/api/v1/ask/route.ts")).toMatch(/object === "tender_boq_lines" \? "tenders" : object/);
+    expect(read("src/app/api/v1/ask/route.ts")).toContain("authorizeApi(req, scopeForListSource(object))");
+    expect(read("src/lib/api/listSourceScope.ts")).toContain('tender_boq_lines: "tenders"');
   });
 
   it("a key can be minted with the scope, the index and the registry name the endpoints, and the scope stays explicit-only", () => {

@@ -1,7 +1,7 @@
 -- 0324_finance_bank_vat_fx.sql -- Finance F6: bank statements and reconciliation, VAT returns, exchange rates, reminders
 -- (design 10, 11, 12, 8.4). Run after 0323. Safe to run more than once.
--- Bank data is read and written only by the service role after the app's own tenant and access checks: the bank tables have
--- RLS and no policy. Exchange rates are reference data: members may read them. Matching changes nothing in the ledger.
+-- Every table here is read and written only by the service role after the app's own tenant and access checks: RLS on,
+-- no policy (as 0320). Matching changes nothing in the ledger.
 
 alter table fin_bank_accounts add column if not exists import_map jsonb;
 
@@ -121,8 +121,6 @@ create table if not exists fin_exchange_rates (
 );
 alter table fin_exchange_rates enable row level security;
 drop policy if exists "fin_exchange_rates: tenant read" on fin_exchange_rates;
-create policy "fin_exchange_rates: tenant read" on fin_exchange_rates for select
-  using (tenant_id in (select tenant_id from tenant_users where user_id = auth.uid()));
 
 -- ---------------------------------------------------------------- VAT returns (design 11)
 -- The box layouts live in the app (src/lib/finance/vat/layouts.ts) and are to be checked against the current ZATCA/FTA forms

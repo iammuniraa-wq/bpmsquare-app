@@ -346,7 +346,7 @@ deploy for an automatic schema change.
   `docs/design/finance.md`). Finance is numbered from 0320 so Logistics keeps 0302 onwards free; run it after every earlier
   migration. Books, chart of accounts, posting rules, periods, the append-only ledger (`fin_entries`, `fin_entry_lines`, open
   items, allocations, tax lines, queue) with service-role `fin_*` functions only; ledger tables have RLS with no policy,
-  documents a read policy. Nothing changes for a workspace without `features.finance` (default off); the app degrades cleanly
+  documents too (the app reads them with the service role). Nothing changes for a workspace without `features.finance` (default off); the app degrades cleanly
   while pending. Then optionally `scripts/seed-finance-demo.sql` (**run AFTER 0320**, the demo workspace only, switches the flag
   on for it) and check with `scripts/finance-sql-check.sql` (always ends in an error on purpose; "FINANCE CHECK PASSED" means good).
 - **0321_finance_receivables.sql — PENDING on both DBs and every instance database** (written 2027-01-01, Finance F2). Run
@@ -357,7 +357,7 @@ deploy for an automatic schema change.
   afterwards: checks 11-14 cover receipts and the invoice freeze.
 - **0322_finance_payables.sql — PENDING on both DBs and every instance database** (written 2027-01-01, Finance F4). Run
   **after 0321** (and after 0299, whose goods receipts the bill match reads). Supplier bills and credits (`supplier_bills`,
-  `supplier_bill_lines`, members read only), the view `purchase_order_line_bills`, and the service-role functions
+  `supplier_bill_lines`, RLS with no policy), the view `purchase_order_line_bills`, and the service-role functions
   `fin_post_bill` / `fin_reverse_bill`. Supplier payments reuse 0321's `fin_post_payment`. Adds nothing to any existing table.
 - **0323_finance_stock_projects.sql — PENDING on both DBs and every instance database** (written 2027-01-01, Finance F5). Run
   **after 0322**. A trigger on `stock_documents` (created only where Logistics 0297 exists) queues each stock document for
@@ -366,7 +366,7 @@ deploy for an automatic schema change.
   functions `fin_takeon_stock` (opening stock, once) and `fin_stock_gap`. A database without the Logistics tables applies it cleanly.
 - **0324_finance_bank_vat_fx.sql — PENDING on both DBs and every instance database** (written 2027-01-01, Finance F6). Run
   **after 0323**. Bank statements, statement lines and matches (service role only, no member policy), `fin_bank_accounts.import_map`,
-  exchange rates (members read), filed VAT returns and the reminder log, with the service-role functions `fin_bank_match`,
+  exchange rates, filed VAT returns and the reminder log, with the service-role functions `fin_bank_match`,
   `fin_bank_set` and `fin_file_vat_return`. Adds nothing else to an existing table. Then optionally
   `scripts/seed-finance-demo-2.sql` (**run AFTER 0324 and after seed-finance-demo.sql**, demo workspace only: rates and a sample statement).
 - **0299_logistics_inbound.sql, 0300_logistics_outbound.sql, 0301_logistics_invoice_links.sql — PENDING on both DBs and every

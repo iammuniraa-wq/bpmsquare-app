@@ -2,8 +2,8 @@
 --
 -- Run AFTER 0320_finance_core.sql and 0321_finance_receivables.sql. Idempotent.
 --
--- Security model (design 2): supplier_bills and supplier_bill_lines are documents, group D -- members may READ them in
--- their own workspace (select policy), never write: drafts are written by the app with the service role after its own
+-- Security model (as 0320): supplier_bills and supplier_bill_lines have RLS and no policy -- members can neither read
+-- nor write them through PostgREST: drafts are written by the app with the service role after its own
 -- checks, and posting happens only inside fin_post_bill. The ledger rows a bill makes go through fin_post as always.
 -- Supplier payments reuse fin_post_payment (direction 'out') from 0321: nothing new is needed for them here.
 
@@ -87,11 +87,7 @@ create index if not exists supplier_bill_lines_po_line on supplier_bill_lines (t
 alter table supplier_bills enable row level security;
 alter table supplier_bill_lines enable row level security;
 drop policy if exists "supplier_bills: tenant read" on supplier_bills;
-create policy "supplier_bills: tenant read" on supplier_bills for select
-  using (tenant_id in (select tenant_id from tenant_users where user_id = auth.uid()));
 drop policy if exists "supplier_bill_lines: tenant read" on supplier_bill_lines;
-create policy "supplier_bill_lines: tenant read" on supplier_bill_lines for select
-  using (tenant_id in (select tenant_id from tenant_users where user_id = auth.uid()));
 
 -- What has been billed per purchase order line (posted bills; credits negative). Derived, never stored on the PO line.
 create or replace view purchase_order_line_bills with (security_invoker = true) as

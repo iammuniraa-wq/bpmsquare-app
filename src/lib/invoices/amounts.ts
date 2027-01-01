@@ -20,11 +20,19 @@ export type InvoiceAmounts = {
 
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 1000) / 1000;
 
+/** Retention and advance recovered can never exceed what the invoice is worth, nor go below zero (security review
+ *  2027-01-01: a value typed past the total would have posted a negative receivable). The database checks it too (0323). */
+export function clampDeductions(base: number, retentionIn: unknown, advanceIn: unknown): { retention: number; advanceRecovered: number } {
+  const cap = Math.max(0, Number(base) || 0);
+  const retention = Math.min(Math.max(0, Number(retentionIn ?? 0) || 0), cap);
+  const advanceRecovered = Math.min(Math.max(0, Number(advanceIn ?? 0) || 0), r2(cap - retention));
+  return { retention: r2(retention), advanceRecovered: r2(advanceRecovered) };
+}
+
 export function invoiceAmounts(invoice: AmountsInvoice, lines: AmountsLine[], opts: { vat: boolean }): InvoiceAmounts {
-  const retention = Number(invoice.retention_held ?? 0);
-  const advanceRecovered = Number(invoice.advance_recovered ?? 0);
   if (!opts.vat) {
     const total = Number(invoice.total ?? 0);
+    const { retention, advanceRecovered } = clampDeductions(total, invoice.retention_held, invoice.advance_recovered);
     return {
       net: total, discount: 0, taxable: total, vat: 0, gross: total, retention, advanceRecovered, receivable: r2(total - retention - advanceRecovered),
       groups: [{ category: null, rate: null, taxable: total, vat: 0 }], perLine: lines.map((l) => Number(l.amount ?? 0)),
@@ -46,6 +54,7 @@ export function invoiceAmounts(invoice: AmountsInvoice, lines: AmountsLine[], op
     return fromHalalas(c - share);
   });
   const gross = fromHalalas(t.grandTotal);
+  const { retention, advanceRecovered } = clampDeductions(gross, invoice.retention_held, invoice.advance_recovered);
   return {
     net, discount, taxable: fromHalalas(t.taxableTotal), vat: fromHalalas(t.vatTotal), gross, retention, advanceRecovered,
     receivable: r2(gross - retention - advanceRecovered),

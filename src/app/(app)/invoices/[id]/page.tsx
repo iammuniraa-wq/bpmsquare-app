@@ -32,6 +32,7 @@ import { readinessOption, zatcaForSeller, zatcaStatusOf, type InvoiceZatcaStatus
 import { isLockedStatus } from "@/lib/einvoicing/zatca/types";
 import { VATEX_CODES } from "@/lib/einvoicing/zatca/xml";
 import { invoiceFinance, invoicePosting, type InvoiceFinance, type InvoicePosting } from "@/lib/finance/invoiceLink";
+import { mayUseFinanceArea } from "@/lib/finance/server";
 import { invoiceAmounts, type AmountsLine } from "@/lib/invoices/amounts";
 import InvoiceFinanceStrip from "@/components/finance/InvoiceFinanceStrip";
 
@@ -110,10 +111,12 @@ export default async function InvoiceDetailPage({
   // its invoices carry VAT even without Saudi e-invoicing. Every other workspace reads nothing here.
   let fin: InvoiceFinance | null = null;
   let posting: InvoicePosting | null = null;
+  // With books kept here a payment is a receipt, which needs Receivables access (the payments route refuses it otherwise).
+  let mayReceive = true;
   if (tenant?.features?.finance) {
     const admin = createAdminSupabase();
     fin = await invoiceFinance(admin, tenant.id);
-    if (fin.on) posting = await invoicePosting(admin, tenant.id, invoice.id);
+    if (fin.on) [posting, mayReceive] = await Promise.all([invoicePosting(admin, tenant.id, invoice.id), mayUseFinanceArea("receivables", "fin_payments")]);
     else fin = null;
   }
 
@@ -132,7 +135,7 @@ export default async function InvoiceDetailPage({
 
   const canEmail = invoice.status !== "cancelled";
   const isDraft = invoice.status === "draft";
-  const canRecordPayment = !["draft", "cancelled"].includes(invoice.status) && balanceDue > 0;
+  const canRecordPayment = mayReceive && !["draft", "cancelled"].includes(invoice.status) && balanceDue > 0;
 
   const primaryAction = isDraft
     ? <Button href={`${basePath}?tab=email`} variant="primary">Email invoice</Button>
@@ -285,7 +288,7 @@ export default async function InvoiceDetailPage({
           id: "payments",
           label: "Payments",
           count: payments.length,
-          content: <RecordPaymentPanel invoiceId={invoice.id} status={invoice.status} balanceDue={balanceDue} payments={payments} />,
+          content: <RecordPaymentPanel invoiceId={invoice.id} status={invoice.status} balanceDue={balanceDue} payments={payments} allowed={mayReceive} />,
         },
         ...(canEmail ? [{
           id: "email",

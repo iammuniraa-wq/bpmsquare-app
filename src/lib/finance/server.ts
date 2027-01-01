@@ -66,6 +66,11 @@ export async function financeGuard(area: FinanceArea | FinanceArea[], object = "
   return { supabase: ctx.supabase, admin, tenantId: ctx.tenantId, userId: ctx.userId, email: user?.email ?? null, role: ctx.role, books, settings, controller, pending, areas };
 }
 
+/** financeGuard as a yes/no, for a screen that only decides whether to show an action the guarded route would refuse. */
+export async function mayUseFinanceArea(area: FinanceArea, object = "fin_accounts"): Promise<boolean> {
+  return !((await financeGuard(area, object)) instanceof NextResponse);
+}
+
 /** The area a payment belongs to. */
 export const paymentArea = (direction: string): FinanceArea => (direction === "out" ? "payables" : "receivables");
 

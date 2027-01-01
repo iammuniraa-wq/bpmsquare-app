@@ -2,8 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// Money may only be written by the service role (design 9): ledger tables carry RLS with no policy, documents a read
-// policy at most, and no member can execute a fin_ function through /rest/v1/rpc.
+// Money may only be written by the service role (design 9): every finance table carries RLS with no policy (members read
+// nothing through PostgREST, security review 2027-01-01), and no member can execute a fin_ function through /rest/v1/rpc.
 
 const FILES = ["0320_finance_core", "0321_finance_receivables", "0322_finance_payables", "0323_finance_stock_projects", "0324_finance_bank_vat_fx"];
 const sql = FILES.map((f) => join(process.cwd(), `supabase/migrations/${f}.sql`))
@@ -24,12 +24,9 @@ describe("Finance database security", () => {
   it("turns row level security on for every table", () => {
     for (const t of tables) expect(sql, t).toContain(`alter table ${t} enable row level security;`);
   });
-  it("gives members a read policy at most, and none on the ledger", () => {
-    const policies = [...sql.matchAll(/create policy "[^"]+" on (\w+)\s+for (\w+)/g)];
-    expect(policies.length).toBeGreaterThan(5);
-    expect(new Set(policies.map((m) => m[2]))).toEqual(new Set(["select"]));
-    expect(sql.match(/create policy/g)!.length).toBe(policies.length);
-    for (const [, table] of policies) expect(LEDGER, table).not.toContain(table);
+  it("gives members no policy at all: the app reads and writes with the service role after its own checks", () => {
+    expect(sql).not.toMatch(/create policy/);
+    for (const t of LEDGER) expect(tables, t).toContain(t);
   });
   it("withdraws execute on every function from members and grants it to the service role", () => {
     for (const f of functions) {

@@ -9,6 +9,7 @@ import { computeVatTotals, fromHalalas } from "@/lib/einvoicing/totals";
 import { invoiceFinance } from "@/lib/finance/invoiceLink";
 import { recordReceipt } from "@/lib/finance/payments";
 import { drainQueue } from "@/lib/finance/post/queue";
+import { booksBlock, financeGuard } from "@/lib/finance/server";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   let supabase, tenantId;
@@ -57,7 +58,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   // keeps the old shape (the updated invoice).
   const admin = createAdminSupabase();
   const fin = await invoiceFinance(admin, tenantId);
-  if (fin.on && fin.baseCurrency) return receiptForInvoice(admin, tenantId, userId, id, fin.baseCurrency, body);
+  if (fin.on && fin.baseCurrency) {
+    // A receipt posts to the ledger: the same Receivables access the Finance receipts route asks for (security review
+    // 2027-01-01). A workspace without books kept here takes the plain path below, as before.
+    const ctx = await financeGuard("receivables", "fin_payments");
+    if (ctx instanceof NextResponse) return ctx;
+    const blocked = booksBlock(ctx);
+    if (blocked) return blocked;
+    return receiptForInvoice(admin, tenantId, userId, id, fin.baseCurrency, body);
+  }
 
   const { error: payErr } = await supabase.from("invoice_payments").insert({
     tenant_id: tenantId,

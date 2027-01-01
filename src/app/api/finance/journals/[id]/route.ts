@@ -33,7 +33,7 @@ export async function PATCH(req: NextRequest, { params }: P) {
   if (row.status !== "draft" && row.status !== "rejected") return bad("Only a draft can be changed", 409);
   const parsed = await cleanJournal(admin, tenantId, books!, { ...row, ...body }, await tenantEntities(admin, tenantId));
   if (!parsed.ok) return bad(parsed.error, parsed.status ?? 422);
-  const { error } = await admin.from("fin_journals").update({ ...parsed.header, status: "draft", reject_reason: null, updated_at: new Date().toISOString() }).eq("tenant_id", tenantId).eq("id", row.id).in("status", ["draft", "rejected"]);
+  const { error } = await admin.from("fin_journals").update({ ...parsed.header, status: "draft", reject_reason: null, last_edited_by: userId, updated_at: new Date().toISOString() }).eq("tenant_id", tenantId).eq("id", row.id).in("status", ["draft", "rejected"]);
   if (error) return dbFailure(error);
   const lineErr = await replaceLines(admin, tenantId, row.id, parsed.lines);
   if (lineErr) return dbFailure(lineErr);

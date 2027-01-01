@@ -191,7 +191,7 @@ export async function postBill(admin: SupabaseClient, tenantId: string, books: F
     p_entry: { lines: built.lines, items: built.items, tax: built.tax, event: built.event, entry_date: bill.bill_date, description: `${bill.kind === "credit" ? "Supplier credit" : "Supplier bill"} ${bill.ref}${bill.supplier_ref ? ` (${bill.supplier_ref})` : ""}` },
     p_snapshot: lines.map((l, i) => ({ line_id: l.id, received_cost: rcs[i] })).filter((x) => x.received_cost !== null), p_user: userId, p_override: status === "mismatch", p_note: override.note,
   });
-  if (error) { const fn = parseFnError(error); return fail(fn?.message ?? error.message ?? "Could not post the bill", fn?.status ?? 500); }
+  if (error) { const fn = parseFnError(error); if (!fn) console.error("[finance] bill", error.message); return fail(fn?.message ?? "Could not post the bill", fn?.status ?? 500); }
   await logChange(admin, {
     tenantId, objectType: "supplier_bills", objectId: id, objectLabel: bill.ref, action: "update", actorId: userId, actorEmail: email,
     changes: [{ field: "status", from: "draft", to: "posted" }, ...(status === "mismatch" ? [{ field: "match override", from: null, to: override.note }] : [])],

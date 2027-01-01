@@ -29,7 +29,8 @@ export async function GET(req: NextRequest) {
   try {
     return NextResponse.json({ accounts, view: await reconcileView(ctx.admin, ctx.tenantId, acc, status) });
   } catch (e) {
-    return NextResponse.json({ accounts, view: null, needsDatabaseUpdate: true, error: e instanceof Error ? e.message : null });
+    console.error("[finance] bank reconcile", e instanceof Error ? e.message : e);
+    return NextResponse.json({ accounts, view: null, needsDatabaseUpdate: true, error: "Could not load the statement" });
   }
 }
 

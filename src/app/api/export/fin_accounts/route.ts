@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
   const [fieldConfig, salesConfig, accounts] = await Promise.all([
     getEffectiveFieldConfig(supabase, tenantId, "fin_account"),
     getSalesConfig(supabase, tenantId),
-    fetchAllRows<Record<string, unknown>>(supabase, "fin_accounts", "*", tenantId),
+    fetchAllRows<Record<string, unknown>>(ctx.admin, "fin_accounts", "*", tenantId),
   ]);
   const spec = buildObjectSpec("fin_accounts", fieldConfig, salesConfig);
   const rows = accounts.map((raw) => ({ ...rowToExportValues(raw, spec.fields), id: raw.id as string }));

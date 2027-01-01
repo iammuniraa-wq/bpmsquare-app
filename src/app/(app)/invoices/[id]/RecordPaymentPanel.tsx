@@ -15,12 +15,14 @@ const fmtDate = (s: string) =>
   new Date(s).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 
 export default function RecordPaymentPanel({
-  invoiceId, status, balanceDue, payments,
+  invoiceId, status, balanceDue, payments, allowed = true,
 }: {
   invoiceId: string;
   status: InvoiceStatus;
   balanceDue: number;
   payments: InvoicePayment[];
+  /** False when the books are kept here and this person has no Receivables access: the route would refuse the payment. */
+  allowed?: boolean;
 }) {
   const cur = useCurrency();
   const inr = moneyFormatter(cur, { maximumFractionDigits: 0 });
@@ -32,7 +34,7 @@ export default function RecordPaymentPanel({
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
 
-  const canRecord = !["draft", "cancelled"].includes(status);
+  const canRecord = allowed && !["draft", "cancelled"].includes(status);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -89,7 +91,10 @@ export default function RecordPaymentPanel({
           {error && <div role="alert" style={{ marginTop: 8, fontSize: 12, color: "var(--err-ink)" }}>{error}</div>}
         </form>
       )}
-      {!canRecord && (
+      {!allowed && (
+        <div style={{ fontSize: 11.5, color: c.hint }}>Recording a payment needs Finance receivables access.</div>
+      )}
+      {allowed && !canRecord && (
         <div style={{ fontSize: 11.5, color: c.hint }}>Mark the invoice as sent before recording a payment.</div>
       )}
     </Card>

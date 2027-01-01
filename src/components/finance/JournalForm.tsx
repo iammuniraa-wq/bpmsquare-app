@@ -20,7 +20,7 @@ type Acc = { id: string; code: string; name: string; control: string | null; is_
 type Line = { key: string; account_id: string; debit: string; credit: string; description: string; cost_centre_id: string; party_id: string | null; party_name: string | null; due_date: string };
 type Journal = {
   id: string; ref: string; status: string; type_id: string | null; journal_date: string; description: string | null; entity_id: string | null; auto_reverse_date: string | null;
-  created_by: string | null; entry_id: string | null; reject_reason: string | null; lines: { account_id: string; debit: number; credit: number; description: string | null; cost_centre_id: string | null; party_type: string | null; party_id: string | null; due_date: string | null }[];
+  created_by: string | null; last_edited_by?: string | null; submitted_by?: string | null; entry_id: string | null; reject_reason: string | null; lines: { account_id: string; debit: number; credit: number; description: string | null; cost_centre_id: string | null; party_type: string | null; party_id: string | null; due_date: string | null }[];
 };
 
 let seq = 0;
@@ -92,7 +92,7 @@ export default function JournalForm({ id, currency, controller, me, entities }: 
 
   const set = (k: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === k ? { ...l, ...patch } : l)));
   const journalTypes = (types.data?.rows ?? []).filter((t) => t.object === "journal" && t.active);
-  const mine = row?.created_by === me;
+  const mine = !!me && [row?.created_by, row?.last_edited_by, row?.submitted_by].includes(me);
 
   return (
     <div style={{ display: "grid", gap: 14 }}>
@@ -160,7 +160,7 @@ export default function JournalForm({ id, currency, controller, me, entities }: 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         {editable && <Button data-guide="finance.journal.save" loading={busy === "save"} onClick={onSave}>Save draft</Button>}
         {editable && <Button variant="primary" data-guide="finance.journal.submit" loading={busy === "submit"} disabled={!totals.balanced} onClick={() => act("submit")}>Submit</Button>}
-        {row?.status === "submitted" && controller && <Button variant="primary" data-guide="finance.journal.approve" loading={busy === "approve"} onClick={() => act("approve")} title={mine ? "You made this journal" : undefined}>Approve and post</Button>}
+        {row?.status === "submitted" && controller && <Button variant="primary" data-guide="finance.journal.approve" loading={busy === "approve"} onClick={() => act("approve")} title={mine ? "You made, changed or submitted this journal" : undefined}>Approve and post</Button>}
         {(row?.status === "submitted" && controller) || row?.status === "posted" ? (
           <>
             <Input data-guide="finance.journal.note" placeholder={row?.status === "posted" ? "Why it is reversed" : "Why it is rejected"} value={note} onChange={(e) => setNote(e.target.value)} style={{ maxWidth: 260 }} />

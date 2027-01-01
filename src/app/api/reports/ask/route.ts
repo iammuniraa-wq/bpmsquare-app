@@ -2,9 +2,11 @@ import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
 import { requireTenantUser } from "@/lib/supabase-server";
 import { resolvePermissions, canViewWorkcenter } from "@/lib/permissions";
-import { tenantHasFeature, getTenantCurrency } from "@/lib/tenant";
+import { getTenantCurrency } from "@/lib/tenant";
+import type { TenantFeatures } from "@/lib/constants";
 import type { CurrencyDef } from "@/lib/currency";
 import { LIST_SOURCES } from "@/lib/api/listSources";
+import { listSourceOwned } from "@/lib/api/listSourceScope";
 import { compileAndRun, type ReportResult, type CompileOutcome } from "@/lib/ai/reportCompile";
 import { normalizeReport } from "@/lib/reportView";
 
@@ -127,7 +129,11 @@ export async function POST(req: Request) {
   if (!canViewWorkcenter(perms, "reports")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-  if (!(await tenantHasFeature(supabase, tenantId, "ai_reports"))) {
+  const { data: tenantRow } = await supabase.from("tenants").select("features").eq("id", tenantId).maybeSingle();
+  const features = (tenantRow?.features ?? {}) as Partial<TenantFeatures>;
+  // A source is offered, routed to and loaded only when the caller may view it AND the workspace owns its module.
+  const sourceOpen = (key: string) => !!LIST_SOURCES[key] && listSourceOwned(features, key) && canViewWorkcenter(perms, LIST_SOURCES[key].relatedWorkcenter);
+  if (!features.ai_reports) {
     return NextResponse.json({ error: "AI Report Builder isn't enabled for this workspace." }, { status: 403 });
   }
 
@@ -165,7 +171,7 @@ export async function POST(req: Request) {
   // quotations, when quotations alone (account.name + total) fully answers
   // it and accounts has no quote-value field at all.
   const catalog = Object.entries(LIST_SOURCES)
-    .filter(([, src]) => canViewWorkcenter(perms, src.relatedWorkcenter))
+    .filter(([key]) => sourceOpen(key))
     .map(([key, src]) => ({ key, label: src.label, description: src.description, fields: src.fields.map((f) => f.path) }));
 
   if (catalog.length === 0) {
@@ -221,7 +227,7 @@ export async function POST(req: Request) {
     const facets = (routed.facets ?? [])
       .filter((f): f is { object: string; question: string } =>
         typeof f?.object === "string" && typeof f?.question === "string" && !!f.question.trim() &&
-        !!LIST_SOURCES[f.object] && canViewWorkcenter(perms, LIST_SOURCES[f.object].relatedWorkcenter))
+        sourceOpen(f.object))
       .slice(0, 6);
     if (facets.length === 0) {
       return NextResponse.json({ status: "declined", reason: "Couldn't work out specific enough angles for that. Try a more specific question." });
@@ -248,7 +254,7 @@ export async function POST(req: Request) {
 
   const objectKey = routed.objects[0];
   const src = LIST_SOURCES[objectKey];
-  if (!src || !canViewWorkcenter(perms, src.relatedWorkcenter)) {
+  if (!src || !sourceOpen(objectKey)) {
     // Defensive -- the catalog was already filtered, this should never fire.
     return NextResponse.json({ status: "declined", reason: "That object isn't available to you." });
   }

@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { authorizeApi, jsonError, jsonValidationError, readJsonBody, optionsResponse, jsonOk, RW_METHODS } from "../_auth";
 import { LIST_SOURCES } from "@/lib/api/listSources";
+import { scopeForListSource } from "@/lib/api/listSourceScope";
 import { parseListQuery, applyListQuery } from "@/lib/api/query";
 import { baseQueryProperties, compiledQueryToSearchParams, type CompiledQueryInput } from "@/lib/ai/nlCompile";
 
@@ -48,7 +49,8 @@ export async function POST(req: Request) {
   // project_hours rides on the "projects" scope (it is the projects' hours),
   // with the person redacted unless the key also holds "employees" -- the
   // same rule /api/v1/project-hours applies.
-  const auth = await authorizeApi(req, object === "project_hours" ? "projects" : object === "tender_boq_lines" ? "tenders" : object);
+  // Finance sources read under their explicit scope (scopeForListSource), never under a "*" key.
+  const auth = await authorizeApi(req, scopeForListSource(object));
   if ("error" in auth) return auth.error;
   const peopleAllowed = object !== "project_hours" || auth.scopes.objects.includes("employees");
   const fields = peopleAllowed ? src.fields : src.fields.filter((f) => !f.path.startsWith("employee."));

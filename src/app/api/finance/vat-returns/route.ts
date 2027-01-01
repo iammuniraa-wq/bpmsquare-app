@@ -28,7 +28,8 @@ export async function GET(req: NextRequest) {
   try {
     view = await vatReturnView(ctx.admin, ctx.tenantId, ctx.books!, from, to);
   } catch (e) {
-    return NextResponse.json({ view: null, error: e instanceof Error ? e.message : null });
+    console.error("[finance] VAT return", e instanceof Error ? e.message : e);
+    return NextResponse.json({ view: null, error: "Could not build the return" });
   }
   if (!view) return NextResponse.json({ view: null, noVat: true });
   const rows = view.figures.sections.flatMap((s) => s.boxes.map((b) => [s.label, b.id, b.label, b.taxable, b.vat, b.manual ? "enter by hand" : ""] as (string | number)[]));

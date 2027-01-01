@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { requireTenantUser, createAdminSupabase } from "@/lib/supabase-server";
 import { resolvePermissions, canViewWorkcenter, canEditWorkcenter } from "@/lib/permissions";
-import { tenantHasFeature } from "@/lib/tenant";
+import type { TenantFeatures } from "@/lib/constants";
 import { LIST_SOURCES } from "@/lib/api/listSources";
+import { listSourceOwned } from "@/lib/api/listSourceScope";
 import { parseListQuery, applyListQuery } from "@/lib/api/query";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -12,10 +13,14 @@ async function auth() {
   const perms = await resolvePermissions(supabase, tenantId, userId, role);
   // Same module gate as POST /api/reports/ask and GET/POST /api/reports --
   // a tenant without ai_reports can't reach a saved report by id either.
-  if (!(await tenantHasFeature(supabase, tenantId, "ai_reports"))) {
+  const { data: t } = await supabase.from("tenants").select("features").eq("id", tenantId).maybeSingle();
+  const features = (t?.features ?? {}) as Partial<TenantFeatures>;
+  if (!features.ai_reports) {
     throw { status: 404, message: "Not found" };
   }
-  return { tenantId, userId, perms };
+  // A saved report on a module the workspace no longer owns is neither listed, saved nor re-run (as /api/reports/ask).
+  const sourceOpen = (key: string) => !!LIST_SOURCES[key] && listSourceOwned(features, key) && canViewWorkcenter(perms, LIST_SOURCES[key].relatedWorkcenter);
+  return { tenantId, userId, perms, sourceOpen };
 }
 
 // GET -- re-run a saved report's compiled query against LIVE data. Never
@@ -25,9 +30,9 @@ async function auth() {
 // a report saved when the viewer had access, opened after that access was
 // revoked, 403s exactly like a fresh /ask call would.
 export async function GET(_req: Request, { params }: Ctx) {
-  let tenantId: string, perms: Awaited<ReturnType<typeof resolvePermissions>>;
+  let tenantId: string, perms: Awaited<ReturnType<typeof resolvePermissions>>, sourceOpen: (key: string) => boolean;
   try {
-    ({ tenantId, perms } = await auth());
+    ({ tenantId, perms, sourceOpen } = await auth());
   } catch (e: unknown) {
     const err = e as { status?: number; message?: string };
     return NextResponse.json({ error: err.message ?? "Unauthorized" }, { status: err.status ?? 401 });
@@ -44,7 +49,7 @@ export async function GET(_req: Request, { params }: Ctx) {
   if (!report) return NextResponse.json({ error: "Report not found" }, { status: 404 });
 
   const src = LIST_SOURCES[report.object as string];
-  if (!src || !canViewWorkcenter(perms, src.relatedWorkcenter)) {
+  if (!src || !sourceOpen(report.object as string)) {
     return NextResponse.json({ error: "You no longer have access to this report's data." }, { status: 403 });
   }
 

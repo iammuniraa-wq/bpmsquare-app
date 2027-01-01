@@ -4,8 +4,10 @@
 -- the append-only general ledger, open items, allocations, tax lines, the posting queue and manual journals.
 --
 -- Security model (design D3-D5):
---   group L (ledger and set-up): RLS on and NO policy at all -> members can neither read nor write through PostgREST.
---   group D (masters and documents): one SELECT policy each, no write policy.
+--   Every table: RLS on and NO policy at all -> members can neither read nor write through PostgREST. The app reads and
+--   writes with the service role after its own module, finance-access and tenant checks (security review 2027-01-01:
+--   a select policy let any member read the chart, journals and documents whatever their finance access or the flag).
+--   The "drop policy if exists" lines stay so a database that ran an earlier draft loses those policies.
 --   Only the fin_* functions below write, and only the service role may execute them (revoke after every function;
 --   src/lib/finance/rls.test.ts fails the build without it). fin_entries and fin_entry_lines refuse every update and
 --   delete, service role included, except setting reversed_by_id inside a fin_* function.
@@ -59,8 +61,6 @@ alter table fin_accounts drop constraint if exists fin_accounts_parent_fk;
 alter table fin_accounts add constraint fin_accounts_parent_fk foreign key (tenant_id, parent_id) references fin_accounts (tenant_id, id);
 alter table fin_accounts enable row level security;
 drop policy if exists "fin_accounts: tenant read" on fin_accounts;
-create policy "fin_accounts: tenant read" on fin_accounts for select
-  using (tenant_id in (select tenant_id from tenant_users where user_id = auth.uid()));
 
 create table if not exists fin_cost_centres (
   id uuid primary key default gen_random_uuid(),
@@ -75,8 +75,6 @@ create table if not exists fin_cost_centres (
 );
 alter table fin_cost_centres enable row level security;
 drop policy if exists "fin_cost_centres: tenant read" on fin_cost_centres;
-create policy "fin_cost_centres: tenant read" on fin_cost_centres for select
-  using (tenant_id in (select tenant_id from tenant_users where user_id = auth.uid()));
 
 create table if not exists fin_fiscal_years (
   id uuid primary key default gen_random_uuid(),
@@ -90,8 +88,6 @@ create table if not exists fin_fiscal_years (
 );
 alter table fin_fiscal_years enable row level security;
 drop policy if exists "fin_fiscal_years: tenant read" on fin_fiscal_years;
-create policy "fin_fiscal_years: tenant read" on fin_fiscal_years for select
-  using (tenant_id in (select tenant_id from tenant_users where user_id = auth.uid()));
 
 create table if not exists fin_periods (
   id uuid primary key default gen_random_uuid(),
@@ -111,8 +107,6 @@ create table if not exists fin_periods (
 );
 alter table fin_periods enable row level security;
 drop policy if exists "fin_periods: tenant read" on fin_periods;
-create policy "fin_periods: tenant read" on fin_periods for select
-  using (tenant_id in (select tenant_id from tenant_users where user_id = auth.uid()));
 
 create table if not exists fin_document_types (
   id uuid primary key default gen_random_uuid(),
@@ -135,8 +129,6 @@ create table if not exists fin_document_types (
 create unique index if not exists fin_document_types_one_default on fin_document_types (tenant_id, object, kind) where is_default;
 alter table fin_document_types enable row level security;
 drop policy if exists "fin_document_types: tenant read" on fin_document_types;
-create policy "fin_document_types: tenant read" on fin_document_types for select
-  using (tenant_id in (select tenant_id from tenant_users where user_id = auth.uid()));
 
 -- ---------------------------------------------------------------- group L: default accounts and posting rules
 create table if not exists fin_account_roles (
@@ -346,6 +338,8 @@ create table if not exists fin_journals (
   source_id uuid,
   entry_id uuid,
   created_by uuid,
+  -- Who last changed the draft and who submitted it: neither may approve it (fin_post_journal, FN011) unless own approval is on.
+  last_edited_by uuid,
   submitted_by uuid,
   approved_by uuid,
   approved_at timestamptz,
@@ -358,10 +352,9 @@ create table if not exists fin_journals (
   foreign key (tenant_id, entry_id) references fin_entries (tenant_id, id)
 );
 create index if not exists fin_journals_status on fin_journals (tenant_id, status, journal_date desc);
+alter table fin_journals add column if not exists last_edited_by uuid;
 alter table fin_journals enable row level security;
 drop policy if exists "fin_journals: tenant read" on fin_journals;
-create policy "fin_journals: tenant read" on fin_journals for select
-  using (tenant_id in (select tenant_id from tenant_users where user_id = auth.uid()));
 
 create table if not exists fin_journal_lines (
   id uuid primary key default gen_random_uuid(),
@@ -385,8 +378,6 @@ create table if not exists fin_journal_lines (
 );
 alter table fin_journal_lines enable row level security;
 drop policy if exists "fin_journal_lines: tenant read" on fin_journal_lines;
-create policy "fin_journal_lines: tenant read" on fin_journal_lines for select
-  using (tenant_id in (select tenant_id from tenant_users where user_id = auth.uid()));
 
 -- ---------------------------------------------------------------- triggers
 -- Nothing in the ledger is ever changed, for any role. The one exception is linking an entry to its reversal, inside a
@@ -752,8 +743,9 @@ begin
   else
     perform fin_raise('FN006', 'the journal is ' || v_j.status);
   end if;
-  if v_approval <> 'none' and p_user = v_j.created_by and not coalesce((v_books.settings ->> 'allow_own_approval')::boolean, false) then
-    perform fin_raise('FN011', 'the person who made the journal cannot approve it');
+  if v_approval <> 'none' and p_user in (v_j.created_by, v_j.last_edited_by, v_j.submitted_by)
+     and not coalesce((v_books.settings ->> 'allow_own_approval')::boolean, false) then
+    perform fin_raise('FN011', 'the person who made, changed or submitted the journal cannot approve it');
   end if;
 
   select jsonb_agg(jsonb_build_object('line_no', jl.line_no, 'account_id', jl.account_id, 'debit', jl.debit, 'credit', jl.credit,

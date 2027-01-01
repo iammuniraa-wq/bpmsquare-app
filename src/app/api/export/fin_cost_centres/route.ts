@@ -13,9 +13,9 @@ export async function POST(request: NextRequest) {
   const tenantId = ctx.tenantId;
   const gate = await assertObjectFeature(tenantId, "fin_cost_centres");
   if (gate) return gate;
-  const { supabase } = ctx;
+  // Finance tables have no member policy: read with the service role, tenant-filtered by fetchAllRows.
   const { filters = [] } = (await request.json()) as { filters?: ExportFilter[] };
-  const rows = (await fetchAllRows<Record<string, unknown>>(supabase, "fin_cost_centres", "*", tenantId))
+  const rows = (await fetchAllRows<Record<string, unknown>>(ctx.admin, "fin_cost_centres", "*", tenantId))
     .map((raw) => ({ ...rowToExportValues({ ...raw, active: String(raw.active) }, FIN_COST_CENTRES_SPEC.fields), id: raw.id as string }));
   return NextResponse.json({ rows: applyFilters(rows, filters, new Map(FIN_COST_CENTRES_SPEC.fields.map((f) => [f.key, f.type]))) } satisfies ExportResponse);
 }

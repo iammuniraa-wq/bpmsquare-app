@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { bad, booksBlock, financeGuard, isUuid, readJson } from "@/lib/finance/server";
+import { bad, booksBlock, dbFailure, financeGuard, isUuid, readJson } from "@/lib/finance/server";
 import { decimalsOf, money } from "@/lib/finance/money";
 import { remindersDue, reminderText, type DueItem } from "@/lib/finance/reminders";
 import { statementSheet } from "@/lib/finance/documents";
@@ -27,7 +27,7 @@ export async function GET() {
   const blocked = booksBlock(ctx);
   if (blocked) return blocked;
   const { rows, error } = await due(ctx);
-  if (error) return isSchemaPending(error) ? NextResponse.json({ rows: [], needsDatabaseUpdate: true }) : bad(error.message ?? "Could not load", 500);
+  if (error) return isSchemaPending(error) ? NextResponse.json({ rows: [], needsDatabaseUpdate: true }) : dbFailure(error);
   const ids = rows.map((r) => r.party_id);
   const [{ data: names }, { data: log }] = await Promise.all([
     ids.length ? ctx.admin.from("accounts").select("id, name").eq("tenant_id", ctx.tenantId).in("id", ids) : Promise.resolve({ data: [] }),

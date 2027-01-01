@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { requireTenantUser, createAdminSupabase } from "@/lib/supabase-server";
 import { resolvePermissions, canViewWorkcenter, canEditWorkcenter } from "@/lib/permissions";
-import { tenantHasFeature } from "@/lib/tenant";
+import type { TenantFeatures } from "@/lib/constants";
 import { LIST_SOURCES } from "@/lib/api/listSources";
+import { listSourceOwned } from "@/lib/api/listSourceScope";
 
 // Saved "talk to data" reports (docs/ai-report-builder-architecture.md §3.3).
 // The row stores the RECIPE (question, routed object, compiled query spec,
@@ -19,16 +20,20 @@ async function auth() {
   // ai_reports must not be able to list, save, open or delete a saved AI
   // report just because they can view Analytics. Mirrors the gate already on
   // POST /api/reports/ask (the /ask route itself doesn't touch this table).
-  if (!(await tenantHasFeature(supabase, tenantId, "ai_reports"))) {
+  const { data: t } = await supabase.from("tenants").select("features").eq("id", tenantId).maybeSingle();
+  const features = (t?.features ?? {}) as Partial<TenantFeatures>;
+  if (!features.ai_reports) {
     throw { status: 404, message: "Not found" };
   }
-  return { tenantId, userId, perms };
+  // A saved report on a module the workspace no longer owns is neither listed, saved nor re-run (as /api/reports/ask).
+  const sourceOpen = (key: string) => !!LIST_SOURCES[key] && listSourceOwned(features, key) && canViewWorkcenter(perms, LIST_SOURCES[key].relatedWorkcenter);
+  return { tenantId, userId, perms, sourceOpen };
 }
 
 export async function GET() {
-  let tenantId: string, perms: Awaited<ReturnType<typeof resolvePermissions>>;
+  let tenantId: string, perms: Awaited<ReturnType<typeof resolvePermissions>>, sourceOpen: (key: string) => boolean;
   try {
-    ({ tenantId, perms } = await auth());
+    ({ tenantId, perms, sourceOpen } = await auth());
   } catch (e: unknown) {
     const err = e as { status?: number; message?: string };
     return NextResponse.json({ error: err.message ?? "Unauthorized" }, { status: err.status ?? 401 });
@@ -46,17 +51,14 @@ export async function GET() {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  const reports = (data ?? []).filter((r) => {
-    const src = LIST_SOURCES[r.object as string];
-    return src && canViewWorkcenter(perms, src.relatedWorkcenter);
-  });
+  const reports = (data ?? []).filter((r) => sourceOpen(r.object as string));
   return NextResponse.json({ reports });
 }
 
 export async function POST(req: Request) {
-  let tenantId: string, userId: string, perms: Awaited<ReturnType<typeof resolvePermissions>>;
+  let tenantId: string, userId: string, perms: Awaited<ReturnType<typeof resolvePermissions>>, sourceOpen: (key: string) => boolean;
   try {
-    ({ tenantId, userId, perms } = await auth());
+    ({ tenantId, userId, perms, sourceOpen } = await auth());
   } catch (e: unknown) {
     const err = e as { status?: number; message?: string };
     return NextResponse.json({ error: err.message ?? "Unauthorized" }, { status: err.status ?? 401 });
@@ -68,7 +70,7 @@ export async function POST(req: Request) {
 
   const object = typeof body.object === "string" ? body.object : "";
   const src = LIST_SOURCES[object];
-  if (!src || !canViewWorkcenter(perms, src.relatedWorkcenter)) {
+  if (!src || !sourceOpen(object)) {
     return NextResponse.json({ error: "Unknown or inaccessible object" }, { status: 422 });
   }
   const question = typeof body.question === "string" ? body.question.trim() : "";

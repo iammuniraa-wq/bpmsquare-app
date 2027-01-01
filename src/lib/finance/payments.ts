@@ -95,7 +95,8 @@ export async function recordReceipt(admin: SupabaseClient, tenantId: string, use
   });
   if (error) {
     const fn = parseFnError(error);
-    return fail(fn?.message ?? error.message ?? "Could not record the receipt", fn?.status ?? 500);
+    if (!fn) console.error("[finance] receipt", error.message);
+    return fail(fn?.message ?? "Could not record the receipt", fn?.status ?? 500);
   }
   const { data: pay } = await admin.from("fin_payments").select("id, ref").eq("id", id as string).eq("tenant_id", tenantId).maybeSingle();
   const ref = (pay as { ref?: string } | null)?.ref ?? "";
@@ -191,7 +192,8 @@ export async function recordSupplierPayment(admin: SupabaseClient, tenantId: str
   });
   if (error) {
     const fn = parseFnError(error);
-    return fail(fn?.message ?? error.message ?? "Could not record the payment", fn?.status ?? 500);
+    if (!fn) console.error("[finance] payment", error.message);
+    return fail(fn?.message ?? "Could not record the payment", fn?.status ?? 500);
   }
   const { data: pay } = await admin.from("fin_payments").select("id, ref").eq("id", id as string).eq("tenant_id", tenantId).maybeSingle();
   const ref = (pay as { ref?: string } | null)?.ref ?? "";

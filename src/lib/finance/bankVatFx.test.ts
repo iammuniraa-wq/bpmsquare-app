@@ -166,10 +166,10 @@ describe("reminders", () => {
 
 describe("F6 wiring", () => {
   const sql = src("supabase/migrations/0324_finance_bank_vat_fx.sql");
-  it("keeps bank data service-role only and rates readable", () => {
+  it("keeps bank data, rates and VAT returns service-role only", () => {
     expect(sql).not.toMatch(/create policy[^;]*on fin_bank/);
     expect(sql).not.toMatch(/create policy[^;]*on fin_vat_returns/);
-    expect(sql).toMatch(/create policy "fin_exchange_rates: tenant read" on fin_exchange_rates for select/);
+    expect(sql).not.toMatch(/create policy/);
   });
   it("makes a second import of the same lines add nothing", () => {
     expect(sql).toContain("unique (tenant_id, bank_account_id, fingerprint)");

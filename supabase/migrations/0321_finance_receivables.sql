@@ -2,7 +2,7 @@
 -- Bank and cash accounts, receipts, the posting queue functions, allocation of money to invoices, taking over the invoices
 -- that are still open at go-live, and the triggers that queue an issued invoice and freeze it once it is in the ledger.
 --
--- Same security model as 0320: fin_bank_accounts is group L (RLS, no policy), fin_payments is group D (select only); only
+-- Same security model as 0320: every table has RLS and no policy (service role only); only
 -- the fin_* functions write the ledger, and only the service role may run them.
 -- The four triggers on invoices / invoice_lines / invoice_payments do nothing in a workspace without active books kept
 -- here (fin_books.owner = 'bpmsquare'), so every other workspace behaves exactly as before.
@@ -69,8 +69,6 @@ create index if not exists fin_payments_party on fin_payments (tenant_id, party_
 create index if not exists fin_payments_date on fin_payments (tenant_id, direction, payment_date desc);
 alter table fin_payments enable row level security;
 drop policy if exists "fin_payments: tenant read" on fin_payments;
-create policy "fin_payments: tenant read" on fin_payments for select
-  using (tenant_id in (select tenant_id from tenant_users where user_id = auth.uid()));
 
 -- ---------------------------------------------------------------- additive columns on documents Finance does not own
 alter table invoices add column if not exists currency text;

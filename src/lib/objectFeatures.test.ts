@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { OBJECT_FEATURE, featureForObject } from "./objectFeatures";
 import { LIST_SOURCES } from "./api/listSources";
+import { scopeForListSource } from "./api/listSourceScope";
 
 // The gate that stopped being strong once, on 2026-09-22: the snasquare
 // workspace owned none of Cases, Contacts, Assets or Quotations and saw all
@@ -48,7 +49,7 @@ describe("OBJECT_FEATURE", () => {
     // so anything in LIST_SOURCES reaches authorizeApi -- an unmapped one
     // would answer 404 for a tenant that owns the module.
     for (const object of Object.keys(LIST_SOURCES)) {
-      const name = object === "project_hours" ? "projects" : object;
+      const name = scopeForListSource(object);
       expect(() => featureForObject(name), `LIST_SOURCES."${object}"`).not.toThrow();
     }
   });

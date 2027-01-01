@@ -36,7 +36,9 @@ alter table invoices add constraint invoices_billing_kind_check
   check (billing_kind is null or billing_kind in ('standard','advance','progress','retention_release'));
 alter table invoices drop constraint if exists invoices_deductions_check;
 alter table invoices add constraint invoices_deductions_check
-  check (coalesce(retention_held, 0) >= 0 and coalesce(advance_recovered, 0) >= 0);
+  check (coalesce(retention_held, 0) >= 0 and coalesce(advance_recovered, 0) >= 0
+         and (coalesce(retention_held, 0) + coalesce(advance_recovered, 0) = 0
+              or coalesce(retention_held, 0) + coalesce(advance_recovered, 0) <= coalesce(total, 0)));
 do $$ begin
   if to_regclass('public.contract_projects') is not null and not exists (select 1 from pg_constraint where conname = 'invoices_contract_project_fk') then
     alter table invoices add constraint invoices_contract_project_fk foreign key (contract_project_id) references contract_projects(id) on delete set null;
