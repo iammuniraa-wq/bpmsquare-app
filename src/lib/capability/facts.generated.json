@@ -41,6 +41,10 @@
       "comment": "Logistics (0296-0298, docs/design/logistics.md): warehouses, stock ledger, adjustments, transfers, counts."
     },
     {
+      "key": "finance",
+      "comment": "Finance lite (0320+, docs/design/finance.md): books, ledger, receivables, payables, bank, VAT."
+    },
+    {
       "key": "marketing",
       "comment": ""
     },
@@ -720,6 +724,11 @@
     "fence_projects": {
       "status": "live",
       "plain": "A parametric fence takeoff and bill of materials, priced through Standard Quotes. Specific to fencing contractors.",
+      "rules": []
+    },
+    "finance": {
+      "status": "live",
+      "plain": "A light general ledger for workspaces without an ERP: chart of accounts from a Gulf template, periods and fiscal years, journals with a second approver, entries that are only added to and corrected by reversal, cost centres, opening balances, trial balance and general ledger reports. Switched off when an ERP owns the books.",
       "rules": []
     },
     "gcc_tender": {

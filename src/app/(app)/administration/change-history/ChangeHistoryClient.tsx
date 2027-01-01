@@ -53,6 +53,13 @@ export const OBJECT_TYPES: { value: string; label: string }[] = [
   { value: "goods_receipts", label: "Goods Receipts" },
   { value: "deliveries", label: "Deliveries" },
   { value: "logistics_settings", label: "Logistics Settings" },
+  { value: "fin_journals", label: "Journals" },
+  { value: "fin_entries", label: "Ledger entries" },
+  { value: "fin_accounts", label: "Ledger accounts" },
+  { value: "fin_cost_centres", label: "Cost centres" },
+  { value: "fin_posting_rules", label: "Posting rules" },
+  { value: "fin_periods", label: "Finance periods" },
+  { value: "finance_settings", label: "Finance settings" },
   { value: "rfqs", label: "RFQs" },
   { value: "estimates", label: "Estimates" },
   { value: "process_studies", label: "Process studies" },
@@ -113,7 +120,8 @@ export default function ChangeHistoryClient() {
   const hasCrew = useTenantFeature("crew");
   const hasMigration = useTenantFeature("data_migration");
   const hasLogistics = useTenantFeature("logistics");
-  const objectTypes = OBJECT_TYPES.filter((o) => (!["warehouses", "carriers", "stock_journals", "stock_transfers", "stock_counts", "goods_receipts", "deliveries", "logistics_settings"].includes(o.value) || hasLogistics) && (o.value !== "contract_projects" || hasContractProjects) && (o.value !== "migration" || hasMigration) && (!o.value.startsWith("crew_") || hasCrew) && (!["inbound_emails", "inbox_channels"].includes(o.value) || hasInbox) && (!["opportunity_tenders", "opportunity_competitors"].includes(o.value) || hasTender) && (o.value !== "deal_rooms" || (hasTender && hasDealRoom)) &&(!o.value.startsWith("whatsapp_") || hasWhatsapp) && (!["marketing_events", "event_registrations"].includes(o.value) || hasEvents) && (o.value !== "newsletters" || hasNewsletters) && (!["leads", "marketing_settings"].includes(o.value) || hasLeadScoring) && (!["signal_topics", "account_intent"].includes(o.value) || hasSignals) && (o.value !== "forms" || hasForms) && (!o.value.startsWith("abm_") || hasAbm) && (o.value !== "journeys" || hasJourneys) && (o.value !== "webhooks" || hasWebhooks) && (!["integration_mapping", "value_list", "integration_connection", "integration_endpoint"].includes(o.value) || hasMiddleware));
+  const hasFinance = useTenantFeature("finance");
+  const objectTypes = OBJECT_TYPES.filter((o) => (!["warehouses", "carriers", "stock_journals", "stock_transfers", "stock_counts", "goods_receipts", "deliveries", "logistics_settings"].includes(o.value) || hasLogistics) && ((!o.value.startsWith("fin_") && o.value !== "finance_settings") || hasFinance) && (o.value !== "contract_projects" || hasContractProjects) && (o.value !== "migration" || hasMigration) && (!o.value.startsWith("crew_") || hasCrew) && (!["inbound_emails", "inbox_channels"].includes(o.value) || hasInbox) && (!["opportunity_tenders", "opportunity_competitors"].includes(o.value) || hasTender) && (o.value !== "deal_rooms" || (hasTender && hasDealRoom)) &&(!o.value.startsWith("whatsapp_") || hasWhatsapp) && (!["marketing_events", "event_registrations"].includes(o.value) || hasEvents) && (o.value !== "newsletters" || hasNewsletters) && (!["leads", "marketing_settings"].includes(o.value) || hasLeadScoring) && (!["signal_topics", "account_intent"].includes(o.value) || hasSignals) && (o.value !== "forms" || hasForms) && (!o.value.startsWith("abm_") || hasAbm) && (o.value !== "journeys" || hasJourneys) && (o.value !== "webhooks" || hasWebhooks) && (!["integration_mapping", "value_list", "integration_connection", "integration_endpoint"].includes(o.value) || hasMiddleware));
   const [objectType, setObjectType] = useState(OBJECT_TYPES[0].value);
   const [objectId, setObjectId] = useState("");
   const [rows, setRows] = useState<ChangeLogRow[] | null>(null);

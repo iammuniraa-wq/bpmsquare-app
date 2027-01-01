@@ -7,7 +7,7 @@ import type { ImportObjectId, ObjectSpec } from "./types";
 // the module resolver in). Label, icon, description and dependsOn stay with the specs; the module that owns an object
 // stays in OBJECT_FEATURE. Adding an object is one entry here and no screen code (bpmsquarecore 3b, point 4).
 
-export type DwGroupId = "master" | "sales" | "service" | "marketing" | "workforce" | "people" | "logistics";
+export type DwGroupId = "master" | "sales" | "service" | "marketing" | "workforce" | "people" | "logistics" | "finance";
 
 /** Picker order. A group with no owned object is not drawn. */
 export const DW_GROUPS: { id: DwGroupId; label: string }[] = [
@@ -15,6 +15,7 @@ export const DW_GROUPS: { id: DwGroupId; label: string }[] = [
   { id: "sales", label: "Sales" },
   { id: "service", label: "Service" },
   { id: "logistics", label: "Logistics" },
+  { id: "finance", label: "Finance" },
   { id: "marketing", label: "Marketing" },
   { id: "workforce", label: "Workforce" },
   { id: "people", label: "People" },
@@ -135,6 +136,23 @@ export const DW_CATALOG: Record<ImportObjectId, DwCatalogEntry> = {
   stock_movements: {
     label: "Stock movements", group: "logistics", modes: ["export"], keywords: ["ledger", "history"],
     modeNote: { import: "Movements are written by posting documents.", update: "The ledger is never edited. A mistake is reversed." },
+  },
+
+  // ── Finance ──
+  fin_accounts: {
+    label: "Ledger accounts", group: "finance", modes: ALL, keywords: ["chart of accounts", "gl accounts", "main accounts", "coa"],
+    note: "Code, type and control of an account cannot change once it is used. The parent heading is set on the account.",
+  },
+  fin_cost_centres: { label: "Cost centres", group: "finance", modes: ALL, keywords: ["departments", "dimensions", "profit centres"] },
+  fin_opening_balances: {
+    label: "Opening balances", group: "finance", modes: ["import"], keywords: ["opening trial balance", "take-on", "migration"],
+    note: "Posts one balanced entry the day before go-live. Customer and supplier balances come in as open items instead.",
+    modeNote: { export: "The entry is exported with the trial balance in Finance reports.", update: "The ledger is never edited. A mistake is reversed." },
+  },
+  fin_journals: {
+    label: "Journals", group: "finance", modes: ["import", "export"], keywords: ["vouchers", "journal entries", "gl journals"],
+    note: "Makes drafts. Each is approved and posted on its own screen.",
+    modeNote: { update: "A posted journal is corrected by reversal; a draft is edited on its own screen." },
   },
 
   // ── Marketing ──

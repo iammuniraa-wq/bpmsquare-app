@@ -22,6 +22,18 @@ export const FEATURE_DEPENDENCIES: FeatureDependency[] = [
     why: "Readiness, notes and the bilingual print work alone; connecting a seller to ZATCA, the queue and every call live on the Integration middleware page.",
   },
   {
+    key: "finance", needs: "invoices", strength: "hard",
+    why: "Receivables post from issued invoices and credit notes (docs/design/finance.md D1).",
+  },
+  {
+    key: "finance", needs: "purchasing", strength: "partial",
+    why: "A supplier bill made from a purchase order, and its three-way match, need Purchasing.",
+  },
+  {
+    key: "finance", needs: "logistics", strength: "partial",
+    why: "Stock value and cost of sales post from Logistics stock documents.",
+  },
+  {
     key: "wfm", needs: "business_roles", strength: "hard",
     why: "The employee master, Business Users and the automatic Workforce roles hang off Business Roles (tenant provisioning runbook section 0; the Tenant Studio turns it on for you).",
   },
@@ -148,7 +160,7 @@ export const FEATURE_GROUP: Partial<Record<Key, SettingsGroupId>> = {
   // Sales
   accounts: "sales", contacts: "sales", quotations: "sales", standard_quotes: "sales", sales_orders: "sales", einvoicing_ksa: "sales", gcc_tender: "sales", deal_room: "sales", contract_projects: "sales", quote_lines_dw: "sales",
   pipeline: "sales", leads: "sales", invoices: "sales", partners: "sales", marketing: "sales", rfq: "sales", inbox: "sales",
-  products: "sales", suppliers: "sales", purchasing: "sales", pricing_engine: "sales", pricing_engine_quotes: "sales",
+  products: "sales", suppliers: "sales", purchasing: "sales", finance: "sales", pricing_engine: "sales", pricing_engine_quotes: "sales",
   coverage_model: "sales", fence_projects: "sales", estimator: "sales", marketing_scoring: "marketing", process_studio: "sales", newsletter_studio: "marketing", buying_signals: "marketing", marketing_forms: "marketing", abm: "marketing", journeys: "marketing", whatsapp_marketing: "marketing", marketing_attribution: "marketing", marketing_events: "marketing",
   // Service
   cases: "service", work_orders: "service", technicians: "service", assets: "service", amc: "service", dispatch: "service",

@@ -99,13 +99,18 @@ export type PilotObjectType =
   | "account" | "contact" | "asset" | "supplier"
   | "case" | "work_order" | "quote" | "invoice" | "purchase_order" | "inventory"
   | "employee" | "product" | "project" | "opportunity" | "rfq" | "estimate" | "process_study" | "newsletter" | "abm_program" | "abm_target" | "abm_member"
-  | "standard_quote" | "sales_order" | "warehouse" | "goods_receipt" | "delivery";
+  | "standard_quote" | "sales_order" | "warehouse" | "goods_receipt" | "delivery" | "fin_journal" | "fin_account";
 
 // ISO 639-1 codes the Newsletter Studio can write in (src/lib/newsletter/types.ts LANGUAGES); duplicated as data
 // here because this registry is imported by client code and must not pull the studio in.
 const PREFERRED_LANGUAGE_OPTIONS: { value: string; label: string }[] = [
   { value: "en", label: "English" }, { value: "ar", label: "Arabic" }, { value: "hi", label: "Hindi" }, { value: "ur", label: "Urdu" }, { value: "fr", label: "French" },
 ];
+
+// Ledger account groups and controls (0320 check constraints); the type follows from the group.
+const FIN_SUBTYPE_OPTIONS = ["current_asset", "fixed_asset", "current_liability", "long_term_liability", "equity", "revenue", "other_income", "cost_of_sales", "operating_expense", "other_expense"]
+  .map((value) => ({ value, label: value.charAt(0).toUpperCase() + value.slice(1).replaceAll("_", " ") }));
+const FIN_CONTROL_OPTIONS = [{ value: "ar", label: "Receivables" }, { value: "ap", label: "Payables" }, { value: "bank", label: "Bank" }, { value: "inventory", label: "Inventory" }, { value: "vat", label: "VAT" }];
 
 const ACCOUNT_TYPE_OPTIONS: { value: AccountType; label: string }[] =
   (Object.keys(ACCOUNT_TYPE_LABEL) as AccountType[]).map((value) => ({ value, label: ACCOUNT_TYPE_LABEL[value] }));
@@ -340,6 +345,29 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
       { key: "planned_date", defaultLabel: "Planned date", widget: "date", defaultSection: "Delivery" },
       { key: "vehicle_no", defaultLabel: "Vehicle", widget: "text", defaultSection: "Delivery" },
       { key: "note", defaultLabel: "Note", widget: "textarea", defaultSection: "Delivery" },
+    ],
+  },
+
+  fin_journal: {
+    sections: ["Journal"],
+    fields: [
+      { key: "ref", defaultLabel: "Number", widget: "text", defaultSection: "Journal", locked: true, editable: false, exportOnly: true },
+      { key: "journal_date", defaultLabel: "Date", widget: "date", defaultSection: "Journal", locked: true },
+      { key: "description", defaultLabel: "Description", widget: "text", defaultSection: "Journal" },
+      { key: "auto_reverse_date", defaultLabel: "Reverse on", widget: "date", defaultSection: "Journal" },
+      { key: "status", defaultLabel: "Status", widget: "text", defaultSection: "Journal", locked: true, editable: false, exportOnly: true },
+    ],
+  },
+
+  fin_account: {
+    sections: ["Account"],
+    fields: [
+      { key: "code", defaultLabel: "Code", widget: "text", defaultSection: "Account", locked: true },
+      { key: "name", defaultLabel: "Name", widget: "text", defaultSection: "Account", locked: true },
+      { key: "name_ar", defaultLabel: "Name in Arabic", widget: "text", defaultSection: "Account" },
+      { key: "subtype", defaultLabel: "Group", widget: "enum", defaultSection: "Account", locked: true, enumOptions: FIN_SUBTYPE_OPTIONS },
+      { key: "control", defaultLabel: "Control", widget: "enum", defaultSection: "Account", enumOptions: FIN_CONTROL_OPTIONS },
+      { key: "active", defaultLabel: "Active", widget: "checkbox", defaultSection: "Account" },
     ],
   },
 
@@ -867,7 +895,7 @@ const PILOT_OBJECT_TYPES: readonly PilotObjectType[] = [
   "account", "contact", "asset", "supplier",
   "case", "work_order", "quote", "invoice", "purchase_order", "inventory",
   "employee", "product", "project", "opportunity", "rfq", "estimate", "process_study", "newsletter", "abm_program", "abm_target", "abm_member",
-  "standard_quote", "sales_order", "warehouse", "goods_receipt", "delivery",
+  "standard_quote", "sales_order", "warehouse", "goods_receipt", "delivery", "fin_journal", "fin_account",
 ];
 
 export function isPilotObjectType(objectType: string): objectType is PilotObjectType {

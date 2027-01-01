@@ -66,6 +66,11 @@ export const REGISTRY_OBJECT_TYPE: Record<ImportObjectId, string | null> = {
   stock_movements: null,
   goods_receipts: "goods_receipt",
   deliveries: "delivery",
+  fin_accounts: "fin_account",
+  // Static specs (financeSchema.ts).
+  fin_cost_centres: null,
+  fin_opening_balances: null,
+  fin_journals: null,
 };
 
 export type ReferenceFieldDef = {
@@ -187,6 +192,7 @@ const REQUIRED_KEYS: Partial<Record<ImportObjectId, string[]>> = {
   warehouses: ["code", "name"],
   goods_receipts: [],
   deliveries: [],
+  fin_accounts: ["code", "name", "subtype"],
 };
 
 /** Quote line items — fixed shape, one row per line, never tenant-customizable. */
@@ -274,6 +280,11 @@ const OBJECT_META: Record<ImportObjectId, { label: string; icon: string; descrip
   stock_movements: { label: "Stock movements", icon: "⇅", description: "", dependsOn: [] },
   goods_receipts: { label: "Goods receipts", icon: "⇲", description: "Receipt headers: dates, supplier note and notes.", dependsOn: [] },
   deliveries: { label: "Deliveries", icon: "⇱", description: "Delivery headers: planned date, vehicle and notes.", dependsOn: [] },
+  fin_accounts: { label: "Ledger accounts", icon: "#", description: "The chart of accounts.", dependsOn: [] },
+  // Never read -- static specs (financeSchema.ts).
+  fin_cost_centres: { label: "Cost centres", icon: "◔", description: "", dependsOn: [] },
+  fin_opening_balances: { label: "Opening balances", icon: "⚖", description: "", dependsOn: ["fin_accounts"] },
+  fin_journals: { label: "Journals", icon: "≣", description: "", dependsOn: ["fin_accounts"] },
 };
 
 /** The label and description an object has before any spec is built: the picker names objects a workspace does not have, and the catalog test checks labels for clashes. */

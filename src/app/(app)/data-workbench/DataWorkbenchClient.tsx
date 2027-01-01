@@ -42,6 +42,9 @@ const STEPS: { id: Step; label: string }[] = [
   { id: "done", label: "Result" },
 ];
 
+// Finance modes left out on purpose (DW_CATALOG says which): opening balances have no Export or Update and journals no
+// Update, because the ledger is append-only and a posted journal is corrected by reversal, never by an edit (design 14.4).
+
 // Synthetic column prepended to a spec's fields when in Update mode — matches
 // the "id" key every /api/export/[object] route always includes.
 const ID_FIELD: FieldSpec = {

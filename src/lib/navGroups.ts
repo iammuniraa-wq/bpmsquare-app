@@ -40,6 +40,7 @@ export const NAV_GROUP_LABELS: Record<string, string> = {
   "WORKSPACE": "Home",
   "SALES & PROCUREMENT": "Sales",
   "LOGISTICS": "Logistics",
+  "FINANCE": "Finance",
   "SERVICE": "Service",
   "MARKETING": "Marketing",
   "INTELLIGENCE": "Intelligence",

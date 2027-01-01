@@ -45,6 +45,7 @@ export const NOVA_OBJECTS: Record<string, { table: string; feature: string; work
   inbound_emails: { table: "inbound_emails", feature: "inbound_emails", workcenters: ["inbox"] },
   abm_programs: { table: "abm_programs", feature: "abm_programs", workcenters: ["abm"] },
   abm_targets: { table: "abm_target_accounts", feature: "abm_targets", workcenters: ["abm"] },
+  fin_journals: { table: "fin_journals", feature: "fin_journals", workcenters: ["finance_ledger"] },
 };
 
 /**

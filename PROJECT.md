@@ -342,6 +342,13 @@ deploy for an automatic schema change.
   instance database** (Logistics L4 to L6). Run after 0301, in number order. 0302 adds `logistics_files` and the private
   bucket `logistics-files`; 0303 the return rules; 0304 serial numbers and valuation at a date. Then run
   `scripts/logistics-sql-check.sql`.
+- **0320_finance_core.sql — PENDING on both DBs and every instance database** (written 2027-01-01, Finance F1, design
+  `docs/design/finance.md`). Finance is numbered from 0320 so Logistics keeps 0302 onwards free; run it after every earlier
+  migration. Books, chart of accounts, posting rules, periods, the append-only ledger (`fin_entries`, `fin_entry_lines`, open
+  items, allocations, tax lines, queue) with service-role `fin_*` functions only; ledger tables have RLS with no policy,
+  documents a read policy. Nothing changes for a workspace without `features.finance` (default off); the app degrades cleanly
+  while pending. Then optionally `scripts/seed-finance-demo.sql` (**run AFTER 0320**, the demo workspace only, switches the flag
+  on for it) and check with `scripts/finance-sql-check.sql` (always ends in an error on purpose; "FINANCE CHECK PASSED" means good).
 - **0299_logistics_inbound.sql, 0300_logistics_outbound.sql, 0301_logistics_invoice_links.sql — PENDING on both DBs and every
   instance database** (written 2026-12-30, Logistics L2 and L3). Run after 0298, in number order. 0301 alters `invoices` and
   `invoice_lines` (links only, no e-invoice column). Then `scripts/seed-warehouse-demo.sql` (demo workspaces) and

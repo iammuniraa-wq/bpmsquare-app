@@ -16,6 +16,7 @@ const FEATURE_LABELS: { key: keyof TenantFeatures; label: string; premium?: bool
   { key: "partners",     label: "Partners" },
   { key: "purchasing",   label: "Inventory & Purchasing" },
   { key: "logistics",    label: "Logistics (warehouse & stock)" },
+  { key: "finance",      label: "Finance (books, receivables, payables)" },
   { key: "marketing",    label: "Marketing campaigns" },
   { key: "ai_assistant", label: "AI Assistant", premium: true },
   { key: "db_export",    label: "DB Export",    premium: true },
@@ -50,7 +51,7 @@ const DEFAULT_FEATURES: TenantFeatures = {
   leads: false, pipeline: false, amc: false, dispatch: false,
   // Web research starts on and takes effect only when the AI Assistant is ticked (withNewWorkspaceDefaults on submit).
   invoices: false, partners: false, ai_assistant: false, ai_assistant_web: true, db_export: false,
-  purchasing: false, logistics: false, marketing: false, products: false,
+  purchasing: false, logistics: false, finance: false, marketing: false, products: false,
   change_history: false, outbound_email: false, business_roles: false,
   standard_quotes: false, gmail_reply_threading: false, quote_lines_dw: false,
   wfm: false, wfm_projects: false, pricing_engine: false, pricing_engine_quotes: false, next_experience: false, enterprise_theme: false, spectacular_theme: false,

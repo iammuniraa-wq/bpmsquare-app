@@ -1,0 +1,21 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { assertObjectFeature } from "@/lib/objectFeatures";
+import { applyFilters, rowToExportValues } from "@/lib/import/exportServer";
+import { fetchAllRows } from "@/lib/import/server";
+import { FIN_COST_CENTRES_SPEC } from "@/lib/import/financeSchema";
+import type { ExportFilter, ExportResponse } from "@/lib/import/types";
+import { financeDw } from "@/lib/finance/dw";
+
+export async function POST(request: NextRequest) {
+  const ctx = await financeDw("fin_cost_centres", false);
+  if (ctx instanceof NextResponse) return ctx;
+  // Also checked inside financeDw; stated here so every Data Workbench route shows its gate (objectFeatures.test.ts).
+  const tenantId = ctx.tenantId;
+  const gate = await assertObjectFeature(tenantId, "fin_cost_centres");
+  if (gate) return gate;
+  const { supabase } = ctx;
+  const { filters = [] } = (await request.json()) as { filters?: ExportFilter[] };
+  const rows = (await fetchAllRows<Record<string, unknown>>(supabase, "fin_cost_centres", "*", tenantId))
+    .map((raw) => ({ ...rowToExportValues({ ...raw, active: String(raw.active) }, FIN_COST_CENTRES_SPEC.fields), id: raw.id as string }));
+  return NextResponse.json({ rows: applyFilters(rows, filters, new Map(FIN_COST_CENTRES_SPEC.fields.map((f) => [f.key, f.type]))) } satisfies ExportResponse);
+}

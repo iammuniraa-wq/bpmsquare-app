@@ -239,6 +239,22 @@ export const ROUTES = {
   logisticsMobile: "/logistics/m",
   logisticsMobileTask: (task: string) => `/logistics/m/${task}`,
   settingsLogistics: "/settings/logistics",
+  finance: "/finance",
+  financeReceivables: "/finance/receivables",
+  financePayments: "/finance/receivables?tab=receipts",
+  financePayment: (id: string) => `/finance/payments/${id}`,
+  financePayables: "/finance/payables",
+  supplierBills: "/finance/payables",
+  supplierBillNew: "/finance/payables/bills/new",
+  supplierBill: (id: string) => `/finance/payables/bills/${id}`,
+  financeBank: "/finance/bank",
+  financeLedger: "/finance/ledger",
+  financeJournalNew: "/finance/ledger/journals/new",
+  financeJournal: (id: string) => `/finance/ledger/journals/${id}`,
+  financeEntry: (id: string) => `/finance/ledger/entries/${id}`,
+  financeAccount: (id: string) => `/finance/ledger/accounts/${id}`,
+  financeReports: "/finance/reports",
+  settingsFinance: "/settings/finance",
   inventory: "/inventory",
   inventoryNew: "/inventory/new",
   inventoryItem: (id: string) => `/inventory/${id}`,
@@ -380,6 +396,19 @@ export const NAV: NavGroup[] = [
           { label: "Deliveries", href: ROUTES.logisticsDeliveries, icon: "↑", pillar: "green", featureKey: "logistics", workcenterKey: "logistics_outbound" },
           { label: "Transfers", href: ROUTES.logisticsTransfers, icon: "⇄", pillar: "green", featureKey: "logistics", workcenterKey: "logistics_stock" },
           { label: "Counts", href: ROUTES.logisticsCounts, icon: "✓", pillar: "green", featureKey: "logistics", workcenterKey: "logistics_stock" },
+        ],
+      },
+    ],
+  },
+  {
+    group: "FINANCE",
+    items: [
+      {
+        label: "Finance", href: ROUTES.finance, icon: "¤", pillar: "green",
+        children: [
+          { label: "Overview", href: ROUTES.finance, icon: "◈", pillar: "green", featureKey: "finance", workcenterAnyOf: ["finance_ledger", "finance_receivables", "finance_payables", "finance_bank"] },
+          { label: "Ledger", href: ROUTES.financeLedger, icon: "☰", pillar: "green", featureKey: "finance", workcenterKey: "finance_ledger" },
+          { label: "Reports", href: ROUTES.financeReports, icon: "▤", pillar: "green", featureKey: "finance", workcenterKey: "finance_ledger" },
         ],
       },
     ],
@@ -661,6 +690,9 @@ export type TenantFeatures = {
   // Logistics (0296-0298, docs/design/logistics.md): warehouses, stock ledger, adjustments, transfers, counts. A missing key
   // reads false, and with it false the old Inventory screens work exactly as before.
   logistics: boolean;
+  // Finance lite (0320+, docs/design/finance.md): books, ledger, receivables, payables, bank, VAT. Platform-admin set,
+  // default off; a missing key reads false and nothing of Finance exists for the workspace.
+  finance: boolean;
   marketing: boolean;
   // Rolled out to the demo tenant only for now -- off by default everywhere
   // else (including existing clients) until explicitly turned on per tenant

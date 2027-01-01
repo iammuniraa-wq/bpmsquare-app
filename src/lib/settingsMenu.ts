@@ -66,6 +66,7 @@ export const SETTINGS_MENU: SettingsMenuEntry[] = [
   { id: "estimate-templates", group: "sales", label: "Estimate templates", description: "The inputs, rates and rule lines that turn a few answers into a bill of materials, a cost build-up and a quote", href: ROUTES.settingsEstimateTemplates, keywords: ["estimator", "estimate", "bom", "rules", "formula", "precast"], adminOnly: true, featureKey: "estimator", relatedWorkcenter: "estimates" },
   { id: "account-360", group: "sales", label: "Account 360", description: "The account drawer: which cards it shows, and the external sources plugged into it", href: ROUTES.settingsAccount360, keywords: ["service", "account drawer", "health", "cards"], adminOnly: true, featureAnyOf: ["next_experience", "spectacular_theme"] },
 
+  { id: "finance", group: "sales", label: "Finance", description: "Books, default accounts, posting rules, VAT, finance controllers and approval", href: ROUTES.settingsFinance, keywords: ["accounting", "ledger", "chart of accounts", "vat", "bank", "journal", "posting", "books"], adminOnly: true, featureKey: "finance" },
   { id: "logistics", group: "sales", label: "Logistics", description: "Warehouses and bins, who may post stock differences, document types, carriers and reasons", href: ROUTES.settingsLogistics, keywords: ["warehouse", "stock", "bins", "inventory", "carrier", "reason", "delivery", "receipt", "take over", "count"], adminOnly: true, featureKey: "logistics" },
 
   // ── Marketing ── (the marketing_scoring program; Consent and Leads are hidden without it)
