@@ -24,6 +24,7 @@ import RelatedList from "@/components/page/RelatedList";
 import RecordActionButton, { type RecordAction } from "@/components/page/recordActions";
 import ReceivePanel from "./ReceivePanel";
 import PoReceipts from "@/components/logistics/PoReceipts";
+import { PurchaseOrderBillsSlot } from "@/components/finance/PayablesSlot";
 
 const STATUS_TONE: Record<PurchaseOrderStatus, PillarKey> = {
   draft: "blue", sent: "amber", partially_received: "teal", received: "green", cancelled: "red",
@@ -193,6 +194,7 @@ export default async function PurchaseOrderDetailPage({
                 ]}
                 footer={<div style={{ fontSize: 14, fontWeight: 700 }}>Total: {inr(po.total)}</div>}
               />
+              <div style={{ marginTop: 14 }}><PurchaseOrderBillsSlot poId={po.id} erpOwned={fromErp} /></div>
             </>
           ),
         },

@@ -2424,6 +2424,12 @@ const SEARCH_SPECS: SearchSpec[] = [
     featureKeys: ["finance"],
   },
   {
+    type: "supplier_bill", table: "supplier_bills", columns: "id, ref, supplier_ref, status",
+    textCols: ["ref", "supplier_ref"],
+    toResult: (r) => ({ id: r.id, title: r.ref, subtitle: [r.supplier_ref, r.status].filter(Boolean).join(" · "), href: ROUTES.supplierBill(r.id), matched: "ref" }),
+    featureKeys: ["finance"],
+  },
+  {
     type: "fin_journal", table: "fin_journals", columns: "id, ref, description, status",
     textCols: ["ref", "description"],
     toResult: (r) => ({ id: r.id, title: r.ref, subtitle: r.description || r.status, href: ROUTES.financeJournal(r.id), matched: "ref" }),

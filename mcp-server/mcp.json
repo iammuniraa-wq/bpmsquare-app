@@ -1,6 +1,6 @@
 {
   "name": "bpmsquare",
-  "version": "1.23.0",
+  "version": "1.24.0",
   "description": "BPMSquare MCP server — read access to a workspace's business data (accounts, contacts, quotations, cases, invoices, inventory and more) through the BPMSquare REST API. Generic across every tenant; nothing here is specific to one workspace.",
   "api_base": "https://<your-tenant-domain>/api/v1",
   "auth": {
@@ -623,6 +623,39 @@
       "description": "One receipt or payment with the documents it is allocated to (Finance). Needs an API key that names \"payments\".",
       "method": "GET",
       "path": "/api/v1/payments/{id}",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Record id"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "list_supplier_bills",
+      "description": "Supplier bills and credits (Finance): supplier, their invoice number, dates, net, VAT, total, match with the purchase order, status. Needs an API key that names \"supplier-bills\".",
+      "method": "GET",
+      "path": "/api/v1/supplier-bills",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "Search text"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_supplier_bill",
+      "description": "One supplier bill with its lines (Finance). Needs an API key that names \"supplier-bills\".",
+      "method": "GET",
+      "path": "/api/v1/supplier-bills/{id}",
       "inputSchema": {
         "type": "object",
         "properties": {

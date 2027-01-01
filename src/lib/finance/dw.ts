@@ -1,16 +1,17 @@
 import "server-only";
 import { NextResponse } from "next/server";
 import { nameKey } from "@/lib/import/server";
-import { bad, booksBlock, financeGuard, type FinCtx } from "./server";
+import { bad, booksBlock, financeGuard, type FinanceArea, type FinCtx } from "./server";
 
-/** A Data Workbench call on a Finance object: module, finance access, and for a write the books kept here and a controller. */
-export async function financeDw(object: string, write: boolean): Promise<FinCtx | NextResponse> {
-  const ctx = await financeGuard("ledger", object);
+/** A Data Workbench call on a Finance object: module, finance access, and for a write the books kept here and a controller.
+ *  Supplier bills only make drafts, so anyone with Payables may load them (`draftsOnly`). */
+export async function financeDw(object: string, write: boolean, area: FinanceArea = "ledger", draftsOnly = false): Promise<FinCtx | NextResponse> {
+  const ctx = await financeGuard(area, object);
   if (ctx instanceof NextResponse) return ctx;
   if (!write) return ctx;
   const blocked = booksBlock(ctx);
   if (blocked) return blocked;
-  if (!ctx.controller) return bad("Only a finance controller can load this", 403);
+  if (!draftsOnly && !ctx.controller) return bad("Only a finance controller can load this", 403);
   return ctx;
 }
 

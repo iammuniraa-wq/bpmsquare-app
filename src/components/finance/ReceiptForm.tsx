@@ -16,8 +16,9 @@ type Item = { id: string; doc_type: string; doc_id: string | null; doc_ref: stri
 type Bank = { id: string; name: string; active: boolean; is_default: boolean };
 const METHODS = [["bank_transfer", "Bank transfer"], ["cheque", "Cheque"], ["cash", "Cash"], ["card", "Card"], ["other", "Other"]] as const;
 
-/** Record receipt (design 8.2): customer, money, then the customer's open items with a tick and an amount each. */
-export default function ReceiptForm({ currency, partyId, partyName, invoiceId }: { currency: string; partyId: string | null; partyName: string | null; invoiceId: string | null }) {
+/** Record receipt (design 8.2): customer, money, then the customer's open items with a tick and an amount each. With
+ *  `out`, the same form pays a supplier (design 9.6): the supplier's posted bills are the items and `invoiceId` is a bill. */
+export default function ReceiptForm({ currency, partyId, partyName, invoiceId, out = false }: { currency: string; partyId: string | null; partyName: string | null; invoiceId: string | null; out?: boolean }) {
   const router = useRouter();
   const [party, setParty] = useState<{ id: string | null; name: string | null }>({ id: partyId, name: partyName });
   const [date, setDate] = useState(today());
@@ -31,8 +32,9 @@ export default function ReceiptForm({ currency, partyId, partyName, invoiceId }:
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const banks = useLoad<{ rows: Bank[] }>("/api/finance/bank-accounts");
-  const items = useLoad<{ rows: Item[] }>(party.id ? `/api/finance/open-items?party_id=${party.id}` : null);
-  const owed = useMemo(() => (items.data?.rows ?? []).filter((i) => Number(i.open_amount) > 0), [items.data]);
+  const items = useLoad<{ rows: Item[] }>(party.id ? `/api/finance/open-items?party_id=${party.id}${out ? "&control=ap" : ""}` : null);
+  // A supplier's bills are credits (negative); the form works with what is owed as a positive number either way.
+  const owed = useMemo(() => (items.data?.rows ?? []).map((i) => (out ? { ...i, open_amount: -Number(i.open_amount) } : i)).filter((i) => Number(i.open_amount) > 0), [items.data, out]);
 
   useEffect(() => {
     const b = (banks.data?.rows ?? []).filter((x) => x.active);
@@ -63,9 +65,9 @@ export default function ReceiptForm({ currency, partyId, partyName, invoiceId }:
   async function save() {
     setBusy(true); setErr("");
     const r = await send("/api/finance/payments", "POST", {
-      party_id: party.id, payment_date: date, bank_account_id: bank || null, amount: total, charges: Number(charges) || 0, method, reference, note,
+      direction: out ? "out" : "in", party_id: party.id, payment_date: date, bank_account_id: bank || null, amount: total, charges: Number(charges) || 0, method, reference, note,
       allocations: Object.entries(alloc).filter(([, v]) => Number(v) > 0).map(([item_id, v]) => ({ item_id, amount: Number(v) })),
-      source_type: invoiceId ? "invoice" : "direct", source_id: invoiceId,
+      source_type: invoiceId ? (out ? "supplier_bill" : "invoice") : "direct", source_id: invoiceId,
     });
     setBusy(false);
     if (!r.ok) return setErr(r.error);
@@ -76,7 +78,7 @@ export default function ReceiptForm({ currency, partyId, partyName, invoiceId }:
     <div style={{ display: "grid", gap: 14, maxWidth: 820 }}>
       <Card padding={16}>
         <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
-          <Field label="Customer"><PartyPicker type="account" value={party.id} name={party.name} onChange={(id, name) => { setParty({ id, name }); setAlloc({}); }} guide="finance.receipt.customer" /></Field>
+          <Field label={out ? "Supplier" : "Customer"}><PartyPicker type={out ? "supplier" : "account"} value={party.id} name={party.name} onChange={(id, name) => { setParty({ id, name }); setAlloc({}); }} guide="finance.receipt.customer" /></Field>
           <Field label="Date"><Input data-guide="finance.receipt.date" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label="Amount"><Input data-guide="finance.receipt.amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
           <Field label="Bank account" info={FIN_TIPS.bankAccount}>
@@ -102,7 +104,7 @@ export default function ReceiptForm({ currency, partyId, partyName, invoiceId }:
             <Button size="sm" onClick={oldestFirst} disabled={!total || owed.length === 0} data-guide="finance.receipt.oldest">Allocate oldest first</Button>
           </div>
           <ErrorLine text={items.error} />
-          {owed.length === 0 && !items.loading && <div style={{ fontSize: 13, color: c.muted }}>Nothing owed. The whole amount stays on account.</div>}
+          {owed.length === 0 && !items.loading && <div style={{ fontSize: 13, color: c.muted }}>{out ? "No open bills. The whole amount stays on account." : "Nothing owed. The whole amount stays on account."}</div>}
           {owed.map((i) => (
             <label key={i.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid var(--line)", fontSize: 13, minHeight: 44 }}>
               <input type="checkbox" data-guide="finance.receipt.item" checked={i.id in alloc} onChange={(e) => setAlloc((a) => {
@@ -121,9 +123,9 @@ export default function ReceiptForm({ currency, partyId, partyName, invoiceId }:
         </Card>
       )}
 
-      <ErrorLine text={err || (allocated > total ? "More is allocated than was received" : "")} />
+      <ErrorLine text={err || (allocated > total ? (out ? "More is allocated than is paid" : "More is allocated than was received") : "")} />
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-        <Button variant="primary" onClick={save} disabled={busy || !party.id || !(total > 0) || allocated > total} data-guide="finance.receipt.save">Record receipt</Button>
+        <Button variant="primary" onClick={save} disabled={busy || !party.id || !(total > 0) || allocated > total} data-guide="finance.receipt.save">{out ? "Pay supplier" : "Record receipt"}</Button>
       </div>
     </div>
   );

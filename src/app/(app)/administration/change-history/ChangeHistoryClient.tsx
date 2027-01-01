@@ -63,6 +63,7 @@ export const OBJECT_TYPES: { value: string; label: string }[] = [
   { value: "fin_payments", label: "Receipts and payments" },
   { value: "fin_allocations", label: "Allocations" },
   { value: "fin_bank_accounts", label: "Bank accounts" },
+  { value: "supplier_bills", label: "Supplier bills" },
   { value: "rfqs", label: "RFQs" },
   { value: "estimates", label: "Estimates" },
   { value: "process_studies", label: "Process studies" },

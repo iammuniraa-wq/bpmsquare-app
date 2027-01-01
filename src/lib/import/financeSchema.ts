@@ -75,6 +75,29 @@ export const FIN_OPEN_ITEMS_IMPORT_SPEC: ObjectSpec = {
   sampleRows: [{ party_type: "customer", party: "Al Noor Contracting", doc_ref: "OLD-1042", doc_date: "2026-11-20", due_date: "2026-12-20", amount: "18500" }],
 };
 
+export const SUPPLIER_BILLS_SPEC: ObjectSpec = {
+  id: "supplier_bills",
+  label: "Supplier bills",
+  icon: "⎘",
+  description: "Makes draft bills, one per bill number. Each is matched and posted on its own screen.",
+  dependsOn: ["suppliers", "fin_accounts"],
+  fields: [
+    { key: "bill_no", label: "Bill number", type: "text", required: true, hint: "Rows with the same number make one bill", aliases: ["bill", "voucher"] },
+    { key: "supplier_name", label: "Supplier", type: "ref", required: true, hint: "Name of an existing supplier", aliases: ["supplier", "vendor"] },
+    { key: "supplier_ref", label: "Supplier invoice number", type: "text", hint: "The supplier's own number", aliases: ["invoice no", "vendor invoice"] },
+    { key: "bill_date", label: "Bill date", type: "date", required: true, hint: "Date on the supplier's invoice" },
+    { key: "due_date", label: "Due date", type: "date", hint: "Empty: payment terms from Settings" },
+    { key: "description", label: "Line text", type: "text", required: true, hint: "What was bought" },
+    { key: "account_code", label: "Expense account code", type: "ref", required: true, hint: "Code of a ledger account", aliases: ["account", "gl code"] },
+    { key: "qty", label: "Quantity", type: "number", hint: "Default 1" },
+    { key: "rate", label: "Rate", type: "number", required: true, hint: "Price per unit, without VAT" },
+    { key: "vat_category", label: "VAT category", type: "enum", options: ["S", "Z", "E", "O"], hint: "S standard, Z zero, E exempt, O out of scope" },
+    { key: "cost_centre", label: "Cost centre", type: "text", hint: "Optional cost centre code" },
+    out("ref", "Number"), out("status", "Status"), out("total", "Total"),
+  ],
+  sampleRows: [{ bill_no: "1", supplier_name: "Gulf Cement Co", supplier_ref: "INV-88120", bill_date: "2027-01-10", description: "Office rent January", account_code: "6010", qty: "1", rate: "12500", vat_category: "S" }],
+};
+
 export const FIN_PAYMENTS_SPEC: ObjectSpec = {
   id: "fin_payments",
   label: "Receipts and payments",

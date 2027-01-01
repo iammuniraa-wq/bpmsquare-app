@@ -41,6 +41,7 @@ const SCOPABLE_OBJECTS = [
   { key: "journal-entries", label: "Journal entries (ledger)" },
   { key: "open-items", label: "Open items (what customers and suppliers owe)" },
   { key: "payments", label: "Receipts and payments" },
+  { key: "supplier-bills", label: "Supplier bills" },
   // Staff personal data: a key reaches it ONLY by naming it here, never via
   // the all-objects wildcard (see EXPLICIT_SCOPE_ONLY in api/v1/_auth.ts).
   { key: "employees", label: "Employees (staff data)" },

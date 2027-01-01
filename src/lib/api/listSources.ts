@@ -16,8 +16,8 @@ import {
 } from "@/lib/api/logisticsRows";
 import { loadEinvoiceSummaries } from "@/lib/einvoicing/listRows";
 import {
-  JOURNAL_ENTRY_FIELDS, LEDGER_ACCOUNT_FIELDS, LEDGER_LINE_FIELDS, OPEN_ITEM_FIELDS, PAYMENT_FIELDS,
-  loadJournalEntriesForApi, loadLedgerAccountsForApi, loadLedgerLinesForApi, loadOpenItemsForApi, loadPaymentsForApi,
+  JOURNAL_ENTRY_FIELDS, LEDGER_ACCOUNT_FIELDS, LEDGER_LINE_FIELDS, OPEN_ITEM_FIELDS, PAYMENT_FIELDS, SUPPLIER_BILL_FIELDS,
+  loadJournalEntriesForApi, loadLedgerAccountsForApi, loadLedgerLinesForApi, loadOpenItemsForApi, loadPaymentsForApi, loadSupplierBillsForApi,
 } from "@/lib/api/financeRows";
 
 // One place that defines, per list object, both its queryable-field
@@ -701,6 +701,10 @@ export const LIST_SOURCES: Record<string, ListSource> = {
   payments: {
     label: "Receipts and payments", description: "Money received from customers (direction in) and paid to suppliers (direction out): date, party, bank account, amount, status (Finance).", relatedWorkcenter: "finance_receivables",
     fields: PAYMENT_FIELDS, load: loadPaymentsForApi,
+  },
+  supplier_bills: {
+    label: "Supplier bills", description: "Supplier invoices and credits (Finance): supplier, their invoice number, dates, net, VAT, total, match with the purchase order, status.", relatedWorkcenter: "finance_payables",
+    fields: SUPPLIER_BILL_FIELDS, load: loadSupplierBillsForApi,
   },
   abm_programs: {
     label: "ABM programs (account-based marketing)",

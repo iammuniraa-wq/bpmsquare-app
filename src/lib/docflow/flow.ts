@@ -6,7 +6,7 @@ import type { TenantFeatures } from "@/lib/constants";
 
 export const DOC_KINDS = [
   "email", "lead", "opportunity", "estimate", "rfq", "standard_quote", "quotation", "customer_po",
-  "sales_order", "contract_project", "purchase_order", "goods_receipt", "shipment", "delivery", "erp_invoice", "invoice",
+  "sales_order", "contract_project", "purchase_order", "goods_receipt", "shipment", "delivery", "erp_invoice", "invoice", "supplier_bill", "payment",
 ] as const;
 export type DocKind = (typeof DOC_KINDS)[number];
 
@@ -14,12 +14,13 @@ export const DOC_LABEL: Record<DocKind, string> = {
   email: "Email", lead: "Lead", opportunity: "Deal", estimate: "Estimate", rfq: "RFQ", standard_quote: "Standard quote",
   quotation: "Quotation", customer_po: "Customer PO", sales_order: "Sales order", contract_project: "Project",
   purchase_order: "Purchase order", goods_receipt: "Goods receipt", shipment: "Delivery", delivery: "Delivery", erp_invoice: "Invoice (ERP)", invoice: "Invoice",
+  supplier_bill: "Supplier bill", payment: "Payment",
 };
 
 /** Column order on the strip: the stage of the business each kind belongs to. Kinds with the same rank share a column. */
 export const DOC_RANK: Record<DocKind, number> = {
   email: 0, lead: 1, opportunity: 2, estimate: 3, rfq: 3, standard_quote: 4, quotation: 4, customer_po: 5,
-  sales_order: 6, contract_project: 6, purchase_order: 7, goods_receipt: 7, shipment: 7, delivery: 7, erp_invoice: 8, invoice: 8,
+  sales_order: 6, contract_project: 6, purchase_order: 7, goods_receipt: 7, shipment: 7, delivery: 7, erp_invoice: 8, invoice: 8, supplier_bill: 8, payment: 9,
 };
 
 /** The module that owns each kind: a box for a module the workspace does not have is never drawn. */
@@ -27,6 +28,7 @@ export const DOC_FEATURE: Record<DocKind, keyof TenantFeatures> = {
   email: "inbox", lead: "leads", opportunity: "pipeline", estimate: "estimator", rfq: "rfq", standard_quote: "standard_quotes",
   quotation: "quotations", customer_po: "pipeline", sales_order: "sales_orders", contract_project: "contract_projects",
   purchase_order: "purchasing", goods_receipt: "logistics", shipment: "logistics", delivery: "sales_orders", erp_invoice: "sales_orders", invoice: "invoices",
+  supplier_bill: "finance", payment: "finance",
 };
 
 export type FlowTone = "done" | "open" | "bad" | "neutral";

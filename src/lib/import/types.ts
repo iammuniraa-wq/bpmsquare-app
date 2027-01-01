@@ -8,7 +8,7 @@ export type ImportObjectId =
   | "tender_boq_lines" | "tender_wbs_items"
   | "warehouses" | "warehouse_bins" | "stock_opening" | "stock_on_hand" | "stock_movements"
   | "goods_receipts" | "deliveries"
-  | "fin_accounts" | "fin_cost_centres" | "fin_opening_balances" | "fin_journals" | "fin_open_items_import" | "fin_payments";
+  | "fin_accounts" | "fin_cost_centres" | "fin_opening_balances" | "fin_journals" | "fin_open_items_import" | "fin_payments" | "supplier_bills";
 
 /**
  * Which objects have an Export or an Update is decided by the route folders under src/app/api/{export,update} and

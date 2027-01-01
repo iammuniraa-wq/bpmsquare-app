@@ -27,15 +27,24 @@ export async function sheetPdf(admin: SupabaseClient, tenantId: string, sheet: O
 
 export async function emailSheet(admin: SupabaseClient, a: {
   tenantId: string; userId: string; email: string | null; accountId: string; typed: unknown; sheet: Omit<Sheet, "company">;
+  /** The party is a supplier (a payment advice), so the address on file is the supplier's. */
+  partyType?: "account" | "supplier";
   subject: string; text: string; objectType: string; objectId: string; objectLabel: string;
 }): Promise<Response> {
   const tenant = await getTenant();
   if (!tenant) return bad("Not found", 404);
   if (!process.env.RESEND_API_KEY) return bad("Email sending isn't configured yet", 500);
-  const { data: account } = await admin.from("accounts").select("*").eq("id", a.accountId).eq("tenant_id", a.tenantId).maybeSingle();
   const typed = typeof a.typed === "string" ? a.typed.trim() : "";
-  const recipient = typed || (account ? decryptAccount(account).email : null);
-  if (!recipient) return bad("No email address on file for this customer");
+  let onFile: string | null = null;
+  if (!typed && a.partyType === "supplier") {
+    const { data: sup } = await admin.from("suppliers").select("email").eq("id", a.accountId).eq("tenant_id", a.tenantId).maybeSingle();
+    onFile = (sup as { email: string | null } | null)?.email ?? null;
+  } else if (!typed) {
+    const { data: account } = await admin.from("accounts").select("*").eq("id", a.accountId).eq("tenant_id", a.tenantId).maybeSingle();
+    onFile = account ? decryptAccount(account).email : null;
+  }
+  const recipient = typed || onFile;
+  if (!recipient) return bad(a.partyType === "supplier" ? "No email address on file for this supplier" : "No email address on file for this customer");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) return bad("That doesn't look like an email address");
   let pdf: Buffer;
   try {

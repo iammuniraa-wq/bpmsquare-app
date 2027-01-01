@@ -12,7 +12,8 @@ import { c } from "@/lib/theme";
 import type { LoadedPayment } from "@/lib/finance/paymentServer";
 import { DataList, ErrorLine, Figure, STATUS_TONE, day, label, money, send, today, useLoad } from "./kit";
 
-/** The receipt record: what came in, where it went (allocations), what is left on account. Reverse for controllers. */
+/** The receipt or supplier payment record: the money, where it went (allocations), what is left on account. Reverse for
+ *  controllers. */
 export default function PaymentView({ id, controller }: { id: string; controller: boolean }) {
   const load = useLoad<LoadedPayment>(`/api/finance/payments/${id}`);
   const [note, setNote] = useState("");
@@ -31,15 +32,17 @@ export default function PaymentView({ id, controller }: { id: string; controller
     if (!r.ok) return setErr(r.error);
     load.reload();
   }
+  const out = p.direction === "out";
   const docHref = (o: NonNullable<LoadedPayment["allocations"][number]["other"]>) =>
-    o.doc_id && ["invoice", "credit_note", "debit_note"].includes(o.doc_type) ? ROUTES.invoice(o.doc_id) : null;
+    o.doc_id && ["invoice", "credit_note", "debit_note"].includes(o.doc_type) ? ROUTES.invoice(o.doc_id)
+      : o.doc_id && ["supplier_bill", "supplier_credit"].includes(o.doc_type) ? ROUTES.supplierBill(o.doc_id) : null;
 
   return (
     <div style={{ display: "grid", gap: 14 }}>
       <Card>
         <div style={{ display: "flex", gap: 18, flexWrap: "wrap", alignItems: "center" }}>
           <StatusPill label={label(p.status)} tone={STATUS_TONE[p.status]} />
-          <Figure label="Received" value={money(p.amount, cur)} />
+          <Figure label={out ? "Paid" : "Received"} value={money(p.amount, cur)} />
           <Figure label="Allocated" value={money(allocated, cur)} />
           <Figure label="On account" value={money(d.on_account, cur)} tone={d.on_account > 0 ? "good" : undefined} />
           <span style={{ flex: 1 }} />
@@ -48,7 +51,7 @@ export default function PaymentView({ id, controller }: { id: string; controller
           <Button size="sm" loading={busy === "email"} onClick={() => run("email", `/api/finance/payments/${id}/email`, "POST", {})} data-guide="finance.payment.email">Email</Button>
         </div>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13, color: c.muted, marginTop: 10 }}>
-          <span>{d.party ? <Link href={ROUTES.account(d.party.id)} style={{ color: c.accent }}>{d.party.name}</Link> : "—"}</span>
+          <span>{d.party ? <Link href={out ? ROUTES.supplier(d.party.id) : ROUTES.account(d.party.id)} style={{ color: c.accent }}>{d.party.name}</Link> : "—"}</span>
           <span>{day(p.payment_date)}</span>
           <span>{d.bank?.name ?? "—"}</span>
           {p.method && <span>{label(p.method)}</span>}

@@ -10,7 +10,7 @@ import { csvCell } from "@/lib/import/template";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-// GET trial-balance | pnl | balance-sheet | gl | ar-ageing (?as_of). ?from&to&cost_centre&project&entity&account&compare=1
+// GET trial-balance | pnl | balance-sheet | gl | ar-ageing | ap-ageing (?as_of). ?from&to&cost_centre&project&entity&account&compare=1
 // &format=csv|pdf. Every CSV cell goes through csvCell. The balance sheet is at `to`, from the start of its fiscal year.
 export async function GET(req: NextRequest, { params }: { params: Promise<{ report: string }> }) {
   const { report } = await params;
@@ -84,14 +84,16 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ repo
     if (csv) return csvResponse(`gl-${acc.code}`, ["Date", "Entry", "Source", "Description", "Debit", "Credit", "Balance"], gl.rows.map((r) => [r.entry_date, r.entry_ref, r.source_ref ?? r.source_type, r.description ?? "", r.debit, r.credit, r.balance]));
     return NextResponse.json({ from, to, account: acc, ...gl, currency: books!.base_currency });
   }
-  if (report === "ar-ageing") {
+  if (report === "ar-ageing" || report === "ap-ageing") {
+    const ap = report === "ap-ageing";
     const asOf = isDate(f.get("as_of")) ? f.get("as_of")! : today;
-    const r = await ageing(admin, tenantId, "ar", asOf, decimals);
+    const r = await ageing(admin, tenantId, ap ? "ap" : "ar", asOf, decimals);
     if (r.error) return dbFailure(r.error);
-    const head = ["Customer", ...BUCKET_LABELS, "Total"];
+    const head = [ap ? "Supplier" : "Customer", ...BUCKET_LABELS, "Total"];
     const body = r.rows.map((x) => [x.name, ...x.buckets, x.total]);
-    if (csv) return csvResponse(`receivables-ageing-${asOf}`, head, body);
-    if (pdf) return paper("Receivables ageing", `at ${asOf}`, head, body);
+    const name = ap ? "payables-ageing" : "receivables-ageing";
+    if (csv) return csvResponse(`${name}-${asOf}`, head, body);
+    if (pdf) return paper(ap ? "Payables ageing" : "Receivables ageing", `at ${asOf}`, head, body);
     return NextResponse.json({ as_of: asOf, rows: r.rows, totals: r.totals, currency: books!.base_currency });
   }
   return bad("Not found", 404);

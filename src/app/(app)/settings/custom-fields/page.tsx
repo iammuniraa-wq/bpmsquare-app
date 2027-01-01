@@ -13,7 +13,7 @@ import { SettingsHeaderActions } from "@/components/settings/SettingsHeaderActio
 import { useTenant } from "@/lib/tenant-context";
 import type { TenantFeatures } from "@/lib/constants";
 
-type ObjectType = "account" | "contact" | "case" | "quote" | "work_order" | "asset" | "supplier" | "inventory" | "purchase_order" | "invoice" | "employee" | "product" | "project" | "opportunity" | "rfq" | "estimate" | "process_study" | "abm_program" | "abm_target" | "abm_member" | "standard_quote" | "sales_order" | "warehouse" | "goods_receipt" | "delivery" | "fin_journal" | "fin_account" | "fin_payment";
+type ObjectType = "account" | "contact" | "case" | "quote" | "work_order" | "asset" | "supplier" | "inventory" | "purchase_order" | "invoice" | "employee" | "product" | "project" | "opportunity" | "rfq" | "estimate" | "process_study" | "abm_program" | "abm_target" | "abm_member" | "standard_quote" | "sales_order" | "warehouse" | "goods_receipt" | "delivery" | "fin_journal" | "fin_account" | "fin_payment" | "supplier_bill";
 type FieldType = "text" | "number" | "date" | "select" | "checkbox" | "textarea";
 
 interface CustomField {
@@ -43,6 +43,7 @@ const OBJECTS: { key: ObjectType; label: string; icon: string; featureKey: keyof
   { key: "fin_journal", label: "Journal",     icon: "≣", featureKey: "finance" },
   { key: "fin_account", label: "Ledger account", icon: "#", featureKey: "finance" },
   { key: "fin_payment", label: "Receipt / payment", icon: "⇄", featureKey: "finance" },
+  { key: "supplier_bill", label: "Supplier bill", icon: "⎘", featureKey: "finance" },
   { key: "work_order", label: "Work Order", icon: "▤", featureKey: "work_orders" },
   { key: "asset",      label: "Asset",      icon: "◧", featureKey: "assets" },
   { key: "supplier",       label: "Supplier",        icon: "◫", featureKey: "suppliers" },

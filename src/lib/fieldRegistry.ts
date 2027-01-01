@@ -99,7 +99,7 @@ export type PilotObjectType =
   | "account" | "contact" | "asset" | "supplier"
   | "case" | "work_order" | "quote" | "invoice" | "purchase_order" | "inventory"
   | "employee" | "product" | "project" | "opportunity" | "rfq" | "estimate" | "process_study" | "newsletter" | "abm_program" | "abm_target" | "abm_member"
-  | "standard_quote" | "sales_order" | "warehouse" | "goods_receipt" | "delivery" | "fin_journal" | "fin_account" | "fin_payment";
+  | "standard_quote" | "sales_order" | "warehouse" | "goods_receipt" | "delivery" | "fin_journal" | "fin_account" | "fin_payment" | "supplier_bill";
 
 // ISO 639-1 codes the Newsletter Studio can write in (src/lib/newsletter/types.ts LANGUAGES); duplicated as data
 // here because this registry is imported by client code and must not pull the studio in.
@@ -368,6 +368,19 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
       { key: "method", defaultLabel: "Method", widget: "text", defaultSection: "Payment", locked: true, editable: false },
       { key: "reference", defaultLabel: "Reference", widget: "text", defaultSection: "Payment", locked: true, editable: false },
       { key: "status", defaultLabel: "Status", widget: "text", defaultSection: "Payment", locked: true, editable: false, exportOnly: true },
+    ],
+  },
+
+  supplier_bill: {
+    sections: ["Bill"],
+    fields: [
+      { key: "ref", defaultLabel: "Number", widget: "text", defaultSection: "Bill", locked: true, editable: false, exportOnly: true },
+      { key: "supplier_ref", defaultLabel: "Supplier invoice number", widget: "text", defaultSection: "Bill", locked: true },
+      { key: "bill_date", defaultLabel: "Bill date", widget: "date", defaultSection: "Bill", locked: true },
+      { key: "due_date", defaultLabel: "Due date", widget: "date", defaultSection: "Bill" },
+      { key: "note", defaultLabel: "Note", widget: "text", defaultSection: "Bill" },
+      { key: "status", defaultLabel: "Status", widget: "text", defaultSection: "Bill", locked: true, editable: false, exportOnly: true },
+      { key: "total", defaultLabel: "Total", widget: "number", defaultSection: "Bill", locked: true, editable: false, exportOnly: true },
     ],
   },
 
@@ -907,7 +920,7 @@ const PILOT_OBJECT_TYPES: readonly PilotObjectType[] = [
   "account", "contact", "asset", "supplier",
   "case", "work_order", "quote", "invoice", "purchase_order", "inventory",
   "employee", "product", "project", "opportunity", "rfq", "estimate", "process_study", "newsletter", "abm_program", "abm_target", "abm_member",
-  "standard_quote", "sales_order", "warehouse", "goods_receipt", "delivery", "fin_journal", "fin_account", "fin_payment",
+  "standard_quote", "sales_order", "warehouse", "goods_receipt", "delivery", "fin_journal", "fin_account", "fin_payment", "supplier_bill",
 ];
 
 export function isPilotObjectType(objectType: string): objectType is PilotObjectType {

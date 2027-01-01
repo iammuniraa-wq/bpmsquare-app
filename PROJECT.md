@@ -355,6 +355,10 @@ deploy for an automatic schema change.
   `invoice_payments.fin_allocation_id`, and triggers on `invoices`, `invoice_lines` and `invoice_payments` that act only when a
   workspace's books are active and kept here (every other workspace is untouched). Re-run `scripts/finance-sql-check.sql`
   afterwards: checks 11-14 cover receipts and the invoice freeze.
+- **0322_finance_payables.sql — PENDING on both DBs and every instance database** (written 2027-01-01, Finance F4). Run
+  **after 0321** (and after 0299, whose goods receipts the bill match reads). Supplier bills and credits (`supplier_bills`,
+  `supplier_bill_lines`, members read only), the view `purchase_order_line_bills`, and the service-role functions
+  `fin_post_bill` / `fin_reverse_bill`. Supplier payments reuse 0321's `fin_post_payment`. Adds nothing to any existing table.
 - **0299_logistics_inbound.sql, 0300_logistics_outbound.sql, 0301_logistics_invoice_links.sql — PENDING on both DBs and every
   instance database** (written 2026-12-30, Logistics L2 and L3). Run after 0298, in number order. 0301 alters `invoices` and
   `invoice_lines` (links only, no e-invoice column). Then `scripts/seed-warehouse-demo.sql` (demo workspaces) and

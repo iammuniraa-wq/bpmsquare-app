@@ -12,7 +12,10 @@ export async function ageing(admin: SupabaseClient, tenantId: string, control: "
   const { data, error } = await admin.rpc("fin_ageing", { p_tenant: tenantId, p_control: control, p_as_of: asOf });
   if (error) return { rows: [], totals: [0, 0, 0, 0, 0, 0], error };
   const by = new Map<string, AgeingRow>();
-  for (const r of (data ?? []) as { party_id: string; open_base: number; bucket: number }[]) {
+  // Payables are credits (negative open items); the ageing shows what is owed as a positive number either way.
+  const sign = control === "ap" ? -1 : 1;
+  for (const raw of (data ?? []) as { party_id: string; open_base: number; bucket: number }[]) {
+    const r = { ...raw, open_base: sign * Number(raw.open_base) };
     const row = by.get(r.party_id) ?? { party_id: r.party_id, name: "", buckets: [0, 0, 0, 0, 0], total: 0, overdue: 0 };
     const b = Math.min(4, Math.max(0, Number(r.bucket)));
     row.buckets[b] = roundTo(row.buckets[b] + Number(r.open_base), decimals);

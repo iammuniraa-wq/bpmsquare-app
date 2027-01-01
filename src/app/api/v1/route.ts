@@ -68,6 +68,8 @@ export async function GET(req: Request) {
       "GET /api/v1/open-items": "Open customer (control ar) and supplier (control ap) items with days overdue (key must name \"open-items\") · filters: ?control=, ?party_type=. Finance module.",
       "GET /api/v1/payments": "Receipts (direction in) and supplier payments (direction out) (key must name \"payments\") · filters: ?direction=, ?status=. Finance module.",
       "GET /api/v1/payments/:id": "One receipt or payment with the documents it is allocated to. Finance module.",
+      "GET /api/v1/supplier-bills": "Supplier bills and credits (key must name \"supplier-bills\") · filters: ?status=, ?kind=. Finance module.",
+      "GET /api/v1/supplier-bills/:id": "One supplier bill with its lines. Finance module.",
       "GET /api/v1/sales-orders":         "List sales orders (scope \"sales_orders\"): customer, type, status, pricing mode, totals, requested / expected delivery · filters: ?status=, ?account_id=, ?source_id=",
       "GET /api/v1/sales-orders/:id":     "One sales order with its lines (price, discount, tax, printed text, confirmed quantity and date and where the answer came from), notes and terms. No creator, cancellation note or contact details",
       "GET /api/v1/standard-quotes/:id":  "One standard quote with its lines, introduction, notes and terms. No line margin flags, supplier links or contact details",

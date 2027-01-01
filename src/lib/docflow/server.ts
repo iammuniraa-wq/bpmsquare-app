@@ -107,6 +107,14 @@ const SPEC: Record<DocKind, KindSpec> = {
     table: "invoices", base: "id, ref, status, total, created_at", links: "quote_id, standard_quote_id",
     doc: (r) => plain(r, str(r.ref) ?? "Invoice", str(r.status), num(r.total), ROUTES.invoice(String(r.id))),
   },
+  supplier_bill: {
+    table: "supplier_bills", base: "id, ref, status, total, created_at", links: "purchase_order_id",
+    doc: (r) => plain(r, str(r.ref) ?? "Bill", str(r.status), num(r.total), ROUTES.supplierBill(String(r.id))),
+  },
+  payment: {
+    table: "fin_payments", base: "id, ref, status, amount, created_at", links: "source_type, source_id",
+    doc: (r) => plain(r, str(r.ref) ?? "Payment", str(r.status), num(r.amount), ROUTES.financePayment(String(r.id))),
+  },
 };
 
 /**
@@ -145,6 +153,8 @@ export const RELATIONS: Relation[] = [
   { holder: "erp_invoice", col: "order_id", target: "sales_order", holderAfter: true },
   { holder: "invoice", col: "quote_id", target: "quotation", holderAfter: true },
   { holder: "invoice", col: "standard_quote_id", target: "standard_quote", holderAfter: true },
+  { holder: "supplier_bill", col: "purchase_order_id", target: "purchase_order", holderAfter: true },
+  ...poly("payment", "source_type", "source_id", { invoice: "invoice", supplier_bill: "supplier_bill" }),
   ...poly("email", "linked_object_type", "linked_object_id", { standard_quotes: "standard_quote", estimates: "estimate", leads: "lead", opportunities: "opportunity" }, false),
 ];
 

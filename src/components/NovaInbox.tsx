@@ -28,6 +28,7 @@ const ROUTE_FOR: Record<string, (id: string) => string> = {
   leads: ROUTES.marketingLead,
   fin_journals: ROUTES.financeJournal,
   fin_payments: ROUTES.financePayment,
+  supplier_bills: ROUTES.supplierBill,
   inbound_emails: ROUTES.inboxMessage,
   abm_programs: ROUTES.marketingAbmProgram,
   abm_targets: ROUTES.marketingAbmTargetShort,

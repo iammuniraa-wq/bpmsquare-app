@@ -32,6 +32,11 @@ export const PAYMENT_FIELDS = [
   f("currency", "string"), f("amount", "number"), f("charges", "number"), f("method", "string"), f("reference", "string", true), f("status", "string"),
   f("bank_account.name", "string", true), f("created_at", "date"),
 ];
+export const SUPPLIER_BILL_FIELDS = [
+  f("id", "string"), f("ref", "string", true), f("kind", "string"), f("supplier.name", "string", true), f("supplier_ref", "string", true),
+  f("bill_date", "date"), f("due_date", "date"), f("currency", "string"), f("net", "number"), f("vat", "number"), f("total", "number"),
+  f("status", "string"), f("match_status", "string"), f("purchase_order.ref", "string", true), f("created_at", "date"),
+];
 
 // PostgREST returns at most 1000 rows a request. A missing table means the migrations are pending: nothing to show yet.
 async function all(tenantId: string, table: string, columns: string, order: string, max = 10000): Promise<Record<string, unknown>[]> {
@@ -155,3 +160,30 @@ export async function loadPaymentForApi(tenantId: string, id: string) {
   };
 }
 
+
+/** Supplier bills and credits. The note and who made or posted it are internal and left out. */
+export async function loadSupplierBillsForApi(tenantId: string): Promise<Record<string, unknown>[]> {
+  const rows = await all(tenantId, "supplier_bills",
+    "id, ref, kind, supplier_id, supplier_ref, bill_date, due_date, purchase_order_id, original_bill_id, currency, vat_treatment, net, vat, total, status, match_status, entry_id, custom_data, created_at, suppliers(name), purchase_orders(ref)",
+    "created_at");
+  return rows.map(({ suppliers, purchase_orders, ...r }) => ({ ...r, supplier: one(suppliers), purchase_order: one(purchase_orders), _links: { self: `/api/v1/supplier-bills/${r.id}` } }));
+}
+
+/** One bill with its lines, or null when it is not this workspace's. */
+export async function loadSupplierBillForApi(tenantId: string, id: string) {
+  const admin = createAdminSupabase();
+  const { data: b } = await admin.from("supplier_bills")
+    .select("id, ref, kind, supplier_id, supplier_ref, bill_date, due_date, purchase_order_id, original_bill_id, currency, vat_treatment, net, vat, total, status, match_status, entry_id, custom_data, created_at, suppliers(name), purchase_orders(ref)")
+    .eq("tenant_id", tenantId).eq("id", id).maybeSingle();
+  if (!b) return null;
+  const { suppliers, purchase_orders, ...header } = b as Record<string, unknown>;
+  const { data: lines } = await admin.from("supplier_bill_lines")
+    .select("id, line_no, purchase_order_line_id, description, qty, uom, rate, amount, vat_category, vat_rate, match, fin_accounts(code, name), fin_cost_centres(code), contract_projects(name)")
+    .eq("tenant_id", tenantId).eq("bill_id", id).order("line_no");
+  return {
+    ...header, supplier: one(suppliers), purchase_order: one(purchase_orders),
+    lines: ((lines ?? []) as Record<string, unknown>[]).map(({ fin_accounts, fin_cost_centres, contract_projects, ...l }) => ({
+      ...l, qty: num(l.qty), rate: num(l.rate), amount: num(l.amount), account: one(fin_accounts), cost_centre: one(fin_cost_centres), project: one(contract_projects),
+    })),
+  };
+}

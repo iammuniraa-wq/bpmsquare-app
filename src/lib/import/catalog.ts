@@ -163,6 +163,11 @@ export const DW_CATALOG: Record<ImportObjectId, DwCatalogEntry> = {
     note: "Makes drafts. Each is approved and posted on its own screen.",
     modeNote: { update: "A posted journal is corrected by reversal; a draft is edited on its own screen." },
   },
+  supplier_bills: {
+    label: "Supplier bills", group: "finance", modes: ["import", "export"], keywords: ["vendor invoices", "purchase invoices", "payables", "ap"],
+    note: "Makes drafts with expense lines. Bills against a purchase order are made from the order.",
+    modeNote: { update: "A posted bill is corrected by reversal or a supplier credit; a draft is edited on its own screen." },
+  },
 
   // ── Marketing ──
   abm_programs: {

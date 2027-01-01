@@ -296,7 +296,7 @@
     }
   ],
   "mcp": {
-    "version": "1.23.0",
+    "version": "1.24.0",
     "tools": [
       {
         "name": "list_accounts",
@@ -421,6 +421,14 @@
       {
         "name": "get_payment",
         "description": "One receipt or payment with the documents it is allocated to (Finance)."
+      },
+      {
+        "name": "list_supplier_bills",
+        "description": "Supplier bills and credits (Finance): supplier, their invoice number, dates, net, VAT, total, match with the purchase order, status."
+      },
+      {
+        "name": "get_supplier_bill",
+        "description": "One supplier bill with its lines (Finance)."
       },
       {
         "name": "list_sales_orders",
@@ -752,7 +760,7 @@
     },
     "finance": {
       "status": "live",
-      "plain": "A light general ledger for workspaces without an ERP: chart of accounts from a Gulf template, periods and fiscal years, journals with a second approver, entries that are only added to and corrected by reversal, cost centres, opening balances, trial balance and general ledger reports. Receivables: invoices and credit notes post when issued, receipts allocated to one or more invoices, money on account, ageing, customer statements and receipt vouchers, and unpaid invoices from before go-live brought in once. Profit and loss and balance sheet with a comparison year, every line opening its ledger, CSV and PDF on every report, a month-end close checklist, headline figures on the overview and the dashboard, and read-only access for Talk to data and API keys that name the ledger. Switched off when an ERP owns the books.",
+      "plain": "A light general ledger for workspaces without an ERP: chart of accounts from a Gulf template, periods and fiscal years, journals with a second approver, entries that are only added to and corrected by reversal, cost centres, opening balances, trial balance and general ledger reports. Receivables: invoices and credit notes post when issued, receipts allocated to one or more invoices, money on account, ageing, customer statements and receipt vouchers, and unpaid invoices from before go-live brought in once. Profit and loss and balance sheet with a comparison year, every line opening its ledger, CSV and PDF on every report, a month-end close checklist, headline figures on the overview and the dashboard, and read-only access for Talk to data and API keys that name the ledger. Payables: supplier bills made from a purchase order and checked against what was received, supplier credits, reverse charge VAT, supplier payments with a payment advice, and payables ageing. Switched off when an ERP owns the books.",
       "rules": []
     },
     "gcc_tender": {

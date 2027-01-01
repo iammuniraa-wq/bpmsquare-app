@@ -6,27 +6,33 @@ import { financePage } from "@/lib/finance/page";
 import { isUuid } from "@/lib/finance/server";
 import { FIN_TIPS } from "@/lib/finance/tips";
 
-// Record receipt. ?party= and ?invoice= come from the invoice page and the receivables panel; both are checked against the
-// workspace before they are shown.
-export default async function NewReceiptPage({ searchParams }: { searchParams: Promise<{ party?: string; invoice?: string }> }) {
+// Record receipt, or with ?direction=out pay a supplier. ?party=, ?invoice= and ?bill= come from the invoice page, the bill
+// page and the receivables and payables panels; each is checked against the workspace before it is shown.
+export default async function NewReceiptPage({ searchParams }: { searchParams: Promise<{ party?: string; invoice?: string; bill?: string; direction?: string }> }) {
   const sp = await searchParams;
-  const { admin, tenantId, books, pending } = await financePage("receivables");
-  if (pending || !books) return <><TabTitle title="Record receipt" /><PageHeader title="Record receipt" /><EmptyState title={pending ? "A database update is needed" : "The books are not set up yet"} /></>;
+  const out = sp.direction === "out";
+  const title = out ? "Pay supplier" : "Record receipt";
+  const { admin, tenantId, books, pending } = await financePage(out ? "payables" : "receivables");
+  if (pending || !books) return <><TabTitle title={title} /><PageHeader title={title} /><EmptyState title={pending ? "A database update is needed" : "The books are not set up yet"} /></>;
   let party: { id: string; name: string } | null = null;
-  let invoiceId: string | null = null;
-  if (isUuid(sp.invoice)) {
+  let docId: string | null = null;
+  if (!out && isUuid(sp.invoice)) {
     const { data } = await admin.from("invoices").select("id, account_id").eq("tenant_id", tenantId).eq("id", sp.invoice!).maybeSingle();
-    if (data) { invoiceId = data.id; sp.party = (data as { account_id: string }).account_id; }
+    if (data) { docId = data.id; sp.party = (data as { account_id: string }).account_id; }
+  }
+  if (out && isUuid(sp.bill)) {
+    const { data } = await admin.from("supplier_bills").select("id, supplier_id").eq("tenant_id", tenantId).eq("id", sp.bill!).maybeSingle();
+    if (data) { docId = data.id; sp.party = (data as { supplier_id: string }).supplier_id; }
   }
   if (isUuid(sp.party)) {
-    const { data } = await admin.from("accounts").select("id, name").eq("tenant_id", tenantId).eq("id", sp.party!).maybeSingle();
+    const { data } = await admin.from(out ? "suppliers" : "accounts").select("id, name").eq("tenant_id", tenantId).eq("id", sp.party!).maybeSingle();
     party = (data as { id: string; name: string } | null) ?? null;
   }
   return (
     <>
-      <TabTitle title="Record receipt" />
-      <PageHeader title="Record receipt" info={FIN_TIPS.receipt} />
-      <ReceiptForm currency={books.base_currency} partyId={party?.id ?? null} partyName={party?.name ?? null} invoiceId={invoiceId} />
+      <TabTitle title={title} />
+      <PageHeader title={title} info={out ? FIN_TIPS.supplierPayment : FIN_TIPS.receipt} />
+      <ReceiptForm currency={books.base_currency} partyId={party?.id ?? null} partyName={party?.name ?? null} invoiceId={docId} out={out} />
     </>
   );
 }

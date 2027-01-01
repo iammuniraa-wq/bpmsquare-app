@@ -19,6 +19,7 @@ const REPORTS = [
   { id: "balance-sheet", label: "Balance sheet", info: FIN_TIPS.balanceSheet },
   { id: "gl", label: "General ledger", info: FIN_TIPS.gl },
   { id: "ar-ageing", label: "Receivables ageing", info: FIN_TIPS.arAgeing },
+  { id: "ap-ageing", label: "Payables ageing", info: FIN_TIPS.apAgeing },
 ];
 
 type Tb = { rows: { account_id: string; code: string; name: string; opening: number; debit: number; credit: number; closing: number }[] };
@@ -35,6 +36,7 @@ export default function FinanceReports({ currency }: { currency: string }) {
         {tab === "balance-sheet" && <Statement kind="balance-sheet" currency={currency} />}
         {tab === "gl" && <GlPicker currency={currency} />}
         {tab === "ar-ageing" && <ArAgeing currency={currency} />}
+        {tab === "ap-ageing" && <ArAgeing currency={currency} payables />}
       </div>
     </>
   );
@@ -160,21 +162,22 @@ const cmpOr0 = (v: number | undefined) => v ?? 0;
 type Ageing = { as_of: string; rows: { party_id: string; name: string; buckets: number[]; total: number }[]; totals: number[] };
 const BUCKETS = ["Not due", "1-30", "31-60", "61-90", "Over 90"];
 
-function ArAgeing({ currency }: { currency: string }) {
+function ArAgeing({ currency, payables }: { currency: string; payables?: boolean }) {
   const [asOf, setAsOf] = useState(today());
-  const r = useLoad<Ageing>(`/api/finance/reports/ar-ageing?as_of=${asOf}`);
+  const report = payables ? "ap-ageing" : "ar-ageing";
+  const r = useLoad<Ageing>(`/api/finance/reports/${report}?as_of=${asOf}`);
   const rows = r.data?.rows ?? [];
   return (
     <>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
         <label style={{ fontSize: 12, color: c.hint }}>At <input data-guide="finance.ageing.date" type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)}
           style={{ height: 34, border: "1px solid var(--line)", borderRadius: 8, padding: "0 8px", background: "var(--panel)", color: "var(--ink)", fontSize: 13 }} /></label>
-        <CsvButton href={`/api/finance/reports/ar-ageing?as_of=${asOf}&format=csv`} />
-        <PdfButton href={`/api/finance/reports/ar-ageing?as_of=${asOf}&format=pdf`} />
+        <CsvButton href={`/api/finance/reports/${report}?as_of=${asOf}&format=csv`} />
+        <PdfButton href={`/api/finance/reports/${report}?as_of=${asOf}&format=pdf`} />
       </div>
       <ErrorLine text={r.error} />
-      <DataList rows={rows} rowKey={(x) => x.party_id} href={(x) => `${ROUTES.account(x.party_id)}?tab=invoices`} cols={[
-        { label: "Customer", cell: (x) => x.name },
+      <DataList rows={rows} rowKey={(x) => x.party_id} href={(x) => (payables ? ROUTES.supplier(x.party_id) : `${ROUTES.account(x.party_id)}?tab=invoices`)} cols={[
+        { label: payables ? "Supplier" : "Customer", cell: (x) => x.name },
         ...BUCKETS.map((b, i) => ({ label: b, right: true, cell: (x: Ageing["rows"][number]) => money(x.buckets[i] ?? 0, currency) })),
         { label: "Total", right: true, cell: (x) => money(x.total, currency) },
       ]} />

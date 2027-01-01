@@ -28,6 +28,8 @@ export type FinCtx = {
   controller: boolean;
   /** 0320 not applied yet. */
   pending: boolean;
+  /** The areas of the ones asked for that this person may open (a controller: all of them). */
+  areas: FinanceArea[];
 };
 
 export async function loadBooks(admin: SupabaseClient, tenantId: string): Promise<{ books: FinBooks | null; pending: boolean }> {
@@ -38,7 +40,8 @@ export async function loadBooks(admin: SupabaseClient, tenantId: string): Promis
   return { books: { ...row, settings: readFinanceSettings(row.settings) }, pending: false };
 }
 
-export async function financeGuard(area: FinanceArea, object = "fin_accounts"): Promise<FinCtx | NextResponse> {
+/** One area, or several when a record belongs to one of them (a payment: receivables in, payables out); check `areas` after. */
+export async function financeGuard(area: FinanceArea | FinanceArea[], object = "fin_accounts"): Promise<FinCtx | NextResponse> {
   let ctx: Awaited<ReturnType<typeof requireTenantUser>>;
   try {
     ctx = await requireTenantUser();
@@ -52,13 +55,19 @@ export async function financeGuard(area: FinanceArea, object = "fin_accounts"): 
   const { books, pending } = await loadBooks(admin, ctx.tenantId);
   const settings = books?.settings ?? readFinanceSettings({});
   const controller = isFinanceController(ctx.userId, ctx.role, settings);
-  if (area === "settings" ? ctx.role !== "admin" : !controller) {
+  const asked = Array.isArray(area) ? area : [area];
+  let areas = asked;
+  if (asked.includes("settings") ? ctx.role !== "admin" : !controller) {
     const perms = await resolvePermissions(ctx.supabase, ctx.tenantId, ctx.userId, ctx.role);
-    if (area === "settings" || !canViewWorkcenter(perms, `finance_${area}`)) return NextResponse.json({ error: "No access to Finance" }, { status: 403 });
+    areas = asked.filter((a) => a !== "settings" && canViewWorkcenter(perms, `finance_${a}`));
+    if (areas.length === 0) return NextResponse.json({ error: "No access to Finance" }, { status: 403 });
   }
   const user = await getAuthUser();
-  return { supabase: ctx.supabase, admin, tenantId: ctx.tenantId, userId: ctx.userId, email: user?.email ?? null, role: ctx.role, books, settings, controller, pending };
+  return { supabase: ctx.supabase, admin, tenantId: ctx.tenantId, userId: ctx.userId, email: user?.email ?? null, role: ctx.role, books, settings, controller, pending, areas };
 }
+
+/** The area a payment belongs to. */
+export const paymentArea = (direction: string): FinanceArea => (direction === "out" ? "payables" : "receivables");
 
 export const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 export const needsUpdate = () =>

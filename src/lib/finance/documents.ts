@@ -10,14 +10,14 @@ import { money, roundTo } from "./money";
 
 const dayOf = (v: string) => new Date(v).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 
-export async function receiptSheet(admin: SupabaseClient, tenantId: string, id: string): Promise<(Omit<Sheet, "company"> & { partyId: string }) | null> {
+export async function receiptSheet(admin: SupabaseClient, tenantId: string, id: string): Promise<(Omit<Sheet, "company"> & { partyId: string; direction: string }) | null> {
   const { data } = await loadPayment(admin, tenantId, id);
   if (!data) return null;
   const p = data.payment;
   const cur = p.currency;
   return {
-    partyId: p.party_id,
-    title: p.direction === "out" ? "Payment voucher" : "Receipt voucher", ref: p.ref,
+    partyId: p.party_id, direction: p.direction,
+    title: p.direction === "out" ? "Payment advice" : "Receipt voucher", ref: p.ref,
     facts: [
       ["Date", dayOf(p.payment_date)], [p.direction === "out" ? "Paid to" : "Received from", data.party?.name ?? ""], ["Amount", money(p.amount, cur)],
       ["Method", (p.method ?? "").replaceAll("_", " ")], ["Reference", p.reference ?? ""], ["Bank", data.bank?.name ?? ""],

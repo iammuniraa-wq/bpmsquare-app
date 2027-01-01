@@ -7,6 +7,7 @@ import StatusPill from "@/components/ui/StatusPill";
 import Card from "@/components/ui/Card";
 import ObjectRecordPage from "@/components/page/ObjectRecordPage";
 import ExternalRecordSlot from "@/components/ExternalRecordSlot";
+import { SupplierPayablesSlot } from "@/components/finance/PayablesSlot";
 import RecordMoreMenu from "@/components/page/RecordMoreMenu";
 import RecordActivity from "@/components/page/RecordActivity";
 import ObjectSections from "@/components/fields/ObjectSections";
@@ -125,12 +126,15 @@ export default async function SupplierDetailPage({
           id: "overview",
           label: "Overview",
           content: (
-            <ObjectSections
-              objectType="supplier"
-              record={supplier as unknown as Record<string, unknown>}
-              patchUrl={`/api/suppliers/${supplier.id}`}
-              exclude={["name", "type", "city", "status", ...("address" in data ? [] : ["address"])]}
-            />
+            <>
+              <ObjectSections
+                objectType="supplier"
+                record={supplier as unknown as Record<string, unknown>}
+                patchUrl={`/api/suppliers/${supplier.id}`}
+                exclude={["name", "type", "city", "status", ...("address" in data ? [] : ["address"])]}
+              />
+              <div style={{ marginTop: 14 }}><SupplierPayablesSlot supplierId={supplier.id} /></div>
+            </>
           ),
         },
         {

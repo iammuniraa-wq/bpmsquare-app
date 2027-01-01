@@ -4,8 +4,9 @@ import { bad, booksBlock, dbFailure, emptyPending, financeGuard, readJson } from
 import { isSchemaPending } from "@/lib/marketing/pending";
 import { cleanCostCentre } from "@/lib/finance/costCentres";
 
+// Read by every finance area: a bill line picks its expense account and cost centre from here.
 export async function GET() {
-  const ctx = await financeGuard("ledger", "fin_cost_centres");
+  const ctx = await financeGuard(["ledger", "receivables", "payables", "bank"], "fin_cost_centres");
   if (ctx instanceof NextResponse) return ctx;
   const { data, error } = await ctx.admin.from("fin_cost_centres").select("id, code, name, active").eq("tenant_id", ctx.tenantId).order("code");
   if (error) return isSchemaPending(error) ? emptyPending() : dbFailure(error);

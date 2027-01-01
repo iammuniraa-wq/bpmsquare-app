@@ -24,6 +24,23 @@ export function buildReceipt(r: ReceiptInput, set: Ruleset): { lines: EntryLine[
   return { lines: built.lines, items: [{ control: "ar", party_type: "account", party_id: r.partyId, currency: r.currency, amount: -amount, amount_base: -amount }] };
 }
 
+/** A payment to a supplier (design 9.6, payment.out): payables are debited with the amount and get a positive open item that
+ *  settles the supplier's bills; the bank pays the amount plus its charges. */
+export function buildSupplierPayment(r: ReceiptInput, set: Ruleset): { lines: EntryLine[]; items: Record<string, unknown>[] } | { error: string } {
+  const amount = roundTo(r.amount, r.decimals);
+  const charges = roundTo(r.charges, r.decimals);
+  if (!(amount > 0)) return { error: "The amount must be more than zero" };
+  if (charges < 0) return { error: "Bank charges cannot be negative" };
+  const party = { type: "supplier" as const, id: r.partyId };
+  const built = linesFor("payment.out", [
+    { key: "paid", value: amount, party, description: r.description },
+    { key: "charges", value: charges },
+    { key: "banked", value: roundTo(amount + charges, r.decimals), accountId: r.bankLedgerAccountId, side: "credit", description: r.description },
+  ], set, r.decimals);
+  if ("error" in built) return built;
+  return { lines: built.lines, items: [{ control: "ap", party_type: "supplier", party_id: r.partyId, currency: r.currency, amount, amount_base: amount }] };
+}
+
 /** "Allocate oldest first": spread an amount over open items in the order given, never more than each one's open amount. */
 export function allocateOldestFirst(amount: number, items: { id: string; open: number }[], decimals: number): { item_id: string; amount: number }[] {
   let left = roundTo(amount, decimals);

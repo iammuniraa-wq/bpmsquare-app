@@ -73,6 +73,7 @@ export const REGISTRY_OBJECT_TYPE: Record<ImportObjectId, string | null> = {
   fin_open_items_import: null,
   fin_payments: null,
   fin_journals: null,
+  supplier_bills: null,
 };
 
 export type ReferenceFieldDef = {
@@ -289,6 +290,7 @@ const OBJECT_META: Record<ImportObjectId, { label: string; icon: string; descrip
   fin_open_items_import: { label: "Open customer and supplier items", icon: "⇆", description: "", dependsOn: ["fin_accounts"] },
   fin_payments: { label: "Receipts and payments", icon: "⇄", description: "", dependsOn: [] },
   fin_journals: { label: "Journals", icon: "≣", description: "", dependsOn: ["fin_accounts"] },
+  supplier_bills: { label: "Supplier bills", icon: "⎘", description: "", dependsOn: ["suppliers", "fin_accounts"] },
 };
 
 /** The label and description an object has before any spec is built: the picker names objects a workspace does not have, and the catalog test checks labels for clashes. */

@@ -21,6 +21,8 @@ export const CREATE_ACTIONS: CreateAction[] = [
   { label: "New Stock Count", href: "/logistics/counts/new", featureKey: "logistics", workcenterKey: "logistics_stock" },
   { label: "New Journal", href: "/finance/ledger/journals/new", featureKey: "finance", workcenterKey: "finance_ledger" },
   { label: "Record receipt", href: "/finance/payments/new", featureKey: "finance", workcenterKey: "finance_receivables" },
+  { label: "New supplier bill", href: "/finance/payables/bills/new", featureKey: "finance", workcenterKey: "finance_payables" },
+  { label: "Pay supplier", href: "/finance/payments/new?direction=out", featureKey: "finance", workcenterKey: "finance_payables" },
   { label: "New Asset",     href: "/assets/new",      featureKey: "assets", workcenterKey: "assets" },
   { label: "New Supplier",  href: "/suppliers/new",   featureKey: "suppliers", workcenterKey: "suppliers" },
   { label: "New Product",   href: "/products/new",    featureKey: "products", workcenterKey: "products" },
