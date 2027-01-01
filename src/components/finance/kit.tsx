@@ -33,3 +33,8 @@ export const CsvButton = ({ href }: { href: string }) => <Button size="sm" href=
 
 export const today = () => new Date().toISOString().slice(0, 10);
 export const monthStart = () => today().slice(0, 8) + "01";
+
+/** One figure of a record header: small label over a large value. */
+export const Figure = ({ label: l, value, tone }: { label: string; value: React.ReactNode; tone?: "bad" | "good" }) => (
+  <div><div style={{ fontSize: 11.5, color: c.hint }}>{l}</div><div style={{ fontSize: 17, fontWeight: 800, color: tone === "bad" ? "var(--err-ink)" : tone === "good" ? "var(--greenink)" : "var(--ink)" }}>{value}</div></div>
+);

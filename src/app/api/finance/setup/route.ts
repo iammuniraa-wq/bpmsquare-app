@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { ensureDefaultBankAccounts } from "@/lib/finance/bankAccounts";
 import { logChange } from "@/lib/changeLog";
 import { resolveCurrency } from "@/lib/currency";
 import { bad, dbFailure, financeGuard, needsUpdate, readJson } from "@/lib/finance/server";
@@ -33,6 +34,8 @@ export async function POST(req: NextRequest) {
   const owner = erp && !parsed.value.keep_books_here ? "erp" : "bpmsquare";
   const { error } = await admin.rpc("fin_setup", { p_tenant: tenantId, ...setupPayload(parsed.value, currency, owner), p_user: userId });
   if (error) return dbFailure(error);
+  // Main bank and Cash (0321). Before that migration the table is not there and nothing happens.
+  if (owner === "bpmsquare") await ensureDefaultBankAccounts(admin, tenantId, currency);
   await logChange(admin, {
     tenantId, objectType: "finance_settings", objectId: tenantId, objectLabel: "Books", action: "create", actorId: userId, actorEmail: email,
     changes: [{ field: "owner", from: null, to: owner }, { field: "go_live_date", from: null, to: parsed.value.go_live_date }, ...(erp && owner === "bpmsquare" ? [{ field: "two_books_confirmed", from: null, to: erp }] : [])],

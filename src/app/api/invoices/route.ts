@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requireTenantUser, getAuthUser } from "@/lib/supabase-server";
+import { requireTenantUser, getAuthUser, createAdminSupabase } from "@/lib/supabase-server";
+import { lineVatFor } from "@/lib/finance/invoiceLink";
 import { generateNextInvoiceRef } from "@/lib/invoiceRef";
 import { diffForLog, logChange } from "@/lib/changeLog";
 import { randomUUID } from "node:crypto";
@@ -84,6 +85,8 @@ export async function POST(request: NextRequest) {
   // Saudi e-invoicing (0219): a line that arrives without a VAT category gets the standard one; the invoice gets its UUID now.
   // Both are skipped for every other workspace, so their inserts are exactly what they were.
   let einv = await einvoicingEnabled(supabase, tenantId);
+  // A Finance workspace whose books charge VAT keeps line VAT too (docs/design/finance.md 8.1); every other workspace: off.
+  const lineVat = await lineVatFor(createAdminSupabase(), tenantId, einv, defaultLineVat);
 
   const cleanLines = Array.isArray(lines)
     ? lines
@@ -100,7 +103,7 @@ export async function POST(request: NextRequest) {
             qty,
             rate,
             amount: qty * rate,
-            ...(einv ? (() => { const v = cleanLineVat(l); return v.vat_category ? v : defaultLineVat(); })() : {}),
+            ...(lineVat.on ? (() => { const v = cleanLineVat(l); return v.vat_category ? v : lineVat.fallback; })() : {}),
           };
         })
     : [];

@@ -16,3 +16,8 @@ export function parseFnError(err: { message?: string } | null | undefined): { st
 export function isFinanceRefusal(err: { code?: string; message?: string } | null | undefined): boolean {
   return !!err && err.code === "42501" && /FN0\d\d:/.test(err.message ?? "");
 }
+
+/** The sentence of a finance refusal, for the 409 the invoice routes answer with. */
+export function financeRefusalText(err: { message?: string } | null | undefined): string {
+  return parseFnError(err)?.message ?? "This invoice is posted. Cancel it or raise a credit note.";
+}

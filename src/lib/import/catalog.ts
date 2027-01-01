@@ -149,6 +149,15 @@ export const DW_CATALOG: Record<ImportObjectId, DwCatalogEntry> = {
     note: "Posts one balanced entry the day before go-live. Customer and supplier balances come in as open items instead.",
     modeNote: { export: "The entry is exported with the trial balance in Finance reports.", update: "The ledger is never edited. A mistake is reversed." },
   },
+  fin_open_items_import: {
+    label: "Open customer and supplier items", group: "finance", modes: ["import"], keywords: ["open invoices", "customer balances", "supplier balances", "take-on", "ageing"],
+    note: "One open item per row, posted the day before go-live against opening balance equity.",
+    modeNote: { export: "Open items are exported with the ageing in Finance reports.", update: "The ledger is never edited. A mistake is reversed." },
+  },
+  fin_payments: {
+    label: "Receipts and payments", group: "finance", modes: ["export"], keywords: ["receipts", "payments", "collections"],
+    modeNote: { import: "A payment is posted with its allocations in one step on its own screen.", update: "A posted payment is reversed, never edited." },
+  },
   fin_journals: {
     label: "Journals", group: "finance", modes: ["import", "export"], keywords: ["vouchers", "journal entries", "gl journals"],
     note: "Makes drafts. Each is approved and posted on its own screen.",

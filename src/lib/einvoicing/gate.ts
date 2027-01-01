@@ -24,3 +24,13 @@ export function einvoicingOn(
 ): boolean {
   return einvoicingScheme(features, config) !== null;
 }
+
+/** Whether invoice lines carry a VAT category and rate: an e-invoicing workspace, or a Finance workspace whose books charge VAT
+ * (docs/design/finance.md 8.1). `booksVat` is "active books kept here with a VAT scheme other than none". */
+export function lineVatEnabled(
+  features: Partial<TenantFeatures> | null | undefined,
+  config: Pick<Partial<TenantConfig>, "einvoicing"> | null | undefined,
+  booksVat: boolean,
+): boolean {
+  return einvoicingOn(features, config) || (features?.finance === true && booksVat);
+}

@@ -142,6 +142,7 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/api/signals/cron/") ||
     pathname.startsWith("/api/pricing/cron/") ||
     pathname === "/api/webhooks/cron" ||
+    pathname === "/api/cron/finance-post" ||
     // Migration: the scheduled run (CRON_SECRET) and the three bridge calls (a per-project random token, only its hash stored)
     // carry their own credential, checked inside the router. Exact paths, nothing deeper rides along.
     pathname === "/api/migration/cron" ||

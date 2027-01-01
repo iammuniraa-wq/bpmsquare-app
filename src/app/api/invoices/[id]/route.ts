@@ -8,6 +8,8 @@ import { isLockRefusal, LOCKED_MESSAGE, OPEN_WHEN_LOCKED } from "@/lib/einvoicin
 import { isLockedStatus } from "@/lib/einvoicing/zatca/types";
 import { INVOICE_EINVOICE_KEYS, cleanInvoiceEinvoicePatch, shapeInvoiceForApi, shapeLineForApi } from "@/lib/einvoicing/invoiceFields";
 import type { EinvoiceDocType } from "@/lib/einvoicing/rules";
+import { financeRefusalText, isFinanceRefusal } from "@/lib/finance/errors";
+import { drainAfterResponse } from "@/lib/finance/post/queue";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   let supabase, tenantId;
@@ -99,7 +101,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .select("*")
     .single();
 
+  if (error && isFinanceRefusal(error)) return NextResponse.json({ error: financeRefusalText(error), posted: true }, { status: 409 });
   if (error) return NextResponse.json({ error: isLockRefusal(error) ? LOCKED_MESSAGE : error.message }, { status: isLockRefusal(error) ? 409 : 500 });
+  // Finance: an issued or cancelled invoice was queued by the database; post it once this answer has gone (design 7.1).
+  if (patch.status === "sent" || patch.status === "cancelled") drainAfterResponse(tenantId);
 
   const user = await getAuthUser();
   const changes = diffForLog("invoices", (before as Record<string, unknown>) ?? {}, patch);
@@ -143,7 +148,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   }
 
   const { error } = await supabase.from("invoices").delete().eq("id", id).eq("tenant_id", tenantId);
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) return NextResponse.json({ error: isFinanceRefusal(error) ? financeRefusalText(error) : error.message }, { status: isFinanceRefusal(error) ? 409 : 500 });
 
   const user = await getAuthUser();
   await logChange(supabase, {

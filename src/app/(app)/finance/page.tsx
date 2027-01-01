@@ -5,6 +5,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import Button from "@/components/ui/Button";
 import { CARD_SURFACE } from "@/components/ui/Card";
 import SetupClient from "@/components/finance/SetupClient";
+import QueueCard from "@/components/finance/QueueCard";
 import { financePage } from "@/lib/finance/page";
 import { erpConnected } from "@/lib/finance/setupServer";
 import { overviewFacts } from "@/lib/finance/overview";
@@ -48,7 +49,7 @@ export default async function FinanceOverviewPage() {
   return (
     <>
       <TabTitle title="Finance" />
-      <PageHeader title="Finance" info={FIN_TIPS.overview} action={<Button variant="primary" href={ROUTES.financeJournalNew}>New journal</Button>} />
+      <PageHeader title="Finance" info={FIN_TIPS.overview} action={<Button variant="primary" href={`${ROUTES.finance}/payments/new`}>Record receipt</Button>} />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12, marginBottom: 16 }}>
         {facts.figures.map((t) => (
           <Link key={t.label} href={t.href} data-guide={`finance.tile.${t.key}`} style={{ ...CARD_SURFACE, padding: 16, textDecoration: "none" }}>
@@ -58,6 +59,7 @@ export default async function FinanceOverviewPage() {
           </Link>
         ))}
       </div>
+      <div style={{ marginBottom: 16 }}><QueueCard /></div>
       {facts.attention.length > 0 && (
         <section style={{ ...CARD_SURFACE, padding: 16 }}>
           <h2 className="bpm-t-section" style={{ marginBottom: 8 }}>Needs attention</h2>

@@ -22,7 +22,7 @@ const LABEL: Record<string, string> = {
   products: "Product", wfm_projects: "Project", opportunities: "Deal", rfqs: "RFQ", estimates: "Estimate", leads: "Lead",
   contract_projects: "Contract project",
   abm_programs: "ABM program", abm_targets: "ABM target account", inbound_emails: "Email",
-  fin_journals: "Journal",
+  fin_journals: "Journal", fin_payments: "Receipt",
 };
 const TABLE: Record<string, { table: string; nameCol: string; refCol?: string }> = {
   accounts:        { table: "accounts",         nameCol: "name", refCol: "ref" },
@@ -49,6 +49,7 @@ const TABLE: Record<string, { table: string; nameCol: string; refCol?: string }>
   contract_projects: { table: "contract_projects", nameCol: "name", refCol: "ref" },
   abm_programs: { table: "abm_programs", nameCol: "name", refCol: "ref" },
   fin_journals: { table: "fin_journals", nameCol: "ref" },
+  fin_payments: { table: "fin_payments", nameCol: "ref" },
   // A target has no name or ref of its own: the inbox shows its id; the record page names the company.
   abm_targets: { table: "abm_target_accounts", nameCol: "id" },
   // The mention shows an email by its subject, to a person a colleague on that channel chose to mention.

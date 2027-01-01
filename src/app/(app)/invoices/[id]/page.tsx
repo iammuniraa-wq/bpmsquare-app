@@ -31,6 +31,9 @@ import { pickEntity } from "@/lib/einvoicing/parties";
 import { readinessOption, zatcaForSeller, zatcaStatusOf, type InvoiceZatcaStatus } from "@/lib/einvoicing/zatca/server";
 import { isLockedStatus } from "@/lib/einvoicing/zatca/types";
 import { VATEX_CODES } from "@/lib/einvoicing/zatca/xml";
+import { invoiceFinance, invoicePosting, type InvoiceFinance, type InvoicePosting } from "@/lib/finance/invoiceLink";
+import { invoiceAmounts, type AmountsLine } from "@/lib/invoices/amounts";
+import InvoiceFinanceStrip from "@/components/finance/InvoiceFinanceStrip";
 
 const STATUS_TONE: Record<InvoiceStatus, PillarKey> = {
   draft: "blue", sent: "amber", partial: "purple", paid: "green", overdue: "red", cancelled: "red",
@@ -90,7 +93,7 @@ export default async function InvoiceDetailPage({
   const money2 = moneyFormatter(await getTenantCurrency(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   let originalInvoice: { ref: string; id: string } | null = null;
   let creditNotes: { id: string; ref: string }[] = [];
-  if (einvActive && tenant) {
+  if ((einvActive || tenant?.features?.finance) && tenant && "original_invoice_id" in invoice) {
     const admin = createAdminSupabase();
     const [orig, notes] = await Promise.all([
       invoice.original_invoice_id
@@ -103,10 +106,22 @@ export default async function InvoiceDetailPage({
   }
   const isAdmin = role === "admin";
   const basePath = ROUTES.invoice(invoice.id);
+  // Finance (docs/design/finance.md 8.1): a workspace that keeps its books here shows where the invoice stands in them, and
+  // its invoices carry VAT even without Saudi e-invoicing. Every other workspace reads nothing here.
+  let fin: InvoiceFinance | null = null;
+  let posting: InvoicePosting | null = null;
+  if (tenant?.features?.finance) {
+    const admin = createAdminSupabase();
+    fin = await invoiceFinance(admin, tenant.id);
+    if (fin.on) posting = await invoicePosting(admin, tenant.id, invoice.id);
+    else fin = null;
+  }
 
   // With Saudi e-invoicing the stored total is before VAT; what the customer owes is the e-invoice's total with VAT,
   // the same figure the printed tax invoice and the payments route use.
-  const payable = einv ? fromHalalas(einv.totals.grandTotal) : invoice.total;
+  const payable = einv ? fromHalalas(einv.totals.grandTotal)
+    : fin?.vat ? invoiceAmounts(invoice, lines as AmountsLine[], { vat: true }).receivable
+    : invoice.total;
   const balanceDue = Math.max(0, payable - invoice.paid_amount);
   const isOverdue = invoice.due_date != null
     && new Date(invoice.due_date) < new Date()
@@ -167,12 +182,19 @@ export default async function InvoiceDetailPage({
         />
       }
       facts={[
-        { label: einv ? "Total incl. VAT" : "Total", value: inr(payable) },
+        { label: einv || fin?.vat ? "Total incl. VAT" : "Total", value: inr(payable) },
         { label: "Paid to date", value: <span style={{ color: "var(--teal)" }}>{inr(invoice.paid_amount)}</span> },
         { label: "Balance due", value: <span style={{ color: balanceDue > 0 ? "var(--red)" : undefined }}>{inr(balanceDue)}</span> },
         { label: "Due", value: fmtDate(invoice.due_date) },
       ]}
-      externalLine={<><ExternalRecordSlot objectType="invoices" objectId={id} /><DocumentFlowSlot kind="invoice" id={id} /></>}
+      externalLine={<>
+        <ExternalRecordSlot objectType="invoices" objectId={id} /><DocumentFlowSlot kind="invoice" id={id} />
+        {fin && posting && (
+          <InvoiceFinanceStrip invoiceId={invoice.id} status={invoice.status} entry={posting.entry} queue={posting.queue}
+            canReceive={canRecordPayment && !!posting.entry}
+            canCredit={!einv && !!posting.entry && !posting.entry.reversed && invoice.status !== "cancelled" && !invoice.original_invoice_id && creditNotes.length === 0} />
+        )}
+      </>}
       basePath={basePath}
       activeTab={tab}
       tabs={[

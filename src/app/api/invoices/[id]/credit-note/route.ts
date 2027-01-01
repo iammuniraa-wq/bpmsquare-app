@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { randomUUID } from "node:crypto";
-import { requireTenantUser, getAuthUser } from "@/lib/supabase-server";
+import { requireTenantUser, getAuthUser, createAdminSupabase } from "@/lib/supabase-server";
+import { invoiceFinance } from "@/lib/finance/invoiceLink";
 import { generateNextInvoiceRef } from "@/lib/invoiceRef";
 import { logChange } from "@/lib/changeLog";
 import { buildNoteFromInvoice } from "@/lib/einvoicing/creditNote";
@@ -8,7 +9,7 @@ import { einvoiceColumnsPresent, loadEinvoiceTenant } from "@/lib/einvoicing/ser
 import type { EinvoiceLineInput } from "@/lib/einvoicing/rules";
 
 // POST /api/invoices/[id]/credit-note  { reason }
-// Saudi e-invoicing: raises a credit note that corrects an issued invoice in full. The note is a new DRAFT invoice with the same
+// Saudi e-invoicing (and Finance workspaces): raises a credit note that corrects an issued invoice in full. The note is a new DRAFT invoice with the same
 // lines (amounts stay positive; the type says it is a credit), linked to the original, carrying the reason. Edit its lines or send
 // it like any invoice; it becomes ready and takes its counter number the same way.
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -20,8 +21,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ error: err.message }, { status: err.status });
   }
 
+  // Offered with Saudi e-invoicing, and in a workspace whose books are kept here (Finance posts the note and settles the invoice).
   const tenant = await loadEinvoiceTenant(supabase, tenantId);
-  if (!tenant.on) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!tenant.on && !(await invoiceFinance(createAdminSupabase(), tenantId)).on) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (!(await einvoiceColumnsPresent(supabase))) {
     return NextResponse.json({ error: "Needs a database update (bundle 30, e-invoicing data).", needsDatabaseUpdate: true }, { status: 503 });
   }

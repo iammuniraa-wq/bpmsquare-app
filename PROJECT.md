@@ -349,6 +349,12 @@ deploy for an automatic schema change.
   documents a read policy. Nothing changes for a workspace without `features.finance` (default off); the app degrades cleanly
   while pending. Then optionally `scripts/seed-finance-demo.sql` (**run AFTER 0320**, the demo workspace only, switches the flag
   on for it) and check with `scripts/finance-sql-check.sql` (always ends in an error on purpose; "FINANCE CHECK PASSED" means good).
+- **0321_finance_receivables.sql — PENDING on both DBs and every instance database** (written 2027-01-01, Finance F2). Run
+  **after 0320** (and after 0301, whose invoice columns it sits beside). Bank accounts, receipts (`fin_payments`), the posting
+  queue functions, allocations with the invoice mirror, take-on of open invoices; adds `invoices.currency`/`fx_rate` and
+  `invoice_payments.fin_allocation_id`, and triggers on `invoices`, `invoice_lines` and `invoice_payments` that act only when a
+  workspace's books are active and kept here (every other workspace is untouched). Re-run `scripts/finance-sql-check.sql`
+  afterwards: checks 11-14 cover receipts and the invoice freeze.
 - **0299_logistics_inbound.sql, 0300_logistics_outbound.sql, 0301_logistics_invoice_links.sql — PENDING on both DBs and every
   instance database** (written 2026-12-30, Logistics L2 and L3). Run after 0298, in number order. 0301 alters `invoices` and
   `invoice_lines` (links only, no e-invoice column). Then `scripts/seed-warehouse-demo.sql` (demo workspaces) and

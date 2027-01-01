@@ -70,6 +70,8 @@ export const REGISTRY_OBJECT_TYPE: Record<ImportObjectId, string | null> = {
   // Static specs (financeSchema.ts).
   fin_cost_centres: null,
   fin_opening_balances: null,
+  fin_open_items_import: null,
+  fin_payments: null,
   fin_journals: null,
 };
 
@@ -284,6 +286,8 @@ const OBJECT_META: Record<ImportObjectId, { label: string; icon: string; descrip
   // Never read -- static specs (financeSchema.ts).
   fin_cost_centres: { label: "Cost centres", icon: "◔", description: "", dependsOn: [] },
   fin_opening_balances: { label: "Opening balances", icon: "⚖", description: "", dependsOn: ["fin_accounts"] },
+  fin_open_items_import: { label: "Open customer and supplier items", icon: "⇆", description: "", dependsOn: ["fin_accounts"] },
+  fin_payments: { label: "Receipts and payments", icon: "⇄", description: "", dependsOn: [] },
   fin_journals: { label: "Journals", icon: "≣", description: "", dependsOn: ["fin_accounts"] },
 };
 

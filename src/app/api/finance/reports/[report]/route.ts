@@ -2,9 +2,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { bad, booksBlock, dbFailure, financeGuard, isDate, isUuid } from "@/lib/finance/server";
 import { glDetail, monthRange, trialBalance } from "@/lib/finance/reports";
 import { decimalsOf } from "@/lib/finance/money";
+import { BUCKET_LABELS, ageing } from "@/lib/finance/openItems";
 import { csvCell } from "@/lib/import/template";
 
-// GET trial-balance | gl. ?from&to&cost_centre&project&entity&account&format=csv. Every CSV cell goes through csvCell.
+// GET trial-balance | gl | ar-ageing (?as_of). ?from&to&cost_centre&project&entity&account&format=csv. Every CSV cell goes through csvCell.
 export async function GET(req: NextRequest, { params }: { params: Promise<{ report: string }> }) {
   const { report } = await params;
   const ctx = await financeGuard("ledger", "fin_entries");
@@ -36,6 +37,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ repo
     if (gl.error) return dbFailure(gl.error);
     if (csv) return csvResponse(`gl-${acc.code}`, ["Date", "Entry", "Source", "Description", "Debit", "Credit", "Balance"], gl.rows.map((r) => [r.entry_date, r.entry_ref, r.source_ref ?? r.source_type, r.description ?? "", r.debit, r.credit, r.balance]));
     return NextResponse.json({ from, to, account: acc, ...gl, currency: books!.base_currency });
+  }
+  if (report === "ar-ageing") {
+    const asOf = isDate(f.get("as_of")) ? f.get("as_of")! : today;
+    const r = await ageing(admin, tenantId, "ar", asOf, decimals);
+    if (r.error) return dbFailure(r.error);
+    if (csv) return csvResponse(`receivables-ageing-${asOf}`, ["Customer", ...BUCKET_LABELS, "Total"], r.rows.map((x) => [x.name, ...x.buckets, x.total]));
+    return NextResponse.json({ as_of: asOf, rows: r.rows, totals: r.totals, currency: books!.base_currency });
   }
   return bad("Not found", 404);
 }

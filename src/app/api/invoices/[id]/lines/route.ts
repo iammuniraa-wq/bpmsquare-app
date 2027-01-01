@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requireTenantUser, getAuthUser } from "@/lib/supabase-server";
+import { requireTenantUser, getAuthUser, createAdminSupabase } from "@/lib/supabase-server";
+import { lineVatFor } from "@/lib/finance/invoiceLink";
+import { financeRefusalText, isFinanceRefusal } from "@/lib/finance/errors";
 import { logChange } from "@/lib/changeLog";
 import { defaultLineVat, einvoicingEnabled } from "@/lib/einvoicing/server";
 import { cleanLineVat, withoutExemptionCode } from "@/lib/einvoicing/invoiceFields";
@@ -48,15 +50,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   };
   // Saudi e-invoicing (0219): a new line gets the VAT category it was sent with, else the standard one. Other workspaces: nothing added.
   const einv = await einvoicingEnabled(supabase, tenantId);
-  const vat = einv ? (() => { const v = cleanLineVat(body); return v.vat_category ? v : defaultLineVat(); })() : {};
+  // Finance workspaces with VAT keep line VAT as well (docs/design/finance.md 8.1).
+  const lineVat = await lineVatFor(createAdminSupabase(), tenantId, einv, defaultLineVat);
+  const vat = lineVat.on ? (() => { const v = cleanLineVat(body); return v.vat_category ? v : lineVat.fallback; })() : {};
   let { data, error } = await supabase.from("invoice_lines").insert({ ...baseRow, ...vat }).select("*").single();
-  if (error && einv && isSchemaPending(error) && "vat_exemption_code" in vat) {
+  if (error && lineVat.on && isSchemaPending(error) && "vat_exemption_code" in vat) {
     ({ data, error } = await supabase.from("invoice_lines").insert({ ...baseRow, ...withoutExemptionCode(vat) }).select("*").single());
   }
-  if (error && einv && isSchemaPending(error)) {
+  if (error && lineVat.on && isSchemaPending(error)) {
     ({ data, error } = await supabase.from("invoice_lines").insert(baseRow).select("*").single());
   }
 
+  if (error && isFinanceRefusal(error)) return NextResponse.json({ error: financeRefusalText(error) }, { status: 409 });
   if (error || !data) return NextResponse.json({ error: error?.message ?? "Failed to add the line" }, { status: 500 });
   await recomputeTotal(supabase, id, tenantId);
 

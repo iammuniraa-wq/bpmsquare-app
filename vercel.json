@@ -79,6 +79,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/finance-post",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/marketing/cron/attribution",
       "schedule": "5 */3 * * *"
     },

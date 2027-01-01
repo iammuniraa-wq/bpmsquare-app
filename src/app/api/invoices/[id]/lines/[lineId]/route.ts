@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requireTenantUser, getAuthUser } from "@/lib/supabase-server";
+import { requireTenantUser, getAuthUser, createAdminSupabase } from "@/lib/supabase-server";
 import { logChange } from "@/lib/changeLog";
-import { einvoicingEnabled } from "@/lib/einvoicing/server";
+import { defaultLineVat, einvoicingEnabled } from "@/lib/einvoicing/server";
+import { lineVatFor } from "@/lib/finance/invoiceLink";
+import { financeRefusalText, isFinanceRefusal } from "@/lib/finance/errors";
 import { LINE_EINVOICE_KEYS, cleanLineVat, withoutExemptionCode } from "@/lib/einvoicing/invoiceFields";
 import { assertInvoiceOpen } from "@/lib/einvoicing/lock";
 import { isSchemaPending } from "@/lib/marketing/pending";
@@ -39,7 +41,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (!existing) return NextResponse.json({ error: "Line not found" }, { status: 404 });
 
   // Saudi e-invoicing (0219): VAT category, rate and reason, made consistent (Z/E/O are 0%). Ignored for other workspaces.
-  if (LINE_EINVOICE_KEYS.some((k) => k in body) && await einvoicingEnabled(supabase, tenantId)) {
+  if (LINE_EINVOICE_KEYS.some((k) => k in body) && (await lineVatFor(createAdminSupabase(), tenantId, await einvoicingEnabled(supabase, tenantId), defaultLineVat)).on) {
     Object.assign(patch, cleanLineVat(body, existing as { vat_category?: null; vat_rate?: number | null; vat_exemption_reason?: string | null; vat_exemption_code?: string | null }));
   }
   const qty = "qty" in patch ? (patch.qty as number) : existing.qty;
@@ -57,7 +59,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     ({ data, error } = await supabase.from("invoice_lines").update(withoutExemptionCode(patch)).eq("id", lineId).eq("invoice_id", id).select("*").single());
   }
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) return NextResponse.json({ error: isFinanceRefusal(error) ? financeRefusalText(error) : error.message }, { status: isFinanceRefusal(error) ? 409 : 500 });
   await recomputeTotal(supabase, id, tenantId);
 
   const user = await getAuthUser();
@@ -100,7 +102,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   const { data: existing } = await supabase.from("invoice_lines").select("description, qty, rate, amount").eq("id", lineId).eq("invoice_id", id).maybeSingle();
 
   const { error } = await supabase.from("invoice_lines").delete().eq("id", lineId).eq("invoice_id", id);
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) return NextResponse.json({ error: isFinanceRefusal(error) ? financeRefusalText(error) : error.message }, { status: isFinanceRefusal(error) ? 409 : 500 });
   await recomputeTotal(supabase, id, tenantId);
 
   if (existing) {

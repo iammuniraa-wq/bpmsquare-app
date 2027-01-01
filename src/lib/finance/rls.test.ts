@@ -14,7 +14,7 @@ const sql = FILES.map((f) => join(process.cwd(), `supabase/migrations/${f}.sql`)
 
 const tables = [...sql.matchAll(/create table if not exists (\w+)/g)].map((m) => m[1]);
 const functions = [...new Set([...sql.matchAll(/create or replace function (fin_\w+)/g)].map((m) => m[1]))];
-const LEDGER = ["fin_books", "fin_counters", "fin_account_roles", "fin_posting_rules", "fin_entries", "fin_entry_lines", "fin_open_items", "fin_allocations", "fin_tax_lines", "fin_queue"];
+const LEDGER = ["fin_books", "fin_counters", "fin_account_roles", "fin_posting_rules", "fin_entries", "fin_entry_lines", "fin_open_items", "fin_allocations", "fin_tax_lines", "fin_queue", "fin_bank_accounts"];
 
 describe("Finance database security", () => {
   it("finds the tables and functions it is meant to check", () => {

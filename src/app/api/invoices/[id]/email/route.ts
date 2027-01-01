@@ -10,6 +10,7 @@ import { Resend } from "resend";
 import { gateIssue } from "@/lib/einvoicing/server";
 import { clearedXmlAttachment } from "@/lib/einvoicing/zatca/server";
 import type { Account, Contact } from "@/lib/types";
+import { drainAfterResponse } from "@/lib/finance/post/queue";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -204,6 +205,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       .update(stamped ? { status: "sent" } : { status: "sent", issued_at: new Date().toISOString() })
       .eq("id", id).eq("tenant_id", tenantId);
     if (statusError) console.error("[invoices/email] status update failed", statusError.message);
+    // Finance: the issue was queued by the database; post it once this answer has gone (design 7.1).
+    else drainAfterResponse(tenantId);
   }
   if (account) {
     await supabase.from("activities").insert({

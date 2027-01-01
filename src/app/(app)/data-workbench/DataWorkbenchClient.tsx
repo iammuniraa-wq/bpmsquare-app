@@ -44,6 +44,8 @@ const STEPS: { id: Step; label: string }[] = [
 
 // Finance modes left out on purpose (DW_CATALOG says which): opening balances have no Export or Update and journals no
 // Update, because the ledger is append-only and a posted journal is corrected by reversal, never by an edit (design 14.4).
+// Open customer and supplier items are import only for the same reason; receipts and payments are export only, because a
+// payment is posted together with its allocations on its own screen and a posted one is reversed, never edited.
 
 // Synthetic column prepended to a spec's fields when in Update mode — matches
 // the "id" key every /api/export/[object] route always includes.

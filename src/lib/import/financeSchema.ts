@@ -57,3 +57,34 @@ export const FIN_JOURNALS_SPEC: ObjectSpec = {
     { journal_no: "1", journal_date: "2027-01-31", description: "Rent accrual", account_code: "2030", credit: "12500" },
   ],
 };
+
+export const FIN_OPEN_ITEMS_IMPORT_SPEC: ObjectSpec = {
+  id: "fin_open_items_import",
+  label: "Open customer and supplier items",
+  icon: "⇆",
+  description: "What customers and suppliers owed on go-live, one row per document. Posted against opening balance equity.",
+  dependsOn: ["fin_accounts"],
+  fields: [
+    { key: "party_type", label: "Customer or supplier", type: "enum", options: ["customer", "supplier"], required: true, hint: "Who owes whom", aliases: ["type"] },
+    { key: "party", label: "Name", type: "ref", required: true, hint: "Account or supplier name, or its ref", aliases: ["customer", "supplier", "account", "account_name"] },
+    { key: "doc_ref", label: "Document number", type: "text", required: true, hint: "The old system's invoice or bill number", aliases: ["invoice", "bill", "document", "ref"] },
+    { key: "doc_date", label: "Document date", type: "date", required: true, hint: "Date on the document" },
+    { key: "due_date", label: "Due date", type: "date", hint: "Defaults to the document date" },
+    { key: "amount", label: "Amount still open", type: "number", required: true, hint: "Negative for a credit or an advance" },
+  ],
+  sampleRows: [{ party_type: "customer", party: "Al Noor Contracting", doc_ref: "OLD-1042", doc_date: "2026-11-20", due_date: "2026-12-20", amount: "18500" }],
+};
+
+export const FIN_PAYMENTS_SPEC: ObjectSpec = {
+  id: "fin_payments",
+  label: "Receipts and payments",
+  icon: "⇄",
+  description: "Export only: a payment is posted with its allocations in one step on its own screen.",
+  dependsOn: [],
+  fields: [
+    out("ref", "Number"), out("direction", "Direction"), out("payment_date", "Date"), out("party", "Customer or supplier"),
+    out("amount", "Amount"), out("charges", "Bank charges"), out("method", "Method"), out("reference", "Reference"),
+    out("bank_account", "Bank account"), out("status", "Status"),
+  ],
+  sampleRows: [],
+};

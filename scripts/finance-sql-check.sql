@@ -10,6 +10,7 @@ declare
   t uuid; acc uuid; u1 uuid := gen_random_uuid(); u2 uuid := gen_random_uuid();
   a_bank uuid; a_ar uuid; a_rev uuid; a_rent uuid; a_accr uuid;
   e1 uuid; e2 uuid; r1 uuid; j uuid; p uuid; v numeric; v2 numeric; n int; s text; ok boolean;
+  inv uuid; bk uuid; it uuid; pay uuid; al uuid;
 begin
   select id into t from tenants where is_demo order by created_at limit 1;
   if t is null then raise exception 'No demo workspace found'; end if;
@@ -146,6 +147,59 @@ begin
   exception when others then ok := true;
   end;
   if not ok then raise exception 'CHECK 10 FAILED: an unbalanced line was kept'; end if;
+
+  -- 11-14: receivables (0321). Skipped on a database without it.
+  if to_regclass('public.fin_payments') is not null then
+    perform set_config('bpm.fin_writer', 'off', true);
+    insert into invoices (tenant_id, account_id, ref, status, total) values (t, acc, 'ZZ-CHK-INV', 'sent', 1000) returning id into inv;
+    select id into bk from fin_bank_accounts where tenant_id = t and account_id = a_bank;
+    if bk is null then
+      insert into fin_bank_accounts (tenant_id, name, kind, account_id, currency) values (t, 'ZZ check bank', 'bank', a_bank, (select base_currency from fin_books where tenant_id = t)) returning id into bk;
+    end if;
+    perform fin_post(t, jsonb_build_object('entry_date', current_date, 'source_type', 'invoice', 'source_id', inv, 'event', 'invoice.issue', 'source_ref', 'ZZ-CHK-INV'),
+      jsonb_build_array(jsonb_build_object('account_id', a_ar, 'debit', 1000, 'party_type', 'account', 'party_id', acc),
+                        jsonb_build_object('account_id', a_rev, 'credit', 1000)),
+      jsonb_build_array(jsonb_build_object('control', 'ar', 'party_type', 'account', 'party_id', acc, 'doc_type', 'invoice', 'doc_id', inv, 'doc_ref', 'ZZ-CHK-INV', 'amount', 1000, 'amount_base', 1000)),
+      '[]'::jsonb);
+    select id into it from fin_open_items where tenant_id = t and doc_id = inv;
+
+    -- 11: a receipt of 400 allocated to the invoice writes the mirror payment row and makes the invoice partial
+    pay := fin_post_payment(t, jsonb_build_object('direction', 'in', 'party_type', 'account', 'party_id', acc, 'payment_date', current_date,
+             'bank_account_id', bk, 'amount', 400, 'method', 'bank_transfer'),
+           jsonb_build_object('header', jsonb_build_object('event', 'payment.in'),
+             'lines', jsonb_build_array(jsonb_build_object('account_id', a_bank, 'debit', 400), jsonb_build_object('account_id', a_ar, 'credit', 400, 'party_type', 'account', 'party_id', acc)),
+             'items', jsonb_build_array(jsonb_build_object('control', 'ar', 'party_type', 'account', 'party_id', acc, 'amount', -400, 'amount_base', -400))),
+           jsonb_build_array(jsonb_build_object('item_id', it, 'amount', 400)), u1);
+    perform set_config('bpm.fin_writer', 'off', true);
+    select paid_amount, status into v, s from invoices where id = inv;
+    if v <> 400 or s <> 'partial' then raise exception 'CHECK 11 FAILED: invoice shows % / %', v, s; end if;
+    if not exists (select 1 from invoice_payments where invoice_id = inv and fin_allocation_id is not null and amount = 400) then
+      raise exception 'CHECK 11 FAILED: no mirror payment row';
+    end if;
+
+    -- 12: a posted invoice refuses a change of amount and a direct payment row
+    ok := false;
+    begin update invoices set total = 900 where id = inv; exception when others then ok := sqlerrm like 'FN006%'; end;
+    if not ok then raise exception 'CHECK 12 FAILED: the total of a posted invoice changed'; end if;
+    ok := false;
+    begin insert into invoice_payments (tenant_id, invoice_id, amount, paid_on) values (t, inv, 1, current_date); exception when others then ok := sqlerrm like 'FN006%'; end;
+    if not ok then raise exception 'CHECK 12 FAILED: a payment row was written around the receipt'; end if;
+
+    -- 13: undoing the allocation gives the money back to the invoice and removes the mirror row
+    select id into al from fin_allocations where tenant_id = t and debit_item_id = it and status = 'active';
+    perform fin_unallocate(t, al, u1);
+    perform set_config('bpm.fin_writer', 'off', true);
+    select paid_amount, status into v, s from invoices where id = inv;
+    select open_amount into v2 from fin_open_items where id = it;
+    if v <> 0 or s <> 'sent' or v2 <> 1000 then raise exception 'CHECK 13 FAILED: % / % / open %', v, s, v2; end if;
+    if exists (select 1 from invoice_payments where invoice_id = inv) then raise exception 'CHECK 13 FAILED: the mirror row is still there'; end if;
+
+    -- 14: more than what is open is refused
+    ok := false;
+    begin perform fin_allocate(t, it, (select open_item_id from fin_payments where id = pay), 5000, current_date, u1, null);
+    exception when others then ok := sqlerrm like 'FN010%'; end;
+    if not ok then raise exception 'CHECK 14 FAILED: an over-allocation was kept'; end if;
+  end if;
 
   raise exception 'FINANCE CHECK PASSED (nothing was kept)';
 end $$;

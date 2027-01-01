@@ -407,6 +407,7 @@ export const NAV: NavGroup[] = [
         label: "Finance", href: ROUTES.finance, icon: "¤", pillar: "green",
         children: [
           { label: "Overview", href: ROUTES.finance, icon: "◈", pillar: "green", featureKey: "finance", workcenterAnyOf: ["finance_ledger", "finance_receivables", "finance_payables", "finance_bank"] },
+          { label: "Receivables", href: ROUTES.financeReceivables, icon: "↘", pillar: "green", featureKey: "finance", workcenterKey: "finance_receivables" },
           { label: "Ledger", href: ROUTES.financeLedger, icon: "☰", pillar: "green", featureKey: "finance", workcenterKey: "finance_ledger" },
           { label: "Reports", href: ROUTES.financeReports, icon: "▤", pillar: "green", featureKey: "finance", workcenterKey: "finance_ledger" },
         ],

@@ -43,6 +43,7 @@ import RichAccountRecord, { type RichAction } from "@/components/rich/RichAccoun
 import RichSection from "@/components/rich/RichSection";
 import { buildRichSummary, gateByModules, latestTouches, nextBestStep, type RichModules } from "@/lib/rich/accountRecord";
 import { formatMoney, resolveCurrency } from "@/lib/currency";
+import AccountReceivablesSlot from "@/components/finance/AccountReceivablesSlot";
 
 // ── Tone maps ──────────────────────────────────────────────────────────────────
 
@@ -393,6 +394,8 @@ export default async function AccountHubPage({
       />
     ),
     invoices: (
+      <>
+      <AccountReceivablesSlot accountId={id} finance={features?.finance === true} />
       <RelatedList
         title="Invoices"
         newHref={`${ROUTES.invoiceNew}?account_id=${id}`}
@@ -414,6 +417,7 @@ export default async function AccountHubPage({
           { label: "Issued", cellStyle: { color: c.hint, fontSize: 12 }, render: (inv) => (inv.issued_at ? fmtDate(inv.issued_at) : "—") },
         ]}
       />
+      </>
     ),
     brief: <CompanyBriefTab accountId={account.id} accountName={account.name} />,
     activity: (

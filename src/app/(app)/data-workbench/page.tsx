@@ -18,7 +18,7 @@ import { requireWorkcenterView } from "@/lib/permissions";
 import { featureForObject } from "@/lib/objectFeatures";
 import { supplierColumnAvailable, withoutSupplierFields } from "@/lib/products/supplier";
 import { DW_CATALOG, DW_OBJECT_IDS, ownedObjectIds, type DwObject } from "@/lib/import/catalog";
-import { FIN_COST_CENTRES_SPEC, FIN_JOURNALS_SPEC, FIN_OPENING_BALANCES_SPEC } from "@/lib/import/financeSchema";
+import { FIN_COST_CENTRES_SPEC, FIN_JOURNALS_SPEC, FIN_OPEN_ITEMS_IMPORT_SPEC, FIN_OPENING_BALANCES_SPEC, FIN_PAYMENTS_SPEC } from "@/lib/import/financeSchema";
 import { STOCK_MOVEMENTS_SPEC, STOCK_ON_HAND_SPEC, STOCK_OPENING_SPEC, WAREHOUSE_BINS_SPEC } from "@/lib/import/logisticsSchema";
 import { recentsKey } from "./recents";
 import { DW_TIPS } from "./tips";
@@ -42,6 +42,8 @@ const STATIC_SPECS: Partial<Record<ImportObjectId, ObjectSpec>> = {
   stock_movements: STOCK_MOVEMENTS_SPEC,
   fin_cost_centres: FIN_COST_CENTRES_SPEC,
   fin_opening_balances: FIN_OPENING_BALANCES_SPEC,
+  fin_open_items_import: FIN_OPEN_ITEMS_IMPORT_SPEC,
+  fin_payments: FIN_PAYMENTS_SPEC,
   fin_journals: FIN_JOURNALS_SPEC,
 };
 

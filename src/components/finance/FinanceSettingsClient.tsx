@@ -17,6 +17,8 @@ import { VAT_SCHEMES, VAT_SCHEME_IDS } from "@/lib/finance/vat/schemes";
 import type { FinBooks } from "@/lib/finance/types";
 import { c } from "@/lib/theme";
 import { DataList, ErrorLine, FinPending, day, label, send, useLoad } from "./kit";
+import BankAccountsCard from "./BankAccountsCard";
+import TakeOnCard from "./TakeOnCard";
 
 const TABS = ["books", "accounts", "rules", "vat", "people"] as const;
 type Acc = { id: string; code: string; name: string; is_heading: boolean; active: boolean; control: string | null };
@@ -37,7 +39,7 @@ export default function FinanceSettingsClient({ extraBooks }: { extraBooks?: Rea
         { id: "rules", label: "Posting rules", info: FIN_TIPS.rules }, { id: "vat", label: "VAT" }, { id: "people", label: "People" },
       ]} />
       <div style={{ marginTop: 14 }}>
-        {tab === "books" && <Books books={books} reload={s.reload} extra={extraBooks} />}
+        {tab === "books" && <Books books={books} reload={s.reload} extra={<>{books.owner === "bpmsquare" && <><BankAccountsCard accounts={accounts} /><TakeOnCard currency={books.base_currency} /></>}{extraBooks}</>} />}
         {tab === "accounts" && <Roles accounts={accounts} />}
         {tab === "rules" && <Rules accounts={accounts} />}
         {tab === "vat" && <Vat books={books} reload={s.reload} />}
