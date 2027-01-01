@@ -1,3 +1,4 @@
+import DocumentFlowSlot from "@/components/docflow/DocumentFlowSlot";
 import { Suspense } from "react";
 import { outboundPage } from "@/lib/logistics/page";
 import DeliveryDetail from "@/components/logistics/DeliveryDetail";
@@ -11,6 +12,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ id: s
       <Suspense fallback={null}>
         <DeliveryDetail id={id} />
       </Suspense>
+      <DocumentFlowSlot kind="shipment" id={id} />
       <NovaTimelineSlot objectType="deliveries" objectId={id} />
     </>
   );

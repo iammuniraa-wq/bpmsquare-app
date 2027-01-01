@@ -326,7 +326,7 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
   goods_receipt: {
     sections: ["Receipt"],
     fields: [
-      { key: "ref", defaultLabel: "Number", widget: "text", defaultSection: "Receipt", locked: true },
+      { key: "ref", defaultLabel: "Number", widget: "text", defaultSection: "Receipt", locked: true, editable: false, exportOnly: true },
       { key: "received_date", defaultLabel: "Received on", widget: "date", defaultSection: "Receipt" },
       { key: "supplier_delivery_note", defaultLabel: "Supplier note number", widget: "text", defaultSection: "Receipt" },
       { key: "note", defaultLabel: "Note", widget: "textarea", defaultSection: "Receipt" },
@@ -336,7 +336,7 @@ export const FIELD_REGISTRY: Record<PilotObjectType, ObjectFieldRegistry> = {
   delivery: {
     sections: ["Delivery"],
     fields: [
-      { key: "ref", defaultLabel: "Number", widget: "text", defaultSection: "Delivery", locked: true },
+      { key: "ref", defaultLabel: "Number", widget: "text", defaultSection: "Delivery", locked: true, editable: false, exportOnly: true },
       { key: "planned_date", defaultLabel: "Planned date", widget: "date", defaultSection: "Delivery" },
       { key: "vehicle_no", defaultLabel: "Vehicle", widget: "text", defaultSection: "Delivery" },
       { key: "note", defaultLabel: "Note", widget: "textarea", defaultSection: "Delivery" },

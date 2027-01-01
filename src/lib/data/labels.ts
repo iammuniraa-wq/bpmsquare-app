@@ -121,6 +121,9 @@ export type AnalyticsData = {
     draftOrders: number;
     openOrders: number;
     openOrderValue: number;
+    openDeliveries: number;
+    lateDeliveries: number;
+    receiptsDue: number;
   };
   accountsByType: Array<{ type: string; label: string; count: number }>;
   leadFunnel: Array<{ stage: string; count: number }>;

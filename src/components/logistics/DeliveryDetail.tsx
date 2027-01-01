@@ -87,6 +87,14 @@ export default function DeliveryDetail({ id }: { id: string }) {
     doc.reload();
     return r.data;
   }
+  async function whatsapp() {
+    setBusy("share");
+    setError("");
+    const r = await fetch(`${base}/share`).then((x) => x.json()).catch(() => null);
+    setBusy("");
+    if (!r?.whatsapp_url) return setError(r?.error ?? "This customer has no phone number");
+    window.open(r.whatsapp_url, "_blank", "noopener");
+  }
   const act = (action: string, body: unknown = {}) => run(action, `${base}/${action}`, "POST", body);
   const save = () => run("save", base, "PATCH", { ...transport, ...(Object.keys(serials).length ? { serials } : {}), ...(draft ? { lines: d.lines.map((l) => ({ id: l.id, qty: Number(wanted[l.id] ?? l.qty) })) } : {}) });
   async function release(partial = false) {
@@ -244,6 +252,7 @@ export default function DeliveryDetail({ id }: { id: string }) {
                 onClick={async () => { const r = await run("email", `${base}/email`, "POST", { email }); if (r) setSent(`Sent to ${String(r.sentTo)}`); }}>
                 Email delivery note
               </Button>
+              <Button variant="quiet" loading={busy === "share"} onClick={whatsapp} data-guide="logistics.delivery.whatsapp">WhatsApp</Button>
             </div>
           )}
         </Card>

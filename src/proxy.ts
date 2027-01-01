@@ -80,6 +80,8 @@ export async function proxy(request: NextRequest) {
     // and verified inside the page / route before any data is read. $-anchored.
     /^\/sales-orders\/[^/]+\/print-public\/[^/]+$/.test(pathname) ||
     /^\/api\/sales-orders\/[^/]+\/pdf-public\/[^/]+$/.test(pathname) ||
+    // And a delivery note (lib/logistics/deliveryPublicLink.ts). $-anchored.
+    /^\/api\/logistics\/deliveries\/[^/]+\/pdf-public\/[^/]+$/.test(pathname) ||
     // Signed, no-login marketing-email unsubscribe link (see
     // lib/marketingUnsubscribe.ts) -- same reasoning as the quote links above.
     // $-anchored so this can never match a deeper/future path under the same

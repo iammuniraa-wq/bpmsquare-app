@@ -1567,6 +1567,9 @@ export type AnalyticsData = {
     draftOrders: number;
     openOrders: number;
     openOrderValue: number;
+    openDeliveries: number;
+    lateDeliveries: number;
+    receiptsDue: number;
   };
   accountsByType: Array<{ type: string; label: string; count: number }>;
   leadFunnel: Array<{ stage: string; count: number }>;
@@ -1625,7 +1628,7 @@ export async function getAnalyticsDataLive(opts: { tender?: boolean } = {}): Pro
   const tenantId = await currentTenantId();
   if (!tenantId) {
     return {
-      totals: { accounts: 0, contacts: 0, customerAssets: 0, openCases: 0, workOrders: 0, activeContracts: 0, leads: 0, technicians: 0, products: 0, openDeals: 0, openDealValue: 0, weightedDealValue: 0, openRfqs: 0, rfqsToAward: 0, draftEstimates: 0, quotedEstimates: 0, abmTargets: 0, abmEngaged: 0, draftOrders: 0, openOrders: 0, openOrderValue: 0 },
+      totals: { accounts: 0, contacts: 0, customerAssets: 0, openCases: 0, workOrders: 0, activeContracts: 0, leads: 0, technicians: 0, products: 0, openDeals: 0, openDealValue: 0, weightedDealValue: 0, openRfqs: 0, rfqsToAward: 0, draftEstimates: 0, quotedEstimates: 0, abmTargets: 0, abmEngaged: 0, draftOrders: 0, openOrders: 0, openOrderValue: 0, openDeliveries: 0, lateDeliveries: 0, receiptsDue: 0 },
       accountsByType: [], leadFunnel: [], assetsByKind: [],
       loanerStock: { available: 0, onLoan: 0, total: 0 },
       quotesByStatus: [], standardQuotes: { open: 0, openValue: 0, acceptedValue: 0, byStatus: [] }, quoteTrend: [], casesByStatus: [], workOrdersByStatus: [],
@@ -1690,6 +1693,13 @@ export async function getAnalyticsDataLive(opts: { tender?: boolean } = {}): Pro
     // Standard Quotes are their own table family (0053). An error reads as none.
     readAllPages((lo, hi) => supabase.from("standard_quotes").select("status, total").eq("tenant_id", tenantId).order("id", { ascending: true }).range(lo, hi)),
   ]);
+  // 0299-0300 may be pending: an error reads as none.
+  const [{ data: deliveryRaw }, { data: receiptRaw }] = await Promise.all([
+    readAllPages((lo, hi) => supabase.from("deliveries").select("planned_date").eq("tenant_id", tenantId).in("status", ["draft", "released", "picked", "packed"]).order("id", { ascending: true }).range(lo, hi)),
+    readAllPages((lo, hi) => supabase.from("goods_receipts").select("id").eq("tenant_id", tenantId).in("status", ["draft", "expected"]).order("id", { ascending: true }).range(lo, hi)),
+  ]);
+  const deliveryRows = (deliveryRaw ?? []) as Array<{ planned_date: string | null }>;
+  const todayIso = new Date().toISOString().slice(0, 10);
   const sqRows = (sqRaw ?? []) as Array<{ status: string; total: number | null }>;
   const sqLabels: Record<string, string> = { draft: "Draft", sent: "Sent", accepted: "Accepted", rejected: "Rejected", expired: "Expired" };
   const sqStatuses = [...new Set([...Object.keys(sqLabels), ...sqRows.map((q) => q.status)])];
@@ -1744,6 +1754,9 @@ export async function getAnalyticsDataLive(opts: { tender?: boolean } = {}): Pro
     draftOrders:     orderRows.filter((o) => o.status === "draft").length,
     openOrders:      orderRows.filter((o) => o.status === "confirmed").length,
     openOrderValue:  orderRows.filter((o) => o.status === "confirmed").reduce((s, o) => s + Number(o.total ?? 0), 0),
+    openDeliveries:  deliveryRows.length,
+    lateDeliveries:  deliveryRows.filter((d) => d.planned_date != null && d.planned_date < todayIso).length,
+    receiptsDue:     (receiptRaw ?? []).length,
   };
 
   const accountTypeCounts = new Map<string, number>();

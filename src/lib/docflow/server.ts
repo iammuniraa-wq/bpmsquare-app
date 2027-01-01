@@ -86,6 +86,15 @@ const SPEC: Record<DocKind, KindSpec> = {
     table: "purchase_orders", base: "id, ref, status, total, created_at", links: "rfq_id, quote_id, standard_quote_id",
     doc: (r) => plain(r, str(r.ref) ?? "PO", str(r.status), num(r.total), ROUTES.purchaseOrder(String(r.id))),
   },
+  goods_receipt: {
+    table: "goods_receipts", base: "id, ref, status, received_date, created_at", links: "purchase_order_id, delivery_id",
+    doc: (r) => plain(r, str(r.ref) ?? "Receipt", str(r.status), null, ROUTES.logisticsReceipt(String(r.id)), ["received_date", "created_at"]),
+  },
+  // A delivery made here; "delivery" below is one the ERP reported.
+  shipment: {
+    table: "deliveries", base: "id, ref, status, created_at", links: "sales_order_id, goods_receipt_id",
+    doc: (r) => plain(r, str(r.ref) ?? "Delivery", str(r.status), null, ROUTES.logisticsDelivery(String(r.id))),
+  },
   delivery: {
     table: "erp_documents", base: "id, kind, erp_number, raw_ref, doc_date, amount, currency, status, created_at", links: "order_id", filter: ["kind", "delivery"],
     doc: (r) => plain(r, str(r.erp_number) ?? str(r.raw_ref) ?? "Delivery", str(r.status), num(r.amount), null, ["doc_date", "created_at"]),
@@ -129,6 +138,10 @@ export const RELATIONS: Relation[] = [
   { holder: "purchase_order", col: "quote_id", target: "quotation", holderAfter: true },
   { holder: "purchase_order", col: "standard_quote_id", target: "standard_quote", holderAfter: true },
   { holder: "delivery", col: "order_id", target: "sales_order", holderAfter: true },
+  { holder: "shipment", col: "sales_order_id", target: "sales_order", holderAfter: true },
+  { holder: "goods_receipt", col: "purchase_order_id", target: "purchase_order", holderAfter: true },
+  { holder: "shipment", col: "goods_receipt_id", target: "goods_receipt", holderAfter: true },
+  { holder: "goods_receipt", col: "delivery_id", target: "shipment", holderAfter: true },
   { holder: "erp_invoice", col: "order_id", target: "sales_order", holderAfter: true },
   { holder: "invoice", col: "quote_id", target: "quotation", holderAfter: true },
   { holder: "invoice", col: "standard_quote_id", target: "standard_quote", holderAfter: true },
@@ -138,6 +151,8 @@ export const RELATIONS: Relation[] = [
 /** Link tables: a row joins an earlier document (`before`) to a later one (`after`). */
 type LinkTable = { table: string; beforeCol: string; before: DocKind; afterCol: string; after: DocKind; filter?: [string, string] };
 const LINK_TABLES: LinkTable[] = [
+  // Read as a link, not as an invoice column, so the invoice strip still works where 0301 is not applied yet.
+  { table: "invoices", beforeCol: "sales_order_id", before: "sales_order", afterCol: "id", after: "invoice" },
   { table: "opportunity_tenders", beforeCol: "source_email_id", before: "email", afterCol: "opportunity_id", after: "opportunity" },
   { table: "record_sources", beforeCol: "source_email_id", before: "email", afterCol: "object_id", after: "standard_quote", filter: ["object_type", "standard_quotes"] },
   { table: "record_sources", beforeCol: "source_email_id", before: "email", afterCol: "object_id", after: "estimate", filter: ["object_type", "estimates"] },

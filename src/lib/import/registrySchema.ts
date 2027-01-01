@@ -64,6 +64,8 @@ export const REGISTRY_OBJECT_TYPE: Record<ImportObjectId, string | null> = {
   stock_opening: null,
   stock_on_hand: null,
   stock_movements: null,
+  goods_receipts: "goods_receipt",
+  deliveries: "delivery",
 };
 
 export type ReferenceFieldDef = {
@@ -183,6 +185,8 @@ const REQUIRED_KEYS: Partial<Record<ImportObjectId, string[]>> = {
   estimates: ["name"],
   abm_programs: ["name"],
   warehouses: ["code", "name"],
+  goods_receipts: [],
+  deliveries: [],
 };
 
 /** Quote line items — fixed shape, one row per line, never tenant-customizable. */
@@ -268,6 +272,8 @@ const OBJECT_META: Record<ImportObjectId, { label: string; icon: string; descrip
   stock_opening: { label: "Opening stock", icon: "▨", description: "", dependsOn: ["warehouses", "products"] },
   stock_on_hand: { label: "Stock on hand", icon: "▤", description: "", dependsOn: [] },
   stock_movements: { label: "Stock movements", icon: "⇅", description: "", dependsOn: [] },
+  goods_receipts: { label: "Goods receipts", icon: "⇲", description: "Receipt headers: dates, supplier note and notes.", dependsOn: [] },
+  deliveries: { label: "Deliveries", icon: "⇱", description: "Delivery headers: planned date, vehicle and notes.", dependsOn: [] },
 };
 
 /** The label and description an object has before any spec is built: the picker names objects a workspace does not have, and the catalog test checks labels for clashes. */

@@ -115,6 +115,14 @@ export const DW_CATALOG: Record<ImportObjectId, DwCatalogEntry> = {
   // ── Logistics ──
   warehouses: { label: "Warehouses", group: "logistics", modes: ALL, keywords: ["stores", "depots", "godown"], note: "Only a workspace admin can load warehouses." },
   warehouse_bins: { label: "Warehouse bins", group: "logistics", parent: "warehouses", modes: ALL, keywords: ["bins", "locations", "racks", "shelves"] },
+  goods_receipts: {
+    label: "Goods receipts", group: "logistics", modes: ["export", "update"], keywords: ["receiving", "grn"],
+    modeNote: { import: "Receipts are created from purchase orders or in Logistics, then posted." },
+  },
+  deliveries: {
+    label: "Deliveries", group: "logistics", modes: ["export", "update"], keywords: ["shipments", "dispatch", "delivery notes"],
+    modeNote: { import: "Deliveries are created from sales orders or in Logistics, then shipped." },
+  },
   stock_opening: {
     label: "Opening stock", group: "logistics", modes: ["import"], keywords: ["opening balance", "initial stock"],
     note: "Makes draft adjustments. Open each in Logistics and post it.",

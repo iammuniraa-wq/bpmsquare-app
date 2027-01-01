@@ -407,6 +407,7 @@ const METRIC_META: Record<AnalyticsMetricId, { label: string; feature?: keyof Te
   rfq_open:               { label: "RFQs KPI",             feature: "rfq", workcenter: "rfqs" },
   estimates_open:         { label: "Estimates KPI",        feature: "estimator", workcenter: "estimates" },
   inbox_open:             { label: "Inbox KPI",            feature: "inbox", workcenter: "inbox" },
+  logistics_open:         { label: "Logistics KPI",        feature: "logistics", workcenter: "logistics_stock" },
   sales_orders_open:      { label: "Sales Orders KPI",     feature: "sales_orders", workcenter: "sales_orders" },
   sq_pipeline:            { label: "Standard quotes: open and accepted", feature: "standard_quotes", workcenter: "standard_quotes" },
   sq_by_status:           { label: "Standard quotes by status", feature: "standard_quotes", workcenter: "standard_quotes" },
