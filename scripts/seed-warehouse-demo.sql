@@ -1,7 +1,7 @@
--- Logistics demo data for demo workspaces ONLY (tenants.is_demo). Run AFTER 0296 to 0301. Safe to run again.
+-- Logistics demo data for demo workspaces ONLY (tenants.is_demo). Run AFTER 0296 to 0304. Safe to run again.
 -- Switches the Logistics module on for demo workspaces, makes two warehouses (MAIN without bins, STORE with 12 bins),
 -- keeps up to 15 products in stock, books their opening stock, moves a few between warehouses, posts one count, and leaves
--- one goods receipt with put-away open and one delivery ready to pick.
+-- one goods receipt with put-away open and one delivery ready to pick, and one serial-numbered item with three in stock.
 
 do $$
 declare
@@ -27,6 +27,16 @@ begin
     update warehouses set receiving_bin_id = (select id from warehouse_bins where tenant_id = t.id and warehouse_id = wb and code = 'RECV')
      where id = wb;
 
+    -- One item kept by serial number.
+    if not exists (select 1 from stock_journals where tenant_id = t.id and ref = 'SJ-DEMO-SER') then
+      insert into products (tenant_id, name, sku, uom, cost_price, status, stock_managed, track_serial)
+      values (t.id, 'Demo serial item', 'DEMO-SER-01', 'Nos', 250, 'active', true, true) returning id, uom into v_prod;
+      insert into stock_journals (tenant_id, ref, kind, warehouse_id, note) values (t.id, 'SJ-DEMO-SER', 'opening', wa, 'Demo serial numbers') returning id into j;
+      insert into stock_journal_lines (tenant_id, journal_id, line_no, product_id, qty, uom, qty_base, unit_cost, serials)
+      values (t.id, j, 1, v_prod.id, 3, v_prod.uom, 3, 250, array['SN-0001', 'SN-0002', 'SN-0003']);
+      perform lg_post_journal(t.id, j, null);
+    end if;
+
     -- Opening stock once.
     if exists (select 1 from stock_journals where tenant_id = t.id and ref = 'SJ-DEMO1') then continue; end if;
 
@@ -36,7 +46,7 @@ begin
       select t.id, 'Demo stock item ' || g, 'DEMO-STK-' || lpad(g::text, 2, '0'), 'Nos', 10 * g, 'active' from generate_series(1, 15 - n) g;
     end if;
     update products set stock_managed = true
-     where id in (select id from products where tenant_id = t.id and status = 'active' and not track_batch order by created_at, id limit 15);
+     where id in (select id from products where tenant_id = t.id and status = 'active' and not track_batch and not track_serial order by created_at, id limit 15);
     update products set reorder_level = 50 where id in (select id from products where tenant_id = t.id and stock_managed order by created_at, id limit 3);
 
     insert into stock_journals (tenant_id, ref, kind, warehouse_id, note) values (t.id, 'SJ-DEMO1', 'opening', wa, 'Demo opening stock') returning id into j;
@@ -69,7 +79,7 @@ begin
     perform lg_post_count(t.id, c, null);
 
     -- A receipt into the binned store, waiting to be put away.
-    select id, uom into v_prod from products where tenant_id = t.id and stock_managed and status = 'active' and not track_batch order by created_at, id limit 1;
+    select id, uom into v_prod from products where tenant_id = t.id and stock_managed and status = 'active' and not track_batch and not track_serial order by created_at, id limit 1;
     insert into goods_receipts (tenant_id, ref, kind, warehouse_id, note) values (t.id, 'GRO-DEMO1', 'other', wb, 'Demo receipt') returning id into v_gr;
     insert into goods_receipt_lines (tenant_id, receipt_id, line_no, product_id, qty, uom, qty_base, unit_cost)
     values (t.id, v_gr, 1, v_prod.id, 25, v_prod.uom, 25, 10);

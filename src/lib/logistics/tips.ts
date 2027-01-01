@@ -17,5 +17,6 @@ export const LG_TIPS = {
   tracking: "Https address with {tracking} where the number goes.",
   barcode: "What a scanner reads on the item. Unique in your workspace.",
   factor: "How many base units one of this unit holds.",
+  serials: "Each piece is recorded by its own number when it comes in and goes out. Turn it on before the item has stock.",
   batch: "Every movement of this item must name a batch.",
 } as const;

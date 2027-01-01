@@ -31,7 +31,7 @@ export async function readJournalBody(ctx: LgCtx, body: Record<string, unknown>)
     if (!(await ownsRow(admin, tenantId, "contract_projects", body.contract_project_id))) return { res: bad("Choose a project", 422) };
     header.contract_project_id = body.contract_project_id;
   }
-  const lines = await resolveLines(admin, tenantId, body.lines, { warehouseId: body.warehouse_id as string, receiving: kind === "opening" || kind === "other_receipt" });
+  const lines = await resolveLines(admin, tenantId, body.lines, { warehouseId: body.warehouse_id as string, serials: true, receiving: kind === "opening" || kind === "other_receipt" });
   if (!lines.ok) return { res: bad(lines.error, lines.status) };
   return { header, lines: lines.lines };
 }
@@ -41,7 +41,7 @@ export async function replaceJournalLines({ admin, tenantId }: LgCtx, journalId:
   if (del.error) return dbFailure(del.error);
   const { error } = await admin.from("stock_journal_lines").insert(lines.map((l) => ({
     tenant_id: tenantId, journal_id: journalId, line_no: l.line_no, product_id: l.product_id, qty: l.qty, uom: l.uom, qty_base: l.qty_base,
-    bin_id: l.bin_id, batch_id: l.batch_id, batch_no: l.batch_no, expiry_date: l.expiry_date, unit_cost: l.unit_cost, reason_id: l.reason_id, note: l.note,
+    bin_id: l.bin_id, batch_id: l.batch_id, batch_no: l.batch_no, expiry_date: l.expiry_date, unit_cost: l.unit_cost, reason_id: l.reason_id, note: l.note, ...(l.serials ? { serials: l.serials } : {}),
   })));
   return error ? dbFailure(error) : null;
 }

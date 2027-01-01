@@ -248,7 +248,10 @@ function Bins({ warehouseId }: { warehouseId: string }) {
 
   return (
     <div data-guide="logistics.bins">
-      <div className="bpm-t-label">Bins ({rows.length})</div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+        <div className="bpm-t-label">Bins ({rows.length})</div>
+        {rows.length > 0 && <Button size="sm" variant="quiet" href={`/api/logistics/labels?kind=bin&ids=${rows.slice(0, 200).map((b) => b.id).join(",")}`} target="_blank" data-guide="logistics.bins.labels">Print labels</Button>}
+      </div>
       {(all ? rows : rows.slice(0, 8)).map((b) => (
         <div key={b.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: 13, padding: "4px 0", borderBottom: "1px solid var(--line)" }}>
           <span>{b.code}{b.zone ? ` · ${b.zone}` : ""}{b.kind !== "storage" ? ` · ${b.kind}` : ""}</span>

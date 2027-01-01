@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/Input";
 import { c } from "@/lib/theme";
 import { useLoad } from "./kit";
 
-export type PickedItem = { id: string; ref: string | null; name: string; sku: string | null; uom: string | null; track_batch: boolean; units: string[] };
+export type PickedItem = { id: string; ref: string | null; name: string; sku: string | null; uom: string | null; track_batch: boolean; track_serial?: boolean; units: string[] };
 
 export default function ItemPicker({ onPick }: { onPick: (item: PickedItem) => void }) {
   const [text, setText] = useState("");

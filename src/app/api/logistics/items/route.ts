@@ -7,7 +7,7 @@ export async function GET(req: NextRequest) {
   const ctx = await guard("stock");
   if (ctx instanceof NextResponse) return ctx;
   const q = (new URL(req.url).searchParams.get("q") ?? "").replace(/[,()%*\\]/g, " ").trim().slice(0, 60);
-  let query = ctx.supabase.from("products").select("id, ref, name, sku, uom, track_batch").eq("tenant_id", ctx.tenantId).eq("stock_managed", true);
+  let query = ctx.supabase.from("products").select("id, ref, name, sku, uom, track_batch, track_serial").eq("tenant_id", ctx.tenantId).eq("stock_managed", true);
   if (q) query = query.or(`name.ilike.%${q}%,sku.ilike.%${q}%,ref.ilike.%${q}%,barcode.eq.${q}`);
   const { data, error } = await query.order("name").limit(20);
   if (error) return isSchemaPending(error) ? emptyPending() : dbFailure(error);

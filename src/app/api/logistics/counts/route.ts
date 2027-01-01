@@ -12,6 +12,8 @@ export async function GET(req: NextRequest) {
   let q = ctx.supabase.from("stock_counts").select("id, ref, status, freeze:freeze_stock, blind, created_at, posted_at, warehouses(code)", { count: "exact" }).eq("tenant_id", ctx.tenantId);
   const status = url.searchParams.get("status");
   if (status) q = q.eq("status", status);
+  const warehouseId = url.searchParams.get("warehouse_id");
+  if (isUuid(warehouseId)) q = q.eq("warehouse_id", warehouseId);
   const { data, error, count } = await q.order("created_at", { ascending: false }).order("id").range(from, to);
   if (error) return isSchemaPending(error) ? emptyPending() : dbFailure(error);
   return NextResponse.json({ rows: data ?? [], total: count ?? 0, page, page_size: size });

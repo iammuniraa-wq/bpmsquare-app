@@ -236,6 +236,8 @@ export const ROUTES = {
   logisticsCounts: "/logistics/counts",
   logisticsCountNew: "/logistics/counts/new",
   logisticsCount: (id: string) => `/logistics/counts/${id}`,
+  logisticsMobile: "/logistics/m",
+  logisticsMobileTask: (task: string) => `/logistics/m/${task}`,
   settingsLogistics: "/settings/logistics",
   inventory: "/inventory",
   inventoryNew: "/inventory/new",

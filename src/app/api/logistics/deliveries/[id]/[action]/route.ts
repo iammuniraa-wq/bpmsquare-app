@@ -9,7 +9,7 @@ import { loadDelivery, type DeliveryRow } from "@/lib/logistics/deliveryServer";
 import { billLines, type PricedLine, type ShippedLine } from "@/lib/logistics/delivery";
 
 type Body = { picks?: unknown; allow_partial?: unknown; note?: unknown; packages?: unknown; name?: unknown };
-type Pick = { pick_id?: unknown; qty?: unknown; reason_id?: unknown };
+type Pick = { pick_id?: unknown; qty?: unknown; reason_id?: unknown; bin_id?: unknown };
 type Pack = { kind?: unknown; gross_weight_kg?: unknown; length_cm?: unknown; width_cm?: unknown; height_cm?: unknown };
 
 const positive = (v: unknown, max: number) => {
@@ -43,7 +43,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (Array.isArray(body.picks)) {
       const list = (body.picks as Pick[]).filter((p) => isUuid(p.pick_id) && Number(p.qty) >= 0).slice(0, 500);
       for (const p of list) if (p.reason_id && !(await ownsRow(admin, tenantId, "logistics_reasons", p.reason_id))) return bad("Reason not found", 422);
-      picks = list.map((p) => ({ pick_id: p.pick_id, qty: Number(p.qty), reason_id: p.reason_id || null }));
+      for (const p of list) if (p.bin_id && !(await ownsRow(admin, tenantId, "warehouse_bins", p.bin_id))) return bad("Bin not found", 422);
+      picks = list.map((p) => ({ pick_id: p.pick_id, qty: Number(p.qty), reason_id: p.reason_id || null, ...(p.bin_id ? { bin_id: p.bin_id } : {}) }));
     }
     const { error } = await admin.rpc("lg_confirm_pick", { ...rpc, p_user: userId, p_picks: picks });
     if (error) return dbFailure(error);

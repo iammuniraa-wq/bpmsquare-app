@@ -24,7 +24,7 @@ export async function fulfilmentOf({ admin, tenantId }: LgCtx, orderId: string):
   return new Map(((data ?? []) as Fulfilment[]).map((f) => [f.sales_order_line_id, f]));
 }
 
-export type NewDeliveryLine = { sales_order_line_id: string | null; product_id: string; description: string | null; qty: number; uom: string; qty_base: number };
+export type NewDeliveryLine = { sales_order_line_id: string | null; goods_receipt_line_id?: string; product_id: string; description: string | null; qty: number; uom: string; qty_base: number };
 
 /** The open stock lines of a confirmed order of this workspace. */
 export async function linesFromOrder(ctx: LgCtx, orderId: unknown): Promise<

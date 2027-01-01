@@ -19,6 +19,8 @@ const CALLS: Record<string, { calls: number; how: string }> = {
   "app/api/rfqs/[id]/attachments/route.ts": { calls: 1, how: "checked" },
   "app/api/estimates/ai/intake/route.ts": { calls: 1, how: "checked" },
   "app/api/wfm/presence/route.ts": { calls: 1, how: "checked" },
+  "app/api/logistics/files/[id]/route.ts": { calls: 1, how: "checked" },
+  "lib/logistics/fileServer.ts": { calls: 2, how: "upload only: session tenant, a verified record, a new id and the sniffed type; the remove rolls back that same path" },
   "lib/estimator/drawing/server.ts": { calls: 1, how: "checked" },
   "lib/inbox/files.ts": { calls: 1, how: "checked" },
   "lib/inbox/convert.ts": { calls: 5, how: "checked" },

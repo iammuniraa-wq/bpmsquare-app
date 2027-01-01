@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 // Stock may only be written by the service role (design D6): every Logistics table has RLS on with a read policy at most,
 // and no member can execute an lg_ function through /rest/v1/rpc.
 
-const sql = ["0296_logistics_masters", "0297_logistics_stock_ledger", "0298_logistics_internal_docs", "0299_logistics_inbound", "0300_logistics_outbound", "0301_logistics_invoice_links"]
+const sql = ["0296_logistics_masters", "0297_logistics_stock_ledger", "0298_logistics_internal_docs", "0299_logistics_inbound", "0300_logistics_outbound", "0301_logistics_invoice_links", "0302_logistics_files", "0303_logistics_returns", "0304_logistics_batch_serial"]
   .map((f) => readFileSync(join(process.cwd(), `supabase/migrations/${f}.sql`), "utf8"))
   .join("\n")
   .replace(/--.*$/gm, "");

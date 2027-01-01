@@ -19,6 +19,7 @@ import ObjectRecordPage from "@/components/page/ObjectRecordPage";
 import ExternalRecordSlot from "@/components/ExternalRecordSlot";
 import RecordMoreMenu from "@/components/page/RecordMoreMenu";
 import RecordActivity from "@/components/page/RecordActivity";
+import IssuedStock from "@/components/logistics/IssuedStock";
 
 const STATUS_TONE: Record<WorkOrderStatus, PillarKey> = {
   scheduled: "blue", in_progress: "amber", completed: "green", invoiced: "teal",
@@ -237,6 +238,7 @@ export default async function WorkOrderDetailPage({
       tabs={[
         { id: "overview", label: "Overview", content: overview },
         ...(attendanceCard ? [{ id: "attendance", label: "Attendance", content: attendanceCard }] : []),
+        ...(tenant?.features?.logistics ? [{ id: "parts", label: "Parts", content: <IssuedStock source="work_order" id={id} /> }] : []),
         {
           id: "related",
           label: "Related",

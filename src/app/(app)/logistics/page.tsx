@@ -20,24 +20,28 @@ export default async function LogisticsOverviewPage() {
   if (!(["logistics_stock", "logistics_inbound", "logistics_outbound"] as const).some((w) => canViewWorkcenter(perms, w))) redirect("/");
 
   const count = (table: string) => supabase.from(table).select("id", { count: "exact", head: true }).eq("tenant_id", tenantId);
-  const [warehouses, onHand, transit, counts, drafts] = await Promise.all([
+  const today = new Date();
+  const soon = new Date(today.getTime() + 30 * 86400000).toISOString().slice(0, 10);
+  const [warehouses, onHand, transit, counts, drafts, expiring] = await Promise.all([
     count("warehouses"),
     loadOnHand(supabase, tenantId, { low: true }),
     count("stock_transfers").eq("status", "in_transit"),
     count("stock_counts").in("status", ["counting", "review"]),
     count("stock_journals").eq("status", "draft"),
+    count("stock_batches").lte("expiry_date", soon).gte("expiry_date", today.toISOString().slice(0, 10)),
   ]);
 
   const tiles = [
     { label: "Low stock", value: onHand.lowCount, href: `${ROUTES.logisticsStock}?low=true` },
     { label: "In transit", value: transit.count ?? 0, href: `${ROUTES.logisticsTransfers}?status=in_transit` },
     { label: "Open counts", value: counts.count ?? 0, href: ROUTES.logisticsCounts },
+    { label: "Expiring", value: expiring.count ?? 0, href: `${ROUTES.logisticsStock}?tab=batches&expiring=true` },
     { label: "Draft adjustments", value: drafts.count ?? 0, href: `${ROUTES.logisticsStock}?tab=adjustments` },
   ];
 
   return (
     <div>
-      <PageHeader title="Logistics" info={LG_TIPS.overview} />
+      <PageHeader title="Logistics" info={LG_TIPS.overview} action={<Button href={ROUTES.logisticsMobile} data-guide="logistics.mobile">Warehouse tasks</Button>} />
       {isSchemaPending(warehouses.error) ? (
         <EmptyState title="A database update is needed" text="Logistics can be used after it is applied." />
       ) : (warehouses.count ?? 0) === 0 ? (

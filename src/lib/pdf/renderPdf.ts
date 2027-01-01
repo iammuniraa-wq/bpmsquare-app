@@ -36,6 +36,8 @@ export type RenderPdfSpec = {
   /** When set, replaces `margin` and the paper size, and prints the running header and footer. */
   frame?: RenderPdfFrame | null;
   margin: PdfMargin;
+  /** A paper of this size instead of A4 (labels). */
+  pageSize?: { widthMm: number; heightMm: number };
   /** Wait for webfonts and for every image to finish decoding before printing (the print pages need this; the
    *  string-built documents never had it). */
   settle: boolean;
@@ -265,7 +267,7 @@ async function printWith(browser: Browser, spec: RenderPdfSpec) {
 
   const bottom = spec.footerAwareBottomMargin ? `${await publishedFooterMarginMm(page)}mm` : spec.margin.bottom;
   const pdf = await page.pdf({
-    format: "A4",
+    ...(spec.pageSize ? { width: `${spec.pageSize.widthMm}mm`, height: `${spec.pageSize.heightMm}mm` } : { format: "A4" as const }),
     printBackground: true,
     margin: { top: spec.margin.top, bottom, left: spec.margin.left, right: spec.margin.right },
     displayHeaderFooter: false,

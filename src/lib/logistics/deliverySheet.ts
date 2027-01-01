@@ -11,12 +11,13 @@ const address = (v: unknown): string =>
 /** The three papers of a delivery. None of them carries a price. */
 export async function deliverySheet(ctx: LgCtx, row: DeliveryRow, doc: DeliveryDoc): Promise<Omit<Sheet, "company">> {
   const { admin, tenantId } = ctx;
-  const [{ data: lines }, { data: picks }, { data: packs }, { data: wh }, { data: account }] = await Promise.all([
+  const [{ data: lines }, { data: picks }, { data: packs }, { data: wh }, { data: account }, { data: supplier }] = await Promise.all([
     admin.from("delivery_lines").select("id, line_no, product_id, description, qty, uom").eq("tenant_id", tenantId).eq("delivery_id", row.id).order("line_no"),
     admin.from("delivery_picks").select("delivery_line_id, bin_id, batch_id, qty_planned_base, qty_picked_base, seq, status").eq("tenant_id", tenantId).eq("delivery_id", row.id).neq("status", "cancelled").order("seq"),
     admin.from("delivery_packages").select("package_no, kind, gross_weight_kg, length_cm, width_cm, height_cm").eq("tenant_id", tenantId).eq("delivery_id", row.id).order("package_no"),
     admin.from("warehouses").select("code, name").eq("id", row.warehouse_id).eq("tenant_id", tenantId).maybeSingle(),
     row.account_id ? admin.from("accounts").select("name").eq("id", row.account_id).eq("tenant_id", tenantId).maybeSingle() : Promise.resolve({ data: null }),
+    row.supplier_id ? admin.from("suppliers").select("name").eq("id", row.supplier_id as string).eq("tenant_id", tenantId).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   type L = { id: string; product_id: string; description: string | null; qty: number; uom: string | null };
   type P = { delivery_line_id: string; bin_id: string | null; batch_id: string | null; qty_planned_base: number; qty_picked_base: number | null };
@@ -34,7 +35,7 @@ export async function deliverySheet(ctx: LgCtx, row: DeliveryRow, doc: DeliveryD
   const lineById = new Map(list.map((l) => [l.id, l]));
   const w = wh as { code: string; name: string } | null;
   const facts: [string, string][] = [
-    ["Customer", (account as { name?: string } | null)?.name ?? ""], ["Ship to", address(row.ship_to)],
+    [row.kind === "supplier_return" ? "Supplier" : "Customer", ((row.kind === "supplier_return" ? supplier : account) as { name?: string } | null)?.name ?? ""], ["Ship to", address(row.ship_to)],
     ["Warehouse", w ? `${w.code} · ${w.name}` : ""], ["Date", String(row.shipped_at ?? row.planned_date ?? "").slice(0, 10)],
     ["Vehicle", String(row.vehicle_no ?? "")], ["Tracking", String(row.tracking_no ?? "")],
   ];
@@ -64,5 +65,5 @@ export async function deliverySheet(ctx: LgCtx, row: DeliveryRow, doc: DeliveryD
       columns: ["SKU", "Item", "Batch", "Quantity"], rows: itemRows, signatures: ["Packed by", "Received by"],
     };
   }
-  return { title: "Delivery note", ref: row.ref, facts, columns: ["SKU", "Item", "Batch", "Quantity"], rows: itemRows, signatures: ["Delivered by", "Received by"] };
+  return { title: row.kind === "supplier_return" ? "Return note" : "Delivery note", ref: row.ref, facts, columns: ["SKU", "Item", "Batch", "Quantity"], rows: itemRows, signatures: ["Delivered by", "Received by"] };
 }

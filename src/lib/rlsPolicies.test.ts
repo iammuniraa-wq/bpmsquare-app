@@ -285,6 +285,7 @@ describe("credential tables are not member-writable (audit 2026-10-21)", () => {
   const PATH_TABLES = [
     "standard_quote_attachments", "sales_order_attachments", "case_photos", "rfq_messages", "inbound_email_attachments", "record_files",
     "deal_room_files", "tender_boq_sources", "wfm_presence_events", "wfm_face_enrollments", "wfm_employee_photos",
+    "logistics_files",
   ];
 
   it.each(PATH_TABLES)("%s holds a storage path: no member write policy", (table) => {

@@ -1,4 +1,4 @@
--- Acceptance checks of the stock functions (docs/design/logistics.md). Run after 0296-0301 in the SQL editor, on any
+-- Acceptance checks of the stock functions (docs/design/logistics.md). Run after 0296-0304 in the SQL editor, on any
 -- database with a demo workspace. It works inside one block that ALWAYS ends with an error, so nothing is kept:
 --   "LOGISTICS CHECK PASSED (nothing was kept)"  = all good
 --   "CHECK n FAILED: ..." or any other error     = tell the developer
@@ -6,7 +6,7 @@
 
 do $$
 declare
-  gr uuid; dn uuid; dl uuid; acc uuid; res jsonb;
+  gr uuid; dn uuid; dl uuid; acc uuid; res jsonb; sp uuid; rcl uuid; cr uuid;
   t uuid; wa uuid; wb uuid; p uuid; q uuid; item uuid; j uuid; j3 uuid; tr uuid; c uuid; n int; v numeric; v2 numeric; v3 numeric;
 
 begin
@@ -165,6 +165,48 @@ begin
   select coalesce(sum(allocated_qty), 0) into v from stock_balances where tenant_id = t and product_id = p;
   select count(*) into n from stock_reservations where tenant_id = t and product_id = p and status = 'active';
   if v <> 0 or n <> 0 then raise exception 'CHECK 16 FAILED: cancel left % allocated, % reservations', v, n; end if;
+
+  -- 17: more cannot come back than was delivered
+  insert into deliveries (tenant_id, ref, kind, warehouse_id, account_id) values (t, 'ZZ-DN2', 'no_order', wa, acc) returning id into dn;
+  insert into delivery_lines (tenant_id, delivery_id, line_no, product_id, qty, qty_base) values (t, dn, 1, p, 2, 2) returning id into dl;
+  perform lg_post_goods_issue(t, dn, null);
+  insert into goods_receipts (tenant_id, ref, kind, warehouse_id, delivery_id) values (t, 'ZZ-CR1', 'customer_return', wa, dn) returning id into cr;
+  insert into goods_receipt_lines (tenant_id, receipt_id, line_no, delivery_line_id, product_id, qty, qty_base, unit_cost) values (t, cr, 1, dl, p, 3, 3, 5);
+  begin
+    perform lg_post_receipt(t, cr, null, false);
+    raise exception 'CHECK 17 FAILED: returned more than delivered';
+  exception when others then
+    if sqlerrm not like 'LG010%' then raise; end if;
+  end;
+
+  -- 18: serial numbers come in once and go out once
+  insert into products (tenant_id, name, status, stock_managed, uom, track_serial) values (t, 'ZZ check serial', 'active', true, 'Nos', true) returning id into sp;
+  insert into stock_journals (tenant_id, ref, kind, warehouse_id) values (t, 'ZZ-J9', 'opening', wa) returning id into j;
+  insert into stock_journal_lines (tenant_id, journal_id, line_no, product_id, qty, qty_base, unit_cost, serials) values (t, j, 1, sp, 2, 2, 1, array['S1']) returning id into rcl;
+  begin
+    perform lg_post_journal(t, j, null);
+    raise exception 'CHECK 18 FAILED: posted with a serial number missing';
+  exception when others then
+    if sqlerrm not like 'LG006%' then raise; end if;
+  end;
+  update stock_journal_lines set serials = array['S1','S2'] where id = rcl;
+  perform lg_post_journal(t, j, null);
+  insert into stock_journals (tenant_id, ref, kind, warehouse_id) values (t, 'ZZ-J10', 'scrap', wa) returning id into j;
+  insert into stock_journal_lines (tenant_id, journal_id, line_no, product_id, qty, qty_base, serials) values (t, j, 1, sp, 1, 1, array['S1']);
+  perform lg_post_journal(t, j, null);
+  insert into stock_journals (tenant_id, ref, kind, warehouse_id) values (t, 'ZZ-J11', 'scrap', wa) returning id into j;
+  insert into stock_journal_lines (tenant_id, journal_id, line_no, product_id, qty, qty_base, serials) values (t, j, 1, sp, 1, 1, array['S1']);
+  begin
+    perform lg_post_journal(t, j, null);
+    raise exception 'CHECK 18 FAILED: a serial number was issued twice';
+  exception when others then
+    if sqlerrm not like 'LG006%' then raise; end if;
+  end;
+
+  -- 19: the valuation of today equals the ledger
+  select coalesce(sum(value), 0) into v from stock_movements where tenant_id = t;
+  select coalesce(sum(value), 0) into v2 from lg_valuation_at(t, current_date);
+  if v <> v2 then raise exception 'CHECK 19 FAILED: ledger %, valuation %', v, v2; end if;
 
   raise exception 'LOGISTICS CHECK PASSED (nothing was kept)';
 end $$;

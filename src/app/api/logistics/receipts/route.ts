@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { logChange } from "@/lib/changeLog";
 import { getAuthUser } from "@/lib/supabase-server";
 import { isSchemaPending } from "@/lib/marketing/pending";
-import { bad, dbFailure, emptyPending, guard, ownsRow, paging } from "@/lib/logistics/server";
+import { bad, dbFailure, emptyPending, guard, isUuid, ownsRow, paging } from "@/lib/logistics/server";
 import { resolveLines } from "@/lib/logistics/lines";
 import { insertReceipt, isDate } from "@/lib/logistics/receiptServer";
 
@@ -19,6 +19,8 @@ export async function GET(req: NextRequest) {
   const po = url.searchParams.get("purchase_order_id");
   if (po) q = q.eq("purchase_order_id", po);
   if (url.searchParams.get("putaway") === "open") q = q.eq("putaway_status", "open");
+  const warehouseId = url.searchParams.get("warehouse_id");
+  if (isUuid(warehouseId)) q = q.eq("warehouse_id", warehouseId);
   const { data, error, count } = await q.order("created_at", { ascending: false }).order("id").range(from, to);
   if (error) return isSchemaPending(error) ? emptyPending() : dbFailure(error);
   return NextResponse.json({ rows: data ?? [], total: count ?? 0, page, page_size: size });

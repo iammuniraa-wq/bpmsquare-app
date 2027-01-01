@@ -13,7 +13,7 @@ export async function loadDocLines(db: SupabaseClient, tenantId: string, table: 
     return new Map(((found ?? []) as unknown as Record<string, string>[]).map((x) => [x.id, x]));
   };
   const [products, bins, batches] = await Promise.all([
-    lookup("products", "id, ref, name, sku, uom", ["product_id"]),
+    lookup("products", "id, ref, name, sku, uom, track_serial", ["product_id"]),
     lookup("warehouse_bins", "id, code", ["bin_id", "from_bin_id", "to_bin_id"]),
     lookup("stock_batches", "id, batch_no", ["batch_id"]),
   ]);

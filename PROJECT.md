@@ -338,6 +338,10 @@ the only thing that happens by itself. Every migration is pasted into the
 Supabase SQL editor by hand, staging first (when the feature lands on
 `develop`), production at promotion time. Don't mistake the automatic code
 deploy for an automatic schema change.
+- **0302_logistics_files.sql, 0303_logistics_returns.sql, 0304_logistics_batch_serial.sql — PENDING on both DBs and every
+  instance database** (Logistics L4 to L6). Run after 0301, in number order. 0302 adds `logistics_files` and the private
+  bucket `logistics-files`; 0303 the return rules; 0304 serial numbers and valuation at a date. Then run
+  `scripts/logistics-sql-check.sql`.
 - **0299_logistics_inbound.sql, 0300_logistics_outbound.sql, 0301_logistics_invoice_links.sql — PENDING on both DBs and every
   instance database** (written 2026-12-30, Logistics L2 and L3). Run after 0298, in number order. 0301 alters `invoices` and
   `invoice_lines` (links only, no e-invoice column). Then `scripts/seed-warehouse-demo.sql` (demo workspaces) and

@@ -1,3 +1,4 @@
+import IssuedStock from "@/components/logistics/IssuedStock";
 import { notFound } from "next/navigation";
 import { getTenant, requireFeature } from "@/lib/tenant";
 import { canEditWorkcenter, canViewWorkcenter, requireWorkcenterView, resolvePermissions } from "@/lib/permissions";
@@ -113,6 +114,7 @@ export default async function ContractProjectPage({ params, searchParams }: { pa
           ) : <div style={{ fontSize: 13, color: "var(--hint)" }}>There is no budget yet, so there are no lines to group.</div>,
         },
         ...(buyoutOn ? [{ id: "buyout", label: "Buy-out", content: <BuyoutSection projectId={p.id} currency={p.currency} canEdit={view.canEdit && p.status !== "closed"} /> }] : []),
+        ...(tenant?.features?.logistics ? [{ id: "materials", label: "Materials", content: <IssuedStock source="project" id={p.id} /> }] : []),
         { id: "variations", label: "Client changes", content: <VariationsSection req={req} project={p} /> },
         { id: "invoicing", label: "Client billing", content: <InvoicingSection req={req} project={p} /> },
         { id: "revisions", label: "Revisions", count: view.revisions.length, content: <RevisionsPanel view={view} /> },

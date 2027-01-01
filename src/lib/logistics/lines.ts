@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isUuid } from "./server";
+import { parseSerials } from "./serials";
 import { toBaseQty, type UomRow } from "./uom";
 
 // Lines of a journal or a transfer as they arrive in a request. Every id on them is foreign input: items, bins, batches and
@@ -11,10 +12,10 @@ export type RawLine = Record<string, unknown>;
 export type ResolvedLine = {
   line_no: number; product_id: string; qty: number; uom: string; qty_base: number;
   bin_id: string | null; to_bin_id: string | null; batch_id: string | null; batch_no: string | null;
-  expiry_date: string | null; unit_cost: number | null; reason_id: string | null; note: string | null;
+  expiry_date: string | null; unit_cost: number | null; reason_id: string | null; note: string | null; serials?: string[];
 };
 
-type Opts = { warehouseId: string; toWarehouseId?: string; receiving: boolean };
+type Opts = { warehouseId: string; toWarehouseId?: string; receiving: boolean; serials?: boolean };
 
 const text = (v: unknown, max = 200) => String(v ?? "").trim().slice(0, max) || null;
 
@@ -90,6 +91,8 @@ export async function resolveLines(
       // A cost is typed per entered unit and stored per base unit.
       unit_cost: opts.receiving && cost !== null ? Math.round((cost * Number(r.qty) / q.qtyBase) * 1e6) / 1e6 : null,
       reason_id: (r.reason_id as string) || null, note: text(r.note),
+      // Only adjustments carry serials; the column is left out when there are none.
+      ...(opts.serials && parseSerials(r.serials).length ? { serials: parseSerials(r.serials) } : {}),
     });
   }
   return { ok: true, lines: out };

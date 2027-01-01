@@ -18,7 +18,7 @@ import { DataList, ErrorLine, day, qty, send, useLoad } from "./kit";
 type Line = {
   id: string; product_id: string; qty: number; uom: string; bin_id: string | null; bin_code: string | null; batch_id: string | null; batch: string | null;
   batch_no: string | null; expiry_date: string | null; unit_cost: number | null; reason_id: string | null; qty_base: number;
-  product: { name: string; uom: string | null } | null;
+  serials?: string[] | null; product: { name: string; uom: string | null; track_serial?: boolean } | null;
 };
 type Journal = {
   id: string; ref: string; kind: JournalKind; status: JournalStatus; warehouse_id: string; posting_date: string; note: string | null;
@@ -42,7 +42,7 @@ export default function JournalForm({ id }: { id?: string }) {
     setLines(d.lines.map((l) => {
       const unit = l.product?.uom ?? "Nos";
       return {
-        key: l.id, product_id: l.product_id, name: l.product?.name ?? "", uom: l.uom, units: [unit], track_batch: !!(l.batch_id || l.batch_no),
+        key: l.id, product_id: l.product_id, name: l.product?.name ?? "", uom: l.uom, units: [unit], track_batch: !!(l.batch_id || l.batch_no), track_serial: !!l.product?.track_serial, serials: (l.serials ?? []).join("\n"),
         qty: String(l.qty), bin_id: l.bin_id ?? "", to_bin_id: "", batch_id: "", batch_no: l.batch ?? "", expiry_date: l.expiry_date ?? "",
         // Stored per base unit; typed per entered unit.
         unit_cost: l.unit_cost == null ? "" : String(Math.round((Number(l.unit_cost) * Number(l.qty_base) / Number(l.qty)) * 1e6) / 1e6),
@@ -50,6 +50,14 @@ export default function JournalForm({ id }: { id?: string }) {
       };
     }));
   }, [doc.data]);
+
+  // "Issue from stock" on a work order or project opens the form with the link filled in.
+  useEffect(() => {
+    if (id) return;
+    const q = new URLSearchParams(window.location.search);
+    const kind = q.get("kind") as JournalKind | null;
+    if (kind && JOURNAL_KINDS.includes(kind)) setHead((h) => ({ ...h, kind, work_order_id: q.get("work_order_id") ?? "", contract_project_id: q.get("contract_project_id") ?? "" }));
+  }, [id]);
 
   useEffect(() => {
     if (!id && setup && !head.warehouse_id) {

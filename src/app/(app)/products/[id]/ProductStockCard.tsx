@@ -15,6 +15,7 @@ const SWITCHES = [
   ["stock_managed", "Kept in stock", undefined],
   ["track_batch", "Batch tracked", LG_TIPS.batch],
   ["track_expiry", "Expiry tracked", undefined],
+  ["track_serial", "Serial numbers", LG_TIPS.serials],
 ] as const;
 
 type Level = { warehouse_id: string; warehouse_code: string; on_hand: number; reserved: number; in_picking: number; available: number };
@@ -23,7 +24,7 @@ type Unit = { uom: string; factor: number | string; barcode: string | null };
 
 export default function ProductStockCard({ product, canEdit }: { product: Product; canEdit: boolean }) {
   const [v, setV] = useState({
-    stock_managed: product.stock_managed === true, track_batch: product.track_batch === true, track_expiry: product.track_expiry === true,
+    stock_managed: product.stock_managed === true, track_batch: product.track_batch === true, track_expiry: product.track_expiry === true, track_serial: product.track_serial === true,
     barcode: product.barcode ?? "", reorder_level: product.reorder_level ?? "", default_warehouse_id: product.default_warehouse_id ?? "",
     weight_kg: product.weight_kg ?? "",
   });
@@ -108,6 +109,7 @@ export default function ProductStockCard({ product, canEdit }: { product: Produc
         {canEdit && (
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, alignItems: "center", marginTop: 10 }}>
             {message && <span role="status" style={{ fontSize: 12.5 }}>{message}</span>}
+            {product.stock_managed && <Button variant="quiet" href={`/api/logistics/labels?kind=item&ids=${product.id}`} target="_blank" data-guide="product.stock.label">Print label</Button>}
             <Button variant="primary" onClick={save} data-guide="product.stock.save">Save</Button>
           </div>
         )}

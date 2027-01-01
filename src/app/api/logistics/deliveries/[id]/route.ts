@@ -1,7 +1,8 @@
+import { parseSerials } from "@/lib/logistics/serials";
 import { NextResponse, type NextRequest } from "next/server";
 import { diffForLog, logChange } from "@/lib/changeLog";
 import { getAuthUser } from "@/lib/supabase-server";
-import { bad, dbFailure, guard, ownsRow } from "@/lib/logistics/server";
+import { bad, dbFailure, guard, isUuid, ownsRow } from "@/lib/logistics/server";
 import { resolveDocType } from "@/lib/logistics/docTypeServer";
 import { loadDelivery } from "@/lib/logistics/deliveryServer";
 import { isDate } from "@/lib/logistics/receiptServer";
@@ -15,7 +16,7 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
   if (!row) return bad("Not found", 404);
   const { admin, tenantId, controller, settings } = ctx;
   const [lines, picks, packages, items, carriers, order, account, invoiced, wh] = await Promise.all([
-    admin.from("delivery_lines").select("*, products(name, sku, uom)").eq("tenant_id", tenantId).eq("delivery_id", row.id).order("line_no"),
+    admin.from("delivery_lines").select("*, products(name, sku, uom, track_serial)").eq("tenant_id", tenantId).eq("delivery_id", row.id).order("line_no"),
     admin.from("delivery_picks").select("*, warehouse_bins(code), stock_batches(batch_no)").eq("tenant_id", tenantId).eq("delivery_id", row.id).neq("status", "cancelled").order("seq"),
     admin.from("delivery_packages").select("*").eq("tenant_id", tenantId).eq("delivery_id", row.id).order("package_no"),
     admin.from("delivery_package_items").select("package_id, delivery_line_id, qty_base, delivery_packages!inner(delivery_id)").eq("tenant_id", tenantId).eq("delivery_packages.delivery_id", row.id),
@@ -27,6 +28,11 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
   ]);
   if (lines.error) return dbFailure(lines.error);
   const type = await resolveDocType(admin, tenantId, "delivery", row.kind, row.type_id);
+  const [supplier, carrier] = await Promise.all([
+    row.supplier_id ? admin.from("suppliers").select("name").eq("id", row.supplier_id as string).eq("tenant_id", tenantId).maybeSingle() : Promise.resolve({ data: null }),
+    row.carrier_id ? admin.from("carriers").select("tracking_url").eq("id", row.carrier_id).eq("tenant_id", tenantId).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  const template = (carrier.data as { tracking_url?: string | null } | null)?.tracking_url;
   const bins = !!(wh.data as { bins_enabled?: boolean } | null)?.bins_enabled;
   type Inv = { invoices: { id: string; ref: string; status: string } | { id: string; ref: string; status: string }[] };
   const invoices = new Map<string, { id: string; ref: string }>();
@@ -48,6 +54,8 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
       invoice: type.settings.invoice_relevant ?? row.kind === "standard",
     },
     stock_owner: settings.stock_owner,
+    supplier_name: (supplier.data as { name?: string } | null)?.name ?? null,
+    tracking_link: template?.startsWith("https://") && row.tracking_no ? template.replaceAll("{tracking}", encodeURIComponent(String(row.tracking_no))) : null,
   });
 }
 
@@ -91,6 +99,14 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       const { error } = qty === 0
         ? await admin.from("delivery_lines").delete().eq("id", line.id).eq("tenant_id", tenantId)
         : await admin.from("delivery_lines").update({ qty, qty_base: Math.round((qty * Number(line.qty_base) / Number(line.qty)) * 10000) / 10000 }).eq("id", line.id).eq("tenant_id", tenantId);
+      if (error) return dbFailure(error);
+    }
+  }
+  // Serial numbers can be entered until the goods leave.
+  if (body.serials && typeof body.serials === "object" && !["shipped", "delivered", "cancelled"].includes(row.status)) {
+    for (const [lineId, value] of Object.entries(body.serials as Record<string, unknown>).slice(0, 500)) {
+      if (!isUuid(lineId)) return bad("Line not found", 404);
+      const { error } = await admin.from("delivery_lines").update({ serials: parseSerials(value) }).eq("id", lineId).eq("delivery_id", row.id).eq("tenant_id", tenantId);
       if (error) return dbFailure(error);
     }
   }

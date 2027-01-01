@@ -69,6 +69,13 @@ export async function POST(request: NextRequest) {
   const knownItems = await verifiedInventoryItemIds(supabase, tenantId, rawItemIds);
   if (rawItemIds.some((x) => x && !knownItems.has(x))) return NextResponse.json({ error: "Inventory item not found" }, { status: 404 });
 
+  // Catalog links make the line receivable into stock.
+  const rawProductIds = Array.isArray(lines) ? [...new Set(lines.map((l) => l?.product_id).filter((x): x is string => typeof x === "string" && !!x))] : [];
+  if (rawProductIds.length) {
+    const { data: found } = await supabase.from("products").select("id").eq("tenant_id", tenantId).in("id", rawProductIds);
+    if ((found?.length ?? 0) !== rawProductIds.length) return NextResponse.json({ error: "Product not found" }, { status: 404 });
+  }
+
   const commercial = cleanPoCommercial(body);
   if (!commercial.ok) return NextResponse.json({ error: commercial.error }, { status: 400 });
   const linkProblem = await poLinkProblem(supabase, tenantId, (await getTenant())?.config, commercial.patch);
@@ -84,6 +91,7 @@ export async function POST(request: NextRequest) {
           return {
             tenant_id: tenantId,
             inventory_item_id: l.inventory_item_id || null,
+            ...(l.product_id ? { product_id: l.product_id as string } : {}),
             sl_no: i + 1,
             description: String(l.description),
             uom: l.uom || null,

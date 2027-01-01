@@ -21,6 +21,8 @@ export async function GET(req: NextRequest) {
   if (STATUSES.includes(status)) q = q.eq("status", status);
   const order = url.searchParams.get("sales_order_id");
   if (isUuid(order)) q = q.eq("sales_order_id", order);
+  const warehouseId = url.searchParams.get("warehouse_id");
+  if (isUuid(warehouseId)) q = q.eq("warehouse_id", warehouseId);
   const { data, error, count } = await q.order("created_at", { ascending: false }).range(from, to);
   if (error) return isSchemaPending(error) ? emptyPending() : dbFailure(error);
   return NextResponse.json({ rows: data ?? [], total: count ?? 0, page, page_size: size });

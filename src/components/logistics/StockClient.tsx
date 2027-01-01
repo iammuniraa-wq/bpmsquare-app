@@ -18,9 +18,11 @@ import { DOC_STATUS_LABEL, DOC_STATUS_TONE, JOURNAL_KIND_LABEL, type JournalKind
 import { ROUTES } from "@/lib/constants";
 import type { OnHandRow } from "@/lib/logistics/stockServer";
 import { c } from "@/lib/theme";
+import Batches from "./Batches";
+import StockReports from "./StockReports";
 import { DataList, ErrorLine, Pager, PendingNote, day, qty, send, useLoad, type Json } from "./kit";
 
-const TABS = ["on_hand", "movements", "adjustments"] as const;
+const TABS = ["on_hand", "movements", "adjustments", "batches", "reports"] as const;
 type List<T> = { rows: T[]; total: number; page_size: number; needsDatabaseUpdate?: boolean };
 type Move = { id: string; document_id: string; movement_type: MovementType; is_reversal: boolean; direction: number; qty: number; by: string | null; products: { name: string; uom: string | null } | null; warehouses: { code: string } | null; warehouse_bins: { code: string } | null; stock_documents: { ref: string; posting_date: string } | null };
 type Journal = { id: string; ref: string; kind: JournalKind; status: string; posting_date: string; warehouses: { code: string } | null };
@@ -29,14 +31,17 @@ const signed = (m: { direction: number; qty: number }) => `${m.direction < 0 ? "
 
 export default function StockClient() {
   const [tab, setTab] = useUrlTab(TABS);
+  const expiring = useSearchParams().get("expiring") === "true";
   return (
     <div>
       <PageHeader title="Stock" action={<Button variant="primary" href={ROUTES.logisticsJournalNew} data-guide="logistics.new_adjustment">New adjustment</Button>} />
-      <Tabs tabs={[{ id: "on_hand", label: "On hand" }, { id: "movements", label: "Movements" }, { id: "adjustments", label: "Adjustments" }]} value={tab} onChange={setTab} />
+      <Tabs tabs={[{ id: "on_hand", label: "On hand" }, { id: "movements", label: "Movements" }, { id: "adjustments", label: "Adjustments" }, { id: "batches", label: "Batches" }, { id: "reports", label: "Reports" }]} value={tab} onChange={setTab} />
       <div style={{ marginTop: 12 }}>
         {tab === "on_hand" && <OnHand />}
         {tab === "movements" && <Movements />}
         {tab === "adjustments" && <Adjustments />}
+        {tab === "batches" && <Batches startExpiring={expiring} />}
+        {tab === "reports" && <StockReports />}
       </div>
     </div>
   );
