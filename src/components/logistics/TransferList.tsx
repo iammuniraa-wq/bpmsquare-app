@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import PageHeader from "@/components/PageHeader";
+import TabTitle from "@/components/TabTitle";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import StatusPill from "@/components/ui/StatusPill";
@@ -21,6 +22,7 @@ export default function TransferList() {
   const list = useLoad<{ rows: Row[]; total: number; page_size: number; needsDatabaseUpdate?: boolean }>(`/api/logistics/transfers?page=${page}${status === "all" ? "" : `&status=${status}`}`);
   return (
     <div>
+      <TabTitle title="Transfers" />
       <PageHeader title="Transfers" action={<Button variant="primary" href={ROUTES.logisticsTransferNew} data-guide="logistics.new_transfer">New transfer</Button>} />
       <Tabs label="Status" value={status} onChange={(s) => { setStatus(s); setPage(1); }}
         tabs={STATUSES.map((s) => ({ id: s, label: s === "all" ? "All" : DOC_STATUS_LABEL[s] }))} />

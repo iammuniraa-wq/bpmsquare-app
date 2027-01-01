@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import PageHeader from "@/components/PageHeader";
+import TabTitle from "@/components/TabTitle";
 import Card from "@/components/ui/Card";
 import Tabs from "@/components/ui/Tabs";
 import Button from "@/components/ui/Button";
@@ -68,6 +69,7 @@ export default function CountDetail({ id }: { id: string }) {
   const shown = all ? d.lines : d.lines.slice(0, 50);
   return (
     <div>
+      <TabTitle title={d.ref} />
       <PageHeader title={d.ref} badge={<StatusPill label={DOC_STATUS_LABEL[d.status]} tone={DOC_STATUS_TONE[d.status]} />}
         info={d.freeze_stock ? LG_TIPS.freeze : d.blind ? LG_TIPS.blind : undefined}
         action={<Button variant="quiet" href={ROUTES.logisticsCounts}>All counts</Button>} />

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import PageHeader from "@/components/PageHeader";
+import TabTitle from "@/components/TabTitle";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import StatusPill from "@/components/ui/StatusPill";
@@ -43,6 +44,7 @@ export default function TransferDetail({ id }: { id: string }) {
   const receiving = d.status === "in_transit";
   return (
     <div>
+      <TabTitle title={d.ref} />
       <PageHeader title={d.ref} badge={<StatusPill label={DOC_STATUS_LABEL[d.status]} tone={DOC_STATUS_TONE[d.status]} />}
         action={<Button variant="quiet" href={ROUTES.logisticsTransfers}>All transfers</Button>} />
       <Card>

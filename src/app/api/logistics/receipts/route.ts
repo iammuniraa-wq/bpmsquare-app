@@ -5,6 +5,7 @@ import { isSchemaPending } from "@/lib/marketing/pending";
 import { bad, dbFailure, emptyPending, guard, isUuid, ownsRow, paging } from "@/lib/logistics/server";
 import { resolveLines } from "@/lib/logistics/lines";
 import { insertReceipt, isDate } from "@/lib/logistics/receiptServer";
+import { RECEIPT_LIST_SELECT, withReturnDelivery } from "@/lib/logistics/listServer";
 
 export async function GET(req: NextRequest) {
   const ctx = await guard("goods_receipts");
@@ -12,7 +13,7 @@ export async function GET(req: NextRequest) {
   const url = new URL(req.url);
   const { page, size, from, to } = paging(url);
   let q = ctx.supabase.from("goods_receipts")
-    .select("id, ref, kind, status, putaway_status, quality_status, expected_date, received_date, created_at, suppliers(name), purchase_orders(ref), warehouses!goods_receipts_tenant_id_warehouse_id_fkey(code)", { count: "exact" })
+    .select(RECEIPT_LIST_SELECT, { count: "exact" })
     .eq("tenant_id", ctx.tenantId);
   const status = url.searchParams.get("status");
   if (status) q = q.eq("status", status);
@@ -23,7 +24,8 @@ export async function GET(req: NextRequest) {
   if (isUuid(warehouseId)) q = q.eq("warehouse_id", warehouseId);
   const { data, error, count } = await q.order("created_at", { ascending: false }).order("id").range(from, to);
   if (error) return isSchemaPending(error) ? emptyPending() : dbFailure(error);
-  return NextResponse.json({ rows: data ?? [], total: count ?? 0, page, page_size: size });
+  const rows = await withReturnDelivery(ctx.supabase, ctx.tenantId, data ?? []);
+  return NextResponse.json({ rows, total: count ?? 0, page, page_size: size });
 }
 
 // A receipt without an order. Receipts of a purchase order start at receipts/from-po/[poId].

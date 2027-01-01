@@ -54,6 +54,8 @@ function shortId(href: string): string {
   return seg.length > 12 ? seg.slice(0, 10) + "…" : seg;
 }
 
+const LG_TASK_TITLE: Record<string, string> = { receive: "Receive", putaway: "Put away", pick: "Pick", pack: "Pack", count: "Count" };
+
 function tabMeta(href: string): { title: string; icon: string; section: string } {
   const p = href.split("?")[0];
   if (p === ROUTES.dashboard)           return { title: "Dashboard",           icon: "◈", section: "Home" };
@@ -110,6 +112,25 @@ function tabMeta(href: string): { title: string; icon: string; section: string }
   if (p === ROUTES.wfmRoster)           return { title: "Roster",              icon: "◔", section: "Workforce" };
   if (p === ROUTES.wfmLeave)            return { title: "Leave & Holidays",    icon: "◔", section: "Workforce" };
   if (p === ROUTES.wfmSummary)          return { title: "Monthly Summary",     icon: "◔", section: "Workforce" };
+  // Record pages swap the short id for their ref through <TabTitle>.
+  if (p === ROUTES.logistics)                             return { title: "Logistics",        icon: "▥", section: "Logistics" };
+  if (p === ROUTES.logisticsStock)                        return { title: "Stock",            icon: "▨", section: "Logistics" };
+  if (p === ROUTES.logisticsJournalNew)                   return { title: "New adjustment",   icon: "▨", section: "Stock" };
+  if (p.startsWith(`${ROUTES.logisticsStock}/adjustments/`)) return { title: shortId(p),     icon: "▨", section: "Adjustment" };
+  if (p === ROUTES.logisticsReceipts)                     return { title: "Receipts",         icon: "↓", section: "Logistics" };
+  if (p === ROUTES.logisticsReceiptNew)                   return { title: "New receipt",      icon: "↓", section: "Receipts" };
+  if (p.startsWith(`${ROUTES.logisticsReceipts}/`))       return { title: shortId(p),         icon: "↓", section: "Receipt" };
+  if (p === ROUTES.logisticsDeliveries)                   return { title: "Deliveries",       icon: "↑", section: "Logistics" };
+  if (p === ROUTES.logisticsDeliveryNew)                  return { title: "New delivery",     icon: "↑", section: "Deliveries" };
+  if (p.startsWith(`${ROUTES.logisticsDeliveries}/`))     return { title: shortId(p),         icon: "↑", section: "Delivery" };
+  if (p === ROUTES.logisticsTransfers)                    return { title: "Transfers",        icon: "⇄", section: "Logistics" };
+  if (p === ROUTES.logisticsTransferNew)                  return { title: "New transfer",     icon: "⇄", section: "Transfers" };
+  if (p.startsWith(`${ROUTES.logisticsTransfers}/`))      return { title: shortId(p),         icon: "⇄", section: "Transfer" };
+  if (p === ROUTES.logisticsCounts)                       return { title: "Counts",           icon: "✓", section: "Logistics" };
+  if (p === ROUTES.logisticsCountNew)                     return { title: "New count",        icon: "✓", section: "Counts" };
+  if (p.startsWith(`${ROUTES.logisticsCounts}/`))         return { title: shortId(p),         icon: "✓", section: "Count" };
+  if (p === ROUTES.logisticsMobile)                       return { title: "Warehouse tasks",  icon: "▥", section: "Logistics" };
+  if (p.startsWith(`${ROUTES.logisticsMobile}/`))         return { title: LG_TASK_TITLE[p.split("/").pop() ?? ""] ?? "Warehouse task", icon: "▥", section: "Warehouse tasks" };
   if (p.startsWith(ROUTES.settings))   return { title: "Settings",            icon: "◈", section: "Config" };
   if (p === ROUTES.reports)             return { title: "Analytics",           icon: "◧", section: "Records" };
   if (p.startsWith(ROUTES.admin))       return { title: "Admin",               icon: "◈", section: "System" };

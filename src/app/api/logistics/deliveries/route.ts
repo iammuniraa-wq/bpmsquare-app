@@ -6,6 +6,7 @@ import { bad, dbFailure, emptyPending, guard, isUuid, ownsRow, paging } from "@/
 import { resolveLines } from "@/lib/logistics/lines";
 import { isDate } from "@/lib/logistics/receiptServer";
 import { deliveryWarehouse, insertDelivery } from "@/lib/logistics/deliveryServer";
+import { DELIVERY_LIST_SELECT, withReturnReceipt } from "@/lib/logistics/listServer";
 
 const STATUSES = ["draft", "released", "picked", "packed", "shipped", "delivered", "cancelled"];
 
@@ -15,7 +16,7 @@ export async function GET(req: NextRequest) {
   const url = new URL(req.url);
   const { page, size, from, to } = paging(url);
   let q = ctx.supabase.from("deliveries")
-    .select("id, ref, kind, status, planned_date, shipped_at, accounts(name), sales_orders(ref), warehouses(code)", { count: "exact" })
+    .select(DELIVERY_LIST_SELECT, { count: "exact" })
     .eq("tenant_id", ctx.tenantId);
   const status = url.searchParams.get("status") ?? "";
   if (STATUSES.includes(status)) q = q.eq("status", status);
@@ -25,7 +26,8 @@ export async function GET(req: NextRequest) {
   if (isUuid(warehouseId)) q = q.eq("warehouse_id", warehouseId);
   const { data, error, count } = await q.order("created_at", { ascending: false }).range(from, to);
   if (error) return isSchemaPending(error) ? emptyPending() : dbFailure(error);
-  return NextResponse.json({ rows: data ?? [], total: count ?? 0, page, page_size: size });
+  const rows = await withReturnReceipt(ctx.supabase, ctx.tenantId, data ?? []);
+  return NextResponse.json({ rows, total: count ?? 0, page, page_size: size });
 }
 
 // POST a delivery without a sales order.

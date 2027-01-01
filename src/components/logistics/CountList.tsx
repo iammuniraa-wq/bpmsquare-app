@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import PageHeader from "@/components/PageHeader";
+import TabTitle from "@/components/TabTitle";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import StatusPill from "@/components/ui/StatusPill";
@@ -17,6 +18,7 @@ export default function CountList() {
   const list = useLoad<{ rows: Row[]; total: number; page_size: number; needsDatabaseUpdate?: boolean }>(`/api/logistics/counts?page=${page}`);
   return (
     <div>
+      <TabTitle title="Counts" />
       <PageHeader title="Counts" action={<Button variant="primary" href={ROUTES.logisticsCountNew} data-guide="logistics.new_count">New count</Button>} />
       <Card>
         {list.data?.needsDatabaseUpdate ? <PendingNote /> : (

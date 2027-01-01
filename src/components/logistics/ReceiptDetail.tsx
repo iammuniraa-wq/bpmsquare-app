@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import PageHeader from "@/components/PageHeader";
+import TabTitle from "@/components/TabTitle";
 import Card from "@/components/ui/Card";
 import Field from "@/components/ui/Field";
 import Button from "@/components/ui/Button";
@@ -92,6 +93,7 @@ export default function ReceiptDetail({ id }: { id: string }) {
 
   return (
     <div>
+      <TabTitle title={d.ref} />
       <PageHeader title={d.ref} badge={<StatusPill label={DOC_STATUS_LABEL[d.status]} tone={DOC_STATUS_TONE[d.status]} />}
         action={<Button variant="quiet" href={ROUTES.logisticsReceipts}>All receipts</Button>} />
       <Card>

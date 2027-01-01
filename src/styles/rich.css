@@ -266,7 +266,9 @@ html[data-rich-root="true"] body { background: var(--rich-canvas); color: var(--
 /* Empty states */
 [data-rich="true"] .bpm-empty { padding: 72px 24px !important; }
 [data-rich="true"] .bpm-empty > div:first-child { font-family: var(--rich-font-head); font-size: 1.5rem !important; font-weight: 600 !important; letter-spacing: -.02em; }
-[data-rich="true"] .bpm-empty > div:nth-child(2) { font-size: 1rem !important; max-width: 460px !important; }
+/* The second child is the action row when an empty state has no text: without the auto margin that row is a
+   460px box pinned left, so its button sat off-centre on wide screens. */
+[data-rich="true"] .bpm-empty > div:nth-child(2) { font-size: 1rem !important; max-width: 460px !important; margin-inline: auto; }
 
 /* ---- 4. Controls --------------------------------------------------------- */
 [data-rich="true"] .bpm-btn {

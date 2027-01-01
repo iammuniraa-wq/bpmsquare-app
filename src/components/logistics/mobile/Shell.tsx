@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ROUTES } from "@/lib/constants";
+import TabTitle from "@/components/TabTitle";
 import { send } from "../kit";
 import { signal } from "./ScanField";
 import type { ScanHit } from "@/lib/logistics/scanServer";
@@ -11,6 +12,7 @@ import type { ScanHit } from "@/lib/logistics/scanServer";
 export default function Shell({ title, error, ok, children, action }: { title: string; error?: string | null; ok?: string | null; children: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="bpm-tap" style={{ maxWidth: 560, margin: "0 auto", fontSize: 16 }}>
+      <TabTitle title={title} />
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
         <h1 style={{ fontSize: 20, margin: 0 }}>{title}</h1>
         <Link href={ROUTES.logisticsMobile} style={{ color: "var(--accent)", minHeight: 44, display: "inline-flex", alignItems: "center" }}>All tasks</Link>

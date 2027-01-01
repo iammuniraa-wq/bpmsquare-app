@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import PageHeader from "@/components/PageHeader";
+import TabTitle from "@/components/TabTitle";
 import Card from "@/components/ui/Card";
 import Field from "@/components/ui/Field";
 import Button from "@/components/ui/Button";
@@ -102,6 +103,7 @@ export default function JournalForm({ id }: { id?: string }) {
   if (id && !doc.data) return <ErrorLine text={doc.error} />;
   return (
     <div>
+      <TabTitle title={doc.data?.ref ?? "New adjustment"} />
       <PageHeader title={doc.data?.ref ?? "New adjustment"} info={LG_TIPS.posting}
         badge={id ? <StatusPill label={DOC_STATUS_LABEL[status]} tone={DOC_STATUS_TONE[status]} /> : undefined}
         action={<Button variant="quiet" href={`${ROUTES.logisticsStock}?tab=adjustments`}>All adjustments</Button>} />

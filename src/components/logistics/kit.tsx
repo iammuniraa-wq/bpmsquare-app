@@ -39,6 +39,11 @@ export async function send(url: string, method: "POST" | "PUT" | "PATCH" | "DELE
 export const ErrorLine = ({ text }: { text?: string | null }) =>
   text ? <div role="alert" style={{ color: "var(--err-ink)", fontSize: 13, margin: "8px 0" }}>{text}</div> : null;
 
+/** A document number, with a quiet "Return" after it when the document sends goods back. */
+export const ReturnRef = ({ label, isReturn }: { label: string; isReturn: boolean }) => (
+  <>{label}{isReturn && <span style={{ marginLeft: 6, fontSize: 11.5, fontWeight: 600, color: c.hint }}>Return</span>}</>
+);
+
 export const PendingNote = () => (
   <div role="alert" style={{ fontSize: 13, color: c.muted, padding: 12 }}>A database update is needed before Logistics can be used.</div>
 );

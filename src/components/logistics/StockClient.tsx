@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import PageHeader from "@/components/PageHeader";
+import TabTitle from "@/components/TabTitle";
 import Card from "@/components/ui/Card";
 import Tabs from "@/components/ui/Tabs";
 import Button from "@/components/ui/Button";
@@ -34,6 +35,7 @@ export default function StockClient() {
   const expiring = useSearchParams().get("expiring") === "true";
   return (
     <div>
+      <TabTitle title="Stock" />
       <PageHeader title="Stock" action={<Button variant="primary" href={ROUTES.logisticsJournalNew} data-guide="logistics.new_adjustment">New adjustment</Button>} />
       <Tabs tabs={[{ id: "on_hand", label: "On hand" }, { id: "movements", label: "Movements" }, { id: "adjustments", label: "Adjustments" }, { id: "batches", label: "Batches" }, { id: "reports", label: "Reports" }]} value={tab} onChange={setTab} />
       <div style={{ marginTop: 12 }}>
