@@ -34,3 +34,27 @@ export function billLines(shipped: ShippedLine[], order: PricedLine[], billed: R
     }];
   });
 }
+
+export type WarehouseStock = { product_id: string; warehouse_id: string; available: number };
+
+/**
+ * The warehouse a delivery of an order starts from: the preferred one (the order's, then the workspace default) when it has
+ * free stock of every item still open; otherwise the active warehouse holding stock of the most of them; with stock nowhere,
+ * the preferred one again.
+ */
+export function suggestDeliveryWarehouse(
+  products: string[], stock: WarehouseStock[], active: string[], preferred: unknown[],
+): string | null {
+  const order = [...new Set([...preferred.filter((id): id is string => typeof id === "string" && active.includes(id)), ...active])];
+  if (order.length === 0) return null;
+  const want = new Set(products);
+  const covered = (wh: string) => new Set(stock.filter((s) => s.warehouse_id === wh && want.has(s.product_id) && Number(s.available) > 0).map((s) => s.product_id)).size;
+  let best = order[0];
+  let bestCount = covered(best);
+  if (bestCount >= want.size) return best;
+  for (const wh of order.slice(1)) {
+    const n = covered(wh);
+    if (n > bestCount) { best = wh; bestCount = n; }
+  }
+  return best;
+}

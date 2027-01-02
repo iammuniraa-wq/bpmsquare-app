@@ -4,8 +4,9 @@ import { getAuthUser } from "@/lib/supabase-server";
 import { bad, guard, isUuid } from "@/lib/logistics/server";
 import { deliveryWarehouse, insertDelivery, linesFromOrder } from "@/lib/logistics/deliveryServer";
 
-// POST: the draft delivery of what is still open on a confirmed order. An existing draft is opened instead of a second one.
-export async function POST(_req: NextRequest, { params }: { params: Promise<{ orderId: string }> }) {
+// POST: the draft delivery of what is still open on a confirmed order, out of the chosen warehouse (warehouse_id, one of
+// this workspace's active ones). An existing draft is opened instead of a second one.
+export async function POST(req: NextRequest, { params }: { params: Promise<{ orderId: string }> }) {
   const ctx = await guard("deliveries");
   if (ctx instanceof NextResponse) return ctx;
   const { admin, tenantId, userId, settings } = ctx;
@@ -18,8 +19,12 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ or
   const from = await linesFromOrder(ctx, orderId);
   if ("res" in from) return from.res;
   const { order, lines } = from;
-  const warehouse = await deliveryWarehouse(ctx, order.warehouse_id);
+  const body = await req.json().catch(() => ({}));
+  const chosen = typeof body?.warehouse_id === "string" && body.warehouse_id ? body.warehouse_id : null;
+  // deliveryWarehouse only ever returns an active warehouse of this tenant, so a foreign or closed id never gets through.
+  const warehouse = await deliveryWarehouse(ctx, chosen, order.warehouse_id);
   if (!warehouse) return bad("Add a warehouse first", 409);
+  if (chosen && warehouse !== chosen) return bad("Choose one of your active warehouses", 422);
   const made = await insertDelivery(ctx, {
     kind: "standard", warehouse_id: warehouse, account_id: order.account_id, contact_id: order.contact_id ?? null,
     sales_order_id: order.id, source_type: "sales_order", source_id: order.id, ship_to: order.ship_to ?? null,
