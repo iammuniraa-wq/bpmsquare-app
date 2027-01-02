@@ -38,8 +38,14 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     controller,
     purchase_order: po.data,
     supplier_name: (supplier.data as { name: string } | null)?.name ?? null,
-    lines: list.map(({ unit_cost, ...l }) => ({ ...l, ...(controller ? { unit_cost } : {}), product: l.product_id ? byId.get(l.product_id) ?? null : null, proposed_bin: l.product_id ? proposed.get(l.product_id) ?? null : null })),
+    // no_price tells everyone, not only controllers, that a stock line of an order carries no price and so is valued at the
+    // moving average when posted; the cost itself stays with controllers.
+    lines: list.map(({ unit_cost, ...l }) => ({ ...l, ...(controller ? { unit_cost } : {}), no_price: noOrderPrice(row, l, unit_cost), product: l.product_id ? byId.get(l.product_id) ?? null : null, proposed_bin: l.product_id ? proposed.get(l.product_id) ?? null : null })),
   });
+}
+
+function noOrderPrice(row: { kind: string; purchase_order_id: string | null }, line: Line, unitCost: unknown): boolean {
+  return row.kind === "purchase" && !!row.purchase_order_id && !!line.product_id && !!line.purchase_order_line_id && !(Number(unitCost) > 0);
 }
 
 // Header facts and the received quantities of an open receipt. Items, units and costs stay as the order gave them.

@@ -23,7 +23,7 @@ import { DataList, ErrorLine, day, qty, send, useLoad } from "./kit";
 type Line = {
   id: string; description: string | null; qty: number; qty_expected: number | null; uom: string | null; batch_no: string | null; expiry_date: string | null;
   to_quality: boolean; qty_base: number; qty_putaway_base: number; qty_quality_open_base: number; qty_blocked_base: number;
-  serials: string[] | null; product: { name: string; uom: string | null; track_batch: boolean; track_serial?: boolean } | null;
+  serials: string[] | null; no_price?: boolean; product: { name: string; uom: string | null; track_batch: boolean; track_serial?: boolean } | null;
 };
 type Receipt = {
   ref: string; kind: ReceiptKind; status: ReceiptStatus; putaway_status: string; quality_status: string; warehouse_id: string; received_date: string | null;
@@ -63,6 +63,7 @@ export default function ReceiptDetail({ id }: { id: string }) {
   const putable = (l: Line) => Math.max(0, l.qty_base - l.qty_putaway_base - l.qty_quality_open_base - l.qty_blocked_base);
   const toPutaway = d.lines.filter((l) => l.product && putable(l) > 0);
   const held = d.lines.filter((l) => l.qty_quality_open_base > 0);
+  const unpriced = d.lines.filter((l) => l.no_price && l.qty > 0).length;
 
   async function run(key: string, url: string, method: "POST" | "PATCH", body: unknown) {
     setBusy(key);
@@ -130,11 +131,16 @@ export default function ReceiptDetail({ id }: { id: string }) {
               <Field label="Supplier note number"><Input value={head.supplier_delivery_note} onChange={(e) => setHead({ ...head, supplier_delivery_note: e.target.value })} maxLength={100} /></Field>
             </div>
           )}
+          {unpriced > 0 && (
+            <div role="alert" data-guide="logistics.receipt.no_price" style={{ margin: "4px 0 10px", padding: "8px 12px", borderRadius: 8, fontSize: 13, background: "var(--amberbg)", color: "var(--amberink)", border: "1px solid var(--amberink)" }}>
+              {unpriced === 1 ? "1 line has" : `${unpriced} lines have`} no price on the order: valued at current average cost.
+            </div>
+          )}
           <DataList<Line>
             rows={d.lines}
             rowKey={(l) => l.id}
             cols={[
-              { label: "Item", cell: (l) => <>{name(l)}{!l.product && <div style={{ fontSize: 11.5, opacity: 0.7 }}>Not a stock item</div>}</> },
+              { label: "Item", cell: (l) => <>{name(l)}{!l.product && <div style={{ fontSize: 11.5, opacity: 0.7 }}>Not a stock item</div>}{l.no_price && <div style={{ fontSize: 11.5, fontWeight: 600, color: "var(--amberink)" }}>No price on the order: valued at current average cost</div>}</> },
               { label: "Expected", right: true, cell: (l) => (l.qty_expected == null ? "—" : `${qty(l.qty_expected)} ${l.uom ?? ""}`) },
               { label: "Received", right: true, cell: (l) => open
                 ? <Input type="number" inputMode="decimal" min={0} step="any" aria-label={`Received ${name(l)}`} value={edit[l.id]?.qty ?? ""} onChange={(e) => setEdit({ ...edit, [l.id]: { ...edit[l.id], qty: e.target.value } })} style={{ width: 100 }} />
