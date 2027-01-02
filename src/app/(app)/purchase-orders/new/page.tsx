@@ -1,7 +1,8 @@
 import { getTenant, requireFeature } from "@/lib/tenant";
 import { createAdminSupabase, requireTenantUser } from "@/lib/supabase-server";
 import { listMembersForPicker } from "@/lib/sales/opportunityServer";
-import PurchaseOrderForm from "./PurchaseOrderForm";
+import { firstPrice, lastOrderRates } from "@/lib/purchaseOrders/defaultPrices";
+import PurchaseOrderForm, { type ProductOption } from "./PurchaseOrderForm";
 
 export default async function NewPurchaseOrderPage() {
   await requireFeature("purchasing");
@@ -20,12 +21,26 @@ export default async function NewPurchaseOrderPage() {
     supabase.from("inventory_items").select("id, sku, name, uom, unit_cost").eq("tenant_id", tenantId).eq("status", "active").order("name"),
   ]);
 
+  // With Logistics on, lines order catalog products: the stock ledger, the goods receipt and the supplier bill all key off
+  // product_id. The old inventory list stays for workspaces without it.
+  let products: ProductOption[] | null = null;
+  if (tenant?.features.logistics) {
+    const { data, error } = await supabase.from("products").select("id, name, sku, uom, cost_price")
+      .eq("tenant_id", tenantId).eq("stock_managed", true).eq("status", "active").order("name").limit(2000);
+    if (!error) {
+      const rows = (data ?? []) as { id: string; name: string; sku: string | null; uom: string | null; cost_price: number | null }[];
+      const last = rows.some((p) => firstPrice(p.cost_price) === null) ? await lastOrderRates(supabase, tenantId, rows.map((p) => p.id)) : new Map<string, number>();
+      products = rows.map((p) => ({ id: p.id, name: p.name, sku: p.sku, uom: p.uom, price: firstPrice(p.cost_price, last.get(p.id)) }));
+    }
+  }
+
   return (
     <PurchaseOrderForm
       suppliers={suppliers ?? []}
       quotes={quotes ?? []}
       cases={cases ?? []}
       items={items ?? []}
+      products={products}
       commercial={commercialPending ? null : {
         buyers: members.map((m) => ({ value: m.user_id, label: m.name || m.email || "A colleague" })),
         entities: (tenant?.config?.entities ?? []).map((e) => ({ value: e.id, label: e.name })),

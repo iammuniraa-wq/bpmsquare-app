@@ -14,12 +14,15 @@ import Field from "@/components/ui/Field";
 import { Input, Select, Textarea } from "@/components/ui/Input";
 
 type InventoryOption = { id: string; sku: string | null; name: string; uom: string; unit_cost: number | null };
+/** A stock-managed catalog product; price is its cost price, else the rate it was last ordered at. */
+export type ProductOption = { id: string; name: string; sku: string | null; uom: string | null; price: number | null };
 
 type Option = { value: string; label: string };
 
 type Line = {
   id: string;
   inventory_item_id: string | null;
+  product_id: string | null;
   description: string;
   uom: string;
   qty_ordered: string;
@@ -27,16 +30,18 @@ type Line = {
 };
 
 function newLine(): Line {
-  return { id: Math.random().toString(36).slice(2), inventory_item_id: null, description: "", uom: "Nos", qty_ordered: "1", rate: "0" };
+  return { id: Math.random().toString(36).slice(2), inventory_item_id: null, product_id: null, description: "", uom: "Nos", qty_ordered: "1", rate: "0" };
 }
 
 export default function PurchaseOrderForm({
-  suppliers, quotes, cases, items, commercial,
+  suppliers, quotes, cases, items, products, commercial,
 }: {
   suppliers: { id: string; name: string }[];
   quotes: { id: string; ref: string }[];
   cases: { id: string; ref: string }[];
   items: InventoryOption[];
+  /** Set when the workspace runs Logistics: lines then pick from the catalog instead of the old inventory list. */
+  products: ProductOption[] | null;
   /** null while the columns are not there yet. */
   commercial: { buyers: Option[]; entities: Option[] } | null;
 }) {
@@ -72,6 +77,17 @@ export default function PurchaseOrderForm({
     });
   }
 
+  function pickProduct(id: string, productId: string) {
+    const p = products?.find((x) => x.id === productId);
+    if (!p) { updateLine(id, { product_id: null }); return; }
+    updateLine(id, {
+      product_id: p.id,
+      description: p.sku ? `${p.name} (${p.sku})` : p.name,
+      uom: p.uom || "Nos",
+      rate: p.price != null ? String(p.price) : "0",
+    });
+  }
+
   const total = lines.reduce((s, l) => s + (parseFloat(l.qty_ordered) || 0) * (parseFloat(l.rate) || 0), 0);
 
   function handleSubmit(e: React.FormEvent) {
@@ -94,7 +110,8 @@ export default function PurchaseOrderForm({
           terms: terms || null,
           ...extra,
           lines: cleanLines.map((l) => ({
-            inventory_item_id: l.inventory_item_id,
+            inventory_item_id: products ? null : l.inventory_item_id,
+            product_id: products ? l.product_id : null,
             description: l.description,
             uom: l.uom,
             qty_ordered: l.qty_ordered,
@@ -207,19 +224,28 @@ export default function PurchaseOrderForm({
                   </span>
                 )}
               </div>
-              <Field label="From inventory" hint="Optional — autofills below">
-                <Select value={line.inventory_item_id ?? ""} onChange={(e) => pickInventoryItem(line.id, e.target.value)}>
-                  <option value="">— Free-text line —</option>
-                  {items.map((i) => <option key={i.id} value={i.id}>{i.sku ? `${i.name} (${i.sku})` : i.name}</option>)}
-                </Select>
-              </Field>
+              {products ? (
+                <Field label="Product" info="A stock item, so the goods receipt adds it to stock. Fills the description, unit and purchase price.">
+                  <Select data-guide="purchase_order.line.product" value={line.product_id ?? ""} onChange={(e) => pickProduct(line.id, e.target.value)}>
+                    <option value="">— Free-text line —</option>
+                    {products.map((p) => <option key={p.id} value={p.id}>{p.sku ? `${p.name} (${p.sku})` : p.name}</option>)}
+                  </Select>
+                </Field>
+              ) : (
+                <Field label="From inventory" hint="Optional — autofills below">
+                  <Select value={line.inventory_item_id ?? ""} onChange={(e) => pickInventoryItem(line.id, e.target.value)}>
+                    <option value="">— Free-text line —</option>
+                    {items.map((i) => <option key={i.id} value={i.id}>{i.sku ? `${i.name} (${i.sku})` : i.name}</option>)}
+                  </Select>
+                </Field>
+              )}
               <Field label="Description" required>
                 <Input value={line.description} onChange={(e) => updateLine(line.id, { description: e.target.value })} placeholder="What's being ordered" />
               </Field>
               <div className="fg3">
                 <Field label="UOM" style={{ marginBottom: 0 }}>
                   <Select value={line.uom} onChange={(e) => updateLine(line.id, { uom: e.target.value })}>
-                    {UOM_OPTIONS.map((u) => <option key={u} value={u}>{u}</option>)}
+                    {((UOM_OPTIONS as readonly string[]).includes(line.uom) ? [...UOM_OPTIONS] : [line.uom, ...UOM_OPTIONS]).map((u) => <option key={u} value={u}>{u}</option>)}
                   </Select>
                 </Field>
                 <Field label="Qty" style={{ marginBottom: 0 }}>

@@ -10,7 +10,7 @@ import { ROUTES } from "@/lib/constants";
 import { useTenantFeature } from "@/lib/tenant-context";
 import { DataList, ErrorLine, PendingNote, qty, send, useLoad } from "./kit";
 
-type Low = { product_id: string; name: string; uom: string; available: number; reorder_level: number; supplier_id: string | null; supplier: string | null };
+type Low = { product_id: string; name: string; uom: string; available: number; reorder_level: number; supplier_id: string | null; supplier: string | null; price?: number | null };
 type Value = { product_id: string; name: string; uom: string; category: string; qty: number; average: number; value: number };
 
 export default function StockReports() {
@@ -37,7 +37,8 @@ function Reorder() {
     setError("");
     const r = await send("/api/purchase-orders", "POST", {
       supplier_id: supplierId,
-      lines: rows.filter((x) => x.supplier_id === supplierId).map((x) => ({ product_id: x.product_id, description: x.name, uom: x.uom, qty_ordered: Math.max(1, x.reorder_level - x.available), rate: 0 })),
+      order_date: new Date().toISOString().slice(0, 10),
+      lines: rows.filter((x) => x.supplier_id === supplierId).map((x) => ({ product_id: x.product_id, description: x.name, uom: x.uom, qty_ordered: Math.max(1, x.reorder_level - x.available), rate: x.price ?? 0 })),
     });
     setBusy("");
     if (!r.ok) return setError(r.error);

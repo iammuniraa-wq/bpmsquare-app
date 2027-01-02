@@ -24,10 +24,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (po.status !== "draft") return NextResponse.json({ error: "Only draft purchase orders can have lines added" }, { status: 409 });
 
   const body = await request.json();
-  const { description, uom, qty_ordered, rate, inventory_item_id } = body;
+  const { description, uom, qty_ordered, rate, inventory_item_id, product_id } = body;
   if (!description?.trim()) return NextResponse.json({ error: "description is required" }, { status: 400 });
   if (inventory_item_id && !(await verifiedInventoryItemIds(supabase, tenantId, [inventory_item_id])).has(inventory_item_id)) {
     return NextResponse.json({ error: "Inventory item not found" }, { status: 404 });
+  }
+  // A catalog link makes the line receivable into stock; only this workspace's products may be linked.
+  if (product_id) {
+    const { data: product } = await supabase.from("products").select("id").eq("id", product_id).eq("tenant_id", tenantId).maybeSingle();
+    if (!product) return NextResponse.json({ error: "Product not found" }, { status: 404 });
   }
 
   const { count } = await supabase.from("purchase_order_lines").select("id", { count: "exact", head: true }).eq("po_id", id);
@@ -40,6 +45,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       tenant_id: tenantId,
       po_id: id,
       inventory_item_id: inventory_item_id || null,
+      ...(product_id ? { product_id: product_id as string } : {}),
       sl_no: (count ?? 0) + 1,
       description: description.trim(),
       uom: uom || null,

@@ -34,6 +34,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
     patch.inventory_item_id = itemId;
   }
+  if ("product_id" in body) {
+    const productId = body.product_id || null;
+    if (productId) {
+      const { data: product } = await supabase.from("products").select("id").eq("id", productId).eq("tenant_id", tenantId).maybeSingle();
+      if (!product) return NextResponse.json({ error: "Product not found" }, { status: 404 });
+    }
+    patch.product_id = productId;
+  }
   if ("qty_ordered" in body) patch.qty_ordered = Math.max(0, parseFloat(body.qty_ordered) || 0);
   if ("rate" in body) patch.rate = Math.max(0, parseFloat(body.rate) || 0);
 

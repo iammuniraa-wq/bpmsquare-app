@@ -172,7 +172,7 @@ export default async function PurchaseOrderDetailPage({
                     render: (l) => (
                       <>
                         {l.description}
-                        {l.product_id && !l.inventory_item_id && (
+                        {!tenant?.features.logistics && l.product_id && !l.inventory_item_id && (
                           <div style={{ fontSize: 11.5, color: c.hint, marginTop: 3 }}>
                             Not in stock list ·{" "}
                             <Link href={ROUTES.inventoryNew} style={{ color: c.accent, textDecoration: "none" }}>Add item</Link>
