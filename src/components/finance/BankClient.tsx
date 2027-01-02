@@ -31,6 +31,7 @@ export default function BankClient({ currency }: { currency: string }) {
   const [tab, setTab] = useUrlTab(TABS);
   const [acc, setAcc] = useState("");
   const [status, setStatus] = useState("open");
+  const [notice, setNotice] = useState("");
   const r = useLoad<Resp>(tab === "rates" ? null : `/api/finance/bank-statements?status=${status}${acc ? `&bank_account_id=${acc}` : ""}`);
   const view = r.data?.view ?? null;
   if (r.data?.needsDatabaseUpdate) return <FinPending />;
@@ -51,8 +52,9 @@ export default function BankClient({ currency }: { currency: string }) {
       <div style={{ marginTop: 14 }}>
         <ErrorLine text={r.error} />
         {tab !== "rates" && r.data && !view && <div style={{ fontSize: 13, color: c.muted, padding: 12 }}>Add a bank account in Settings &gt; Finance first.</div>}
-        {tab === "reconcile" && view && <Reconcile view={view} status={status} setStatus={setStatus} reload={r.reload} />}
-        {tab === "import" && view && <ImportStatement view={view} onDone={() => { r.reload(); setTab("reconcile"); }} />}
+        {tab === "reconcile" && notice && <div role="status" data-guide="finance.bank.imported" style={{ fontSize: 13, color: "var(--greenink)", margin: "0 0 10px" }}>{notice}</div>}
+        {tab === "reconcile" && view && <Reconcile view={view} status={status} setStatus={setStatus} reload={() => { setNotice(""); r.reload(); }} />}
+        {tab === "import" && view && <ImportStatement view={view} onDone={(msg) => { setNotice(msg); r.reload(); setTab("reconcile"); }} />}
         {tab === "rates" && <Rates base={currency} />}
       </div>
     </>
@@ -84,7 +86,7 @@ function Reconcile({ view, status, setStatus, reload }: { view: View; status: st
         </Select>
       </div>
       <ErrorLine text={err} />
-      <DataList rows={view.lines} rowKey={(l) => l.id} empty={status === "open" ? "Nothing to match. Import a statement to start." : "None."} cols={[
+      <DataList rows={view.lines} rowKey={(l) => l.id} empty={status !== "open" ? "None." : view.statements.length ? "Everything is matched." : "Nothing to match. Import a statement to start."} cols={[
         { label: "Date", cell: (l) => day(l.line_date) },
         { label: "Statement text", cell: (l) => <>{l.description ?? "—"}{l.reference && <span style={{ color: c.hint }}> · {l.reference}</span>}</> },
         { label: "Amount", right: true, cell: (l) => <span style={{ color: l.amount < 0 ? "var(--err-ink)" : undefined }}>{money(l.amount, cur)}</span> },
@@ -129,7 +131,7 @@ const GUESS: Record<keyof Omit<ImportMap, "dateFormat">, RegExp> = {
   amount: /^amount$|^amt$/i, debit: /debit|withdraw|out/i, credit: /credit|deposit|in$/i, balance: /balance/i,
 };
 
-function ImportStatement({ view, onDone }: { view: View; onDone: () => void }) {
+function ImportStatement({ view, onDone }: { view: View; onDone: (message: string) => void }) {
   const [text, setText] = useState("");
   const [name, setName] = useState("");
   const [map, setMap] = useState<ImportMap>(view.account.import_map ?? { date: "", dateFormat: "dmy" });
@@ -158,8 +160,7 @@ function ImportStatement({ view, onDone }: { view: View; onDone: () => void }) {
       setErr(rows ? `${res.error}. ${rows}` : res.error);
       return;
     }
-    window.alert(`${res.data.added} lines added${Number(res.data.skipped) ? `, ${res.data.skipped} already imported` : ""}.`);
-    onDone();
+    onDone(`${res.data.added} lines added${Number(res.data.skipped) ? `, ${res.data.skipped} already imported` : ""}.`);
   }
   const col = (k: keyof Omit<ImportMap, "dateFormat">, l: string, required = false) => (
     <Field label={l} required={required}>

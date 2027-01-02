@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { roundTo } from "./money";
 import { suggest, type BookLine } from "./bank/suggest";
+import { statementBalance as balanceFrom, type BalancedLine, type UnbalancedLine } from "./bank/balance";
 import type { ImportMap, StatementLine } from "./bank/parse";
 
 // Bank reconciliation reads (design 10): statement lines and the book lines of the bank account's ledger account, for this
@@ -44,11 +45,17 @@ export async function reconcileView(admin: SupabaseClient, tenantId: string, acc
     admin.rpc("fin_trial_balance", { p_tenant: tenantId, p_from: "1900-01-01", p_to: "9999-12-31", p_cost_centre: null, p_project: null, p_entity: null }),
   ]);
   const lines = (st ?? []) as StatementRow[];
-  const { data: last } = await admin.from("fin_bank_statement_lines").select("balance").eq("tenant_id", tenantId).eq("bank_account_id", acc.id)
+  const { data: last } = await admin.from("fin_bank_statement_lines").select("line_date, created_at, balance").eq("tenant_id", tenantId).eq("bank_account_id", acc.id)
     .not("balance", "is", null).order("line_date", { ascending: false }).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  // Lines from a file without a running-balance column still move the bank balance: add those after the last known balance.
+  const lastBal = last as BalancedLine | null;
+  const { data: later } = lastBal
+    ? await admin.from("fin_bank_statement_lines").select("line_date, created_at, amount").eq("tenant_id", tenantId).eq("bank_account_id", acc.id)
+      .is("balance", null).gte("line_date", lastBal.line_date).limit(10000)
+    : { data: [] };
   const { count: openCount } = await admin.from("fin_bank_statement_lines").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("bank_account_id", acc.id).eq("status", "open");
   const bookBalance = Number(((tb ?? []) as { account_id: string; closing: number }[]).find((r) => r.account_id === acc.account_id)?.closing ?? 0);
-  const statementBalance = (last as { balance: number | null } | null)?.balance ?? null;
+  const statementBalance = balanceFrom(lastBal, (later ?? []) as UnbalancedLine[]);
   return {
     account: { id: acc.id, name: acc.name, currency: acc.currency, import_map: acc.import_map },
     lines: lines.map((l) => ({ ...l, amount: Number(l.amount), suggestions: l.status === "open" ? suggest({ ...l, amount: Number(l.amount) }, book).map((b) => b.id) : [] })),
